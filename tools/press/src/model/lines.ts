@@ -2,7 +2,7 @@ import type { Drawing } from "./drawing.ts";
 import { advanceIn, type FontFace, faceFor } from "./fonts.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { PictureBullet } from "./numbering.ts";
-import type { TabStop } from "./paragraph-look.ts";
+import type { TabStop } from "./paragraph-tabs.ts";
 import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
 import type { XmlElement } from "./xml.ts";
@@ -109,6 +109,8 @@ export interface LineSource {
 	readonly width: number;
 	/** How far apart the tab stops are past those the paragraph sets. */
 	readonly defaultTab: number;
+	/** The character between whole numbers and decimals, which a decimal stop lines up. */
+	readonly decimalSymbol: string;
 	readonly label: LabelSource | undefined;
 	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
 	readonly isLast: boolean;
@@ -350,6 +352,21 @@ interface OpenTab {
 	readonly stop: TabStop;
 }
 
+/** How wide the text after an open tab is, and how much of that goes before a decimal stop. */
+interface Following {
+	readonly width: number;
+	readonly toDecimal: number;
+}
+
+/** How wide tokens are up to the first decimal symbol in them, or all of them where none has one. */
+function widthToDecimal(tokens: readonly Token[], symbol: string): number {
+	const at = tokens.findIndex(({ kind, text }) => kind === "text" && text.includes(symbol));
+	const token = tokens[at];
+	if (token === undefined) return sum(tokens.map((each) => each.width));
+	const before = sum(tokens.slice(0, at).map((each) => each.width));
+	return before + sum(token.advances.slice(0, token.text.indexOf(symbol)));
+}
+
 /** The share of a line's spare room that goes before its text. */
 export function alignedShare(align: ParagraphData["look"]["align"]): number {
 	if (align === "right") return 1;
@@ -569,18 +586,26 @@ class LineFiller {
 		this.settleTab();
 	}
 
-	/** How wide the open tab is with text `following` wide after it, which it puts at its stop. */
-	private openWidth({ stop, left }: OpenTab, following: number): number {
-		const share = stop.kind === "center" ? following / 2 : following;
-		return Math.max(0, stop.position - left - share);
+	/** The text after the open tab, with `added` more to come. */
+	private following({ index }: OpenTab, added = 0): Following {
+		const tokens = this.line.slice(index + 1);
+		const width = sum(tokens.map((each) => each.width));
+		const toDecimal = widthToDecimal(tokens, this.source.decimalSymbol);
+		return { width: width + added, toDecimal: toDecimal < width ? toDecimal : width + added };
+	}
+
+	/** How wide the open tab is with some text after it, which it puts at its stop. */
+	private openWidth({ stop, left }: OpenTab, { width, toDecimal }: Following): number {
+		const shares: Readonly<Record<string, number>> = { center: width / 2, decimal: toDecimal };
+		return Math.max(0, stop.position - left - (shares[stop.kind] ?? width));
 	}
 
 	/** Where the line would end with more text, for which an open tab makes room. */
 	private xAfter(added: number): number {
 		const tab = this.openTab;
 		if (tab === undefined) return this.x + added;
-		const following = sum(this.line.slice(tab.index + 1).map((each) => each.width)) + added;
-		return tab.left + this.openWidth(tab, following) + following;
+		const following = this.following(tab, added);
+		return tab.left + this.openWidth(tab, following) + following.width;
 	}
 
 	/** Gives the open tab the width that puts the text after it at its stop. */
@@ -589,10 +614,10 @@ class LineFiller {
 		if (tab === undefined) return;
 		const token = this.line[tab.index];
 		if (token === undefined) return;
-		const following = sum(this.line.slice(tab.index + 1).map((each) => each.width));
+		const following = this.following(tab);
 		const width = this.openWidth(tab, following);
 		this.line[tab.index] = { ...token, width, advances: [width] };
-		this.x = tab.left + width + following;
+		this.x = tab.left + width + following.width;
 	}
 
 	/** The slot's tokens as its paragraph's alignment spreads them. The last line of justified text keeps its width. */

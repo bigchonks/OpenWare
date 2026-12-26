@@ -10,11 +10,11 @@ import {
 	SPECIAL_INDENTS,
 } from "../../../model/paragraph-settings.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import { lockedSettings } from "../state.ts";
-import { LengthField } from "./length-field.tsx";
 
 interface TabProps {
 	readonly settings: ShownSettings;

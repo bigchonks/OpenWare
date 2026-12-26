@@ -1,17 +1,9 @@
 import type { PressParagraph } from "@openware/tool-sdk/headless";
+import { readTabStops, type TabStop } from "./paragraph-tabs.ts";
 import { isOn, type Properties } from "./properties.ts";
 import { BODY_LEVEL } from "./style-catalog.ts";
 import { pointsFromTwips } from "./units.ts";
-import { childrenNamed, numberAttribute, type XmlElement } from "./xml.ts";
-
-/** A tab stop at a place in points from the text's left edge. */
-export interface TabStop {
-	readonly position: number;
-	/** w:tab's w:val, such as left, center, right or decimal. */
-	readonly kind: string;
-	/** w:tab's w:leader, such as dot, or none. */
-	readonly leader: string;
-}
+import { numberAttribute, type XmlElement } from "./xml.ts";
 
 /** How a paragraph looks: what the state tells of it, and what else placing it takes. */
 export interface ParagraphLook extends Pick<PressParagraph, "align" | "indent" | "spacing"> {
@@ -62,17 +54,6 @@ function spaceBeside(spacing: XmlElement | undefined, side: "before" | "after"):
 	return automatic === "1" || automatic === "true" ? 14 : twips(spacing, `w:${side}`);
 }
 
-function tabStops(tabs: XmlElement | undefined): TabStop[] {
-	return childrenNamed(tabs, "w:tab")
-		.filter((tab) => tab.attributes["w:val"] !== "clear")
-		.map((tab) => ({
-			position: twips(tab, "w:pos"),
-			kind: tab.attributes["w:val"] ?? "left",
-			leader: tab.attributes["w:leader"] ?? "none",
-		}))
-		.sort((a, b) => a.position - b.position);
-}
-
 function outlineOf(level: XmlElement | undefined): number | null {
 	const written = numberAttribute(level, "w:val", BODY_LEVEL);
 	return written >= 0 && written < BODY_LEVEL ? Math.floor(written) + 1 : null;
@@ -94,7 +75,7 @@ export function readParagraphLook(properties: Properties): ParagraphLook {
 			after: spaceBeside(spacing, "after"),
 			line: lineSpacing(spacing),
 		},
-		tabs: tabStops(properties.get("w:tabs")),
+		tabs: readTabStops(properties.get("w:tabs")),
 		pageBreakBefore: isOn(properties.get("w:pageBreakBefore")),
 		keepNext: isOn(properties.get("w:keepNext")),
 		keepLines: isOn(properties.get("w:keepLines")),

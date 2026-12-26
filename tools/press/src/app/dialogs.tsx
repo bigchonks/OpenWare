@@ -12,6 +12,7 @@ import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { SendDialog } from "../features/send-to/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
+import { TabsDialog } from "../features/tabs/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 import { ZoomDialog } from "../features/zoom/index.ts";
@@ -25,6 +26,7 @@ const SESSION_DIALOGS = [
 	LinkDialog,
 	LayoutDialog,
 	ParagraphDialog,
+	TabsDialog,
 	UpdateContentsDialog,
 	ShowNotesDialog,
 	WordCountDialog,

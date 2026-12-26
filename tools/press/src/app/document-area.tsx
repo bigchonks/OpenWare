@@ -4,6 +4,7 @@ import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
 import { SymbolDialog } from "../features/symbols/index.ts";
+import { RulerTabs, TabAlignmentButton } from "../features/tabs/index.ts";
 import type { PressSessionState } from "../headless.ts";
 import { Workspace } from "./workspace.tsx";
 import "./document-area.css";
@@ -19,7 +20,8 @@ export function DocumentArea(
 			</Show>
 			<div class="document-area__document">
 				<Show when={rulerShown()}>
-					<HorizontalRuler>
+					<HorizontalRuler corner={<TabAlignmentButton />}>
+						<RulerTabs session={props.session} />
 						<IndentMarkers session={props.session} />
 					</HorizontalRuler>
 				</Show>

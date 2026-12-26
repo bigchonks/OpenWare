@@ -6,6 +6,7 @@ import {
 	openParagraphTab,
 	paragraphTab,
 } from "../../../model/paragraph-dialog.ts";
+import { openTabsDialog } from "../../../model/tabs-dialog.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
@@ -33,6 +34,7 @@ function withoutUnset(typed: Arguments): Arguments {
 function ParagraphForm(props: {
 	typed: Arguments;
 	onType: (typed: Arguments) => void;
+	onTabs: () => void;
 	onSetDefault: () => void;
 }) {
 	const id = createUniqueId();
@@ -68,8 +70,7 @@ function ParagraphForm(props: {
 			</div>
 			<ParagraphPreview settings={settings()} />
 			<div class="paragraph-dialog__more">
-				{/* Press has no Tabs dialog so far. */}
-				<button type="button" disabled>
+				<button type="button" onClick={() => props.onTabs()}>
 					{t("paragraph.tabs")}
 				</button>
 				<button type="button" onClick={() => props.onSetDefault()}>
@@ -90,6 +91,11 @@ export function ParagraphDialog(props: { session: HeadlessSession }) {
 		setTyped({});
 		setIsAsking(false);
 	};
+	/** Goes on to the Tabs dialog once the paragraphs have what is typed here, unless there is a problem with it. */
+	const goToTabs = async () => {
+		await acceptParagraph(props.session, typed());
+		if (!isOpen()) openTabsDialog();
+	};
 	return (
 		<DefineDialog
 			open={isOpen()}
@@ -105,7 +111,12 @@ export function ParagraphDialog(props: { session: HeadlessSession }) {
 				/>
 			}
 		>
-			<ParagraphForm typed={typed()} onType={setTyped} onSetDefault={() => setIsAsking(true)} />
+			<ParagraphForm
+				typed={typed()}
+				onType={setTyped}
+				onTabs={() => void goToTabs()}
+				onSetDefault={() => setIsAsking(true)}
+			/>
 		</DefineDialog>
 	);
 }

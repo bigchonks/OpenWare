@@ -1,4 +1,4 @@
-import { NumberBox } from "../../../shared/ui/number-box.tsx";
+import { NumberBox } from "./number-box.tsx";
 
 /** A number of the dialog under its name, shown in a unit that is `scale` of the points or lines the command takes. */
 export function LengthField(props: {

@@ -102,19 +102,24 @@ export function applyParagraphs(
 	setTypingFormat(typed);
 }
 
-/** Changes the formatting of the selected paragraphs, where there is anything to change. `prepare` readies the parts that hold them for it. */
+/** What a command changes of the document beside its paragraphs, such as a setting. */
+type DocumentChange = (document: OpenDocument) => OfficePackage;
+
+/** Changes the formatting of the selected paragraphs, and what `beside` changes with it, where there is anything to change. `prepare` readies the parts that hold them for it. */
 export function formatParagraphs(
 	name: string,
 	change: OwnChange,
 	prepare: PartChange = (root) => root,
+	beside: DocumentChange = ({ pack }) => pack,
 ): void {
 	const document = currentDocument();
 	const changes = changesOf(document, change);
-	if (changes.size === 0) return;
+	const around = beside(document);
+	if (changes.size === 0 && around === document.pack) return;
 	const parts = new Set([...changes.keys()].map(({ story }) => story.part));
 	const pack = [...parts].reduce(
 		(ready, part) => withPart(ready, part, prepare(readPart(ready, part))),
-		document.pack,
+		around,
 	);
-	applyParagraphs(name, pack, changes, () => formatParagraphs(name, change, prepare));
+	applyParagraphs(name, pack, changes, () => formatParagraphs(name, change, prepare, beside));
 }

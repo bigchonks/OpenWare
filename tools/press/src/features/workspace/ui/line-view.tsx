@@ -3,6 +3,7 @@ import { FALLBACKS } from "../../../model/fonts.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
+import { leaderStyle } from "../../../shared/leader-style.ts";
 import { points } from "../../../shared/points.ts";
 import { segmentStyle } from "../../../shared/segment-style.ts";
 import { ParagraphFrameView } from "./paragraph-frame-view.tsx";
@@ -16,9 +17,11 @@ function shownText({ kind, object, text }: Segment): string {
 
 function SegmentView(props: { segment: Segment }) {
 	const style = () => {
-		const { look, face, size, shift, wordSpacing, letterSpacing, width, gap } = props.segment;
+		const { look, face, size, shift, wordSpacing, letterSpacing, width, gap, leader } =
+			props.segment;
 		return {
 			...segmentStyle(look, face, FALLBACKS),
+			...leaderStyle(leader),
 			width: points(width),
 			"margin-inline-start": points(gap),
 			top: points(-shift),
@@ -101,6 +104,9 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 						}}
 					/>
 				)}
+			</Index>
+			<Index each={props.placed.box.bars}>
+				{(left) => <span class="line-view__bar" style={{ left: points(left()) }} />}
 			</Index>
 			<Show when={props.placed.box.label}>
 				{(label) => (

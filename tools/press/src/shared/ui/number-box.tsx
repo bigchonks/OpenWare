@@ -25,14 +25,18 @@ export function NumberBox(props: {
 	onChange?: (value: number) => void;
 }) {
 	let input: HTMLInputElement | undefined;
+	let isTyped = false;
 	// The dialog gives a box the focus as it opens, before the effect below first runs.
 	const opening = shownNumber(props.value);
 	const show = () => {
-		if (input !== undefined) input.value = shownNumber(props.value);
+		isTyped = false;
+		if (input === undefined) return;
+		input.value = shownNumber(props.value);
+		if (input === document.activeElement) input.select();
 	};
 	createEffect(() => {
 		const { value } = props;
-		if (input !== document.activeElement) show();
+		if (!isTyped) show();
 		return value;
 	});
 	return (
@@ -48,7 +52,10 @@ export function NumberBox(props: {
 				disabled={props.disabled}
 				autofocus={props.autofocus}
 				onFocus={(event) => event.currentTarget.select()}
-				onInput={(event) => props.onType?.(event.currentTarget.valueAsNumber)}
+				onInput={(event) => {
+					isTyped = true;
+					props.onType?.(event.currentTarget.valueAsNumber);
+				}}
 				onChange={(event) => props.onChange?.(event.currentTarget.valueAsNumber)}
 				onBlur={show}
 			/>

@@ -32,9 +32,10 @@ function Mark(props: { half: number }) {
 
 /**
  * The ruler above the document, in line with its pages and measured from the left edge of the
- * column the cursor is in. Its children, the markers, are placed from that edge too.
+ * column the cursor is in. Its children, the markers, are placed from that edge too. The button in
+ * the corner stays at the start of the window.
  */
-export function HorizontalRuler(props: { children: JSX.Element }) {
+export function HorizontalRuler(props: { corner: JSX.Element; children: JSX.Element }) {
 	const column = createMemo(currentColumn);
 	const marks = createMemo(() => {
 		const { left, pageWidth } = column();
@@ -69,6 +70,7 @@ export function HorizontalRuler(props: { children: JSX.Element }) {
 					</div>
 				</div>
 			</div>
+			<div class="horizontal-ruler__corner">{props.corner}</div>
 		</section>
 	);
 }

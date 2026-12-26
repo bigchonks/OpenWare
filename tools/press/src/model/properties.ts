@@ -1,4 +1,4 @@
-import { childElements, withChildren, type XmlElement } from "./xml.ts";
+import { childElements, childrenNamed, withChildren, type XmlElement } from "./xml.ts";
 
 /** The formatting properties in force, by their elements' names, such as w:jc or w:sz. */
 export type Properties = ReadonlyMap<string, XmlElement>;
@@ -87,8 +87,20 @@ export function isOn(property: XmlElement | undefined): boolean {
 	return !["0", "false", "off", "none"].includes(property.attributes["w:val"] ?? "1");
 }
 
+/** The tab stops of two layers, a later one in place of the earlier one at its position. A stop that is cleared stays as such, for the layers below. */
+function mergeTabs(before: XmlElement, after: XmlElement): XmlElement {
+	const set = childrenNamed(after, "w:tab");
+	const replaced = new Set(set.map((tab) => tab.attributes["w:pos"]));
+	const kept = childrenNamed(before, "w:tab").filter(
+		(tab) => !replaced.has(tab.attributes["w:pos"]),
+	);
+	return withChildren(after, [...kept, ...set]);
+}
+
 function merge(before: XmlElement | undefined, after: XmlElement): XmlElement {
-	if (before === undefined || !MERGED.has(after.name)) return after;
+	if (before === undefined) return after;
+	if (after.name === "w:tabs") return mergeTabs(before, after);
+	if (!MERGED.has(after.name)) return after;
 	const replaced = new Set(Object.keys(after.attributes).flatMap((name) => REPLACED[name] ?? []));
 	const kept = Object.entries(before.attributes).filter(([name]) => !replaced.has(name));
 	return { ...after, attributes: { ...Object.fromEntries(kept), ...after.attributes } };

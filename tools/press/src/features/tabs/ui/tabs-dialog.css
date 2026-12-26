@@ -1,0 +1,29 @@
+.define-dialog:has(.tabs-dialog) {
+	inline-size: min(38rem, 100%);
+}
+
+.tabs-dialog {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: var(--openware-space-3) var(--openware-space-4);
+}
+
+.tabs-dialog__part {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.tabs-dialog__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}
+
+/* A tab filled with the leader, on the line that the leader's name stands on. */
+.tabs-dialog__leader {
+	flex: 1;
+	max-inline-size: 5rem;
+	margin-inline-start: auto;
+}

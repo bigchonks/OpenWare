@@ -1,0 +1,16 @@
+.stop-list__label {
+	margin-block: 0 var(--openware-space-1);
+}
+
+.stop-list__stops {
+	block-size: 11rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.stop-list__stop {
+	padding: var(--openware-space-1) var(--openware-space-2);
+}

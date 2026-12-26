@@ -49,6 +49,7 @@ import { recentSymbols, startSymbols, commands as symbols } from "./features/sym
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
+import { commands as tabbing } from "./features/tabs/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as boxing } from "./features/text-boxes/state.ts";
 import { commands as changingCase } from "./features/text-case/state.ts";
@@ -124,6 +125,7 @@ const COMMANDS = new Map<string, Command>(
 		...spacing,
 		...indenting,
 		...settingParagraphs,
+		...tabbing,
 		...styling,
 		...bulleting,
 		...numbering,

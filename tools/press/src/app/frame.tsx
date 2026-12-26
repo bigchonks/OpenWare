@@ -67,6 +67,7 @@ import { documentName, selection } from "../model/document.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { paragraphTab } from "../model/paragraph-dialog.ts";
+import { openTabs, tabsDialogAction } from "../model/tabs-dialog.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
@@ -131,6 +132,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		{ label: t("align.menu"), submenu: alignments },
 		{ label: t("spacing.menu"), submenu: spacing },
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
+		tabsDialogAction(state),
 		bulletActions(session, state).menu,
 		numberingActions(session, state).menu,
 		styles.menu,
@@ -190,7 +192,7 @@ function isAsking(): boolean {
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
-	const isFormatting = paragraphTab() !== null;
+	const isFormatting = paragraphTab() !== null || openTabs() !== null;
 	const isBeside = findTab() !== null || symbolTab() !== null;
 	const isSetting = isSizing || isChanging || isDefining || isFormatting;
 	return isWriting || isSetting || isBeside;

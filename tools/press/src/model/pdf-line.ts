@@ -46,6 +46,10 @@ const LEADERS: Readonly<Record<string, readonly number[]>> = {
 	hyphen: [3, 2],
 };
 const DOTS = [0.75, 2.25];
+/** How far above the baseline middle dots stand, in sizes of the text. */
+const MIDDLE = 0.3;
+/** The width of the bar that a tab stop draws. */
+const BAR_WIDTH = 0.75;
 
 const { tokens } = themeFor("light");
 
@@ -137,8 +141,17 @@ function drawWave(canvas: Surface, { look, left, width, size }: Segment, top: nu
 	canvas.path(`M${points.join("L")}`, undefined, { paint, width: size * THICKNESS });
 }
 
+/** Draws what fills a tab. */
+function drawLeader({ canvas }: Pen, segment: Segment, baseline: number): void {
+	const { look, size, left, width, leader } = segment;
+	const top = leader === "middleDot" ? baseline - size * MIDDLE : baseline;
+	const line = { width: leader === "heavy" ? 1.5 : 0.75, dashes: LEADERS[leader] ?? DOTS };
+	const paint = { hex: look.colour.hex };
+	canvas.line({ left, top }, { left: left + width, top }, { paint, ...line });
+}
+
 function drawSegment(pen: Pen, segment: Segment, baseline: number): void {
-	const { look, face, size, shift, left, width, leader } = segment;
+	const { look, face, size, shift, left, leader } = segment;
 	const text = shownText(segment);
 	if (text !== "") {
 		const { hex: colour } = look.colour;
@@ -147,14 +160,7 @@ function drawSegment(pen: Pen, segment: Segment, baseline: number): void {
 		pen.write({ text, face, size, colour, ...place, ...advances });
 		drawDecoration(pen, segment, baseline - shift);
 	}
-	if (segment.kind === "tab" && leader !== "none") {
-		const line = { width: leader === "heavy" ? 1.5 : 0.75, dashes: LEADERS[leader] ?? DOTS };
-		const [from, to] = [
-			{ left, top: baseline },
-			{ left: left + width, top: baseline },
-		];
-		pen.canvas.line(from, to, { paint: { hex: look.colour.hex }, ...line });
-	}
+	if (segment.kind === "tab" && leader !== "none") drawLeader(pen, segment, baseline);
 }
 
 /** Draws some segments of a line, and has them lead where their link does. */
@@ -200,7 +206,15 @@ function drawTints({ canvas, layout: { document } }: Pen, { block, line }: LineB
 	}
 }
 
-/** Draws what is behind the text of a line: its paragraph's frame, highlighting, and the tint of comments. */
+/** Draws the bars of a line's tab stops, in the colour of its paragraph's mark. */
+function drawBars({ canvas, layout }: Pen, { bars, block, line: { height } }: LineBox): void {
+	const { hex } = layout.document.looks.paragraph(block).mark.colour;
+	for (const left of bars) {
+		canvas.line({ left, top: 0 }, { left, top: height }, { paint: { hex }, width: BAR_WIDTH });
+	}
+}
+
+/** Draws what is behind the text of a line: its paragraph's frame, highlighting, the bars of its tab stops, and the tint of comments. */
 function drawBehind(pen: Pen, box: LineBox): void {
 	const { line, frame } = box;
 	const { height } = line;
@@ -210,6 +224,7 @@ function drawBehind(pen: Pen, box: LineBox): void {
 		const area = { left, top: 0, width, height };
 		pen.canvas.fillArea(area, { hex: look.background });
 	}
+	drawBars(pen, box);
 	if (pen.markup) drawTints(pen, box);
 }
 

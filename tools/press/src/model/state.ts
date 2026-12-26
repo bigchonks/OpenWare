@@ -36,6 +36,7 @@ import { lineAt } from "./movement.ts";
 import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
 import { pageStates } from "./page-states.ts";
+import { namedStops } from "./paragraph-tabs.ts";
 import { paragraphAt, storyAt } from "./places.ts";
 import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
@@ -48,7 +49,15 @@ import { type TextFormat, textFormat } from "./text-look.ts";
 interface ParagraphState
 	extends Pick<
 		PressParagraph,
-		"kind" | "style" | "align" | "indent" | "spacing" | "outlineLevel" | "list" | "page"
+		| "kind"
+		| "style"
+		| "align"
+		| "indent"
+		| "spacing"
+		| "outlineLevel"
+		| "tabStops"
+		| "list"
+		| "page"
 	> {
 	readonly runs: readonly (TextFormat & Pick<PressRun, "text" | "style">)[];
 	readonly mark: TextFormat;
@@ -125,6 +134,7 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 		indent: look.indent,
 		spacing: look.spacing,
 		outlineLevel: look.outline,
+		tabStops: namedStops(look.tabs),
 		list: list === undefined || label === undefined ? null : { label, level: list.level + 1 },
 		runs: runStates(pieces),
 		mark: textFormat(mark),

@@ -1,0 +1,15 @@
+/* The part of the ruler that a click sets a tab stop on, under its markers. */
+.ruler-tabs__room {
+	position: absolute;
+	inset: 0;
+}
+
+.ruler-tabs__stop {
+	display: flex;
+	align-items: end;
+	inset-block: 0;
+}
+
+.ruler-tabs__stop--off {
+	opacity: 0.4;
+}

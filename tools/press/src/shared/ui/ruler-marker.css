@@ -1,0 +1,26 @@
+/* A handle on the ruler, as wide as a target for the pointer should be. */
+.ruler-marker {
+	position: absolute;
+	inline-size: 24px;
+	translate: -50%;
+	color: var(--openware-text);
+	outline-offset: -1px;
+	cursor: ew-resize;
+	touch-action: none;
+}
+
+.ruler-marker svg {
+	display: block;
+	inline-size: 12px;
+	margin-inline: auto;
+	stroke: var(--openware-surface);
+}
+
+.ruler-marker:hover {
+	color: var(--openware-accent);
+}
+
+.ruler-marker[aria-disabled="true"] {
+	color: var(--openware-text-subtle);
+	cursor: default;
+}

@@ -51,6 +51,8 @@ export interface LineBox extends BoxPlace {
 	readonly columnWidth: number;
 	/** The borders and shading drawn round it: its paragraph's, the top and bottom ones only at the ends of that. */
 	readonly frame: LineFrame | undefined;
+	/** Where the bars of its paragraph's tab stops stand, from the column's left edge. */
+	readonly bars: readonly number[];
 }
 
 /** What a text is laid out in. */
@@ -127,6 +129,7 @@ function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
 export class Flow {
 	private readonly looks: Looks;
 	private readonly defaultTab: number;
+	private readonly decimalSymbol: string;
 	private readonly showsMarks: boolean;
 	private readonly labels = new Map<ParagraphBlock, LabelSource>();
 	private readonly notes: Notes;
@@ -138,6 +141,7 @@ export class Flow {
 	constructor(document: OpenDocument, showsMarks: boolean) {
 		this.looks = document.looks;
 		this.defaultTab = document.defaultTab;
+		this.decimalSymbol = document.decimalSymbol;
 		this.showsMarks = showsMarks;
 		this.notes = document.notes;
 		const { footnote, endnote } = document.notes;
@@ -204,7 +208,7 @@ export class Flow {
 		width: number,
 		numbers?: PageNumbers,
 	): { source: LineSource; key: string } {
-		const { defaultTab } = this;
+		const { defaultTab, decimalSymbol } = this;
 		const data = this.looks.paragraph(block);
 		const label = this.labels.get(block);
 		const isLast = block.story.blocks.at(-1) === block;
@@ -212,9 +216,10 @@ export class Flow {
 			this.noteMark(piece, block.story) ?? pageFieldText(piece, numbers);
 		const marks = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
 		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
-		const key = `${fontVersion()} ${width} ${defaultTab} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
+		const key = `${fontVersion()} ${width} ${defaultTab} ${decimalSymbol} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
-		const source = { data, width, defaultTab, label, isLast, showsMarks, object, fieldText };
+		const stops = { defaultTab, decimalSymbol };
+		const source = { data, width, ...stops, label, isLast, showsMarks, object, fieldText };
 		return { source, key };
 	}
 
@@ -265,6 +270,7 @@ export class Flow {
 		{ block, width, before, after, frame }: ParagraphEnds,
 	): LineBox[] {
 		const { look } = this.looks.paragraph(block);
+		const bars = look.tabs.filter(({ kind }) => kind === "bar").map(({ position }) => position);
 		const last = lines.length - 1;
 		const placed = lines[0]?.start === 0 ? 0 : 1;
 		return lines.map((line, at) => ({
@@ -276,6 +282,7 @@ export class Flow {
 			keepsNext: keepsNext(look, at + placed, last + placed),
 			startsPage: at + placed === 0 && look.pageBreakBefore,
 			columnWidth: width,
+			bars,
 			frame: frame && {
 				...frame,
 				...(at === 0 ? {} : { top: null, above: 0 }),

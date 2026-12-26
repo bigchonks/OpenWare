@@ -1,4 +1,4 @@
-import { createUniqueId, For, Show } from "solid-js";
+import { createUniqueId, For, type JSX, Show } from "solid-js";
 import "./radio-choices.css";
 
 /** A question of a dialog, as radio buttons one below another. */
@@ -9,6 +9,8 @@ export function RadioChoices<Choice extends string>(props: {
 	chosen: string;
 	/** Whether the question shows above them, as where a dialog has several. */
 	hasHeading?: boolean;
+	/** Draws how a choice looks, after its name. */
+	sampleOf?: (choice: Choice) => JSX.Element;
 	disabled?: boolean;
 	onChoose: (choice: Choice) => void;
 	/** Accepts the dialog on Enter, for one that does not do so itself. */
@@ -40,6 +42,7 @@ export function RadioChoices<Choice extends string>(props: {
 							onChange={() => props.onChoose(choice)}
 						/>
 						{label}
+						{props.sampleOf?.(choice)}
 					</label>
 				)}
 			</For>

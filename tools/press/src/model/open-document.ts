@@ -52,6 +52,8 @@ export interface OpenDocument {
 	readonly stories: readonly Story[];
 	/** How far apart the default tab stops are, in points. */
 	readonly defaultTab: number;
+	/** The character between whole numbers and decimals in its numbers. */
+	readonly decimalSymbol: string;
 	/** The objects of every text, in the order of the text. */
 	readonly drawings: readonly AnchoredDrawing[];
 	/** The paragraphs left out before the body of a part of a document, whose lists go on in it. */
@@ -242,8 +244,9 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const stories = [body, ...outside, ...noted, ...texts, ...remarks];
 	const defaultTab = readDefaultTab(settings);
 	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
+	const decimalSymbol = findChild(settings, "w:decimalSymbol")?.attributes["w:val"] || ".";
 	const own = { pack, main, looks, body, sections, notes, comments, stories, defaultTab, drawings };
-	return { ...own, evenDiffers, mirrorMargins };
+	return { ...own, evenDiffers, mirrorMargins, decimalSymbol };
 }
 
 const documents = new WeakMap<OfficePackage, OpenDocument>();

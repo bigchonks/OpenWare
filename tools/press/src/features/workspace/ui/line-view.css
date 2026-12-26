@@ -34,7 +34,13 @@
    margin box stands on the baseline, and a margin would draw the leader off it. */
 .line-view__text--led {
 	margin-block: 0;
-	border-block-end: 1px dotted currentColor;
+}
+
+/* The line that a bar tab stop draws through each line of its paragraph. */
+.line-view__bar {
+	position: absolute;
+	inset-block: 0;
+	border-inline-start: 1px solid;
 }
 
 .line-view__picture {
