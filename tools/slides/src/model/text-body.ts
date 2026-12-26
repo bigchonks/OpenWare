@@ -63,8 +63,8 @@ const FITS = ["a:noAutofit", "a:normAutofit", "a:spAutoFit"];
 /** How text lies in a shape or a table's cell, as attributes of a:bodyPr, some of which a:tcPr has too. */
 type TextAttributes = Readonly<Record<string, string | number | undefined>>;
 
-/** A table's cell with its text laid out another way. */
-function withCellAttributes(cell: XmlElement, given: TextAttributes): XmlElement {
+/** A table's cell with its text laid out another way. Attributes given undefined are taken out. */
+export function withCellAttributes(cell: XmlElement, given: TextAttributes): XmlElement {
 	const { attributes, children } = findChild(cell, "a:tcPr") ?? element("a:tcPr");
 	const others = childElements(cell).filter((each) => each.name !== "a:tcPr");
 	const end = others.filter((each) => each.name !== "a:extLst").length;

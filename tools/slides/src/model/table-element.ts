@@ -1,6 +1,6 @@
 import type { NewIdentity } from "./add-object.ts";
 import { frameElements } from "./object-frame.ts";
-import { type CellPosition, tableElementOf } from "./table.ts";
+import { tableElementOf } from "./table.ts";
 import { MEDIUM_STYLE_2 } from "./table-style.ts";
 import { emuOf } from "./units.ts";
 import {
@@ -17,8 +17,8 @@ import {
 
 const TABLE_URI = "http://schemas.openxmlformats.org/drawingml/2006/table";
 
-/** The narrowest that resizing a table makes a column, in EMU: its margins, and a little room for text. */
-const NARROWEST = emuOf(18);
+/** The narrowest that a table's column becomes, in points: its margins, and a little room for text. */
+export const NARROWEST_COLUMN = 18;
 
 /** A new table: where it lies, in points, and how high its rows are. */
 interface NewTable {
@@ -91,19 +91,37 @@ export function tableFrame(given: NewTable): XmlElement {
 	return withTable(frame, table);
 }
 
-/** A table's graphic frame with the rows, counting from 1, as high as `heights` gives for them in points. */
-export function withRowHeights(
-	frame: XmlElement,
-	heights: ReadonlyMap<CellPosition["row"], number>,
+/** Lengths in points by the number of a row or column, counting from 1. */
+export type LineLengths = ReadonlyMap<number, number>;
+
+/** The element that holds rows or columns, with those that `lengths` names as long as it gives. */
+function withLengths(
+	parent: XmlElement,
+	{ name, attribute }: { name: "a:tr" | "a:gridCol"; attribute: "h" | "w" },
+	lengths: LineLengths,
 ): XmlElement {
+	const lines = childrenNamed(parent, name);
+	const children = childElements(parent).map((child) => {
+		const length = lengths.get(lines.indexOf(child) + 1);
+		return length === undefined ? child : withAttribute(child, attribute, String(emuOf(length)));
+	});
+	return withChildren(parent, children);
+}
+
+/** A table's graphic frame with the rows that `heights` names as high as it gives. */
+export function withRowHeights(frame: XmlElement, heights: LineLengths): XmlElement {
 	const table = tableElementOf(frame);
 	if (table === undefined) return frame;
-	const rows = childrenNamed(table, "a:tr");
-	const children = childElements(table).map((child) => {
-		const height = heights.get(rows.indexOf(child) + 1);
-		return height === undefined ? child : withAttribute(child, "h", String(emuOf(height)));
-	});
-	return withTable(frame, withChildren(table, children));
+	return withTable(frame, withLengths(table, { name: "a:tr", attribute: "h" }, heights));
+}
+
+/** A table's graphic frame with the columns that `widths` names as wide as it gives. */
+export function withColumnWidths(frame: XmlElement, widths: LineLengths): XmlElement {
+	const table = tableElementOf(frame);
+	const grid = findChild(table, "a:tblGrid");
+	if (table === undefined || grid === undefined) return frame;
+	const changed = withLengths(grid, { name: "a:gridCol", attribute: "w" }, widths);
+	return withTable(frame, replaceElement(table, grid, changed));
 }
 
 /** A row or column with the attribute that holds its length made `scale` times as long, but no shorter than `least`. One without it stays as it is. */
@@ -127,7 +145,7 @@ export function withTableFilling(frame: XmlElement, before: XmlElement): XmlElem
 	const down = Number(to?.cy) / (total(heights) || 1);
 	const grid = findChild(table, "a:tblGrid");
 	const columns = childElements(grid).map((column) =>
-		scaled(column, "w", { scale: across, least: NARROWEST }),
+		scaled(column, "w", { scale: across, least: emuOf(NARROWEST_COLUMN) }),
 	);
 	const children = childElements(table).map((child) => {
 		if (child === grid) return withChildren(child, columns);

@@ -3,7 +3,13 @@ import { optionalFlag } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
 
 /** The task panes the side panel can hold. */
-type TaskPane = "format-shape" | "selection-pane" | "alt-text" | "accessibility" | "reading-order";
+type TaskPane =
+	| "format-shape"
+	| "format-table"
+	| "selection-pane"
+	| "alt-text"
+	| "accessibility"
+	| "reading-order";
 
 /** The sections that the Format Shape pane can be opened at. */
 export const PANE_SECTIONS = [
@@ -21,8 +27,13 @@ export const PANE_SECTIONS = [
 	"alt-text",
 ] as const;
 
-/** Those, and the section that the pane has for pictures alone. */
-export type PaneSectionName = (typeof PANE_SECTIONS)[number] | "crop";
+/** The sections of the Format Table pane, which has no pages. */
+const TABLE_SECTIONS = ["cell-size", "table-size", "cell-margins"] as const;
+
+/** The sections of the Format Shape pane, with the one that it has for pictures alone. */
+type ShapeSectionName = (typeof PANE_SECTIONS)[number] | "crop";
+
+export type PaneSectionName = ShapeSectionName | (typeof TABLE_SECTIONS)[number];
 
 /** The pages of sections that the Format Shape pane has, each with an icon tab, by the tab that holds them. */
 export const PANE_PAGES = {
@@ -36,8 +47,8 @@ export const PICTURE_PAGE = "picture";
 
 export type PanePage = (typeof PANE_PAGES)[PaneTab][number] | typeof PICTURE_PAGE;
 
-/** The page where the pane opens at each section. */
-const PAGE_OF: Readonly<Record<PaneSectionName, PanePage>> = {
+/** The page where the Format Shape pane opens at each of its sections. */
+const PAGE_OF: Readonly<Record<ShapeSectionName, PanePage>> = {
 	fill: "fill-line",
 	line: "fill-line",
 	shadow: "effects",
@@ -53,13 +64,16 @@ const PAGE_OF: Readonly<Record<PaneSectionName, PanePage>> = {
 	crop: PICTURE_PAGE,
 };
 
-/** The sections that are open until a person closes them: the first that each page has. */
-const FIRST_OPEN: readonly PaneSectionName[] = ["fill", "size", "text-box", "crop"];
+/** The first section of each page of the Format Shape pane. */
+const FIRST_SECTIONS: readonly ShapeSectionName[] = ["fill", "size", "text-box", "crop"];
+
+/** The sections that are open until a person closes them. */
+const FIRST_OPEN: readonly PaneSectionName[] = [...FIRST_SECTIONS, ...TABLE_SECTIONS];
 
 /** The task pane open in the side panel, or null while none is. */
 const [taskPane, setTaskPane] = createSignal<TaskPane | null>(null);
-/** The section opened last, where the pane opens when no other is asked for. */
-const [paneSection, setPaneSection] = createSignal<PaneSectionName>("fill");
+/** The section of the Format Shape pane opened last, where it opens when no other is asked for. */
+const [paneSection, setPaneSection] = createSignal<ShapeSectionName>("fill");
 /** The section the pane was opened at, which then takes the focus, or null once a person chose a page. It tells of each opening, also at the same section. */
 const [askedSection, setAskedSection] = createSignal<PaneSectionName | null>(null, {
 	equals: false,
@@ -77,16 +91,20 @@ export function tabOfPage(page: PanePage): PaneTab {
 	return pages.includes(page) ? "text-options" : "shape-options";
 }
 
+function isShapeSection(section: PaneSectionName): section is ShapeSectionName {
+	return section in PAGE_OF;
+}
+
 export function isSectionOpen(section: PaneSectionName): boolean {
 	return openSections().has(section);
 }
 
-/** Opens a section of the Format Shape pane that is closed, or closes it. */
+/** Opens a section of a task pane that is closed, or closes it. */
 export function toggleSection(section: PaneSectionName): void {
 	const open = new Set(openSections());
 	if (!open.delete(section)) {
 		open.add(section);
-		setPaneSection(section);
+		if (isShapeSection(section)) setPaneSection(section);
 	}
 	setOpenSections(open);
 }
@@ -96,7 +114,7 @@ export function choosePage(page: PanePage): void {
 	batch(() => {
 		setAskedSection(null);
 		setPanePage(page);
-		const first = FIRST_OPEN.find((section) => PAGE_OF[section] === page);
+		const first = FIRST_SECTIONS.find((section) => PAGE_OF[section] === page);
 		if (first !== undefined) setPaneSection(first);
 	});
 }
@@ -105,8 +123,10 @@ export function choosePage(page: PanePage): void {
 export function openTaskPane(pane: TaskPane, section?: PaneSectionName): void {
 	batch(() => {
 		if (section !== undefined) {
-			setPaneSection(section);
-			setPanePage(PAGE_OF[section]);
+			if (isShapeSection(section)) {
+				setPaneSection(section);
+				setPanePage(PAGE_OF[section]);
+			}
 			setOpenSections((open) => new Set([...open, section]));
 			setAskedSection(section);
 		}

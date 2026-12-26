@@ -91,6 +91,13 @@ import {
 } from "../features/slide-size/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertSymbolDialog, symbolDialog } from "../features/symbols/index.ts";
+import {
+	ALIGNMENT_NAMES,
+	ANCHOR_NAMES,
+	CELL_MARGINS,
+	cellLayoutShown,
+	MARGIN_NAMES,
+} from "../features/table-cells/index.ts";
 import { hasOption, STYLE_OPTIONS } from "../features/table-design/index.ts";
 import { splitDialog, USUAL_SPLIT } from "../features/table-layout/index.ts";
 import { NEW_TABLE, TableSizeDialog, tableDialog } from "../features/tables/index.ts";
@@ -98,7 +105,6 @@ import { focusText } from "../features/text/index.ts";
 import { LETTER_CASES } from "../features/text-case/index.ts";
 import {
 	columnsDialog,
-	DIRECTION_NAMES,
 	TextLayoutDialogs,
 	tabsDialog,
 	textLayoutShown,
@@ -145,9 +151,11 @@ import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
-import { type PaneSectionName, taskPane } from "../model/task-pane.ts";
+import { openTaskPane, type PaneSectionName, taskPane } from "../model/task-pane.ts";
+import { DIRECTION_NAMES } from "../model/text-direction.ts";
 import { type View, view } from "../model/view.ts";
 import { shownParts } from "../model/window-parts.ts";
+import { lengthUnit } from "../shared/length-unit.ts";
 import type { Swatch } from "../shared/ui/swatch-grid.tsx";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
@@ -1447,6 +1455,70 @@ function cellActions(host: Host, isDisabled: (command: string) => boolean) {
 	};
 }
 
+/** Opens the Format Table pane. */
+const formatTableAction = (): MenuAction => ({
+	label: t("format-table.title"),
+	run: () => openTaskPane("format-table", "cell-size"),
+});
+
+/** The margins that a choice of Cell Margins gives, as its item tells them in the unit that lengths show in. */
+function marginLabel(name: (typeof MARGIN_NAMES)[number]): string {
+	const { name: unit, points } = lengthUnit(navigator.language);
+	const shown = (margin: number) => String(Math.round((margin / points) * 100) / 100);
+	const { left, top } = CELL_MARGINS[name];
+	return t(`table.margins-${name}`, {
+		across: shown(left),
+		down: shown(top),
+		unit: t(`unit.${unit}`),
+	});
+}
+
+/** The ways to set how the text of the selected cells lies in them, as the Table menu shows them. */
+function cellTextMenus({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const shown = cellLayoutShown();
+	const choice = (label: string, checked: boolean, command: string, args: Arguments) => ({
+		label,
+		checked,
+		isChoice: true,
+		run: () => runCommand(session, command, args),
+	});
+	const across = ALIGNMENT_NAMES.map((align) =>
+		choice(t(`table.align-${align}`), shown.align === align, "table.align-text", { align }),
+	);
+	const down = ANCHOR_NAMES.map((align) =>
+		choice(t(`table.align-${align}`), shown.vertical === align, "table.align-vertical", { align }),
+	);
+	const directions = DIRECTION_NAMES.map((direction) =>
+		choice(t(`text-layout.${direction}`), shown.direction === direction, "table.text-direction", {
+			direction,
+		}),
+	);
+	const margins = MARGIN_NAMES.map((name) =>
+		choice(marginLabel(name), shown.marginChoice === name, "table.cell-margins", { margins: name }),
+	);
+	const custom: MenuAction = {
+		label: t("table.custom-margins"),
+		run: () => openTaskPane("format-table", "cell-margins"),
+	};
+	return [
+		{
+			label: t("table.align"),
+			disabled: isDisabled("table.align-text"),
+			items: [...across, ...down],
+		},
+		{
+			label: t("text-layout.direction"),
+			disabled: isDisabled("table.text-direction"),
+			items: directions,
+		},
+		{
+			label: t("format-table.cell-margins"),
+			disabled: isDisabled("table.cell-margins"),
+			items: [...margins, custom],
+		},
+	];
+}
+
 /** What a right-click on a table's cell offers besides what one on any text does. */
 function cellContextMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const cells = cellActions(host, isDisabled);
@@ -1457,7 +1529,7 @@ function cellContextMenu(host: Host, isDisabled: (command: string) => boolean): 
 		cells.merge,
 		cells.split,
 		cells.select,
-		unavailable(t("table.format")),
+		formatTableAction(),
 	];
 }
 
@@ -1474,6 +1546,9 @@ function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEn
 		},
 		cells.merge,
 		cells.split,
+		{ label: t("table.distribute-rows"), ...action("table.distribute-rows") },
+		{ label: t("table.distribute-columns"), ...action("table.distribute-columns") },
+		...cellTextMenus(host, isDisabled),
 		{
 			label: t("table.style-options"),
 			items: STYLE_OPTIONS.map((option) => ({
@@ -1482,6 +1557,7 @@ function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEn
 				...action(`table.${option.name}`),
 			})),
 		},
+		formatTableAction(),
 	];
 }
 

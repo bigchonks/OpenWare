@@ -15,21 +15,13 @@ import { withTabStops } from "../../model/paragraph-properties.ts";
 import { MOST_TABS, type TabStop } from "../../model/tab-stops.ts";
 import { type DrawnText, MOST_COLUMNS, type TextFit } from "../../model/text.ts";
 import { withTextAttributes, withTextFit } from "../../model/text-body.ts";
+import { commonDirection, DIRECTION_NAMES, TEXT_DIRECTIONS } from "../../model/text-direction.ts";
+import { givenMargins } from "../../model/text-margins.ts";
 import { emuOf } from "../../model/units.ts";
 import { element, withAttribute, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
 import { changedStops, type StopChange } from "./logic/changed-stops.ts";
-
-/** What a:bodyPr calls the directions of text. */
-const DIRECTIONS = {
-	horizontal: "horz",
-	"rotate-90": "vert",
-	"rotate-270": "vert270",
-	stacked: "wordArtVert",
-} as const;
-
-type Direction = keyof typeof DIRECTIONS;
 
 /** The element of a:bodyPr that each way to fit text to its object is, and what it does. */
 const AUTOFITS = {
@@ -52,12 +44,10 @@ export interface NamedStop {
 }
 
 /** What each choice takes, in the order that the interface lists them. */
-export const DIRECTION_NAMES = Object.keys(DIRECTIONS) as Direction[];
 export const AUTOFIT_NAMES = Object.keys(AUTOFITS) as Autofit[];
 export const ALIGNMENT_NAMES = Object.keys(ALIGNMENTS) as StopAlignment[];
-export const SIDES = ["left", "right", "top", "bottom"] as const;
 
-/** The largest margin and space between columns, and the furthest tab stop, in points. */
+/** The largest space between columns, and the furthest tab stop, in points. */
 export const MOST_SPACE = 1584;
 export const MOST_TAB = 4032;
 /** The nearest that the default tab stops are to each other, in points. */
@@ -94,7 +84,7 @@ function checkGiven(values: readonly unknown[], problem: Parameters<typeof t>[0]
 }
 
 function setDirection(args: Arguments): void {
-	const vert = DIRECTIONS[givenChoice(args, "direction", DIRECTION_NAMES)];
+	const vert = TEXT_DIRECTIONS[givenChoice(args, "direction", DIRECTION_NAMES)];
 	const objects = textObjects().map((object) => ({ object }));
 	changeObjects(objects, (shape) => withTextAttributes(shape, { vert }));
 }
@@ -105,8 +95,8 @@ function setAutofit(args: Arguments): void {
 }
 
 function setMargins(args: Arguments): void {
-	const [left, right, top, bottom] = SIDES.map((side) =>
-		pointsGiven(args, side, t(`text-layout.${side}-margin`)),
+	const { left, right, top, bottom } = givenMargins(args, (side) =>
+		t(`text-layout.${side}-margin`),
 	);
 	checkGiven([left, right, top, bottom], "problem.margins");
 	const insets = {
@@ -246,10 +236,9 @@ export const tabsDialog = commandDialog();
 export function textLayoutShown() {
 	const texts = textShapes().flatMap(({ text }) => (text === null ? [] : [text]));
 	const shared = <Value>(read: (text: DrawnText) => Value) => commonValue(texts.map(read));
-	const direction = commonValue(textObjects().map(({ text }) => text?.direction));
 	const fit = shared((text) => text.fit);
 	return {
-		direction: DIRECTION_NAMES.find((name) => DIRECTIONS[name] === direction),
+		direction: commonDirection(textObjects()),
 		autofit: AUTOFIT_NAMES.find((name) => AUTOFITS[name].fit === fit),
 		columns: shared((text) => text.columns),
 		columnSpacing: shared((text) => text.columnSpacing),

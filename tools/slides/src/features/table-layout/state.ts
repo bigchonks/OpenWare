@@ -1,4 +1,5 @@
 import { batch } from "solid-js";
+import { actedCells, actedRegion, hasNoGrid } from "../../model/acted-cells.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { commandDialog } from "../../model/command-dialog.ts";
 import {
@@ -8,13 +9,7 @@ import {
 	documentPackage,
 	objectSelection,
 } from "../../model/document.ts";
-import {
-	cellsIn,
-	mergeCells,
-	regionAround,
-	splitCell,
-	wholeRegion,
-} from "../../model/grid-cells.ts";
+import { cellsIn, mergeCells, splitCell, wholeRegion } from "../../model/grid-cells.ts";
 import { insertLines, removeLines } from "../../model/grid-lines.ts";
 import {
 	editedCell,
@@ -27,7 +22,7 @@ import {
 import { readPart, withPart } from "../../model/package.ts";
 import type { ObjectSelection } from "../../model/place.ts";
 import { removeSelectedObjects } from "../../model/remove-objects.ts";
-import type { CellPosition, DrawnCell } from "../../model/table.ts";
+import type { CellPosition } from "../../model/table.ts";
 import { cellAt } from "../../model/table-cells.ts";
 import {
 	type GridAxis,
@@ -45,21 +40,6 @@ export const USUAL_SPLIT: TableSize = { columns: 2, rows: 1 };
 
 /** The Split Cells dialog, which runs table.split-cells. */
 export const splitDialog = commandDialog();
-
-// What the commands act on
-
-/** The selected cells, or else the one that holds the text cursor; none while the table is selected as an object. */
-function actedCells(): readonly DrawnCell[] {
-	const [selected, cursor] = [selectedCells(), editedCell()];
-	if (selected.length > 0) return selected;
-	return cursor === undefined ? [] : [cursor];
-}
-
-/** The rows and columns of the cells that the commands act on, or undefined when there are none. */
-function actedRegion(grid: TableGrid): GridRegion | undefined {
-	const sources = new Set(actedCells().map(({ source }) => source));
-	return regionAround(grid.cells.filter(({ source }) => sources.has(source)));
-}
 
 // What is selected afterwards
 
@@ -186,12 +166,6 @@ function splitSelected(args: Arguments): void {
 		);
 		return { grid, selection: splitSelection(before, grid) };
 	});
-}
-
-/** Whether no table that has cells is edited or selected alone. */
-function hasNoGrid(): boolean {
-	const table = onlyTable()?.table;
-	return !table || table.rows.length === 0 || table.columns.length === 0;
 }
 
 /** A command that adds rows or columns, also to a table that is selected as an object. */

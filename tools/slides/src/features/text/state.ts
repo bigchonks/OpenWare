@@ -25,7 +25,7 @@ import type { DrawnObject } from "../../model/objects.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
 import { type DrawnSlide, readPresentation } from "../../model/presentation.ts";
 import { onSlide } from "../../model/slide-command.ts";
-import type { DrawnTable } from "../../model/table.ts";
+import type { DrawnCell, DrawnTable } from "../../model/table.ts";
 import { cellObject, shownCells } from "../../model/table-cells.ts";
 import { withRowHeights } from "../../model/table-element.ts";
 import { type DrawnText, plainText } from "../../model/text.ts";
@@ -35,6 +35,7 @@ import { isStacked } from "../../model/text-direction.ts";
 import { layOutInBox, lineLength } from "../../model/text-in-box.ts";
 import { layOutText } from "../../model/text-layout.ts";
 import { type TextLine, textLines } from "../../model/text-lines.ts";
+import { MARGIN_SIDES } from "../../model/text-margins.ts";
 import { typeText } from "../../model/type-text.ts";
 import { element, findChild, replaceElement, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
@@ -125,19 +126,44 @@ async function fittedFrame(object: DrawnObject, text: DrawnText): Promise<Frame>
 	return { left: left - (room.width - width) * share, top, ...room };
 }
 
-/** The sizes of a slide's objects by the elements of their texts. */
-type TextFrames = ReadonlyMap<XmlElement | undefined, Pick<Frame, "width" | "height">>;
+/** The objects and cells of a slide that hold text, by the elements of their texts. */
+type TextFrames = ReadonlyMap<XmlElement | undefined, DrawnObject>;
 
-/** The texts of a slide's objects and the sizes they are in. */
+/** What holds each text of a slide. */
 function textFrames(slide: DrawnSlide | undefined): TextFrames {
 	const holders = everyObject(slide?.objects ?? []).flatMap(textHolders);
 	return new Map(holders.map((holder) => [ownTextBody(holder.source), holder]));
 }
 
-/** Whether an object, or a table's cell, has the text and the size that it had `before`. */
-function isAsBefore({ source, width, height }: DrawnObject, before: TextFrames): boolean {
-	const frame = before.get(ownTextBody(source));
-	return frame?.width === width && frame.height === height;
+/** Whether two texts lie the same way within their margins, which a cell tells apart from its text. */
+function liesAlike(one: DrawnText | null, other: DrawnText | null): boolean {
+	const isSameWay = one?.direction === other?.direction;
+	return isSameWay && MARGIN_SIDES.every((side) => one?.margins[side] === other?.margins[side]);
+}
+
+/** Whether an object, or a table's cell, has the text and the room for it that it had `before`. */
+function isAsBefore({ source, width, height, text }: DrawnObject, before: TextFrames): boolean {
+	const holder = before.get(ownTextBody(source));
+	if (holder?.width !== width || holder.height !== height) return false;
+	return liesAlike(holder.text, text);
+}
+
+/** What the sum of some line heights may be off by, in points, as computers add them. */
+const SUM_ERROR = 0.001;
+
+/** The height of the text of a table's cell: that of its lines, or of a letter where they do not run across. */
+async function cellTextHeight(object: DrawnObject, text: DrawnText): Promise<number> {
+	if (text.direction !== "horz") {
+		return Math.max(0, ...text.paragraphs.map(({ end }) => end.size * text.scale));
+	}
+	const { height } = await roomFor(object, text);
+	return height - text.margins.top - text.margins.bottom;
+}
+
+/** The least height of a table's cell: its text in whole points, as the rows of a new table are high, and its margins. */
+async function leastHeight(object: DrawnObject, { text }: DrawnCell): Promise<number> {
+	const height = Math.ceil((await cellTextHeight(object, text)) - SUM_ERROR);
+	return height + text.margins.top + text.margins.bottom;
 }
 
 /** The heights, by row, of the rows of a table that are lower than what their cells hold now takes. */
@@ -147,13 +173,13 @@ async function neededHeights(
 	before: TextFrames,
 ): Promise<ReadonlyMap<number, number>> {
 	const heights = new Map<number, number>();
-	const cells = shownCells(table).filter((cell) => {
-		const isLevel = cell.rowSpan === 1 && cell.text.direction === "horz";
-		return isLevel && !isAsBefore(cellObject(object, cell), before);
-	});
+	const cells = shownCells(table).filter(
+		(cell) => cell.rowSpan === 1 && !isAsBefore(cellObject(object, cell), before),
+	);
 	for (const cell of cells) {
-		const { height } = await roomFor(cellObject(object, cell), cell.text);
-		if (height > Math.max(cell.height, heights.get(cell.row) ?? 0)) heights.set(cell.row, height);
+		const height = await leastHeight(cellObject(object, cell), cell);
+		if (height > Math.max(cell.height + SUM_ERROR, heights.get(cell.row) ?? 0))
+			heights.set(cell.row, height);
 	}
 	return heights;
 }

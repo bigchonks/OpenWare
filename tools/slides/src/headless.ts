@@ -56,6 +56,7 @@ import {
 import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { recentSymbols, resetSymbols, commands as symbols } from "./features/symbols/state.ts";
+import { commands as tableCells } from "./features/table-cells/state.ts";
 import { commands as tableDesign } from "./features/table-design/state.ts";
 import { commands as tableLayout } from "./features/table-layout/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
@@ -174,6 +175,7 @@ const COMMANDS = new Map<string, Command>(
 		...pictureStyles,
 		...tables,
 		...tableLayout,
+		...tableCells,
 		...tableDesign,
 		...altText,
 		...accessibilityCommands({

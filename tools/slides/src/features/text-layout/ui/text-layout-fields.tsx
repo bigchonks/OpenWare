@@ -1,20 +1,14 @@
 import { For } from "solid-js";
 import { runCommand, type Session } from "../../../model/session.ts";
+import { DIRECTION_NAMES } from "../../../model/text-direction.ts";
+import { MARGIN_SIDES, type MarginSide, MOST_MARGIN } from "../../../model/text-margins.ts";
 import { lengthUnit } from "../../../shared/length-unit.ts";
 import { CheckField } from "../../../shared/ui/check-field.tsx";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { RadioGroup } from "../../../shared/ui/radio-group.tsx";
 import { t } from "../../../text.ts";
-import {
-	AUTOFIT_NAMES,
-	type Autofit,
-	columnsDialog,
-	DIRECTION_NAMES,
-	MOST_SPACE,
-	SIDES,
-	textLayoutShown,
-} from "../state.ts";
+import { AUTOFIT_NAMES, type Autofit, columnsDialog, textLayoutShown } from "../state.ts";
 import "./text-layout-fields.css";
 
 /** What the Format Shape pane's Text Box section sets besides where the text sits: its direction, fit, margins, wrapping and columns. */
@@ -23,11 +17,11 @@ export function TextLayoutFields(props: {
 	isDisabled: (command: string) => boolean;
 }) {
 	const isShapeless = () => props.isDisabled("text.margins");
-	const margin = (side: (typeof SIDES)[number]) => (
+	const margin = (side: MarginSide) => (
 		<NumberField
 			label={t(`text-layout.${side}-margin`)}
 			value={textLayoutShown().margins[side] ?? null}
-			most={MOST_SPACE}
+			most={MOST_MARGIN}
 			unit={lengthUnit(navigator.language)}
 			disabled={isShapeless()}
 			onCommit={(length) =>
@@ -51,7 +45,7 @@ export function TextLayoutFields(props: {
 				disabled={isShapeless()}
 				onChange={(mode) => runCommand(props.session, "text.autofit", { mode })}
 			/>
-			<For each={SIDES}>{margin}</For>
+			<For each={MARGIN_SIDES}>{margin}</For>
 			<CheckField
 				label={t("text-layout.wrap")}
 				checked={isShapeless() ? false : (textLayoutShown().wraps ?? null)}

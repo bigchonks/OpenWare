@@ -1,3 +1,27 @@
+import { commonValue } from "../shared/common-value.ts";
+import type { DrawnText } from "./text.ts";
+
+/** What files call the directions of text that the interface offers. */
+export const TEXT_DIRECTIONS = {
+	horizontal: "horz",
+	"rotate-90": "vert",
+	"rotate-270": "vert270",
+	stacked: "wordArtVert",
+} as const;
+
+export type TextDirection = keyof typeof TEXT_DIRECTIONS;
+
+/** Those directions, in the order that menus list them. */
+export const DIRECTION_NAMES = Object.keys(TEXT_DIRECTIONS) as TextDirection[];
+
+/** The direction that the texts of objects or cells share, or undefined where they differ or it is one that the interface does not offer. */
+export function commonDirection(
+	holders: readonly { readonly text: DrawnText | null }[],
+): TextDirection | undefined {
+	const direction = commonValue(holders.map(({ text }) => text?.direction));
+	return DIRECTION_NAMES.find((name) => TEXT_DIRECTIONS[name] === direction);
+}
+
 /** The directions of text whose lines run down the object, or up it. */
 const TURNED: ReadonlySet<string> = new Set(["vert", "eaVert", "vert270"]);
 

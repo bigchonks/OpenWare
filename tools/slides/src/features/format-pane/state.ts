@@ -7,19 +7,19 @@ import {
 	SLIDE_REACH,
 	slideCoordinate,
 } from "../../model/arguments.ts";
-import { isAspectLocked, lockAspect } from "../../model/aspect-lock.ts";
+import { isAspectLocked } from "../../model/aspect-lock.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { presentation } from "../../model/document.ts";
 import { moveObjects, movingObjects } from "../../model/move-objects.ts";
 import { selectedObjects } from "../../model/object-selection.ts";
-import type { DrawnObject } from "../../model/objects.ts";
 import { placeOnSlide } from "../../model/place-on-slide.ts";
-import { LONGEST_SIDE, type ResizedPlace, resizeAndWrap } from "../../model/resize-objects.ts";
+import { LONGEST_SIDE } from "../../model/resize-objects.ts";
+import { givenSides, sizeObjects } from "../../model/size-objects.ts";
+import { type GivenSize, sizedSides } from "../../model/sized-sides.ts";
 import { openTaskPane, PANE_SECTIONS, paneSection } from "../../model/task-pane.ts";
 import { turningObjects, turnObjects } from "../../model/turn-objects.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
-import { type GivenSize, type Sides, sizedSides } from "./logic/sized-sides.ts";
 
 /** The points of the slide that a position is measured from. */
 const ORIGINS = ["top-left", "centre"] as const;
@@ -52,13 +52,6 @@ export function sizeShown() {
 
 /** The size that a command is given. Throws when a part of it is none that an object can have. */
 function givenSize(args: Arguments): GivenSize {
-	const side = (name: "width" | "height") =>
-		optionalNumberFrom(args, name, {
-			label: t(`format-shape.${name}`),
-			least: 0,
-			most: LONGEST_SIDE,
-			problem: "problem.range-points",
-		});
 	const scale = (name: "scaleWidth" | "scaleHeight", label: string) =>
 		optionalNumberFrom(args, name, {
 			label,
@@ -67,8 +60,7 @@ function givenSize(args: Arguments): GivenSize {
 			problem: "problem.range",
 		});
 	return {
-		width: side("width"),
-		height: side("height"),
+		...givenSides(args),
 		scaleWidth: scale("scaleWidth", t("format-shape.scale-width")),
 		scaleHeight: scale("scaleHeight", t("format-shape.scale-height")),
 	};
@@ -78,36 +70,14 @@ function givenRotation(args: Arguments): number | undefined {
 	return args.rotation === undefined ? undefined : finiteNumber(args, "rotation");
 }
 
-/** Throws when a side is longer than an object can be, as one that follows the other in a locked aspect ratio may become. */
-function checkSides({ width, height }: Sides): void {
-	for (const [name, side] of [["width", width] as const, ["height", height] as const]) {
-		if (side <= LONGEST_SIDE) continue;
-		const range = { name: t(`format-shape.${name}`), least: 0, most: LONGEST_SIDE };
-		throw new Error(t("problem.range-points", range));
-	}
-}
-
-/** Where an object lies once it is given a size: its top left corner stays, before it is turned. */
-function sizedPlace(object: DrawnObject, size: GivenSize, isLocked: boolean): ResizedPlace {
-	const place = placeOnSlide(object);
-	const sides = sizedSides(place, size, isLocked);
-	checkSides(sides);
-	return { ...place, ...sides, flipsH: false, flipsV: false };
-}
-
 function setSize(args: Arguments): void {
 	const [size, rotation] = [givenSize(args), givenRotation(args)];
 	const lock = optionalFlag(args, "lockAspectRatio");
 	if ([...Object.values(size), rotation, lock].every((each) => each === undefined)) {
 		throw new Error(t("problem.object-size"));
 	}
-	const places = movingObjects().map((object) => {
-		return [object, sizedPlace(object, size, lock ?? isAspectLocked(object))] as const;
-	});
 	batch(() => {
-		resizeAndWrap(new Map(places));
-		// Each asks for the objects anew, as the change before made new ones.
-		if (lock !== undefined) lockAspect(movingObjects(), lock);
+		sizeObjects(movingObjects, { size, lock });
 		if (rotation !== undefined) turnObjects((object) => rotation - object.rotation);
 	});
 }

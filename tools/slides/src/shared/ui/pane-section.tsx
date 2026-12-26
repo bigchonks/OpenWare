@@ -3,7 +3,7 @@ import { type JSX, Show } from "solid-js";
 import { isSectionOpen, type PaneSectionName, toggleSection } from "../../model/task-pane.ts";
 import "./pane-section.css";
 
-/** A section of the Format Shape pane, whose title opens and closes it. One that is disabled stays closed. */
+/** A section of a task pane, whose title opens and closes it. One that is disabled stays closed. */
 export function PaneSection(props: {
 	name: PaneSectionName;
 	title: string;

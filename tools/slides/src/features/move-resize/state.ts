@@ -10,10 +10,10 @@ import { findObject, selectedObjects, selectObjects } from "../../model/object-s
 import type { DrawnObject } from "../../model/objects.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
 import { LONGEST_SIDE, type ResizedPlace, resizeAndWrap } from "../../model/resize-objects.ts";
+import { inProportion } from "../../model/sized-sides.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { centreOf, type Point, turnPoint } from "../../model/turn-point.ts";
 import { boundsOf } from "../../shared/bounds-of.ts";
-import { inProportion } from "../../shared/in-proportion.ts";
 import { evenSize } from "./logic/even-size.ts";
 import { type Handle, handleSides, type Sides } from "./logic/handle-sides.ts";
 import { sidePlace } from "./logic/side-place.ts";
