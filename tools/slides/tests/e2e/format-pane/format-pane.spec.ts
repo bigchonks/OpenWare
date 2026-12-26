@@ -67,7 +67,7 @@ test("moves between the tabs with the keyboard, and opens from an object's menu"
 	await item(tool, "Format Shape").click();
 	await tab(tool, "Fill & Line").press("ArrowRight");
 	await expect(tab(tool, "Effects")).toBeFocused();
-	await expect(button(tool, "Shadow")).toBeDisabled();
+	await expect(button(tool, "3-D Format")).toBeDisabled();
 	await tab(tool, "Shape Options").press("ArrowRight");
 	await expect(tab(tool, "Text Options")).toBeFocused();
 	await tab(tool, "Text Box").click();

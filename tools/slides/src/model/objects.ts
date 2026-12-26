@@ -27,6 +27,7 @@ import {
 } from "./read-transform.ts";
 import { type DrawnTable, readTable } from "./table.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
+import { type DrawnEffects, effectsOfObject } from "./visual-effects.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -53,6 +54,7 @@ export interface DrawnObject extends Frame, Turn {
 	readonly hidden: boolean;
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
+	readonly effects: DrawnEffects;
 	readonly text: DrawnText | null;
 	readonly children: readonly DrawnObject[];
 	/** What a table holds; null for any other object. */
@@ -247,6 +249,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		hidden: booleanAttribute(identity, "hidden") ?? false,
 		fill: readFill(followed, sheet),
 		line: lineOf(followed, sheet),
+		effects: effectsOfObject(followed, sheet.context),
 		text: textOf(followed, placeholder, sheet),
 		children: members.map((member) => readObject(member, sheet, inside)),
 		table: kind === "table" ? tableOf(shape, sheet) : null,

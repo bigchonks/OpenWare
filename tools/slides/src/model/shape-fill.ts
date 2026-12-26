@@ -23,13 +23,16 @@ const ORDER = ["a:xfrm", "a:custGeom", "a:prstGeom", ...LOOK_ELEMENTS, "a:extLst
 /** What p:sp may hold, in that order. */
 const SHAPE_ORDER = ["p:nvSpPr", "p:spPr", "p:style", "p:txBody", "p:extLst"];
 
-/** An object's element with elements of its p:spPr put in place of others there. */
+/** The elements that say how an object is drawn: a group's, and any other's. */
+const PROPERTIES: readonly string[] = ["p:spPr", "p:grpSpPr"];
+
+/** An object's element with elements of its p:spPr, or a group's p:grpSpPr, put in place of others there. */
 function withProperties(
 	object: XmlElement,
 	change: Pick<OrderedElements, "replaced" | "added">,
 ): XmlElement {
 	const children = childElements(object).map((each) =>
-		each.name === "p:spPr" ? withElements(each, { order: ORDER, ...change }) : each,
+		PROPERTIES.includes(each.name) ? withElements(each, { order: ORDER, ...change }) : each,
 	);
 	return withChildren(object, children);
 }
@@ -58,6 +61,11 @@ export function withBackgroundFill(shape: XmlElement): XmlElement {
 /** An object's element with an a:ln as its outline. */
 export function withOutline(object: XmlElement, line: XmlElement): XmlElement {
 	return withProperties(object, { replaced: ["a:ln"], added: [line] });
+}
+
+/** An object's element with an a:effectLst as its effects, in place of those of its style. */
+export function withEffects(object: XmlElement, effects: XmlElement): XmlElement {
+	return withProperties(object, { replaced: ["a:effectLst", "a:effectDag"], added: [effects] });
 }
 
 /** A shape's p:sp that looks as the p:style given says, without a fill, outline or effects of its own. */

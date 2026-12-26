@@ -43,6 +43,7 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 			source: undefined,
 			colourElement: undefined,
 		},
+		effects: { list: undefined, shadow: null, reflection: null, glow: null, softEdge: 0 },
 		text: null,
 		children: [],
 		table: null,

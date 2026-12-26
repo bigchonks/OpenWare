@@ -1,0 +1,35 @@
+/* What an object casts below itself. It takes no clicks and is not read out. */
+.object-copy {
+	position: absolute;
+	pointer-events: none;
+}
+
+.object-copy * {
+	pointer-events: none;
+}
+
+.object-copy__cast {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* Holds the filter that draws the shadow. In the flow, it would take a line and push the shadow down. */
+.object-copy__filter {
+	position: absolute;
+	inline-size: 0;
+	block-size: 0;
+}
+
+/* A mask shows nothing outside of its box, so this one leaves room for what stands out of the object's frame. */
+.object-copy__faded {
+	position: absolute;
+	inset: calc(-1 * var(--room));
+	padding: var(--room);
+}
+
+.object-copy__content {
+	position: relative;
+	inline-size: 100%;
+	block-size: 100%;
+	transform-origin: 0 0;
+}

@@ -1,12 +1,14 @@
-import { Index, type JSX, Show } from "solid-js";
+import { createUniqueId, Index, type JSX, Show } from "solid-js";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
 import { editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
+import { EffectFilter } from "../../../shared/ui/effect-filter.tsx";
 import { linkMark } from "../logic/link-mark.ts";
 import { BackgroundFill } from "./background-fill.tsx";
+import { ObjectCopy } from "./object-copy.tsx";
 import { ObjectShape } from "./object-shape.tsx";
 import { ObjectText } from "./object-text.tsx";
 import { TableView } from "./table-view.tsx";
@@ -73,12 +75,7 @@ function ObjectContent(props: {
 	);
 }
 
-/**
- * An object of a slide in its place, at one pixel per point. `background` is the slide's, and `groups`
- * are the groups holding the object, from the innermost out. With `editing`, as in the slide editor, it can be selected and its text edited, and
- * an empty placeholder shows its prompt until then.
- */
-export function ObjectView(props: {
+interface ViewProps {
 	object: DrawnObject;
 	background: DrawnFill;
 	editing: boolean;
@@ -87,56 +84,108 @@ export function ObjectView(props: {
 	offers?: ((object: DrawnObject) => JSX.Element) | undefined;
 	/** Tells how opaque the show draws an object now. */
 	opacitiesOf?: ((object: DrawnObject) => Opacities) | undefined;
-}) {
-	const opacities = () => props.opacitiesOf?.(props.object);
-	const groups = () => props.groups ?? [];
+}
+
+/** What an object shows in its frame: its own content, or the objects of a group. */
+function ObjectBody(props: ViewProps & { groups: readonly DrawnObject[] }) {
 	const isEdited = () => props.editing && editedObject()?.name === props.object.name;
-	const ownPrompt = () => (props.editing ? promptOf(props.object) : null);
-	const prompt = () => (isEdited() ? undefined : (ownPrompt() ?? undefined));
+	const prompt = () =>
+		props.editing && !isEdited() ? (promptOf(props.object) ?? undefined) : undefined;
+	return (
+		<Show
+			when={props.object.kind === "group"}
+			fallback={
+				<ObjectContent
+					object={props.object}
+					background={props.background}
+					groups={props.groups}
+					prompt={prompt()}
+					editing={props.editing}
+					isEdited={isEdited()}
+					paragraphOpacities={props.opacitiesOf?.(props.object).paragraphs}
+				/>
+			}
+		>
+			<Index each={props.object.children}>
+				{(child) => (
+					<ObjectView
+						object={child()}
+						background={props.background}
+						editing={props.editing}
+						groups={[props.object, ...props.groups]}
+						offers={props.offers}
+						opacitiesOf={props.opacitiesOf}
+					/>
+				)}
+			</Index>
+		</Show>
+	);
+}
+
+/** Whether an object has effects that change how it is drawn itself, not only what it casts. */
+function isFiltered({ effects }: DrawnObject): boolean {
+	const { shadow, glow, softEdge } = effects;
+	return (shadow?.isInner ?? false) || glow !== null || softEdge > 0;
+}
+
+/**
+ * An object of a slide in its place, at one pixel per point, over the shadow and the reflection it
+ * casts. `background` is the slide's, and `groups` are the groups holding the object, from the
+ * innermost out. With `editing`, as in the slide editor, it can be selected and its text edited, and
+ * an empty placeholder shows its prompt until then.
+ */
+export function ObjectView(props: ViewProps) {
+	const filter = createUniqueId();
+	const groups = () => props.groups ?? [];
+	const isEmpty = () => props.editing && promptOf(props.object) !== null;
+	const turn = () => [props.object, ...groups()].reduce((sum, { rotation }) => sum + rotation, 0);
+	const place = (): JSX.CSSProperties => ({
+		...objectPlace(props.object, groups()[0]),
+		...opacityStyle(props.opacitiesOf?.(props.object).object),
+	});
 	return (
 		<Show when={!props.object.hidden}>
+			<ObjectCopy
+				object={props.object}
+				turn={turn()}
+				place={place()}
+				content={() => (
+					<ObjectBody
+						object={props.object}
+						background={props.background}
+						editing={false}
+						groups={groups()}
+						opacitiesOf={props.opacitiesOf}
+					/>
+				)}
+			/>
 			<fieldset
 				class="object-view"
 				classList={{
-					"object-view--empty": ownPrompt() !== null,
+					"object-view--empty": isEmpty(),
 					"object-view--line": props.object.kind === "connector",
 				}}
 				aria-label={props.object.name}
 				data-object={props.editing ? props.object.name : undefined}
 				{...linkMark(linkOf(props.object), () => "")}
 				style={{
-					...objectPlace(props.object, groups()[0]),
-					...opacityStyle(opacities()?.object),
+					...place(),
+					filter: isFiltered(props.object) ? `url(#${filter})` : undefined,
 				}}
 			>
-				<Show
-					when={props.object.kind === "group"}
-					fallback={
-						<ObjectContent
-							object={props.object}
-							background={props.background}
-							groups={groups()}
-							prompt={prompt()}
-							editing={props.editing}
-							isEdited={isEdited()}
-							paragraphOpacities={opacities()?.paragraphs}
+				<Show when={isFiltered(props.object)}>
+					<svg class="object-view__filter" aria-hidden="true">
+						<EffectFilter
+							id={filter}
+							effects={props.object.effects}
+							turn={turn()}
+							width={props.object.width}
+							height={props.object.height}
 						/>
-					}
-				>
-					<Index each={props.object.children}>
-						{(child) => (
-							<ObjectView
-								object={child()}
-								background={props.background}
-								editing={props.editing}
-								groups={[props.object, ...groups()]}
-								offers={props.offers}
-								opacitiesOf={props.opacitiesOf}
-							/>
-						)}
-					</Index>
+					</svg>
 				</Show>
-				<Show when={ownPrompt() !== null}>{props.offers?.(props.object)}</Show>
+				<ObjectBody {...props} groups={groups()} />
+				<Show when={isEmpty()}>{props.offers?.(props.object)}</Show>
 			</fieldset>
 		</Show>
 	);

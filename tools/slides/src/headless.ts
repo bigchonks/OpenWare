@@ -38,6 +38,7 @@ import { commands as selection } from "./features/selection/state.ts";
 import { commands as selectionPane, selectionPaneState } from "./features/selection-pane/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
 import { keepSession, leaveSession, restoreSession } from "./features/session/state.ts";
+import { commands as shapeEffects } from "./features/shape-effects/state.ts";
 import { commands as shapeStyles } from "./features/shape-styles/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
@@ -144,6 +145,7 @@ const COMMANDS = new Map<string, Command>(
 		...shapeStyles,
 		...fill,
 		...outline,
+		...shapeEffects,
 		...formatPane,
 		...moveResize,
 		...rotate,

@@ -15,6 +15,13 @@
 	cursor: text;
 }
 
+/* Holds the filter that draws the effects, and shows nothing itself. */
+.object-view__filter {
+	position: absolute;
+	inline-size: 0;
+	block-size: 0;
+}
+
 /* An empty placeholder shows its frame in the slide editor, in the slide's own text colour. */
 .object-view--empty {
 	outline: 1px dashed currentColor;

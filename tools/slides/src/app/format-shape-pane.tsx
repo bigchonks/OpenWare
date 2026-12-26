@@ -4,6 +4,7 @@ import { FillSection } from "../features/fill/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
+import { type EffectName, EffectSection } from "../features/shape-effects/index.ts";
 import { isPictureSelection } from "../model/object-selection.ts";
 import type { Session } from "../model/session.ts";
 import {
@@ -36,26 +37,31 @@ const PAGE_ICONS: Readonly<Record<PanePage, typeof Baseline>> = {
 	"text-box": SquareText,
 };
 
-/** The sections of effects, by the pages that hold them. Slides does not have what they set yet. */
-const EFFECTS = [
-	"shadow",
-	"reflection",
-	"glow",
-	"soft-edges",
-	"3-d-format",
-	"3-d-rotation",
-] as const;
-const TEXT_EFFECTS = EFFECTS.filter((name) => name !== "soft-edges");
+/** The sections of an object's effects. */
+const EFFECTS = ["shadow", "reflection", "glow", "soft-edges"] as const;
+
+/** The sections of effects that Slides does not have what they set of yet: an object's, and its text's. */
+const DEPTH_EFFECTS = ["3-d-format", "3-d-rotation"] as const;
+const TEXT_EFFECTS = ["shadow", "reflection", "glow", ...DEPTH_EFFECTS] as const;
+
+/** What the buttons of the pane that open menus offer. */
+export interface PaneMenus {
+	/** The Colour of a solid fill, and of a solid line. */
+	readonly fillColours: readonly MenuEntry[];
+	readonly lineColours: readonly MenuEntry[];
+	/** The Presets of an effect, and its Colour. */
+	readonly effectPresets: (name: EffectName) => readonly MenuEntry[];
+	readonly effectColours: (name: EffectName) => readonly MenuEntry[];
+}
 
 interface PaneProps {
 	readonly session: Session;
-	readonly fillColours: readonly MenuEntry[];
-	readonly lineColours: readonly MenuEntry[];
+	readonly menus: PaneMenus;
 	readonly isDisabled: (command: string) => boolean;
 }
 
 /** Sections whose features Slides does not have yet, so they never open. */
-function LaterSections(props: { names: readonly ((typeof EFFECTS)[number] | "alt-text")[] }) {
+function LaterSections(props: { names: readonly ((typeof TEXT_EFFECTS)[number] | "alt-text")[] }) {
 	return (
 		<For each={props.names}>
 			{(name) => <PaneSection name={name} title={t(`format-shape.${name}`)} disabled />}
@@ -68,6 +74,27 @@ function TextBox(props: PaneProps) {
 	return <TextBoxSection session={props.session} disabled={props.isDisabled("text.align-text")} />;
 }
 
+/** The sections of the effects that the selected objects are drawn with. */
+function EffectSections(props: PaneProps) {
+	const isDisabled = () => props.isDisabled("shape.shadow");
+	const menu = (label: string, entries: readonly MenuEntry[]) => (
+		<MenuButton label={label} hasArrow disabled={isDisabled()} entries={entries} />
+	);
+	return (
+		<For each={EFFECTS}>
+			{(name) => (
+				<EffectSection
+					session={props.session}
+					name={name}
+					disabled={isDisabled()}
+					presets={menu(t("shape-effects.presets"), props.menus.effectPresets(name))}
+					colourMenu={menu(t("fill.colour"), props.menus.effectColours(name))}
+				/>
+			)}
+		</For>
+	);
+}
+
 /** The sections of the page that shows. */
 function PageSections(props: PaneProps) {
 	const isUnplaced = () => props.isDisabled("object.size");
@@ -76,15 +103,20 @@ function PageSections(props: PaneProps) {
 			<Match when={shownPage() === "fill-line"}>
 				<FillSection
 					session={props.session}
-					colourMenu={<MenuButton label={t("fill.colour")} hasArrow entries={props.fillColours} />}
+					colourMenu={
+						<MenuButton label={t("fill.colour")} hasArrow entries={props.menus.fillColours} />
+					}
 				/>
 				<OutlineSection
 					session={props.session}
-					colourMenu={<MenuButton label={t("fill.colour")} hasArrow entries={props.lineColours} />}
+					colourMenu={
+						<MenuButton label={t("fill.colour")} hasArrow entries={props.menus.lineColours} />
+					}
 				/>
 			</Match>
 			<Match when={shownPage() === "effects"}>
-				<LaterSections names={EFFECTS} />
+				<EffectSections {...props} />
+				<LaterSections names={DEPTH_EFFECTS} />
 			</Match>
 			<Match when={shownPage() === "size-properties"}>
 				<SizeSection session={props.session} disabled={isUnplaced()} />
@@ -165,8 +197,7 @@ function OptionTabs(props: { children: JSX.Element }) {
 
 /**
  * The Format Shape pane, while it is open: how the selected objects look and where they lie. Pictures
- * have no text, so for them it shows the pages of Shape Options alone. `fillColours` and
- * `lineColours` are what the Colour of a solid fill and of a solid line offers.
+ * have no text, so for them it shows the pages of Shape Options alone.
  */
 export function FormatShapePane(props: PaneProps) {
 	return (

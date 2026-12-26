@@ -15,7 +15,7 @@ import { ObjectText, SlideView } from "../features/workspace/index.ts";
 import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
-import { FormatShapePane } from "./format-shape-pane.tsx";
+import { FormatShapePane, type PaneMenus } from "./format-shape-pane.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
 import { SelectionPane } from "./selection-pane.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
@@ -40,7 +40,7 @@ export function Workspace(props: {
 	/** Cut, Copy and Paste, which each menu starts with. */
 	clipboard: ClipboardActions;
 	/** What the Colour buttons of the Format Shape pane offer. */
-	paints: Readonly<Record<"fillColours" | "lineColours", readonly MenuEntry[]>>;
+	paints: PaneMenus;
 	isDisabled: (command: string) => boolean;
 	onFocusIn: (event: FocusEvent & { target: Element }) => void;
 }) {
@@ -107,8 +107,7 @@ export function Workspace(props: {
 			<Show when={hasTaskPane()}>
 				<FormatShapePane
 					session={props.session}
-					fillColours={props.paints.fillColours}
-					lineColours={props.paints.lineColours}
+					menus={props.paints}
 					isDisabled={props.isDisabled}
 				/>
 				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />

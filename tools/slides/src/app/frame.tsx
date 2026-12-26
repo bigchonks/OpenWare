@@ -56,6 +56,13 @@ import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts
 import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
 import {
+	EFFECT_KINDS,
+	type EffectName,
+	EffectPicture,
+	effectShown,
+	SOFT_EDGES,
+} from "../features/shape-effects/index.ts";
+import {
 	type ShapeStyle,
 	StylePicture,
 	shownStyle,
@@ -116,6 +123,7 @@ import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
 import type { ClipboardActions, OrderActions } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
+import type { PaneMenus } from "./format-shape-pane.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry, Submenu } from "./menu-list.tsx";
@@ -742,14 +750,11 @@ function fillMenu({ colours, none, more, eyedropper }: ReturnType<typeof fillAct
 	return [...colours, none, more, eyedropper, ...later];
 }
 
-/** What the menus that paint the selected objects offer. */
-interface PaintMenus {
+/** What the menus that paint the selected objects offer, with those of the Format Shape pane. */
+interface PaintMenus extends PaneMenus {
 	/** What Shape Fill and Shape Outline offer. */
 	readonly fills: readonly MenuEntry[];
 	readonly outlines: readonly MenuEntry[];
-	/** What the Colour buttons of the Format Shape pane do. */
-	readonly fillColours: readonly MenuEntry[];
-	readonly lineColours: readonly MenuEntry[];
 }
 
 function paintMenus(host: Host, isDisabled: (command: string) => boolean): PaintMenus {
@@ -760,6 +765,8 @@ function paintMenus(host: Host, isDisabled: (command: string) => boolean): Paint
 		outlines: [...colours, none, more, ...lineMenus(host)],
 		fillColours: [...fills.colours, fills.more, fills.eyedropper],
 		lineColours: [...colours, more],
+		effectPresets: (name) => effectPresets(host, name),
+		effectColours: (name) => effectColours(host, name),
 	};
 }
 
@@ -862,6 +869,100 @@ function shapeStyleMenu({ session }: Host, isDisabled: (command: string) => bool
 	};
 }
 
+/** The widths of soft edges, as Format > Shape Effects and the Format Shape pane offer them. */
+function softEdgeItems({ session }: Host): MenuAction[] {
+	const { command, fields } = EFFECT_KINDS["soft-edges"];
+	const { settingIn } = effectShown("soft-edges");
+	const shown = fields.map(settingIn)[0];
+	const choice = (label: string, size: number): MenuAction => ({
+		label,
+		checked: shown === size,
+		isChoice: true,
+		run: () => runCommand(session, command, { size }),
+	});
+	return [
+		choice(t("shape-effects.no-soft-edges"), 0),
+		...SOFT_EDGES.map((width) => choice(t("shape-effects.points", { width }), width)),
+	];
+}
+
+/** The gallery of an effect's presets, each drawn on the theme's background colour, after the item that takes the effect away. */
+function effectGallery({ session }: Host, name: EffectName): MenuEntry[] {
+	const { command, none, presets } = EFFECT_KINDS[name];
+	const shown = effectShown(name).preset;
+	const slide = currentSlide();
+	const hex = slide === undefined ? "" : shownColour("Background 1", slide.colours);
+	const give = (preset: string) => ({
+		checked: shown === preset,
+		run: () => runCommand(session, command, { preset }),
+	});
+	const groups = presets.map(({ label, rows }) => ({
+		label: t(label),
+		rows: rows.map((row) =>
+			row.map((preset) => ({
+				label: preset.label(),
+				hex,
+				picture: () => <EffectPicture effect={preset.element} />,
+				...give(preset.name),
+			})),
+		),
+	}));
+	return [{ label: t(none.label), isChoice: true, ...give(none.name) }, ...groups];
+}
+
+/** What the Presets button of an effect's section in the Format Shape pane offers. */
+function effectPresets(host: Host, name: EffectName): MenuEntry[] {
+	return name === "soft-edges" ? softEdgeItems(host) : effectGallery(host, name);
+}
+
+/** The colours that a shadow or a glow can have, which stays as transparent as it is unless the Colours dialog gives it another. */
+function effectColours({ session }: Host, name: EffectName): MenuEntry[] {
+	const { command } = EFFECT_KINDS[name];
+	const request = () => {
+		const { hex, transparency } = effectShown(name).colour ?? { hex: "#000000", transparency: 0 };
+		requestColour({
+			tool: "dialog",
+			current: { colour: hex, transparency },
+			choose: (chosen) => runCommand(session, command, { ...chosen }),
+		});
+	};
+	return [
+		...colourGroups((colour) => runCommand(session, command, { colour })),
+		{ label: t("colour.more"), run: request },
+	];
+}
+
+/** What Format > Shape Effects offers. */
+function effectsMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const effect = (name: EffectName, ...more: readonly MenuEntry[]): Submenu => ({
+		label: t(`format-shape.${name}`),
+		items: [
+			...effectPresets(host, name),
+			...more,
+			{
+				label: t(`shape-effects.${name}-options`),
+				run: () => runCommand(host.session, "format.shape-pane", { section: name }),
+			},
+		],
+	});
+	const glowColours: Submenu = {
+		label: t("shape-effects.more-glow-colours"),
+		items: effectColours(host, "glow"),
+	};
+	return {
+		label: t("shape.effects"),
+		disabled: isDisabled("shape.shadow"),
+		items: [
+			effect("shadow"),
+			effect("reflection"),
+			effect("glow", glowColours),
+			effect("soft-edges"),
+			unavailable(t("shape-effects.bevel")),
+			unavailable(t("format-shape.3-d-rotation")),
+		],
+	};
+}
+
 /** The actions that open the Format Shape pane, by name, as the Format menu and an object's menu show them. */
 function paneActions({ session }: Host, isDisabled: (command: string) => boolean) {
 	const disabled = isDisabled("format.shape-pane");
@@ -889,7 +990,7 @@ function shapeFormats(
 		// Never disabled itself, so that its colours can be seen while nothing takes a fill.
 		{ label: t("fill.shape"), items: fills },
 		{ label: t("outline.shape"), disabled: isDisabled("shape.outline"), items: outlines },
-		unavailable(t("shape.effects")),
+		effectsMenu(host, isDisabled),
 		unavailable(t("shape.change")),
 		unavailable(t("shape.edit-points")),
 		unavailable(t("shape.reroute")),

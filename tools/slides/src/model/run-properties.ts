@@ -1,3 +1,4 @@
+import { withEffect } from "./effect-list.ts";
 import { FILL_ELEMENTS } from "./fill.ts";
 import { emuOf } from "./units.ts";
 import { childElements, element, findChild, withElements, type XmlElement } from "./xml.ts";
@@ -44,18 +45,6 @@ const FORMATTING_ATTRIBUTES: ReadonlySet<string> = new Set([
 	"normalizeH",
 	"baseline",
 ]);
-
-/** The effects of a:effectLst, in the order Office Open XML wants them. */
-const EFFECTS = [
-	"a:blur",
-	"a:fillOverlay",
-	"a:glow",
-	"a:innerShdw",
-	"a:outerShdw",
-	"a:prstShdw",
-	"a:reflection",
-	"a:softEdge",
-];
 
 /** The shadow that Text Shadow gives: black at 57 % transparency, 3 pt away at 45 degrees with a 3 pt blur. */
 const TEXT_SHADOW = element(
@@ -104,11 +93,11 @@ export function withLink(properties: XmlElement, link: XmlElement | null): XmlEl
 /** Run properties for text with the shadow of Text Shadow, or without any. Its other effects stay. */
 export function withTextShadow(properties: XmlElement, hasShadow: boolean): XmlElement {
 	// An empty list also takes away the shadow that a placeholder's style gives.
-	const effects = withElements(findChild(properties, "a:effectLst") ?? element("a:effectLst"), {
-		order: EFFECTS,
-		replaced: ["a:outerShdw"],
-		added: hasShadow ? [TEXT_SHADOW] : [],
-	});
+	const effects = withEffect(
+		findChild(properties, "a:effectLst"),
+		["a:outerShdw"],
+		hasShadow ? TEXT_SHADOW : null,
+	);
 	const replaced = ["a:effectLst", "a:effectDag"];
 	return withElements(properties, { order: ORDER, replaced, added: [effects] });
 }

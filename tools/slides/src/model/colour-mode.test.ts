@@ -51,3 +51,14 @@ it("draws an object by its own setting in both modes", () => {
 		expect(drawn(mode, "hidden")).toMatchObject({ hidden: true });
 	}
 });
+
+it("draws shadows and glows in grey, and none in black and white", async () => {
+	const session = createSession();
+	await session.run("file.new");
+	await session.run("shape.draw", { shape: "Rectangle", x: 0, y: 0, toX: 90, toY: 90 });
+	await session.run("shape.glow", { colour: "#FF0000", size: 5 });
+	const glowIn = (mode: "greyscale" | "black-and-white") =>
+		inColourMode(slideWith(), mode).objects[0]?.effects.glow;
+	expect(glowIn("greyscale")?.colour.hex).toBe("#4C4C4C");
+	expect(glowIn("black-and-white")).toBeNull();
+});

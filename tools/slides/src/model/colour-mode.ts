@@ -7,6 +7,7 @@ import { propertiesOf } from "./read-transform.ts";
 import { isPainted, type Paint } from "./sheet-canvas.ts";
 import type { DrawnCell, DrawnTable } from "./table.ts";
 import type { DrawnRun, DrawnText } from "./text.ts";
+import type { DrawnEffects } from "./visual-effects.ts";
 
 /** The colours that slides are drawn in. */
 export const COLOUR_MODES = ["colour", "greyscale", "black-and-white"] as const;
@@ -112,6 +113,16 @@ function tonedText(text: DrawnText, tone: Tone): DrawnText {
 	return { ...text, paragraphs };
 }
 
+/** Effects in the tone of what they are around. As in text, their colours show only where it keeps its own brightness. */
+function tonedEffects(effects: DrawnEffects, tone: Tone): DrawnEffects {
+	const { shadow, glow } = tone === "grey" ? effects : { shadow: null, glow: null };
+	return {
+		...effects,
+		shadow: shadow && { ...shadow, colour: toned(shadow.colour, tone) },
+		glow: glow && { ...glow, colour: toned(glow.colour, tone) },
+	};
+}
+
 function hasFill({ fill }: Pick<DrawnObject, "fill">): boolean {
 	return isPainted(fill) || fill.image !== null;
 }
@@ -159,6 +170,7 @@ function tonedObject(object: DrawnObject, mode: GreyMode): DrawnObject {
 		fill: tonedFill(object.fill, tones.fill),
 		line: tonedPaint(object.line, tones.line),
 		text: object.text && tonedText(object.text, tones.text),
+		effects: tonedEffects(object.effects, tones.fill),
 		table: object.table && tonedTable(object.table, tonesFor),
 		children: object.children.map((child) => tonedObject(child, mode)),
 	};

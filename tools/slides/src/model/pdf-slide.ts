@@ -2,6 +2,7 @@ import { alternativeText, isDecorative } from "./alternative-text.ts";
 import type { DrawnFill } from "./fill.ts";
 import { moved, scaled, turned } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
+import { drawEffects } from "./pdf-effects.ts";
 import { type Backdrop, drawShape, hasShape } from "./pdf-shape.ts";
 import { drawTable } from "./pdf-table.ts";
 import { drawLines, drawText } from "./pdf-text.ts";
@@ -54,17 +55,19 @@ async function drawPlace(canvas: SheetCanvas, { name, width, height }: DrawnObje
 	});
 }
 
-/** Draws the text and the table or shape of an object that is no group. */
+/** Draws the text and the table or shape of an object that is no group. `turn` is how far it is turned on the slide, in degrees. */
 async function drawContent(
 	canvas: SheetCanvas,
 	object: DrawnObject,
 	backdrop: Backdrop,
+	turn: number,
 ): Promise<void> {
 	if (PLACES.has(object.kind)) {
 		await drawPlace(canvas, object);
 		return;
 	}
 	if (hasShape(object)) {
+		await canvas.decoration(() => drawEffects(canvas, object, turn));
 		const draw = () => drawShape(canvas, object, backdrop);
 		if (object.kind === "picture") await canvas.content({ role: "Figure" }, draw);
 		else await canvas.decoration(draw);
@@ -102,19 +105,20 @@ async function inFrame(
 	});
 }
 
-/** Draws objects back to front, with the objects in groups. */
+/** Draws objects back to front, with the objects in groups. `origin` is the corner of the group holding them, and how far it is turned. */
 export async function drawObjects(
 	canvas: SheetCanvas,
 	objects: readonly DrawnObject[],
 	backdrop: Backdrop,
-	origin = { left: 0, top: 0 },
+	origin = { left: 0, top: 0, turn: 0 },
 ): Promise<void> {
 	for (const object of objects) {
 		if (object.hidden) continue;
+		const turn = origin.turn + object.rotation;
 		const draw = () =>
 			object.kind === "group"
-				? drawObjects(canvas, object.children, backdrop, object)
-				: drawContent(canvas, object, backdrop);
+				? drawObjects(canvas, object.children, backdrop, { ...object, turn })
+				: drawContent(canvas, object, backdrop, turn);
 		await inFrame(canvas, object, origin, () => drawAsMarked(canvas, object, draw));
 	}
 }

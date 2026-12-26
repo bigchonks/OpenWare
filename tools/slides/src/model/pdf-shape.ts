@@ -92,15 +92,19 @@ async function drawLine(
 	}
 }
 
+/** Whether the inside of an object's outline shows anything. */
+export function isFilledObject({ fill, image }: DrawnObject): boolean {
+	return fill.kind === "background" || image !== null || fill.image !== null || isPainted(fill);
+}
+
 /** Whether drawing an object's shape shows anything. */
-export function hasShape({ fill, line, image }: DrawnObject): boolean {
-	return (
-		fill.kind === "background" ||
-		image !== null ||
-		fill.image !== null ||
-		isPainted(fill) ||
-		isPainted(line)
-	);
+export function hasShape(object: DrawnObject): boolean {
+	return isFilledObject(object) || isPainted(object.line);
+}
+
+/** What takes an object's outline to how the object is flipped. */
+export function flipOf({ flipH, flipV, width, height }: DrawnObject): Matrix {
+	return scaledAbout(flipH ? -1 : 1, flipV ? -1 : 1, width / 2, height / 2);
 }
 
 /** Draws the slide's background through an object's outline, as if nothing were behind it. */
@@ -143,9 +147,8 @@ export async function drawShape(
 	const { width, height, fill, line } = object;
 	const parts = presetOutline({ ...object.geometry, ...object });
 	const area = { left: 0, top: 0, width, height, isPage: false };
-	const [across, down] = [object.flipH ? -1 : 1, object.flipV ? -1 : 1];
 	await canvas.apart(async () => {
-		canvas.transform(scaledAbout(across, down, width / 2, height / 2));
+		canvas.transform(flipOf(object));
 		if (fill.kind === "background") await drawBackdrop(canvas, parts, backdrop);
 		await drawInside(canvas, object, parts, area);
 		for (const part of parts.filter(({ isStroked }) => isStroked)) {

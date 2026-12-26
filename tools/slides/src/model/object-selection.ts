@@ -7,6 +7,7 @@ import {
 	type TextSelection,
 } from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
+import { propertiesOf } from "./read-transform.ts";
 import type { CellSelection, DrawnCell, DrawnTable } from "./table.ts";
 import { cellAt, cellObject, cellsInBlock, shownCells } from "./table-cells.ts";
 
@@ -151,6 +152,11 @@ export function selectedTables(): DrawnObject[] {
 /** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
 export function outlinedObjects(): DrawnObject[] {
 	return selectedOfKinds("shape", "text-box", "connector");
+}
+
+/** The selected objects that take effects such as shadows. Those in graphic frames, such as tables, have nowhere to keep them. */
+export function effectObjects(): DrawnObject[] {
+	return selectedObjects().filter(({ source }) => propertiesOf(source) !== undefined);
 }
 
 /** Selects the objects named, and no other. Text is no longer edited. */
