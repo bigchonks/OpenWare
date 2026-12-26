@@ -69,3 +69,10 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+
+.slides-frame__check {
+	min-block-size: var(--openware-control-height-small);
+	margin-inline-start: var(--openware-space-4);
+	padding: 0 var(--openware-space-2);
+	font-size: var(--openware-font-size-sm);
+}

@@ -11,7 +11,7 @@ import { keyMove } from "../logic/key-move.ts";
 
 /** Whether a control outside the slide has the focus, or the notes do, which then keep it. A table's cell, a text box even while it is not edited, does not. */
 function isFocusElsewhere(): boolean {
-	const others = "button, input, [role='option'], [role='textbox']:not([data-cell] *)";
+	const others = "button, input, textarea, [role='option'], [role='textbox']:not([data-cell] *)";
 	return document.activeElement?.matches(others) ?? false;
 }
 

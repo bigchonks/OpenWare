@@ -1,5 +1,6 @@
 import { Baseline, PaintBucket, Scaling, Sparkles, SquareText, WandSparkles } from "lucide-solid";
 import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
+import { AltTextFields } from "../features/alt-text/index.ts";
 import { FillSection } from "../features/fill/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
@@ -62,7 +63,7 @@ interface PaneProps {
 }
 
 /** Sections whose features Slides does not have yet, so they never open. */
-function LaterSections(props: { names: readonly ((typeof TEXT_EFFECTS)[number] | "alt-text")[] }) {
+function LaterSections(props: { names: readonly (typeof TEXT_EFFECTS)[number][] }) {
 	return (
 		<For each={props.names}>
 			{(name) => <PaneSection name={name} title={t(`format-shape.${name}`)} disabled />}
@@ -127,7 +128,9 @@ function PageSections(props: PaneProps) {
 				<SizeSection session={props.session} disabled={isUnplaced()} />
 				<PositionSection session={props.session} disabled={isUnplaced()} />
 				<TextBox {...props} />
-				<LaterSections names={["alt-text"]} />
+				<PaneSection name="alt-text" title={t("format-shape.alt-text")}>
+					<AltTextFields session={props.session} />
+				</PaneSection>
 			</Match>
 			<Match when={shownPage() === "text-fill-outline"}>
 				<PaneSection name="fill" title={t("format-shape.text-fill")} disabled />

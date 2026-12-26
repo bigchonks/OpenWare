@@ -1,7 +1,9 @@
 import { batch, createSignal } from "solid-js";
+import { optionalFlag } from "./arguments.ts";
+import type { Arguments } from "./command.ts";
 
 /** The task panes the side panel can hold. */
-type TaskPane = "format-shape" | "selection-pane";
+type TaskPane = "format-shape" | "selection-pane" | "alt-text" | "accessibility" | "reading-order";
 
 /** The sections that the Format Shape pane can be opened at. */
 export const PANE_SECTIONS = [
@@ -109,6 +111,14 @@ export function openTaskPane(pane: TaskPane, section?: PaneSectionName): void {
 
 export function closeTaskPane(): void {
 	setTaskPane(null);
+}
+
+/** Shows a task pane, or closes it where it is open, as the argument `on` tells or else in turn. */
+export function switchTaskPane(pane: TaskPane, args: Arguments): void {
+	const isOpen = taskPane() === pane;
+	const opens = optionalFlag(args, "on") ?? !isOpen;
+	if (opens) openTaskPane(pane);
+	else if (isOpen) closeTaskPane();
 }
 
 /** Closes the task pane, and has the Format Shape pane open as it does at first. */

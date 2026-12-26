@@ -108,6 +108,12 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["picture.reset", "picture.reset"],
 	["picture.reset-size", "picture.reset-size"],
 	["table.insert", "table.insert"],
+	["table.header-row", "table.header-row"],
+	["table.total-row", "table.total-row"],
+	["table.banded-rows", "table.banded-rows"],
+	["table.first-column", "table.first-column"],
+	["table.last-column", "table.last-column"],
+	["table.banded-columns", "table.banded-columns"],
 	["table.next-cell", "undo.insert-row"],
 	["shape.style", "shape-styles.title"],
 	["shape.fill", "fill.shape"],
@@ -138,6 +144,12 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["arrange.send-to-back", "arrange.send-to-back"],
 	["arrange.send-backward", "arrange.send-backward"],
 	["object.reorder", "undo.reorder"],
+	["review.reading-order-up", "undo.reorder"],
+	["review.reading-order-down", "undo.reorder"],
+	["review.add-slide-title", "accessibility.add-title"],
+	["review.add-hidden-slide-title", "accessibility.add-hidden-title"],
+	["object.alt-text", "object.alt-text"],
+	["object.decorative", "alt-text.decorative"],
 	["object.rename", "undo.rename-object"],
 	["object.visible", "undo.show-hide-object"],
 	["object.show-all", "selection-pane.show-all"],
@@ -193,10 +205,19 @@ function isBetweenWords(): boolean {
 	return cursor === 0 || /\s/.test(text?.[cursor - 1] ?? "");
 }
 
-/** Whether a command, about to run, goes on with the word that the last step typed or deleted. */
+/** Whether the objects selected at `place` are those selected now. */
+function isSelectionAt({ slides, objects }: Place): boolean {
+	const { names } = objectSelection();
+	const isSame =
+		names.size === objects.names.size && [...names].every((name) => objects.names.has(name));
+	return isSame && slides.current === currentSlide()?.path;
+}
+
+/** Whether a command, about to run, goes on with the word that the last step typed or deleted, or with the description it typed. */
 function goesOnWith(last: Step | undefined, command: string): boolean {
-	if (last === undefined || last.command !== command || !KEYED.has(command)) return false;
-	return undone().length === 0 && isCursorAt(last.after) && !isBetweenWords();
+	if (last?.command !== command || undone().length > 0) return false;
+	if (command === "object.alt-text") return isSelectionAt(last.after);
+	return KEYED.has(command) && isCursorAt(last.after) && !isBetweenWords();
 }
 
 /** The arguments that repeat a step: for one that goes on with `last`, all that was typed in both. */

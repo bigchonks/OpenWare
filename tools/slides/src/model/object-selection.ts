@@ -60,6 +60,12 @@ export function selectedObjects(): DrawnObject[] {
 	return everyObject(currentSlide()?.objects ?? []).filter((object) => names.has(object.name));
 }
 
+/** The selected object, or undefined unless exactly one is. */
+export function onlySelected(): DrawnObject | undefined {
+	const [object, ...others] = selectedObjects();
+	return others.length === 0 ? object : undefined;
+}
+
 /** The selected objects that are not inside another selected one, back to front. */
 export function outermostSelected(): DrawnObject[] {
 	const selected = selectedObjects();

@@ -27,3 +27,11 @@ it("leaves only moving, views and files on in Reading View", () => {
 		expect(waitsIn("reading", command), command).toBe(true);
 	}
 });
+
+it("keeps what gives a slide a title for the views with a slide editor", () => {
+	expect(waitsIn("normal", "review.add-slide-title")).toBe(false);
+	expect(waitsIn("notes-page", "review.add-hidden-slide-title")).toBe(true);
+	expect(waitsIn("notes-page", "review.check-accessibility")).toBe(false);
+	expect(waitsIn("slide-sorter", "review.check-accessibility")).toBe(true);
+	expect(waitsIn("slide-master", "review.check-accessibility")).toBe(true);
+});

@@ -13,6 +13,7 @@ import {
 	presentationNumber,
 } from "../../model/document.ts";
 import { namesOf } from "../../model/object-names.ts";
+import { withObjectAttribute } from "../../model/object-properties.ts";
 import {
 	everyObject,
 	findObject,
@@ -23,10 +24,9 @@ import {
 } from "../../model/object-selection.ts";
 import { chosenShape, type DrawnObject } from "../../model/objects.ts";
 import { readPart, withPart } from "../../model/package.ts";
-import { identityOf } from "../../model/placeholder.ts";
 import { onSlide } from "../../model/slide-command.ts";
-import { closeTaskPane, openTaskPane, taskPane } from "../../model/task-pane.ts";
-import { element, findChild, replaceElement, type XmlElement } from "../../model/xml.ts";
+import { switchTaskPane, taskPane } from "../../model/task-pane.ts";
+import { replaceElement } from "../../model/xml.ts";
 import { oneLine } from "../../shared/one-line.ts";
 import { t } from "../../text.ts";
 
@@ -114,25 +114,6 @@ function isShown(object: DrawnObject): boolean {
 	return [object, ...groupsAround(object.name)].every(({ hidden }) => !hidden);
 }
 
-/** An object's element with an attribute of its p:cNvPr set to `value`, or without it. */
-function withIdentity(
-	source: XmlElement,
-	attribute: "name" | "hidden",
-	value: string | undefined,
-): XmlElement {
-	const identity = findChild(identityOf(source), "p:cNvPr");
-	if (identity === undefined) return source;
-	const attributes = { ...identity.attributes, [attribute]: value };
-	return replaceElement(source, identity, element(identity.name, attributes, identity.children));
-}
-
-function showPane(args: Arguments): void {
-	const isOpen = taskPane() === "selection-pane";
-	const opens = optionalFlag(args, "on") ?? !isOpen;
-	if (opens) openTaskPane("selection-pane");
-	else if (isOpen) closeTaskPane();
-}
-
 /** A name as an object of the current slide can take it. Throws when nothing is left of it, or when another object has it. */
 function freeName(typed: string): string {
 	const name = oneLine(typed);
@@ -146,7 +127,7 @@ function renameObject(args: Arguments): void {
 	const typed = givenText(args, "name");
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined || oneLine(typed) === name) return;
-	const renamed = withIdentity(source, "name", freeName(typed));
+	const renamed = withObjectAttribute(source, "name", freeName(typed));
 	const root = replaceElement(readPart(pack, slide.path), source, renamed);
 	const next = withPart(pack, slide.path, root);
 	const selected = selectedObjects().map((each) =>
@@ -167,7 +148,7 @@ function setHidden(objects: readonly DrawnObject[], hidden: boolean): void {
 	const changed = objects.filter((object) => object.hidden !== hidden);
 	changeObjects(
 		changed.map((object) => ({ object })),
-		(source) => withIdentity(source, "hidden", hidden ? "1" : undefined),
+		(source) => withObjectAttribute(source, "hidden", hidden ? "1" : undefined),
 	);
 	leaveHiddenText();
 }
@@ -197,7 +178,7 @@ function onNamed(run: Command["run"]): Command {
 }
 
 export const commands: Commands = {
-	"arrange.selection-pane": { run: showPane },
+	"arrange.selection-pane": { run: (args) => switchTaskPane("selection-pane", args) },
 	"object.rename": onNamed(renameObject),
 	"object.visible": onNamed(setVisible),
 	"object.show-all": {

@@ -71,6 +71,24 @@ function fromLinear(value: number): number {
 	return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
 }
 
+/** How bright a colour is, from 0 for black to 1 for white, as WCAG 2 has it. */
+function luminanceOf(colour: Rgb): number {
+	const [red, green, blue] = colour;
+	return 0.2126 * toLinear(red) + 0.7152 * toLinear(green) + 0.0722 * toLinear(blue);
+}
+
+/** How well two colours tell from each other, from 1 for the same one to 21, as WCAG 2 has it. */
+export function contrastRatio(one: Rgb, other: Rgb): number {
+	const [first, second] = [luminanceOf(one), luminanceOf(other)];
+	return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/** The colour that shows where one covers another with an opacity from 0 to 1. */
+export function covered(under: Rgb, over: Rgb, opacity: number): Rgb {
+	const mixed = (channel: 0 | 1 | 2) => over[channel] * opacity + under[channel] * (1 - opacity);
+	return [mixed(0), mixed(1), mixed(2)];
+}
+
 /** Mixes a colour with white (`towards` 1) or black (0) in linear light, keeping `share` of it, as a:tint and a:shade do. */
 export function mixLinear(colour: Rgb, share: number, towards: 0 | 1): Rgb {
 	const [red, green, blue] = colour.map((value) =>

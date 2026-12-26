@@ -85,7 +85,7 @@ async function drawAsMarked(
 	{ source }: DrawnObject,
 	draw: () => Promise<void>,
 ): Promise<void> {
-	const alt = alternativeText(source);
+	const alt = alternativeText(source).trim();
 	if (isDecorative(source)) await canvas.decoration(draw);
 	else if (alt !== "") await canvas.content({ role: "Figure", alt }, draw);
 	else await draw();

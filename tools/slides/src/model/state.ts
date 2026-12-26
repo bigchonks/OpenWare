@@ -18,6 +18,7 @@ import type {
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
+import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
 import {
 	currentPosition,
@@ -78,6 +79,8 @@ type ObjectNow = Pick<
 	| "fill"
 	| "line"
 	| "prompt"
+	| "altText"
+	| "decorative"
 > & {
 	readonly text: TextNow | null;
 	/** Also null for a picture whose image is of a kind that Slides does not read. */
@@ -198,6 +201,8 @@ function objectState(object: DrawnObject): ObjectNow {
 		fill: fillState(object.fill),
 		line: lineState(object.line),
 		prompt: promptOf(object),
+		altText: alternativeText(object.source),
+		decorative: isDecorative(object.source),
 		text: object.text === null ? null : textState(object.text),
 		picture: pictureState(object),
 		children: object.children.map(objectState),

@@ -4,6 +4,7 @@ import { keepInView } from "../../../model/keep-in-view.ts";
 import { drawnPattern, type SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
+import { keyTarget } from "../../../shared/key-target.ts";
 import { SlideList } from "../../../shared/ui/slide-list.tsx";
 import { t } from "../../../text.ts";
 import {
@@ -22,17 +23,6 @@ const AROUND_LAYOUT = 56;
 
 /** Draws a slide, layout or master as a picture. */
 type SlidePicture = Component<{ slide: SlideDrawing; scale: number }>;
-
-/** The place from 0 that a key moves to from `place` among `count`, or undefined for a key that moves nowhere. */
-function keyTarget(key: string, place: number, count: number): number | undefined {
-	const targets: Readonly<Record<string, number>> = {
-		ArrowUp: Math.max(0, place - 1),
-		ArrowDown: Math.min(count - 1, place + 1),
-		Home: 0,
-		End: count - 1,
-	};
-	return targets[key];
-}
 
 /** Whether a slide master or layout is the selected one. */
 function isSelected({ master, layout }: Pattern): boolean {

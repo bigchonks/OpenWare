@@ -8,7 +8,9 @@ import type {
 	SlidesViewZoom,
 	SlidesWindowPart,
 } from "@openware/tool-sdk/headless";
+import { accessibilityCommands, accessibilityStatus } from "./features/accessibility/state.ts";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
+import { commands as altText } from "./features/alt-text/state.ts";
 import { commands as animations } from "./features/animations/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
@@ -50,6 +52,7 @@ import {
 import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { recentSymbols, resetSymbols, commands as symbols } from "./features/symbols/state.ts";
+import { commands as tableDesign } from "./features/table-design/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text } from "./features/text/state.ts";
 import { commands as textCase } from "./features/text-case/state.ts";
@@ -91,6 +94,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly selectionPane: readonly SlidesPaneItem[];
 	/** The parts of the window that show now. */
 	readonly shown: readonly SlidesWindowPart[];
+	/** What the status bar's Accessibility button reads. */
+	readonly accessibility: string;
 	/** What the empty Notes textbox reads. */
 	readonly notesPrompt: string;
 	/** The zoom of the view that shows now. */
@@ -158,6 +163,12 @@ const COMMANDS = new Map<string, Command>(
 		...shapes,
 		...pictures,
 		...tables,
+		...tableDesign,
+		...altText,
+		...accessibilityCommands({
+			earlier: order["arrange.send-backward"],
+			later: order["arrange.bring-forward"],
+		}),
 		...themes,
 		...slideSize,
 		...views,
@@ -209,6 +220,7 @@ function state(): SlidesSessionState {
 			t("menu.design"),
 			t("menu.animations"),
 			t("menu.slide-show"),
+			t("menu.review"),
 			t("menu.view"),
 			...(selectedPictures().length === 0 ? [] : [t("menu.picture")]),
 			...(selectedTables().length === 0 ? [] : [t("menu.table")]),
@@ -218,6 +230,7 @@ function state(): SlidesSessionState {
 		alignTo: alignTo(),
 		selectionPane: hasTaskPane() ? selectionPaneState() : [],
 		shown: shownParts(),
+		accessibility: accessibilityStatus(),
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),

@@ -36,7 +36,7 @@ function inOrder(shortcut: string | undefined): string | undefined {
 /** Whether a key press edits what is typed in a box, such as the Font box, or in the notes. */
 function editsTyped({ target, key, ctrlKey, metaKey }: KeyboardEvent): boolean {
 	if (!(target instanceof HTMLElement)) return false;
-	const isBox = target instanceof HTMLInputElement;
+	const isBox = target.matches("input, textarea");
 	if (key === "Delete" || key === "Backspace") return isBox || target.isContentEditable;
 	return isBox && (ctrlKey || metaKey) && key.toLowerCase() === "a";
 }

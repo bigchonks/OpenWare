@@ -1,0 +1,16 @@
+.reading-order-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.reading-order-pane__hint {
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.reading-order-pane__moves {
+	display: flex;
+	gap: var(--openware-space-1);
+}

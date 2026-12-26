@@ -1,0 +1,23 @@
+.issue-help {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-2);
+	padding-block-start: var(--openware-space-4);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.issue-help :is(h3, h4, p) {
+	margin: 0;
+}
+
+.issue-help h3 {
+	font-size: var(--openware-font-size-md);
+}
+
+.issue-help h4 {
+	font-size: var(--openware-font-size-sm);
+}
+
+.issue-help p {
+	color: var(--openware-text-muted);
+}

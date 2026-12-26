@@ -258,6 +258,16 @@ function answerKey(
 	if (isClosing) close();
 }
 
+/** Has a submenu open before its item where there is no room after it but there is before. */
+function chooseSide(submenu: HTMLElement): void {
+	const before = "menu__list--before";
+	submenu.style.translate = "none";
+	submenu.classList.remove(before);
+	if (submenu.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
+	submenu.classList.add(before);
+	if (submenu.getBoundingClientRect().left < 0) submenu.classList.remove(before);
+}
+
 /** Moves an open menu back into the window where it runs off its end or bottom. */
 function keepInWindow(menu: HTMLElement): void {
 	menu.style.translate = "none";
@@ -286,8 +296,10 @@ export function MenuList(props: {
 	let list: HTMLDivElement | undefined;
 	// Anew when a menu that no button opens is moved, as its style tells.
 	createEffect(
-		on([() => props.open, () => props.style], ([open]) => {
-			if (open && list !== undefined) keepInWindow(list);
+		on([() => props.open, () => props.style], ([open, style]) => {
+			if (!open || list === undefined) return;
+			if (props.isSubmenu && style === undefined) chooseSide(list);
+			keepInWindow(list);
 		}),
 	);
 	createEffect(() => {

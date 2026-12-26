@@ -45,6 +45,13 @@ export function withInFront(container: XmlElement, added: readonly XmlElement[])
 	return withChildren(container, children.toSpliced(end, 0, ...added));
 }
 
+/** A shape tree or group holding `added` behind its other members. */
+export function withBehind(container: XmlElement, added: XmlElement): XmlElement {
+	const children = childElements(container);
+	const start = children.findIndex(({ name }) => name === "p:grpSpPr") + 1;
+	return withChildren(container, children.toSpliced(start, 0, added));
+}
+
 /** Puts a new object in front of the others on the current slide, in one change. `make` gives its element, and it is named `kind` and the next free number. Selects it alone, with the cursor in its text when `isEdited`. Gives its name. `from` is the presentation with parts that the object needs added to it. */
 export function addObject(
 	kind: string,

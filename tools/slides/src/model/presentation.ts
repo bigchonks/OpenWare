@@ -232,9 +232,13 @@ export function drawnLayout(layout: Layout, master: Master): SlideDrawing {
 	};
 }
 
+/** The title placeholder among the objects of a slide, layout or master, if it has one. */
+export function titleObject(objects: readonly DrawnObject[]): DrawnObject | undefined {
+	return objects.find(({ placeholder }) => ["title", "ctrTitle"].includes(placeholder ?? ""));
+}
+
 function slideTitle(objects: readonly DrawnObject[]): string {
-	const title = objects.find((each) => ["title", "ctrTitle"].includes(each.placeholder ?? ""));
-	return plainText(title?.text ?? null)
+	return plainText(titleObject(objects)?.text ?? null)
 		.replace(/\s+/g, " ")
 		.trim();
 }

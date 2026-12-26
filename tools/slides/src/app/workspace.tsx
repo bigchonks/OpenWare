@@ -14,9 +14,12 @@ import {
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
 import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
+import { AccessibilityPane } from "./accessibility-pane.tsx";
+import { AltTextPane } from "./alt-text-pane.tsx";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { FormatShapePane, type PaneMenus } from "./format-shape-pane.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
+import { ReadingOrderPane } from "./reading-order-pane.tsx";
 import { SelectionPane } from "./selection-pane.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
 import "./workspace.css";
@@ -111,6 +114,9 @@ export function Workspace(props: {
 					isDisabled={props.isDisabled}
 				/>
 				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />
+				<AltTextPane session={props.session} />
+				<AccessibilityPane session={props.session} isFixable={!props.isDisabled("object.select")} />
+				<ReadingOrderPane session={props.session} isDisabled={props.isDisabled} />
 			</Show>
 		</div>
 	);

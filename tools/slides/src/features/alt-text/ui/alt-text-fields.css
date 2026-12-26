@@ -1,0 +1,16 @@
+.alt-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.alt-text__hint {
+	margin: 0;
+	color: var(--openware-text-muted);
+}
+
+.alt-text__box {
+	inline-size: 100%;
+	resize: vertical;
+}

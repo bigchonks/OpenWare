@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { LayoutTemplate, SquarePlus } from "lucide-solid";
 import { type ComponentProps, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { accessibilityStatus } from "../features/accessibility/index.ts";
 import { shownEffect } from "../features/animations/index.ts";
 import {
 	AUTOMATIC,
@@ -78,6 +79,7 @@ import {
 } from "../features/slide-size/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertSymbolDialog, symbolDialog } from "../features/symbols/index.ts";
+import { hasOption, STYLE_OPTIONS } from "../features/table-design/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
 import { LETTER_CASES } from "../features/text-case/index.ts";
@@ -1360,6 +1362,14 @@ function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEn
 				{ label: t("table.select-row"), ...action("table.select-row") },
 			],
 		},
+		{
+			label: t("table.style-options"),
+			items: STYLE_OPTIONS.map((option) => ({
+				label: t(`table.${option.name}`),
+				checked: hasOption(option),
+				...action(`table.${option.name}`),
+			})),
+		},
 	];
 }
 
@@ -1424,6 +1434,15 @@ function placingMenus({ order, groups }: ReturnType<typeof arrangeActions>): Men
 	];
 }
 
+/** The action of an object's menu that opens the Alt Text pane for it. */
+function altTextAction({ session }: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("object.alt-text"),
+		disabled: isDisabled("review.alt-text-pane"),
+		run: () => runCommand(session, "review.alt-text-pane", { on: true }),
+	};
+}
+
 /** What a right-click on an object that is no picture offers. */
 function objectContextMenu(
 	host: Host,
@@ -1437,6 +1456,8 @@ function objectContextMenu(
 		...actions.links().context,
 		unavailable(t("shape.set-default")),
 		...Object.values(paneActions(host, isDisabled)),
+		altTextAction(host, isDisabled),
+		unavailable(t("review.new-comment")),
 	];
 }
 
@@ -1454,7 +1475,7 @@ function pictureContextMenu(
 		...placingMenus(actions.arranging()),
 		...actions.links().context,
 		unavailable(t("picture.save-as")),
-		unavailable(t("object.alt-text")),
+		altTextAction(host, isDisabled),
 		paneActions(host, isDisabled).size,
 		unavailable(t("picture.format")),
 		unavailable(t("review.new-comment")),
@@ -1666,6 +1687,30 @@ function zoomActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { zoomIn, zoomOut, choose, fit };
 }
 
+/** What the Review menu offers. */
+function reviewMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const action = commandRunner(host, isDisabled);
+	return [
+		unavailable(t("review.new-comment")),
+		unavailable(t("review.show-comments")),
+		unavailable(t("review.previous-comment")),
+		unavailable(t("review.next-comment")),
+		unavailable(t("review.delete-comment")),
+		{ label: t("review.check-accessibility"), ...action("review.check-accessibility") },
+		{
+			label: t("review.reading-order-pane"),
+			checked: taskPane() === "reading-order",
+			...action("review.reading-order-pane"),
+		},
+		{
+			label: t("object.alt-text"),
+			checked: taskPane() === "alt-text",
+			...action("review.alt-text-pane"),
+		},
+		unavailable(t("review.autocorrect")),
+	];
+}
+
 /** What the View menu offers: the views, what shows beside the slide, its colours and its zoom. */
 function viewMenu(
 	{ session }: Host,
@@ -1859,13 +1904,48 @@ const MENUS = [
 	"design",
 	"animations",
 	"slide-show",
+	"review",
 	"view",
 	"picture",
 	"table",
 ] as const;
 
+type BarMenus = Record<(typeof MENUS)[number], readonly MenuEntry[] | null>;
+
+/** What each menu of the menu bar offers, or null for one that does not show now. */
+function barMenus(
+	host: Host,
+	actions: ReturnType<typeof frameActions>,
+	{ alignTo, selectAll }: { alignTo: SlidesSessionState["alignTo"]; selectAll: MenuAction },
+	isDisabled: (command: string) => boolean,
+): BarMenus {
+	const { files, print, slides, edits, arranging, shapes } = actions;
+	const { textBox, links, pictures, picture, notes, zoom, show } = actions;
+	return {
+		"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
+		file: fileMenu(host, { files: files(), print: print() }, isDisabled),
+		edit: editMenu(edits(), selectAll),
+		slide: [...Object.values(slides()), sectionMenu(host, isDisabled)],
+		format: formatMenu(host, actions, isDisabled),
+		arrange: arrangeMenu(host, arranging(), alignTo, isDisabled),
+		insert: insertMenu(
+			host,
+			{ shapes: shapes(), tables: tableItems(host) },
+			{ pictures: pictures(), textBox: textBox(), link: links().insert },
+			isDisabled,
+		),
+		design: designMenu(host, isDisabled),
+		animations: animationsMenu(host, isDisabled),
+		"slide-show": showMenu(show(), slides().hide),
+		review: reviewMenu(host, isDisabled),
+		view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
+		picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
+		table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
+	};
+}
+
 /** The menu bar, given what each menu offers, or null for one whose object is not selected or whose view does not show. */
-function MenuBar(props: { menus: Record<(typeof MENUS)[number], readonly MenuEntry[] | null> }) {
+function MenuBar(props: { menus: BarMenus }) {
 	const shown = createMemo(() => MENUS.filter((name) => props.menus[name] !== null));
 	return (
 		<div class="slides-frame__menus">
@@ -1949,9 +2029,18 @@ function Status(props: {
 	notes: MenuAction;
 	show: MenuAction;
 	zoom: ReturnType<typeof zoomActions>;
+	isDisabled: (command: string) => boolean;
 }) {
 	return (
 		<StatusBar>
+			<button
+				type="button"
+				class="quiet slides-frame__check"
+				disabled={props.isDisabled("review.check-accessibility")}
+				onClick={() => runCommand(props.session, "review.check-accessibility")}
+			>
+				{accessibilityStatus()}
+			</button>
 			<ViewButtons session={props.session} notes={props.notes} show={props.show} />
 			<ZoomControls session={props.session} actions={props.zoom} />
 		</StatusBar>
@@ -2065,8 +2154,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const state = createMemo(() => props.session.state());
 	const isDisabled = disabledTest(state);
 	const actions = frameActions(host, state, isDisabled);
-	const { files, print, slides, edits, text, alignments, arranging, paints } = actions;
-	const { shapes, textBox, links, pictures, picture, notes, zoom, show } = actions;
+	const { files, slides, edits, text, alignments, arranging, paints } = actions;
+	const { shapes, textBox, links, pictures, notes, zoom, show } = actions;
 	// Which part of the workspace had the focus last, as opening a menu takes it away.
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
@@ -2077,26 +2166,12 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 			<h1 class="visually-hidden">{t("tool.name")}</h1>
 			<div class="slides-frame__editor" inert={isShowing()}>
 				<MenuBar
-					menus={{
-						"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
-						file: fileMenu(host, { files: files(), print: print() }, isDisabled),
-						edit: editMenu(edits(), selectAll()),
-						slide: [...Object.values(slides()), sectionMenu(host, isDisabled)],
-						format: formatMenu(host, actions, isDisabled),
-						arrange: arrangeMenu(host, arranging(), state().alignTo, isDisabled),
-						insert: insertMenu(
-							host,
-							{ shapes: shapes(), tables: tableItems(host) },
-							{ pictures: pictures(), textBox: textBox(), link: links().insert },
-							isDisabled,
-						),
-						design: designMenu(host, isDisabled),
-						animations: animationsMenu(host, isDisabled),
-						"slide-show": showMenu(show(), slides().hide),
-						view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
-						picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
-						table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
-					}}
+					menus={barMenus(
+						host,
+						actions,
+						{ alignTo: state().alignTo, selectAll: selectAll() },
+						isDisabled,
+					)}
 				/>
 				<Toolbars
 					host={host}
@@ -2127,11 +2202,19 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						clipboard={edits().clipboard}
 						paints={paints()}
 						isDisabled={isDisabled}
-						onFocusIn={({ target }) => setInThumbnails(target.closest("[role='listbox']") !== null)}
+						onFocusIn={({ target }) =>
+							setInThumbnails(target.closest("[role='listbox']:not(.task-pane *)") !== null)
+						}
 					/>
 					<FindDialog session={props.session} isDisabled={isDisabled} onClosed={focusEdited} />
 				</div>
-				<Status session={props.session} notes={notes()} show={show().current} zoom={zoom()} />
+				<Status
+					session={props.session}
+					notes={notes()}
+					show={show().current}
+					zoom={zoom()}
+					isDisabled={isDisabled}
+				/>
 			</div>
 			<RunningShow session={props.session} />
 			<Dialogs host={host} />

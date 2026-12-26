@@ -10,15 +10,16 @@ function paint(name: string, range: Range | null): void {
 
 /**
  * Marks what is selected of a text while a dialog that stays open beside the slide, such as Find,
- * has the focus: the browser shows a selection only where the focus is. Takes the mark off
- * otherwise. Gives whether such a dialog has the focus, which it then keeps.
+ * or a box of several lines in a pane, such as Alt Text, has the focus: the browser shows a
+ * selection only where the focus is. Takes the mark off otherwise. Gives whether such a part has
+ * the focus, which it then keeps.
  */
 export function markBeside(
 	name: "slide-text" | "notes-text",
 	text: Element | undefined,
 	selected: CharacterRange | null,
 ): boolean {
-	const isBeside = document.activeElement?.closest("dialog[aria-modal='false']") != null;
+	const isBeside = document.activeElement?.closest("dialog[aria-modal='false'], textarea") != null;
 	const isMarked = isBeside && text !== undefined && selected !== null;
 	const range = isMarked ? rangeIn(text, selected) : null;
 	paint(name, range);

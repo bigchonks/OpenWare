@@ -1,0 +1,91 @@
+.issue-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-4);
+	min-inline-size: 0;
+}
+
+.issue-list h3 {
+	margin: 0;
+	font-size: var(--openware-font-size-md);
+}
+
+.issue-list ul {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* Safari reads a list as one only while its items show a marker. */
+.issue-list li::before {
+	content: "\200B";
+	position: absolute;
+}
+
+.issue-list .issue-list__severities {
+	gap: var(--openware-space-4);
+}
+
+.issue-list .issue-list__kinds {
+	gap: var(--openware-space-3);
+}
+
+.issue-list__severity,
+.issue-list__kind {
+	margin: 0 0 var(--openware-space-1);
+}
+
+.issue-list__severity {
+	padding-inline-start: var(--openware-space-2);
+	border-inline-start: 3px solid var(--openware-info);
+	font-size: var(--openware-font-size-sm);
+}
+
+.issue-list__severity--error {
+	border-color: var(--openware-danger);
+}
+
+.issue-list__severity--warning {
+	border-color: var(--openware-warning);
+}
+
+.issue-list__kind {
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.issue-list__issue {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-1) var(--openware-space-2);
+}
+
+/* A block, as only one shortens a long name with an ellipsis. */
+.issue-list__name {
+	display: block;
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	border-color: transparent;
+	border-radius: var(--openware-radius-small);
+	background: transparent;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.issue-list__name:hover:not(:disabled) {
+	background: var(--openware-surface-hover);
+}
+
+.issue-list__name[aria-pressed="true"] {
+	background: var(--openware-accent-subtle);
+	box-shadow: inset 0 0 0 1px var(--openware-accent);
+}
+
+.issue-list__recheck {
+	align-self: start;
+}
