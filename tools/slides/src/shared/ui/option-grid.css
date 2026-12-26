@@ -10,6 +10,19 @@
 	background: var(--openware-surface-sunken);
 }
 
+/* Rows of one height, so that those not drawn keep their room. */
+.option-grid--long {
+	--row: var(--openware-control-height);
+	grid-template-rows: repeat(var(--rows), var(--row));
+	align-content: start;
+	box-sizing: border-box;
+	block-size: calc(
+		var(--visible-rows) *
+		(var(--row) + var(--openware-space-1)) +
+		var(--openware-space-2)
+	);
+}
+
 .option-grid__cell {
 	position: relative;
 	display: grid;

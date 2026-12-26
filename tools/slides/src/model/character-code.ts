@@ -14,14 +14,20 @@ export function characterAt(code: number): string {
 	return new TextDecoder("utf-16le", { ignoreBOM: true }).decode(view);
 }
 
-/** The visible character whose code point is `hex`, such as 2756, or undefined when there is none. */
-export function codedCharacter(hex: string): string | undefined {
+/** The character whose code point is `hex`, such as 20AC, or undefined when there is none or it is one that no text shows, such as a control character. */
+export function textCharacter(hex: string): string | undefined {
 	if (!/^[0-9a-f]{1,6}$/i.test(hex)) return undefined;
 	const code = Number.parseInt(hex, 16);
 	if (code > LAST) return undefined;
 	const character = characterAt(code);
-	const isVisible = !/[\p{C}\p{Z}\p{M}]/u.test(character) && character.codePointAt(0) === code;
-	return isVisible ? character : undefined;
+	const isText = !/[\p{C}\p{Zl}\p{Zp}]/u.test(character) && character.codePointAt(0) === code;
+	return isText ? character : undefined;
+}
+
+/** The visible character whose code point is `hex`, such as 2756, or undefined when there is none. */
+export function codedCharacter(hex: string): string | undefined {
+	const character = textCharacter(hex);
+	return character === undefined || /[\p{Z}\p{M}]/u.test(character) ? undefined : character;
 }
 
 /** A character's code point in hex, with four digits at least, such as 00A9. */

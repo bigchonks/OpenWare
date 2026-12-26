@@ -41,6 +41,7 @@ import {
 } from "./features/slide-master/state.ts";
 import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
+import { recentSymbols, resetSymbols, commands as symbols } from "./features/symbols/state.ts";
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text } from "./features/text/state.ts";
 import { commands as textCase } from "./features/text-case/state.ts";
@@ -72,6 +73,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly disabled: readonly string[];
 	readonly menus: readonly string[];
 	readonly recentColours: readonly string[];
+	/** The symbols that Insert > Symbol inserted, the latest first. */
+	readonly recentSymbols: readonly string[];
 	/** What Arrange > Align lines objects up with now. */
 	readonly alignTo: AlignTo;
 	/** The parts of the window that show now. */
@@ -123,6 +126,7 @@ const COMMANDS = new Map<string, Command>(
 		...fontDialog,
 		...textCase,
 		...highlight,
+		...symbols,
 		...paragraph,
 		...bullets,
 		...fill,
@@ -192,6 +196,7 @@ function state(): SlidesSessionState {
 			...(selectedTables().length === 0 ? [] : [t("menu.table")]),
 		],
 		recentColours: recentColours(),
+		recentSymbols: recentSymbols(),
 		alignTo: alignTo(),
 		shown: shownParts(),
 		notesPrompt: notesPrompt(),
@@ -254,6 +259,7 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	closePresentation();
 	resetNumbering();
 	resetColours();
+	resetSymbols();
 	closeTaskPane();
 	resetShapes();
 	resetAlignTo();

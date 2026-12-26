@@ -51,6 +51,7 @@ import {
 	slideSizeDialog,
 } from "../features/slide-size/index.ts";
 import { layoutsNow } from "../features/slides/index.ts";
+import { InsertSymbolDialog, symbolDialog } from "../features/symbols/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
 import { LETTER_CASES } from "../features/text-case/index.ts";
@@ -1056,7 +1057,11 @@ function insertMenu(
 		unavailable(t("insert.date-time")),
 		unavailable(t("insert.slide-number")),
 		unavailable(t("insert.equation")),
-		unavailable(t("insert.symbol")),
+		{
+			label: t("insert.symbol"),
+			disabled: isDisabled("insert.symbol"),
+			run: symbolDialog.open,
+		},
 		unavailable(t("insert.video")),
 		unavailable(t("insert.audio")),
 	];
@@ -1519,6 +1524,7 @@ function Dialogs(props: { host: Host }) {
 				)}
 				onClosed={focusEdited}
 			/>
+			<InsertSymbolDialog session={props.host.session} onClosed={focusEdited} />
 			<InsertTableDialog session={props.host.session} onClosed={focusText} />
 			<SlideSizeDialog session={props.host.session} onClosed={focusText} />
 			<RenameSectionDialog session={props.host.session} onClosed={focusText} />

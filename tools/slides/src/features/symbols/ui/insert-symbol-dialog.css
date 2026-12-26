@@ -1,0 +1,48 @@
+.insert-symbol-dialog {
+	inline-size: min(36rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.insert-symbol-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.insert-symbol-dialog__row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-4);
+}
+
+.insert-symbol-dialog__recent {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.insert-symbol-dialog__recent p {
+	margin: 0;
+}
+
+.insert-symbol-dialog__recent .option-grid {
+	min-block-size: calc(var(--openware-control-height) + 2 * var(--openware-space-1));
+}
+
+.insert-symbol-dialog__chosen {
+	display: grid;
+	grid-template-columns: 3rem minmax(0, 1fr);
+	align-items: center;
+	gap: var(--openware-space-3);
+	min-block-size: 3rem;
+	margin: 0;
+}
+
+.insert-symbol-dialog__sample {
+	font-size: var(--openware-font-size-2xl);
+	text-align: center;
+}
+
+/* A block with a long name widens no column. */
+.insert-symbol-dialog__row select {
+	inline-size: 100%;
+	min-inline-size: 0;
+}

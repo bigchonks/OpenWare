@@ -91,6 +91,7 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["animation.apply", "undo.animation"],
 	["shape.draw", "undo.insert-shape"],
 	["insert.pictures", "picture.insert"],
+	["insert.symbol", "insert.symbol"],
 	["picture.change", "picture.change"],
 	["picture.reset", "picture.reset"],
 	["picture.reset-size", "picture.reset-size"],
