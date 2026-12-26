@@ -167,8 +167,8 @@ export class Flow {
 	private count(paragraph: ParagraphBlock, next: ReturnType<Looks["lists"]["counter"]>): void {
 		const { list } = this.looks.paragraph(paragraph);
 		if (list === undefined) return;
-		const { align = "left", picture } = this.looks.lists.levelAt(list) ?? {};
-		this.labels.set(paragraph, { text: next(list).label, align, picture });
+		const { align = "left", suffix = "tab", picture } = this.looks.lists.levelAt(list) ?? {};
+		this.labels.set(paragraph, { text: next(list).label, align, suffix, picture });
 	}
 
 	/** What the mark of a note reads, in the text or at the start of the note, or undefined for a piece that is none. */

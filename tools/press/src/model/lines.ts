@@ -81,6 +81,8 @@ export interface BrokenParagraph {
 export interface LabelSource {
 	readonly text: string;
 	readonly align: string;
+	/** What comes between it and the text: tab, space or nothing. */
+	readonly suffix: string;
 	readonly picture: PictureBullet | undefined;
 }
 
@@ -700,11 +702,30 @@ function labelWidth({ text, picture }: LabelSource, look: TextLook): number {
 	return sum(advancesOf(text, faceFor(look), look.size, look.spacing));
 }
 
+/** Where the text starts after a label that ends at `after`. A tab goes to the first stop, which the left indent of a hanging line is too. */
+function textAfterLabel(
+	{ data, defaultTab }: LineSource,
+	{ suffix }: LabelSource,
+	after: number,
+): number {
+	if (suffix === "nothing") return after;
+	if (suffix === "space") {
+		const { label } = data;
+		return after + sum(advancesOf(" ", faceFor(label), label.size, label.spacing));
+	}
+	const { tabs, indent } = data.look;
+	const own = tabs.find((tab) => tab.position > after && tab.kind !== "bar")?.position;
+	const hanging = after <= indent.left ? indent.left : undefined;
+	if (own === undefined && hanging === undefined) return nextStop(after, defaultTab);
+	return Math.min(own ?? Number.POSITIVE_INFINITY, hanging ?? Number.POSITIVE_INFINITY);
+}
+
 /** Where a list paragraph's label and the text after it start. */
-function placeLabel({ data, label, defaultTab }: LineSource): {
+function placeLabel(source: LineSource): {
 	label: Label | undefined;
 	left: number;
 } {
+	const { data, label } = source;
 	const { indent } = data.look;
 	const left = indent.left + indent.firstLine;
 	if (label === undefined || label.text === "") return { label: undefined, left };
@@ -712,14 +733,12 @@ function placeLabel({ data, label, defaultTab }: LineSource): {
 	const width = labelWidth(label, data.label);
 	const share = { right: 1, end: 1, center: 0.5 }[label.align] ?? 0;
 	const start = left - width * share;
-	const after = start + width;
-	const next = nextStop(after, defaultTab);
 	return {
 		label: {
 			...{ text, left: start, width, look: data.label, face: faceFor(data.label) },
 			image: picture?.image,
 		},
-		left: after <= indent.left ? indent.left : next,
+		left: textAfterLabel(source, label, start + width),
 	};
 }
 

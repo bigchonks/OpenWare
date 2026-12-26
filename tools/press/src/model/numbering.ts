@@ -36,6 +36,8 @@ export interface ListLevel {
 	readonly label: Properties;
 	/** Its w:lvlJc: which side of the label its place is on. */
 	readonly align: string;
+	/** Its w:suff: tab, space or nothing between its label and the text. */
+	readonly suffix: string;
 	readonly picture: PictureBullet | undefined;
 	/** Whether the numbers of the levels above read as decimal ones. */
 	readonly legal: boolean;
@@ -49,6 +51,12 @@ export interface ListPlace {
 	readonly level: number;
 }
 
+/** An item of a list as counting through the lists numbers it. */
+interface CountedItem extends PressListItem {
+	/** Its number at its own level, which a bullet has too. */
+	readonly number: number;
+}
+
 /** The lists of a document. */
 export interface Lists {
 	/** The list and level that paragraph properties in force name, or undefined for none. */
@@ -57,7 +65,7 @@ export interface Lists {
 	/** The levels of all its lists, used or not. */
 	levels(): ListLevel[];
 	/** The labels of the document's lists, counted from its start. */
-	counter(): (place: ListPlace) => PressListItem;
+	counter(): (place: ListPlace) => CountedItem;
 }
 
 /** The most times wider than high that a picture bullet is drawn. */
@@ -135,6 +143,7 @@ function readLevel(
 		paragraph: propertiesOf(findChild(level, "w:pPr")),
 		label: propertiesOf(findChild(level, "w:rPr")),
 		align: value("w:lvlJc") ?? "left",
+		suffix: value("w:suff") ?? "tab",
 		picture: pictureOf(value("w:lvlPicBulletId"), pictures),
 		legal: findChild(level, "w:isLgl") !== undefined,
 		restart,
@@ -203,14 +212,15 @@ class ListCounter {
 		this.lists = lists;
 	}
 
-	next({ list, level: at }: ListPlace): PressListItem {
+	next({ list, level: at }: ListPlace): CountedItem {
 		const { abstract, levels } = this.lists.get(list) ?? { abstract: "", levels: [] };
 		const reached = (this.counts.get(abstract) ?? []).slice(0, at + 1);
 		const before = reached[at];
 		const following = before === undefined ? (levels[at]?.start ?? 1) : before + 1;
-		reached[at] = this.takeRestart({ list, level: at }, levels[at]) ?? following;
+		const number = this.takeRestart({ list, level: at }, levels[at]) ?? following;
+		reached[at] = number;
 		this.counts.set(abstract, reached);
-		return { label: labelText(levels, at, reached), level: at + 1 };
+		return { label: labelText(levels, at, reached), level: at + 1, number };
 	}
 
 	/** The number a list starts a level at, the first time it is asked for. */

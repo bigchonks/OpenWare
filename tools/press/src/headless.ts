@@ -30,6 +30,7 @@ import {
 } from "./features/highlight/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
+import { commands as valuingLists } from "./features/list-values/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
@@ -141,6 +142,7 @@ const COMMANDS = new Map<string, Command>(
 		...styling,
 		...bulleting,
 		...numbering,
+		...valuingLists,
 		...marking,
 		...breaking,
 		...editingHeaders,

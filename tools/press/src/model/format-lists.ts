@@ -34,7 +34,10 @@ function cursorLevel({ looks }: OpenDocument): ListPlace | undefined {
 }
 
 /** The items of a list at one of its levels, in every text of the document. */
-function itemsAt({ stories, looks }: OpenDocument, { list, level }: ListPlace): ParagraphBlock[] {
+export function itemsAt(
+	{ stories, looks }: OpenDocument,
+	{ list, level }: ListPlace,
+): ParagraphBlock[] {
 	return stories.flatMap(paragraphsWithin).filter((block) => {
 		const place = looks.paragraph(block).list;
 		return place?.list === list && place.level === level;

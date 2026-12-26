@@ -24,6 +24,7 @@ import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { highlightActions } from "../features/highlight/index.ts";
 import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
+import { listDialog, listValueActions } from "../features/list-values/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
@@ -108,6 +109,21 @@ function fileActions(host: Host) {
 	return { start, open, ...saving, print: printAction(), exportUnder: exportAction() };
 }
 
+/** The Numbering menu, with the items for the numbers and the indents of a list after its formats. */
+function numberingMenu(
+	session: HeadlessSession,
+	state: PressSessionState,
+	ofLists: readonly MenuAction[],
+): MenuAction {
+	const { menu } = numberingActions(session, state);
+	return {
+		label: menu.label,
+		get submenu() {
+			return [...menu.submenu, ...ofLists];
+		},
+	};
+}
+
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */
 function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const font = fontActions(session, state);
@@ -120,6 +136,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const clear = { ...font.clear, label: t("font.clear-menu") };
 	const painter = painterActions(session, state);
 	const textCase = textCaseActions(session, state);
+	const lists = listValueActions(session, state);
 	const styles = styleActions(session, state, clear);
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
@@ -136,7 +153,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		{ label: t("indents.menu"), submenu: Object.values(indents) },
 		tabsDialogAction(state),
 		bulletActions(session, state).menu,
-		numberingActions(session, state).menu,
+		numberingMenu(session, state, lists.menu),
 		boxActions(session, state).menu,
 		styles.menu,
 		sortAction(state),
@@ -157,7 +174,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		painter.keys,
 		{ marks },
 	];
-	return { menu, highlight, keys, context: [paragraph.open] };
+	return { menu, highlight, keys, context: [paragraph.open, ...lists.context] };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -197,8 +214,10 @@ function isAsking(): boolean {
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
 	const isFormatting = paragraphTab() !== null || openTabs() !== null || isSorting();
+	const isListing = listDialog() !== null;
 	const isBeside = findTab() !== null || symbolTab() !== null;
-	const isSetting = isSizing || isChanging || isDefining || isFormatting || isFraming();
+	const isSetting =
+		isSizing || isChanging || isDefining || isFormatting || isListing || isFraming();
 	return isWriting || isSetting || isBeside;
 }
 

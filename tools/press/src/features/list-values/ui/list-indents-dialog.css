@@ -1,0 +1,13 @@
+.list-indents-dialog {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-3);
+}
+
+.list-indents-dialog label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	min-block-size: var(--openware-space-8);
+}

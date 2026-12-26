@@ -1,0 +1,5 @@
+.list-value-dialog__advance label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}

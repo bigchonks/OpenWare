@@ -6,6 +6,7 @@ import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
+import { ListIndentsDialog, ListValueDialog } from "../features/list-values/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
 import { ParagraphDialog } from "../features/paragraph-dialog/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
@@ -23,6 +24,8 @@ import { LayoutDialog } from "./layout-dialog.tsx";
 /** The dialogs that need only the session, in the order they are placed. */
 const SESSION_DIALOGS = [
 	DefineNumberDialog,
+	ListValueDialog,
+	ListIndentsDialog,
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,

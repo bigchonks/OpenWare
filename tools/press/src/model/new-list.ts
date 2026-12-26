@@ -15,6 +15,9 @@ export interface ListFormat {
 	isIn(level: ListLevel): boolean;
 }
 
+/** What tells the lists of a numbering part, its w:num elements, apart. */
+const LIST_IDS = { name: "w:num", attribute: "w:numId", from: 1 };
+
 /** How many levels a list has. */
 const LEVELS = 9;
 /** How much further in each level of a new list has its text, and how far its label stands before that, in points. */
@@ -87,12 +90,18 @@ export function freeListId(
 	return id;
 }
 
+/** A package with a list added to it, and the list's w:numId. */
+interface AddedList {
+	readonly pack: OfficePackage;
+	readonly list: string;
+}
+
 /** The package with a new list of nine levels, and its w:numId. */
 export function addList(
 	pack: OfficePackage,
 	main: string,
 	levels: readonly XmlElement[],
-): { readonly pack: OfficePackage; readonly list: string } {
+): AddedList {
 	const { pack: holder, path } = ensurePart(pack, main, "numbering");
 	const root = readPart(holder, path);
 	const abstract = freeListId(root, {
@@ -100,7 +109,7 @@ export function addList(
 		attribute: "w:abstractNumId",
 		from: 0,
 	});
-	const list = freeListId(root, { name: "w:num", attribute: "w:numId", from: 1 });
+	const list = freeListId(root, LIST_IDS);
 	const described = element("w:abstractNum", { "w:abstractNumId": abstract }, [
 		element("w:multiLevelType", { "w:val": "hybridMultilevel" }),
 		...levels,
@@ -110,6 +119,38 @@ export function addList(
 	]);
 	const added = withListElement(withListElement(root, described), named);
 	return { pack: withPart(holder, path, added), list: String(list) };
+}
+
+/** What a list like `num` that starts one of its levels at a number holds: the levels that `num` has of its own, but no other start. */
+function startedParts(num: XmlElement | undefined, level: number, start: number): XmlElement[] {
+	const levels = childrenNamed(num, "w:lvlOverride").map((each) =>
+		withoutProperties(each, "w:startOverride"),
+	);
+	const own =
+		levels.find((each) => each.attributes["w:ilvl"] === String(level)) ??
+		element("w:lvlOverride", { "w:ilvl": level });
+	const others = levels.filter((each) => each !== own && each.children.length > 0);
+	const started = element("w:startOverride", { "w:val": start });
+	return [
+		...childrenNamed(num, "w:abstractNumId"),
+		...others,
+		withChildren(own, [started, ...childElements(own)]),
+	];
+}
+
+/** The package with a list that looks and counts as the one at a place, but starts that level at a number of its own. */
+export function addStartedList(
+	pack: OfficePackage,
+	main: string,
+	{ list, level }: ListPlace,
+	start: number,
+): AddedList {
+	const { pack: holder, path } = ensurePart(pack, main, "numbering");
+	const root = readPart(holder, path);
+	const id = freeListId(root, LIST_IDS);
+	const like = childrenNamed(root, "w:num").find((each) => each.attributes["w:numId"] === list);
+	const added = element("w:num", { "w:numId": id }, startedParts(like, level, start));
+	return { pack: withPart(holder, path, withListElement(root, added)), list: String(id) };
 }
 
 /** A list, a w:num, with a level of its own in place of the one it shares with others. */
