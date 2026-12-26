@@ -1,0 +1,5 @@
+.drop-cap-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-3);
+	justify-items: start;
+}

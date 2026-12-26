@@ -119,10 +119,16 @@ const UNWRAPPED = 1e6;
 /** The width of each paragraph's longest line when none wraps, with the fonts of a version. */
 const unwrapped = new WeakMap<ParagraphData, { version: number; width: number }>();
 
-/** Whether a paragraph's line stays on the page of the one after it: the last with the next paragraph, and without widows no line alone. */
-function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
+/** Whether a paragraph's line stays on the page of the one after it: the last with the next paragraph, those beside a drop cap with each other, and without widows no line alone. */
+function keepsNext(look: ParagraphLook, at: number, last: number, { beside }: Line): boolean {
 	if (at === last) return look.keepNext;
+	if (beside > 1) return true;
 	return look.keepLines || (look.widowControl && (at === 0 || at === last - 1));
+}
+
+/** The height that a drop cap goes on for below the last line of its paragraph. */
+function capBelow({ beside, height }: Line): number {
+	return Math.max(0, beside - 1) * height;
 }
 
 /** Where the text of a paragraph with indents starts and ends in a column, whichever of its lines goes out furthest. */
@@ -264,9 +270,16 @@ export class Flow {
 		const isWhole = from === 0 && room === undefined;
 		const broken = isWhole
 			? this.breakParagraph(block, width)
-			: breakLines({ ...source, from, ...(room && { room }) });
+			: breakLines({
+					...{ ...source, from },
+					...(from > 0 && { beside: first.line.beside }),
+					...(room && { room }),
+				});
 		const frame = top && last.frame && { ...last.frame, top: top.top, above: top.above };
-		return this.lineBoxes(broken, { block, width, frame, before, after: last.after });
+		return this.lineBoxes(broken, {
+			...{ block, width, frame, before },
+			after: last.after - capBelow(last.line),
+		});
 	}
 
 	/** The boxes of lines that end a paragraph, all of it where they start it. */
@@ -283,8 +296,8 @@ export class Flow {
 			label: at === 0 ? label : undefined,
 			before: at === 0 ? before : 0,
 			height: line.height,
-			after: at === last ? after : 0,
-			keepsNext: keepsNext(look, at + placed, last + placed),
+			after: at === last ? after + capBelow(line) : 0,
+			keepsNext: keepsNext(look, at + placed, last + placed, line),
 			startsPage: at + placed === 0 && look.pageBreakBefore,
 			columnWidth: width,
 			bars,

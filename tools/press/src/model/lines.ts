@@ -41,6 +41,8 @@ export interface Segment {
 	/** What fills a tab, such as dot, or none. */
 	readonly leader: string;
 	readonly object: InlineObject | undefined;
+	/** Whether it is a drop cap, which goes down beside the lines below. */
+	readonly isDropped?: boolean;
 }
 
 /** What ends a line: no more room, a line break, a page or column break, or the paragraph's end. */
@@ -58,6 +60,8 @@ export interface Line {
 	readonly height: number;
 	readonly baseline: number;
 	readonly ended: LineEnd;
+	/** How many lines from it on stand beside the drop cap of its paragraph, itself among them, or would if there were as many. */
+	readonly beside: number;
 	readonly segments: readonly Segment[];
 }
 
@@ -120,6 +124,8 @@ export interface LineSource {
 	readonly showsMarks: boolean;
 	/** The offset that the first line starts at, for what is left of a paragraph. */
 	readonly from?: number;
+	/** How many of the lines left of a paragraph stand beside its drop cap. */
+	readonly beside?: number;
 	/** The room that objects leave for a line, left out where none are near. */
 	readonly room?: (line: AskedLine) => LineRoom;
 	/** The object that a piece which counts as one stands for. */
@@ -442,9 +448,33 @@ function markOf(data: ParagraphData): Pick<Token, "face" | "look" | "object"> {
 	return { look: data.mark, face: faceFor(data.mark), object: undefined };
 }
 
-/** Where the first line that is broken starts, and how high a line may get that starts at an offset. */
+/** The narrowest text beside a drop cap: one that leaves less room stands in the line like other text. */
+const LEAST_BESIDE = 36;
+
+/** A drop cap as the lines beside it leave room for it. */
+interface PlacedCap {
+	/** The letters, none once the first line is placed. */
+	readonly tokens: readonly Token[];
+	/** Where the letters start. */
+	readonly left: number;
+	/** How far they move the text beside them to the right. */
+	readonly inset: number;
+	/** How many of the lines to break stand beside them. */
+	readonly beside: number;
+}
+
+/** How high a line of text alone is in a paragraph, and how far its baseline is from its top. */
+export function lineMeasure(
+	look: TextLook,
+	paragraph: ParagraphData["look"],
+): { height: number; baseline: number } {
+	return measureHeight([extentOf({ face: faceFor(look), look, object: undefined })], paragraph);
+}
+
+/** Where the first line that is broken starts, the drop cap there, and how high a line may get that starts at an offset. */
 interface FirstLine {
 	readonly firstLeft: number;
+	readonly cap: PlacedCap | undefined;
 	heightFrom(start: number): number;
 }
 
@@ -490,6 +520,21 @@ class LineFiller {
 		return this.isFresh && (ended === "page" || ended === "column");
 	}
 
+	/** How many lines from this one on stand beside the drop cap. */
+	private get beside(): number {
+		return Math.max(0, (this.first.cap?.beside ?? 0) - this.lines.length);
+	}
+
+	/** Puts the letters of the drop cap at the start of the first line. */
+	private placeCap(): void {
+		const { tokens, left } = this.first.cap ?? { tokens: [], left: 0 };
+		let x = this.firstShift + left;
+		for (const token of tokens) {
+			addSegment(this.segments, { ...token, left: x, gap: 0, isDropped: true });
+			x += token.width;
+		}
+	}
+
 	/** Whether the line holds nothing yet. */
 	private get isFresh(): boolean {
 		return this.line.length === 0 && this.slot === 0;
@@ -501,7 +546,8 @@ class LineFiller {
 		const { room, width, data } = this.source;
 		const { left: own, right } = data.look.indent;
 		const isFirst = this.lines.length === 0;
-		const left = isFirst ? this.first.firstLeft : own;
+		const inset = this.beside > 0 ? (this.first.cap?.inset ?? 0) : 0;
+		const left = inset + (isFirst ? this.first.firstLeft : own);
 		const whole: LineRoom = { skip: 0, slots: [[0, width]] };
 		const { skip, slots } =
 			room?.({
@@ -514,7 +560,10 @@ class LineFiller {
 			const start = at === 0 ? from + left : from;
 			return [start, Math.max(start + 1, at === slots.length - 1 ? to - right : to)];
 		});
-		if (isFirst) this.firstShift = slots[0]?.[0] ?? 0;
+		if (isFirst) {
+			this.firstShift = slots[0]?.[0] ?? 0;
+			this.placeCap();
+		}
 		this.x = this.left;
 	}
 
@@ -672,8 +721,9 @@ class LineFiller {
 		const { height, baseline } = measureHeight(measured.map(extentOf), data.look);
 		const left = segments[0]?.left ?? slot.left;
 		const width = Math.max(slot.end, last === undefined ? 0 : last.left + last.width) - left;
-		const { skip, start } = this;
-		this.lines.push({ start, end, skip, left, width, height, baseline, ended, segments });
+		const { skip, start, beside } = this;
+		const place = { left, width, height, baseline };
+		this.lines.push({ start, end, skip, ...place, ended, beside, segments });
 		this.start = end;
 		this.top += skip + height;
 		this.full = [];
@@ -782,13 +832,67 @@ function heightAhead(tokens: readonly Token[], { data, width }: LineSource): num
 	return measureHeight([...ahead, markOf(data)].map(extentOf), data.look).height;
 }
 
+/** The drop cap that lines are broken beside, or undefined where none is or it leaves the text no room. */
+function placeCap(source: LineSource, tokens: readonly Token[]): PlacedCap | undefined {
+	const { data, from = 0, width } = source;
+	const { dropCap, look } = data;
+	if (dropCap === undefined) return undefined;
+	const letters = tokens.filter(({ start }) => start < dropCap.end);
+	const taken = sum(letters.map((token) => token.width)) + dropCap.distance;
+	const { left, right } = look.indent;
+	if (width - left - right - taken < LEAST_BESIDE) return undefined;
+	const isInText = dropCap.position === "dropped";
+	return {
+		tokens: from === 0 ? letters : [],
+		left: isInText ? left : left - taken,
+		inset: isInText ? taken : 0,
+		beside: source.beside ?? dropCap.lines,
+	};
+}
+
+/** Where the first line and the drop cap in it start: after the label of a list item, and never before a drop cap. */
+function placeFirst(
+	source: LineSource,
+	{ label, left }: ReturnType<typeof placeLabel>,
+	cap: PlacedCap | undefined,
+): Pick<FirstLine, "firstLeft" | "cap"> {
+	const own = source.data.look.indent.left;
+	if (source.from !== undefined && source.from > 0) return { firstLeft: own, cap };
+	if (cap === undefined) return { firstLeft: left, cap };
+	if (label !== undefined) return { firstLeft: left, cap: { ...cap, left: cap.left + left - own } };
+	return { firstLeft: cap.inset > 0 ? Math.max(own, left) : left, cap };
+}
+
+/** How far the baseline of the last line beside a drop cap is below that of the first. Lines that the paragraph lacks are as high as its last one. */
+function depthOfCap(lines: readonly Line[], count: number): number {
+	const [first, last] = [lines[0], lines.at(-1)];
+	if (first === undefined || last === undefined) return 0;
+	const above = Array.from({ length: count - 1 }, (_, at) => {
+		return (lines[at] ?? last).height + (lines[at + 1]?.skip ?? 0);
+	});
+	return sum(above) + (lines[count - 1] ?? last).baseline - first.baseline;
+}
+
+/** Lines with the drop cap in the first one let down to stand on the last line beside it. */
+function withCapLowered(lines: readonly Line[]): readonly Line[] {
+	const [first, ...others] = lines;
+	if (first === undefined || first.beside === 0) return lines;
+	const shift = -depthOfCap(lines, first.beside);
+	const segments = first.segments.map((each) => (each.isDropped ? { ...each, shift } : each));
+	return [{ ...first, segments }, ...others];
+}
+
 /** Breaks a paragraph into lines, one at least. */
 export function breakLines(source: LineSource): BrokenParagraph {
 	const { from = 0, data } = source;
-	const { label, left } = placeLabel(source);
-	const tokens = tokensFrom(tokensOf(source), from);
+	const labelled = placeLabel(source);
+	const { label } = labelled;
+	const all = tokensOf(source);
+	const cap = placeCap(source, all);
+	const start = cap === undefined ? from : Math.max(from, data.dropCap?.end ?? 0);
+	const tokens = tokensFrom(all, start);
 	const filler = new LineFiller(source, {
-		firstLeft: from === 0 ? left : data.look.indent.left,
+		...placeFirst(source, labelled, cap),
 		heightFrom: (start) => heightAhead(tokensFrom(tokens, start), source),
 	});
 	let word: Token[] = [];
@@ -800,8 +904,9 @@ export function breakLines(source: LineSource): BrokenParagraph {
 	}
 	if (word.length > 0) filler.addWord(word);
 	if (source.isLast || !filler.endedByPage) filler.finish("paragraph");
-	if (label === undefined || from > 0) return { lines: filler.lines, label: undefined };
-	return { lines: filler.lines, label: { ...label, left: label.left + filler.firstShift } };
+	const lines = withCapLowered(filler.lines);
+	if (label === undefined || from > 0) return { lines, label: undefined };
+	return { lines, label: { ...label, left: label.left + filler.firstShift } };
 }
 
 /** How far a place in a line is from the column's left edge. */

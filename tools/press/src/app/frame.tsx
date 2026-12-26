@@ -14,6 +14,7 @@ import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { clipboardActions } from "../features/clipboard/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
+import { dropCapActions, isDropping } from "../features/drop-cap/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
@@ -145,6 +146,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const spacing = spacingActions(session, state);
 	const indents = indentActions(session, state);
 	const paragraph = paragraphActions(session, state);
+	const box = boxActions(session, state).menu;
 	const marks = formattingMarksAction(session, state);
 	const clear = { ...font.clear, label: t("font.clear-menu") };
 	const painter = painterActions(session, state);
@@ -173,7 +175,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		tabsDialogAction(state),
 		bulletActions(session, state).menu,
 		numberingMenu(session, state, lists.menu),
-		boxActions(session, state).menu,
+		box,
 		styles.menu,
 		sortAction(state),
 		...painter.menu,
@@ -197,7 +199,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	];
 	const context = [dialog.open, paragraph.open, ...lists.context];
 	const underlines = dialog.underlines;
-	return { menu, highlight, underlines, keys, context, stylesPane: pane.button };
+	return { menu, highlight, underlines, keys, context, box, stylesPane: pane.button };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -242,8 +244,9 @@ function isAsking(): boolean {
 	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
 	const isListing = listDialog() !== null || isSorting() || isSettingPane() || isNumberingPages();
 	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
+	const isDrawnIn = isFraming() || isDropping();
 	const isSetting =
-		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isFraming();
+		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isDrawnIn;
 	return isWriting || isSetting || isBeside;
 }
 
@@ -271,6 +274,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const altText = createMemo(() => altTextActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const bookmark = createMemo(() => bookmarkAction());
+	const dropCap = createMemo(() => dropCapActions(session, state()));
 	const symbols = createMemo(() => symbolActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -308,7 +312,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			bookmark,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
-		...{ comments, views, zoom, symbols },
+		...{ comments, views, zoom, symbols, dropCap },
 	};
 }
 
@@ -356,6 +360,10 @@ function contextActions(actions: FrameActions): MenuAction[] {
 		const own = pictures().context({ order, link, wrap, altText, size });
 		return [...own, ...reviewing, comments().start];
 	}
+	const dropCap = actions.dropCap().context();
+	if (dropCap.length > 0) {
+		return [...links().context(), actions.format().box, ...dropCap, ...reviewing];
+	}
 	const text = selection().kind === "objects" ? [] : actions.format().context;
 	return [
 		...actions.headers().context(),
@@ -396,7 +404,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group, altText, textBoxes, bookmark, symbols } = props.actions;
+	const { group, altText, textBoxes, bookmark, dropCap, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -411,8 +419,8 @@ function MenuBar(props: { actions: FrameActions }) {
 				label={t("menu.insert")}
 				actions={[
 					...[breaks().insert, tables().insert, pictures().insert, shapes()],
-					...[textBoxes().insert, links().insert, bookmark(), comments().insert],
-					...[...headers().insert, symbols().menu],
+					...[textBoxes().insert, dropCap().menu, links().insert, bookmark()],
+					...[comments().insert, ...headers().insert, symbols().menu],
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />

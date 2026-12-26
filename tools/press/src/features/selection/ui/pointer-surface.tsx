@@ -2,6 +2,7 @@ import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sd
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { currentDocument, selection, setHeaderPage } from "../../../model/document.ts";
 import { holdsObject } from "../../../model/drawing.ts";
+import { dropCapOf } from "../../../model/drop-cap.ts";
 import { editedHeader, headerAround } from "../../../model/edited-header.ts";
 import { type HeaderSide, isSameHeader } from "../../../model/header-place.ts";
 import { highlighter } from "../../../model/highlighter.ts";
@@ -126,6 +127,14 @@ function placeInLink(point: PagePoint, nearest: PressPlace): PressPlace | undefi
 	const place = characterUnder(shownLayout(), nearest, point);
 	if (place === undefined) return undefined;
 	return linkAt(currentDocument(), place) === undefined ? undefined : place;
+}
+
+/** The place in the drop cap under a point, given the place nearest to it, or undefined where none is. */
+function placeInDropCap(point: PagePoint, nearest: PressPlace): PressPlace | undefined {
+	const place = characterUnder(shownLayout(), nearest, point);
+	if (place === undefined || place.in !== null) return undefined;
+	const cap = dropCapOf(paragraphAt(currentDocument(), place).element);
+	return cap !== undefined && place.offset < cap.end ? place : undefined;
 }
 
 /** Whether a click follows the link it is on: one with Ctrl held, or Command on macOS. */
@@ -336,6 +345,13 @@ class PointerSelection {
 		return true;
 	}
 
+	/** Puts the cursor in the drop cap under the pointer, whose menu the right button opens. Tells whether it did. */
+	private pressDropCap(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
+		const place = event.button === 2 ? placeInDropCap(point, nearest) : undefined;
+		if (place !== undefined) void this.session.run("text.place", { ...place });
+		return place !== undefined;
+	}
+
 	/** Follows the mark of a note that is double-clicked. Tells whether one was. */
 	private pressNoteMark(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
 		if (event.button !== 0 || event.detail !== 2) return false;
@@ -362,8 +378,10 @@ class PointerSelection {
 		{ place, object }: { place: PressPlace; object: PlacedObject | undefined },
 	): void {
 		if (this.pressLink(event, point, place) || this.pressNoteMark(event, point, place)) return;
+		if (this.pressDropCap(event, point, place)) return;
 		if (this.pressSelected(event, point, place)) return;
-		this.clickText(event, place, object === undefined && isInMargin(point, place));
+		const isBeside = isInMargin(point, place) && placeInDropCap(point, place) === undefined;
+		this.clickText(event, place, object === undefined && isBeside);
 		if (event.button === 0 && event.detail === 1) this.startDragging(object);
 	}
 

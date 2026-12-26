@@ -3,6 +3,7 @@ import { BookmarkDialog } from "../features/bookmarks/index.ts";
 import { BordersDialog } from "../features/borders-shading/index.ts";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
+import { DropCapDialog } from "../features/drop-cap/index.ts";
 import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { FontDialog } from "../features/font-dialog/index.ts";
@@ -39,6 +40,7 @@ const SESSION_DIALOGS = [
 	FontDialog,
 	ParagraphDialog,
 	TabsDialog,
+	DropCapDialog,
 	BordersDialog,
 	PaneOptionsDialog,
 	SortDialog,

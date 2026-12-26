@@ -1,4 +1,12 @@
-import { type Inline, OBJECT, type Piece, readElements, type Span, takesText } from "./inline.ts";
+import {
+	DROP_CAP,
+	type Inline,
+	OBJECT,
+	type Piece,
+	readElements,
+	type Span,
+	takesText,
+} from "./inline.ts";
 import {
 	childElements,
 	element,
@@ -204,10 +212,17 @@ export function remains(elements: readonly XmlElement[], keepFields: boolean): X
 	});
 }
 
+/** Whether a change to a stretch stays in a drop cap: one of its letters, all of them, or text typed before them. */
+function isInDropCap({ start, end }: Span, { from, to }: Stretch): boolean {
+	return start < end && start <= from && (from === to ? to < end : to <= end);
+}
+
 /** The element that a change to a stretch stays inside, such as a link with more text than the stretch. */
-export function enclosing(spans: readonly Span[], { from, to }: Stretch): Span | undefined {
+export function enclosing(spans: readonly Span[], stretch: Stretch): Span | undefined {
+	const { from, to } = stretch;
 	return spans.find((span) => {
 		if (!takesText(span)) return false;
+		if (span.element.name === DROP_CAP) return isInDropCap(span, stretch);
 		if (from === to) return span.start < from && to < span.end;
 		return span.start <= from && to <= span.end && to - from < span.end - span.start;
 	});
@@ -336,7 +351,12 @@ export function propertiesFor({ pieces }: Inline, { from, to }: Stretch): XmlEle
 		piece.start <= offset && offset < piece.start + piece.text.length;
 	const inLink = pieces.find((piece) => piece.inLink && piece.start < from && isAt(piece, from));
 	const usable = pieces.filter(passesOn);
-	const before = usable.findLast((piece) => piece.start < from);
+	const isPastDropCap = !pieces.some(
+		(piece) => piece.inDropCap && piece.start + piece.text.length > from,
+	);
+	const before = usable.findLast(
+		(piece) => piece.start < from && !(piece.inDropCap && isPastDropCap),
+	);
 	const after = usable.find((piece) => piece.start + piece.text.length > from);
 	const selected = usable.find((piece) => isAt(piece, from));
 	const source = from === to ? (inLink ?? before ?? after) : (selected ?? before ?? after);

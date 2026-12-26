@@ -2,7 +2,7 @@ import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { drawnObjects } from "./drawn-objects.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
-import { type Line, offsetToX, type Slot, xToOffset } from "./lines.ts";
+import { type Line, offsetToX, type Segment, type Slot, xToOffset } from "./lines.ts";
 import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./selection.ts";
@@ -36,8 +36,22 @@ function distance(value: number, from: number, to: number): number {
 	return Math.max(0, from - value, value - to);
 }
 
+/** Whether a point is on the drop cap of a line, which reaches below that. */
+function isOnDropCap({ box, left, top, turn }: PlacedLine, point: PagePoint): boolean {
+	const { segments, baseline } = box.line;
+	const { x, y } = pointWithin(point, turn);
+	return segments.some(
+		(each) =>
+			each.isDropped &&
+			distance(x, left + each.left, left + each.left + each.width) === 0 &&
+			distance(y, top, top + baseline - each.shift) === 0,
+	);
+}
+
 /** The line nearest to a point: down the page first, then across it. */
 function nearestLine(lines: readonly PlacedLine[], point: PagePoint): PlacedLine | undefined {
+	const dropped = lines.find((line) => isOnDropCap(line, point));
+	if (dropped !== undefined) return dropped;
 	const measured = lines.map((line) => {
 		const { left, width } = line.box.line;
 		const { x, y } = pointWithin(point, line.turn);
@@ -248,7 +262,12 @@ export function cursorArea(layout: Layout, selected: TextSelection): PageArea | 
 	if (placed === undefined) return undefined;
 	const { page, turn } = placed;
 	const { line, height } = placed.box;
-	const before = line.segments.findLast((each) => each.start < place.offset) ?? line.segments[0];
+	const isBefore = ({ start, text, isDropped }: Segment) =>
+		isDropped ? place.offset < start + text.length : start < place.offset;
+	const before =
+		line.segments.findLast(isBefore) ??
+		line.segments.find(({ start }) => start >= place.offset) ??
+		line.segments.at(-1);
 	const left = placed.left + offsetToX(line, place.offset);
 	if (before === undefined || before.object?.drawing !== undefined) {
 		return { page, left, top: placed.top, width: 0, height, turn };

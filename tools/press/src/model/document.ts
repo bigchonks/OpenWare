@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { withHeaderAt } from "./blank-headers.ts";
 import { withoutEmptied } from "./bookmarks.ts";
+import { withDropCapsJoined } from "./drop-cap.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
@@ -122,9 +123,10 @@ export function hasUnsavedChanges(): boolean {
 export function openPackage(
 	file: string,
 	type: DocumentFormat | null,
-	opened: OfficePackage,
+	written: OfficePackage,
 ): void {
-	const { main } = openDocument(opened);
+	const { main } = openDocument(written);
+	const opened = withDropCapsJoined(written, main);
 	batch(() => {
 		showView(savedView(opened, main));
 		openZoom(opened, main);
@@ -142,7 +144,8 @@ export function openPackage(
 }
 
 /** Notes that the document as it is now was saved as the file `file`. */
-export function markSaved(file: string, type: DocumentFormat, saved: OfficePackage): void {
+export function markSaved(file: string, type: DocumentFormat, written: OfficePackage): void {
+	const saved = withDropCapsJoined(written, openDocument(written).main);
 	batch(() => {
 		setName(file);
 		setFormat(type);

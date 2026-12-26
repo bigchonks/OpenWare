@@ -33,6 +33,8 @@ export interface FontFace {
 	readonly descent: number;
 	/** The space its lines leave between them. */
 	readonly gap: number;
+	/** The height of its capital letters. */
+	readonly capHeight: number;
 	/** The width of a character, or undefined when the font does not hold it. */
 	advance(codePoint: number): number | undefined;
 	/** The clusters of a text whose characters it all holds, with some OpenType features on. Undefined where it does not tell which glyph draws which characters. */
@@ -79,9 +81,18 @@ function familyFor(name: string): FontFamily {
 	return isFontFamily(name) ? name : (SUBSTITUTES[name] ?? "Inter");
 }
 
+/** The height in ems of capital letters in most fonts. */
+const USUAL_CAP_HEIGHT = 0.7;
+
 /** What text is measured with until its font is loaded, or for good when it cannot be. */
 function standIn(family: FontFamily, bold: boolean, italic: boolean): FontFace {
-	const metrics = { ascent: 0.97, descent: 0.24, gap: 0, bytes: undefined };
+	const metrics = {
+		ascent: 0.97,
+		descent: 0.24,
+		gap: 0,
+		capHeight: USUAL_CAP_HEIGHT,
+		bytes: undefined,
+	};
 	return {
 		...{ family, bold, italic, ...metrics },
 		advance: () => UNKNOWN_WIDTH,
@@ -160,6 +171,7 @@ function readFace(
 		ascent: font.ascent / font.unitsPerEm,
 		descent: -font.descent / font.unitsPerEm,
 		gap: font.lineGap / font.unitsPerEm,
+		capHeight: font.capHeight > 0 ? font.capHeight / font.unitsPerEm : USUAL_CAP_HEIGHT,
 		advance(codePoint) {
 			if (!advances.has(codePoint)) advances.set(codePoint, measure(codePoint));
 			return advances.get(codePoint);

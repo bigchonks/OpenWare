@@ -26,6 +26,7 @@ import {
 	undoNames,
 } from "./document.ts";
 import { type Drawing, holdsObject } from "./drawing.ts";
+import type { DropCap } from "./drop-cap.ts";
 import { fieldResult, fieldsIn } from "./fields.ts";
 import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
@@ -58,6 +59,7 @@ interface ParagraphState
 		| "spacing"
 		| "outlineLevel"
 		| "tabStops"
+		| "dropCap"
 		| "list"
 		| "page"
 	> {
@@ -126,8 +128,14 @@ function runStates(pieces: readonly LookedPiece[]): ParagraphState["runs"] {
 	return runs.map(({ piece, text }) => ({ ...textFormat(piece.look), text, style: piece.style }));
 }
 
+function dropCapState(dropCap: DropCap | undefined): ParagraphState["dropCap"] {
+	if (dropCap === undefined) return null;
+	const { text, position, lines } = dropCap;
+	return { text, position, lines };
+}
+
 function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
-	const { look, style, pieces, mark, list } = layout.document.looks.paragraph(block);
+	const { look, style, pieces, mark, list, dropCap } = layout.document.looks.paragraph(block);
 	const label = layout.labelOf(block);
 	return {
 		kind: "paragraph",
@@ -137,6 +145,7 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 		spacing: look.spacing,
 		outlineLevel: look.outline,
 		tabStops: namedStops(look.tabs),
+		dropCap: dropCapState(dropCap),
 		list: list === undefined || label === undefined ? null : { label, level: list.level + 1 },
 		runs: runStates(pieces),
 		mark: textFormat(mark),

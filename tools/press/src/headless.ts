@@ -16,6 +16,7 @@ import { commands as bulleting, startBulletChoices } from "./features/bullets/st
 import { commands as clipping, startClipboard } from "./features/clipboard/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
+import { commands as dropping } from "./features/drop-cap/state.ts";
 import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
@@ -154,6 +155,7 @@ const COMMANDS = new Map<string, Command>(
 		...tabbing,
 		...boxingIn,
 		...sorting,
+		...dropping,
 		...styling,
 		...stylingPane,
 		...bulleting,

@@ -27,6 +27,8 @@ export interface Piece {
 	/** The w:r that holds it, or undefined for an equation. */
 	readonly run: XmlElement | undefined;
 	readonly inLink: boolean;
+	/** Whether it is one of the large letters that a paragraph starts with. */
+	readonly inDropCap: boolean;
 	readonly change: "none" | "inserted" | "deleted";
 	/** The innermost field whose result it is a part of. */
 	readonly field: FieldResult | undefined;
@@ -38,7 +40,12 @@ export interface Inline {
 	readonly pieces: readonly Piece[];
 	/** Its text, each character counting one offset as the state writes it. */
 	readonly text: string;
+	/** Whether an element of it holds a drop cap, wherever that stands. */
+	readonly holdsDropCap: boolean;
 }
+
+/** What holds the letters of a drop cap in their paragraph while the document is open, with the properties of the paragraph that the file keeps them in. */
+export const DROP_CAP = "press:dropCap";
 
 /** What an object, an equation or a note's mark counts as in the text. */
 export const OBJECT = "\uFFFC";
@@ -51,6 +58,7 @@ const HOLDERS = new Set([
 	"w:dir",
 	"w:bdo",
 	"w:hyperlink",
+	DROP_CAP,
 	"w:fldSimple",
 	"w:ins",
 	"w:moveTo",
@@ -122,6 +130,7 @@ function standing(element: XmlElement): XmlElement[] {
 interface Around {
 	readonly run: XmlElement | undefined;
 	readonly inLink: boolean;
+	readonly inDropCap: boolean;
 	readonly change: Piece["change"];
 	readonly field: FieldResult | undefined;
 }
@@ -136,6 +145,7 @@ interface OpenField {
 /** Reads a paragraph from left to right, leaving out the codes of its fields. */
 class Reader {
 	readonly pieces: Piece[] = [];
+	holdsDropCap = false;
 	private offset = 0;
 	/** The fields made of marks around the place read, the innermost last. */
 	private readonly fields: OpenField[] = [];
@@ -154,14 +164,18 @@ class Reader {
 	private children(element: XmlElement, around: Around): Span[] {
 		if (element.name === "w:r") return this.read(standing(element), { ...around, run: element });
 		if (!HOLDERS.has(element.name)) return [];
-		let { inLink, change, field } = around;
+		let { inLink, inDropCap, change, field } = around;
 		if (element.name === "w:fldSimple") {
 			field = { code: element.attributes["w:instr"] ?? "", start: this.offset };
 		}
 		if (element.name === "w:hyperlink") inLink = true;
+		if (element.name === DROP_CAP) {
+			inDropCap = true;
+			this.holdsDropCap = true;
+		}
 		if (INSERTIONS.has(element.name)) change = "inserted";
 		if (DELETIONS.has(element.name)) change = "deleted";
-		return this.read(standing(element), { ...around, inLink, change, field });
+		return this.read(standing(element), { ...around, inLink, inDropCap, change, field });
 	}
 
 	private leaf(element: XmlElement, around: Around): void {
@@ -193,10 +207,11 @@ class Reader {
 /** Reads elements that stand in a paragraph. */
 export function readElements(elements: readonly XmlElement[]): Inline {
 	const reader = new Reader();
-	const outside: Around = { run: undefined, inLink: false, change: "none", field: undefined };
+	const plain = { inLink: false, inDropCap: false, change: "none" } as const;
+	const outside: Around = { ...plain, run: undefined, field: undefined };
 	const spans = reader.read(elements, outside);
-	const { pieces } = reader;
-	return { spans, pieces, text: pieces.map((piece) => piece.text).join("") };
+	const { pieces, holdsDropCap } = reader;
+	return { spans, pieces, text: pieces.map((piece) => piece.text).join(""), holdsDropCap };
 }
 
 const read = new WeakMap<XmlElement, Inline>();

@@ -21,6 +21,11 @@
 	text-overflow: ellipsis;
 }
 
+/* Room for a size with a half, such as 81.5. */
+.combo-box--narrow .combo-box__input {
+	padding-inline: var(--openware-space-2) var(--openware-space-5);
+}
+
 .combo-box__arrow {
 	position: absolute;
 	inset-block: 0;

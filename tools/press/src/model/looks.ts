@@ -1,6 +1,7 @@
 import type { PressColour } from "@openware/tool-sdk/headless";
 import { type Drawing, readDrawing } from "./drawing.ts";
 import type { DrawingContext } from "./drawing-colour.ts";
+import { type DropCap, dropCapOf } from "./drop-cap.ts";
 import { type Inline, type Piece, readInline } from "./inline.ts";
 import { type Lists, readLists } from "./numbering.ts";
 import { type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
@@ -31,6 +32,8 @@ export interface ParagraphData {
 	readonly styleId: string | undefined;
 	readonly style: string;
 	readonly pieces: readonly LookedPiece[];
+	/** The large letters it starts with, which only the paragraphs of the body itself have. */
+	readonly dropCap: DropCap | undefined;
 	/** How its mark looks, and so text typed into it while it is empty. */
 	readonly mark: TextLook;
 	readonly list: { readonly list: string; readonly level: number } | undefined;
@@ -159,6 +162,7 @@ class DocumentLooks implements Looks {
 				this.styles.nameOf(this.styles.paragraphDefault) ??
 				"Normal",
 			pieces,
+			dropCap: story.where === null ? dropCapOf(element) : undefined,
 			mark: text(mark),
 			list,
 			label: text(new Map([...mark, ...(label ?? [])])),
