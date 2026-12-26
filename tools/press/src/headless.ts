@@ -29,6 +29,7 @@ import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
+import { commands as settingParagraphs } from "./features/paragraph-dialog/state.ts";
 import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
 import { commands as printing } from "./features/print/state.ts";
 import { commands as turning } from "./features/rotate/state.ts";
@@ -72,6 +73,7 @@ import { followPages } from "./model/follow-pages.ts";
 import { followText } from "./model/follow-text.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
 import { highlighter } from "./model/highlighter.ts";
+import { loadNewDocumentDefaults } from "./model/new-document-defaults.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
 import { currentLayout, documentState } from "./model/state.ts";
@@ -121,6 +123,7 @@ const COMMANDS = new Map<string, Command>(
 		...aligning,
 		...spacing,
 		...indenting,
+		...settingParagraphs,
 		...styling,
 		...bulleting,
 		...numbering,
@@ -281,6 +284,7 @@ function runCommand(id: string, args: Arguments): unknown {
 export async function createSession(
 	platform?: HeadlessPlatform,
 ): Promise<HeadlessSession<PressSessionState>> {
+	await loadNewDocumentDefaults(platform);
 	startSession();
 	startClipboard();
 	startFontChoices();

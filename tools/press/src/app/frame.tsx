@@ -27,6 +27,7 @@ import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
+import { paragraphActions } from "../features/paragraph-dialog/index.ts";
 import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
@@ -62,9 +63,10 @@ import {
 import { wrapActions } from "../features/wrap-text/index.ts";
 import { ZoomControls, zoomActions, zooming } from "../features/zoom/index.ts";
 import type { PressSessionState } from "../headless.ts";
-import { documentName } from "../model/document.ts";
+import { documentName, selection } from "../model/document.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
 import type { MenuAction } from "../model/menu-action.ts";
+import { paragraphTab } from "../model/paragraph-dialog.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
@@ -110,6 +112,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const alignment = alignmentActions(session, state);
 	const spacing = spacingActions(session, state);
 	const indents = indentActions(session, state);
+	const paragraph = paragraphActions(session, state);
 	const marks = formattingMarksAction(session, state);
 	const clear = { ...font.clear, label: t("font.clear-menu") };
 	const painter = painterActions(session, state);
@@ -122,6 +125,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	];
 	const alignments = Object.values(alignment).map((action) => ({ ...action, isChoice: true }));
 	const menu: MenuAction[] = [
+		paragraph.open,
 		{ label: t("font.text"), submenu: text },
 		textCase.menu,
 		{ label: t("align.menu"), submenu: alignments },
@@ -132,6 +136,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		styles.menu,
 		...painter.menu,
 		clear,
+		paragraph.reset,
 		marks,
 	];
 	const keys = [
@@ -142,10 +147,11 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		alignment,
 		spacing,
 		indents,
+		paragraph,
 		painter.keys,
 		{ marks },
 	];
-	return { menu, highlight, keys };
+	return { menu, highlight, keys, context: [paragraph.open] };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -184,8 +190,10 @@ function isAsking(): boolean {
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
+	const isFormatting = paragraphTab() !== null;
 	const isBeside = findTab() !== null || symbolTab() !== null;
-	return isWriting || isSizing || isChanging || isDefining || isBeside;
+	const isSetting = isSizing || isChanging || isDefining || isFormatting;
+	return isWriting || isSetting || isBeside;
 }
 
 /** The actions of every feature, as the session's state has them now. */
@@ -291,7 +299,9 @@ function contextActions(actions: FrameActions): MenuAction[] {
 		const own = pictures().context({ order, link, wrap, size });
 		return [...own, ...reviewing, comments().start];
 	}
+	const text = selection().kind === "objects" ? [] : actions.format().context;
 	return [
+		...text,
 		...actions.textBoxes().context(),
 		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],
 		...[...order, ...wrap, ...size, comments().start],

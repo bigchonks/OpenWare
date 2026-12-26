@@ -12,6 +12,7 @@ import {
 	withLevelMoved,
 } from "../../model/indents.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { paragraphDialogAction } from "../../model/paragraph-dialog.ts";
 import { previousStop } from "../../model/tab-stops.ts";
 import { t } from "../../text.ts";
 import { draggedIndent, type Marker } from "./logic/dragged-indent.ts";
@@ -105,6 +106,7 @@ export function indentActions(session: HeadlessSession, state: CommandState) {
 			t("indents.reduce-hanging"),
 			"Ctrl+Shift+T",
 		),
+		options: paragraphDialogAction(state, t("indents.options")),
 	} satisfies Readonly<Record<string, MenuAction>>;
 }
 

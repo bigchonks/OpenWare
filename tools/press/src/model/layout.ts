@@ -6,6 +6,7 @@ import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight }
 import { fontVersion } from "./fonts.ts";
 import type { HeaderPlace } from "./header-place.ts";
 import { alignedShare } from "./lines.ts";
+import { mirroredBy, movedLine } from "./mirrored-line.ts";
 import type { NoteBoxes, NoteRule } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
 import {
@@ -298,9 +299,15 @@ class LayoutBuilder {
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
 		for (const { box, top } of boxes) {
 			const place = { left: corner.left, top: corner.top + top };
-			if (box.kind === "line") this.placeLine(box, target, place);
+			if (box.kind === "line") this.placeLine(this.onItsSide(box, target), target, place);
 			else this.placeRow(box, target, { ...place, left: place.left + box.frame.left });
 		}
+	}
+
+	/** A line as its page has it, where the indents of its paragraph may trade sides. A view has no facing pages. */
+	private onItsSide(box: LineBox, { draft }: Target): LineBox {
+		if (this.frame !== undefined) return box;
+		return movedLine(box, mirroredBy(this.document.looks, box, draft.numbers.page));
 	}
 
 	private placeLine(box: LineBox, target: Target, corner: Corner): void {

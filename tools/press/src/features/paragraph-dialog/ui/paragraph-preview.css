@@ -1,0 +1,18 @@
+.paragraph-preview {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 7rem;
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.paragraph-preview__around {
+	fill: var(--openware-border-strong);
+}
+
+.paragraph-preview__own {
+	fill: var(--openware-text);
+}

@@ -8,9 +8,8 @@ import {
 	isEveryParagraph,
 } from "../../model/format-paragraphs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { withProperty } from "../../model/properties.ts";
-import { twipsOf } from "../../model/units.ts";
-import { element, findChild, type XmlElement } from "../../model/xml.ts";
+import { paragraphDialogAction } from "../../model/paragraph-dialog.ts";
+import { spaceBeside, withSpacing, writtenLines } from "../../model/spacing.ts";
 import { t } from "../../text.ts";
 
 /** A line spacing of the Spacing menu, in multiples of single spacing. */
@@ -38,17 +37,6 @@ interface Side {
 
 const BEFORE: Side = { side: "before", added: 12 };
 const AFTER: Side = { side: "after", added: 10 };
-
-/** The value that w:line has for a multiple of single spacing. */
-function writtenLines(lines: number): number {
-	return Math.round(lines * 240);
-}
-
-/** A paragraph's own properties with some attributes of its w:spacing set and the others kept. */
-function withSpacing(own: XmlElement, set: Readonly<Record<string, string | number>>): XmlElement {
-	const { attributes = {} } = findChild(own, "w:spacing") ?? {};
-	return withProperty(own, element("w:spacing", { ...attributes, ...set }));
-}
 
 /** The line spacing that the command's `lines` asks for. Throws for one that the menu does not have. */
 function chosenLines({ lines }: Arguments): number {
@@ -85,20 +73,13 @@ function spaceLabel({ side }: Side, adds: boolean): string {
 	return t(adds ? `spacing.add-${side}` : `spacing.remove-${side}`);
 }
 
-/**
- * The command that adds the space on a side or removes it. Space counted in lines and automatic
- * space, which a style may set too, would be used in place of the points, so both are switched off.
- */
+/** The command that adds the space on a side or removes it. */
 function spaceCommand(beside: Side): Command {
 	const { side, added } = beside;
 	return {
 		run(args) {
 			const adds = optionalFlag(args, "on") ?? !hasSpace(beside);
-			const space = {
-				[`w:${side}`]: adds ? twipsOf(added) : 0,
-				[`w:${side}Lines`]: 0,
-				[`w:${side}Autospacing`]: 0,
-			};
+			const space = spaceBeside(side, adds ? added : 0);
 			formatParagraphs(spaceLabel(beside, adds), (own) => withSpacing(own, space));
 		},
 		disabled: hasNoParagraph,
@@ -122,6 +103,7 @@ export function spacingActions(session: HeadlessSession, state: CommandState): M
 	}));
 	return [
 		...lineChoices,
+		paragraphDialogAction(state, t("spacing.options")),
 		plain("paragraph.space-before", spaceLabel(BEFORE, !hasSpace(BEFORE))),
 		plain("paragraph.space-after", spaceLabel(AFTER, !hasSpace(AFTER))),
 	];

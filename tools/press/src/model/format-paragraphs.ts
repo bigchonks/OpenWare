@@ -10,7 +10,7 @@ import {
 import { holdsObject } from "./drawing.ts";
 import type { ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
-import type { OfficePackage } from "./package.ts";
+import { type OfficePackage, readPart, withPart } from "./package.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { paragraphAt } from "./places.ts";
 import { isEmpty, type Selection } from "./selection.ts";
@@ -19,7 +19,10 @@ import { selectedParts } from "./text-parts.ts";
 import { element, findChild, type XmlElement } from "./xml.ts";
 
 /** What a command makes of a paragraph's own properties, a w:pPr: the same ones where it changes nothing. */
-type OwnChange = (own: XmlElement, data: ParagraphData) => XmlElement;
+type OwnChange = (own: XmlElement, data: ParagraphData, block: ParagraphBlock) => XmlElement;
+
+/** What a command makes of the root of a part whose paragraphs it changes. */
+type PartChange = (root: XmlElement) => XmlElement;
 
 /** The paragraphs that hold objects in line, or none when one of the objects floats. */
 function paragraphsOfObjects(
@@ -77,7 +80,7 @@ function changesOf({ looks }: OpenDocument, change: OwnChange) {
 	const changes = new Map<ParagraphBlock, ParagraphChange>();
 	for (const block of selectedParagraphs()) {
 		const own = findChild(block.element, "w:pPr") ?? element("w:pPr");
-		const next = change(own, looks.paragraph(block));
+		const next = change(own, looks.paragraph(block), block);
 		if (next !== own) changes.set(block, (before) => changeProperties(before, () => next));
 	}
 	return changes;
@@ -99,10 +102,19 @@ export function applyParagraphs(
 	setTypingFormat(typed);
 }
 
-/** Changes the formatting of the selected paragraphs, where there is anything to change. */
-export function formatParagraphs(name: string, change: OwnChange): void {
+/** Changes the formatting of the selected paragraphs, where there is anything to change. `prepare` readies the parts that hold them for it. */
+export function formatParagraphs(
+	name: string,
+	change: OwnChange,
+	prepare: PartChange = (root) => root,
+): void {
 	const document = currentDocument();
 	const changes = changesOf(document, change);
 	if (changes.size === 0) return;
-	applyParagraphs(name, document.pack, changes, () => formatParagraphs(name, change));
+	const parts = new Set([...changes.keys()].map(({ story }) => story.part));
+	const pack = [...parts].reduce(
+		(ready, part) => withPart(ready, part, prepare(readPart(ready, part))),
+		document.pack,
+	);
+	applyParagraphs(name, pack, changes, () => formatParagraphs(name, change, prepare));
 }

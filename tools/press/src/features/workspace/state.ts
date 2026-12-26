@@ -7,7 +7,7 @@ import { withClock } from "../../model/date-fields.ts";
 import { documentName, hasUnsavedChanges, openPackage } from "../../model/document.ts";
 import { fontVersion, loadedFonts } from "../../model/fonts.ts";
 import { setFormattingMarks } from "../../model/formatting-marks.ts";
-import { newDocumentPackage } from "../../model/new-document.ts";
+import { startedPackage } from "../../model/new-document-defaults.ts";
 import { openDocument } from "../../model/open-document.ts";
 import { contentTypeOf, type OfficePackage, readPackage } from "../../model/package.ts";
 import { t } from "../../text.ts";
@@ -19,7 +19,7 @@ let started = 0;
 export function startSession(): void {
 	started = 0;
 	setFormattingMarks(false);
-	openPackage(t("file.new-name", { number: 1 }), null, newDocumentPackage());
+	openPackage(t("file.new-name", { number: 1 }), null, startedPackage());
 }
 
 /** What the Save changes? dialog asks. */
@@ -54,7 +54,7 @@ const newDocument: Command = {
 			if (unsaved === "cancel") return;
 		}
 		started += 1;
-		openPackage(t("file.new-name", { number: started }), null, newDocumentPackage());
+		openPackage(t("file.new-name", { number: started }), null, startedPackage());
 	},
 };
 

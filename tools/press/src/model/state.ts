@@ -48,7 +48,7 @@ import { type TextFormat, textFormat } from "./text-look.ts";
 interface ParagraphState
 	extends Pick<
 		PressParagraph,
-		"kind" | "style" | "align" | "indent" | "spacing" | "list" | "page"
+		"kind" | "style" | "align" | "indent" | "spacing" | "outlineLevel" | "list" | "page"
 	> {
 	readonly runs: readonly (TextFormat & Pick<PressRun, "text" | "style">)[];
 	readonly mark: TextFormat;
@@ -124,6 +124,7 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 		align: look.align,
 		indent: look.indent,
 		spacing: look.spacing,
+		outlineLevel: look.outline,
 		list: list === undefined || label === undefined ? null : { label, level: list.level + 1 },
 		runs: runStates(pieces),
 		mark: textFormat(mark),

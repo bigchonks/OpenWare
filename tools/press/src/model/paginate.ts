@@ -9,6 +9,7 @@ import {
 	stackHeight,
 } from "./flow.ts";
 import type { HeaderSide } from "./header-place.ts";
+import { mirroredBy, movedLine } from "./mirrored-line.ts";
 import { type NoteBoxes, NoteFoot, type NoteRule, noteRule, RULE_ROOM } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
 import { isInTheWay, roomAround } from "./obstacle.ts";
@@ -433,14 +434,22 @@ class Paginator {
 		if (first.line.start === 0) this.anchorObjects(first, top);
 		const obstacles = this.obstacles.on(this.laid.length - 1);
 		const height = stackHeight(stackBoxes(plain));
-		if (!isInTheWay(obstacles, region, { top, height })) return plain;
+		// The lines are broken for an odd page, and moved with their room once they are placed.
+		const column = { left: region.left + this.mirroredBy(first), width: region.width };
+		if (!isInTheWay(obstacles, column, { top, height })) return plain;
 		return this.flow.linesAround(lines, (line) => {
-			const room = roomAround(obstacles, region, { ...line, top: top + line.top });
+			const room = roomAround(obstacles, column, { ...line, top: top + line.top });
 			const isLost = top + line.top + room.skip + line.height > this.floor + 0.01;
 			// Objects that leave a whole column no room would keep the text from ever being placed.
 			if (isFirst && line.top === 0 && isLost) return { skip: 0, slots: [[0, region.width]] };
 			return room;
 		});
+	}
+
+	/** How far a line moves to the right on the last page, where a view has no facing pages. */
+	private mirroredBy(box: LineBox): number {
+		if (this.frame !== undefined) return 0;
+		return mirroredBy(this.document.looks, box, this.laid.length);
 	}
 
 	/** The rows left of a table, moved down together where an object is in their way. */
@@ -458,7 +467,8 @@ class Paginator {
 	}
 
 	/** Has the objects anchored to a paragraph stand where its first line is at a height of the page. */
-	private anchorObjects({ block, line }: LineBox, top: number): void {
+	private anchorObjects(box: LineBox, top: number): void {
+		const { block, line } = movedLine(box, this.mirroredBy(box));
 		const { region, setup } = this;
 		if (region === undefined) return;
 		const number = this.laid.length;

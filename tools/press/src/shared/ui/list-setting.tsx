@@ -1,27 +1,28 @@
-import { For, type JSX } from "solid-js";
+import { For, type JSX, Show } from "solid-js";
 
 /** A setting of a dialog with a value from a list. */
 export function ListSetting<Choice extends string | number>(props: {
 	label: string;
 	choices: readonly Choice[];
-	chosen: Choice;
+	/** The value it has, or null while it is blank. */
+	chosen: Choice | null;
 	nameOf: (choice: Choice) => string;
 	disabled?: boolean;
 	/** Whether a choice cannot be taken now. */
 	isDisabled?: (choice: Choice) => boolean;
 	onChoose: (choice: Choice) => void;
 }): JSX.Element {
-	const choose = (index: number) => {
-		const choice = props.choices[index];
+	const choose = (value: string) => {
+		const choice = props.choices.find((each) => String(each) === value);
 		if (choice !== undefined) props.onChoose(choice);
 	};
 	return (
 		<label class="field">
 			{props.label}
-			<select
-				disabled={props.disabled}
-				onChange={(event) => choose(event.currentTarget.selectedIndex)}
-			>
+			<select disabled={props.disabled} onChange={(event) => choose(event.currentTarget.value)}>
+				<Show when={props.chosen === null}>
+					<option value="" selected hidden />
+				</Show>
 				<For each={props.choices}>
 					{(choice) => (
 						<option

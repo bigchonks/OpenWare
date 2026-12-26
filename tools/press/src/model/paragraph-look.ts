@@ -1,5 +1,6 @@
 import type { PressParagraph } from "@openware/tool-sdk/headless";
 import { isOn, type Properties } from "./properties.ts";
+import { BODY_LEVEL } from "./style-catalog.ts";
 import { pointsFromTwips } from "./units.ts";
 import { childrenNamed, numberAttribute, type XmlElement } from "./xml.ts";
 
@@ -23,10 +24,17 @@ export interface ParagraphLook extends Pick<PressParagraph, "align" | "indent" |
 	readonly contextualSpacing: boolean;
 	/** Its outline level as a heading, from 1 to 9, or null for body text. */
 	readonly outline: number | null;
+	/** Whether what is under it as a heading is hidden when the document opens. */
+	readonly collapsed: boolean;
+	/** Whether its left and right indents are the inside and outside ones of facing pages. */
+	readonly mirrorIndents: boolean;
+	/** Whether the numbers of lines pass its lines over. */
+	readonly suppressLineNumbers: boolean;
+	/** Whether its words stay whole where hyphenation is automatic. */
+	readonly dontHyphenate: boolean;
+	/** w:textboxTightWrap's w:val: which of its lines tight text around its text box follows. */
+	readonly tightWrap: string;
 }
-
-/** The w:outlineLvl of body text. Those of headings count up to it from 0. */
-const BODY_LEVEL = 9;
 
 const ALIGNMENTS: Readonly<Record<string, PressParagraph["align"]>> = {
 	center: "centre",
@@ -93,5 +101,10 @@ export function readParagraphLook(properties: Properties): ParagraphLook {
 		widowControl: !properties.has("w:widowControl") || isOn(properties.get("w:widowControl")),
 		contextualSpacing: isOn(properties.get("w:contextualSpacing")),
 		outline: outlineOf(properties.get("w:outlineLvl")),
+		collapsed: isOn(properties.get("w15:collapsed")),
+		mirrorIndents: isOn(properties.get("w:mirrorIndents")),
+		suppressLineNumbers: isOn(properties.get("w:suppressLineNumbers")),
+		dontHyphenate: isOn(properties.get("w:suppressAutoHyphens")),
+		tightWrap: properties.get("w:textboxTightWrap")?.attributes["w:val"] ?? "none",
 	};
 }

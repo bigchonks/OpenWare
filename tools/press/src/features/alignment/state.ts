@@ -1,4 +1,5 @@
-import type { HeadlessSession, PressParagraph } from "@openware/tool-sdk/headless";
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { type Alignment, alignmentProperty } from "../../model/alignment-property.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import {
@@ -8,19 +9,7 @@ import {
 } from "../../model/format-paragraphs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { withProperty } from "../../model/properties.ts";
-import { element } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-
-type Alignment = PressParagraph["align"];
-
-/** What w:jc calls each alignment. */
-const WRITTEN: Readonly<Record<Alignment, string>> = {
-	left: "left",
-	centre: "center",
-	right: "right",
-	justified: "both",
-	distributed: "distribute",
-};
 
 /** Whether every selected paragraph has an alignment. */
 function isAligned(align: Alignment): boolean {
@@ -32,7 +21,7 @@ function alignCommand(align: Alignment, name: () => string): Command {
 	return {
 		run() {
 			const next = isAligned(align) ? "left" : align;
-			const property = element("w:jc", { "w:val": WRITTEN[next] });
+			const property = alignmentProperty(next);
 			formatParagraphs(name(), (own) => withProperty(own, property));
 		},
 		disabled: hasNoParagraph,
