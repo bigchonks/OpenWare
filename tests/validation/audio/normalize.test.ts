@@ -8,11 +8,14 @@ import {
 	openFiles,
 	random,
 	selectAll,
+	sine,
 	TOLERANCE,
+	wavFile,
 } from "./support.ts";
 
 test("audio.normalize.peak", async () => {
-	const tone = makeTone(random("audio.normalize.peak"));
+	const values = random("audio.normalize.peak");
+	const tone = makeTone(values);
 	const tool = await openFiles(tone.file);
 	await selectAll(tool);
 	await tool.run("effect.normalize");
@@ -20,6 +23,18 @@ test("audio.normalize.peak", async () => {
 	// The normalized tone is the one drawn for the run, as long as it.
 	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expectNear(peakDb(audio), -1, TOLERANCE.level, "peak");
+	// A tone that lies above 0.0 is centred only when the setting is on.
+	const above = values.int(100, 200) / 1000;
+	const samples = sine(tone.frequency, tone.seconds, tone.amplitude).map((each) => each + above);
+	const raised = wavFile("raised.wav", samples);
+	for (const removeDcOffset of [false, true]) {
+		const other = await openFiles(raised);
+		await selectAll(other);
+		await other.run("effect.normalize", { removeDcOffset, normalizePeakAmplitude: false });
+		const [channel = new Float32Array()] = (await exported(other)).channels;
+		const middle = channel.reduce((sum, each) => sum + each, 0) / channel.length;
+		expectNear(middle, removeDcOffset ? 0 : above, 0.001, `middle, with ${removeDcOffset}`);
+	}
 });
 
 test("audio.normalize.channels", async () => {

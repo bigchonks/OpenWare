@@ -13,6 +13,7 @@ import {
 	makeTone,
 	openFiles,
 	random,
+	setCursor,
 	spanName,
 	TOLERANCE,
 	trackNames,
@@ -56,6 +57,16 @@ test("audio.clip-move.trim", async () => {
 	await tool.run("clip.trim", { track: 0, clip: 0, edge: "end", to: tone.seconds });
 	expect(clipSpans(tool)).toEqual([spanName("tone", 0, tone.seconds)]);
 	expectSameAudio(await exported(tool), await decoded(tone.file));
+	// Only the clip named is trimmed: with the tone cut in two, the first half stays as it is.
+	const cut = hundredths(values, 0.3, 0.5);
+	const end = hundredths(values, cut + 0.1, tone.seconds - 0.1);
+	await setCursor(tool, cut);
+	await tool.run("clip.split");
+	await tool.run("clip.trim", { track: 0, clip: 1, edge: "end", to: end });
+	expect(clipSpans(tool), "two clips, the second trimmed").toEqual([
+		spanName("tone", 0, cut),
+		spanName("tone", cut, end),
+	]);
 });
 
 test("audio.clip-move.stretch", async () => {

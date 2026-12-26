@@ -18,6 +18,7 @@ async function zoomedGap(): Promise<Editor> {
 
 test("audio.play-view.follow", async () => {
 	const tool = await zoomedGap();
+	expect(tool.state().view.continuousScrolling, "Continuous scrolling, at first").toBe(false);
 	await tool.run("transport.play");
 	await wait(tool, 1.5);
 	expect(tool.state().view.start, "the Timeline's start").toBeGreaterThan(0.5);

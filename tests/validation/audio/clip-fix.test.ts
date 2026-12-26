@@ -16,7 +16,8 @@ import {
 } from "./support.ts";
 
 test("audio.clip-fix.peaks", async () => {
-	const clipped = makeClipped(random("audio.clip-fix.peaks"));
+	const values = random("audio.clip-fix.peaks");
+	const clipped = makeClipped(values);
 	const tool = await openFiles(clipped.file);
 	await selectAll(tool);
 	await tool.run("effect.clip-fix");
@@ -28,4 +29,11 @@ test("audio.clip-fix.peaks", async () => {
 	expect(peakDb(audio), "peak").toBeGreaterThanOrEqual(-9);
 	expect(peakDb(audio), "peak").toBeLessThanOrEqual(-3);
 	expect(longestRunAtPeak(audio), "longest run at the peak").toBeLessThan(3);
+	// The reduction is in dB: a larger one lowers the same repair by the difference from the default.
+	const reduction = values.int(-24, -18);
+	const lower = await openFiles(clipped.file);
+	await selectAll(lower);
+	await lower.run("effect.clip-fix", { reduceAmplitudeToAllowForRestoredPeaks: reduction });
+	const lowered = peakDb(await exported(lower));
+	expectNear(lowered, peakDb(audio) + reduction + 9, TOLERANCE.level, "peak, reduced further");
 });

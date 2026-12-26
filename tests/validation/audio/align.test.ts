@@ -48,4 +48,9 @@ test("audio.align.sort", async () => {
 	const tool = await openFiles(...files);
 	await tool.run("tracks.sort-by-name");
 	expect(trackNames(tool)).toEqual([...names].sort());
+	// Two tracks can be sorted as well, here by when their audio starts.
+	const pair = await openFiles(...files.slice(0, 2));
+	await pair.run("clip.move", { track: 0, clip: 0, by: hundredths(values, 0.5, 1.5) });
+	await pair.run("tracks.sort-by-start");
+	expect(trackNames(pair), "the later track last").toEqual([names[1], names[0]]);
 });

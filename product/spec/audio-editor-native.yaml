@@ -3867,7 +3867,7 @@ features:
         then: the Recording meter reads a peak of about -6 dB from Test Input
   - id: audio.play-at-speed
     priority: 3
-    depends_on: [audio.playback]
+    depends_on: [audio.playback, audio.looping]
     directory: play-at-speed
     summary: Play faster or slower without changing the audio
     commands:

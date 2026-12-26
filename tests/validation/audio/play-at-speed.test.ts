@@ -11,7 +11,8 @@ import {
 } from "./support.ts";
 
 test("audio.play-at-speed.double", async () => {
-	const tone = makeTone(random("audio.play-at-speed.double"));
+	const values = random("audio.play-at-speed.double");
+	const tone = makeTone(values);
 	const tool = await openFiles(tone.file);
 	// Playback speed is from 0.01 to 3; a speed beyond is refused or brought back into range.
 	for (const speed of [0.01, 3]) {
@@ -31,4 +32,14 @@ test("audio.play-at-speed.double", async () => {
 	const within = (0.25 + tone.seconds / 2).toFixed(2);
 	expect(tool.state().transport.state, `Stopped. within ${within} s`).toBe("stopped");
 	expectSameAudio(await exported(tool), await decoded(tone.file));
+	// Play-at-Speed Once stops at the end even while looping is on; a short tone, since it is slow.
+	const seconds = 0.3;
+	const once = await openFiles(makeTone(values, { seconds }).file);
+	await once.run("transport.playback-speed", { speed: 2 });
+	await once.run("transport.loop-region", { start: 0, end: seconds });
+	expect(once.state().transport.looping, "Enable Looping").toBe(true);
+	await once.run("transport.play-at-speed-once");
+	expect(once.state().transport.state, "playing once").toBe("playing");
+	await wait(once, 0.1 + seconds / 2);
+	expect(once.state().transport.state, "played once, with looping on").toBe("stopped");
 });

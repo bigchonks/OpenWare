@@ -3690,7 +3690,7 @@ features:
         then: the Playback meter shows its clip indicator, and a click on the meter clears it
   - id: audio.play-at-speed
     priority: 3
-    depends_on: [audio.playback]
+    depends_on: [audio.playback, audio.looping]
     directory: play-at-speed
     summary: Play faster or slower without changing the audio
     commands:
