@@ -10,7 +10,7 @@ import { withOnly, withoutProperties, withProperty } from "./properties.ts";
 import { isEmpty, type Selection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { readStyles, type StyleEntry } from "./styles.ts";
-import { isWhole, piecesOf, selectedParts, wholePart } from "./text-parts.ts";
+import { isWhole, piecesOf, selectedParts, type TextPart, wholePart } from "./text-parts.ts";
 import { KEPT_FORMATTING } from "./text-properties.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
@@ -106,6 +106,30 @@ function characterChange({ id, isDefault }: Pick<StyleEntry, "id" | "isDefault">
 		isDefault ? withoutProperties(own, "w:rStyle") : withProperty(own, property);
 }
 
+/** What putting them in a paragraph style makes of paragraphs. */
+function styleChanges(
+	document: OpenDocument,
+	paragraphs: readonly ParagraphBlock[],
+	style: StyleEntry,
+): Map<ParagraphBlock, ParagraphChange> {
+	return new Map(paragraphs.map((block) => [block, styleParagraph(document, block, style)]));
+}
+
+/** The document's package with parts of its text in a character style, or their paragraphs in one for those. */
+export function withStyle(
+	document: OpenDocument,
+	parts: readonly TextPart[],
+	wanted: StyleEntry,
+): OfficePackage {
+	const { pack, style } = holdStyle(document, wanted);
+	const paragraphs = [...new Set(parts.map(({ paragraph }) => paragraph))];
+	const changes =
+		style.type === "character"
+			? formatChanges(document, parts, characterChange(style))
+			: styleChanges(document, paragraphs, style);
+	return changeParagraphs({ pack }, changes);
+}
+
 /** Whether the selection is text that is part of one paragraph. */
 function isPartOfOne(document: OpenDocument, selected: Selection): boolean {
 	if (selected.kind !== "text" || isEmpty(selected)) return false;
@@ -121,9 +145,7 @@ interface StyleCommand {
 
 function styleParagraphs(command: StyleCommand, { pack, style }: HeldStyle): void {
 	const document = currentDocument();
-	const changes = new Map(
-		selectedParagraphs().map((block) => [block, styleParagraph(document, block, style)]),
-	);
+	const changes = styleChanges(document, selectedParagraphs(), style);
 	applyEdit({ ...command, pack: changeParagraphs({ pack }, changes), selection: selection() });
 }
 

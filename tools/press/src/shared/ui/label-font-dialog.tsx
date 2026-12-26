@@ -1,13 +1,13 @@
 import { FONT_FAMILIES } from "@openware/typesetting";
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
+import { colourChoices } from "../../model/colour-choices.ts";
 import { FONT_SIZES } from "../../model/font-sizes.ts";
 import type { LabelFormat } from "../../model/label-format.ts";
-import { PICKER_COLOURS, STANDARD_COLOURS } from "../../model/text-colour.ts";
 import { t } from "../../text.ts";
+import { OwnChoice } from "./own-choice.tsx";
 import { SettingDialog } from "./setting-dialog.tsx";
 
 const FONTS = [...FONT_FAMILIES].sort((one, other) => one.localeCompare(other, "en"));
-const STANDARD = Object.keys(STANDARD_COLOURS) as (keyof typeof STANDARD_COLOURS)[];
 
 /** The font styles, by the names of their texts. */
 const STYLES = {
@@ -25,26 +25,6 @@ const STYLE_NAMES = Object.keys(STYLES) as StyleName[];
 function styleOf({ bold, italic }: LabelFormat): StyleName | "" {
 	const same = (name: StyleName) => STYLES[name].bold === bold && STYLES[name].italic === italic;
 	return STYLE_NAMES.find(same) ?? "";
-}
-
-/** A choice between following the text, "", and values of the label's own. */
-function OwnChoice(props: {
-	label: string;
-	value: string;
-	choices: readonly { readonly value: string; readonly label: string }[];
-	onChoose: (value: string) => void;
-}) {
-	return (
-		<label class="field">
-			{props.label}
-			<select value={props.value} onChange={(event) => props.onChoose(event.currentTarget.value)}>
-				<option value="">{t("list-label.as-text")}</option>
-				<For each={props.choices}>
-					{({ value, label }) => <option value={value}>{label}</option>}
-				</For>
-			</select>
-		</label>
-	);
 }
 
 /** Asks for the font, style, size and colour of a bullet or number alone, each of which follows the text until it is set. */
@@ -74,6 +54,7 @@ export function LabelFontDialog(props: {
 		>
 			<Show when={props.hasFonts}>
 				<OwnChoice
+					unset={t("list-label.as-text")}
 					label={t("list-label.font-name")}
 					value={format().font ?? ""}
 					choices={FONTS.map((family) => ({ value: family, label: family }))}
@@ -81,27 +62,24 @@ export function LabelFontDialog(props: {
 				/>
 			</Show>
 			<OwnChoice
+				unset={t("list-label.as-text")}
 				label={t("list-label.font-style")}
 				value={styleOf(format())}
 				choices={STYLE_NAMES.map((value) => ({ value, label: t(`list-label.${value}`) }))}
 				onChoose={chooseStyle}
 			/>
 			<OwnChoice
+				unset={t("list-label.as-text")}
 				label={t("list-label.font-size")}
 				value={String(format().size ?? "")}
 				choices={FONT_SIZES.map((size) => ({ value: String(size), label: String(size) }))}
 				onChoose={chooseSize}
 			/>
 			<OwnChoice
+				unset={t("list-label.as-text")}
 				label={t("list-label.font-colour")}
 				value={format().colour ?? ""}
-				choices={[
-					{ value: "Automatic", label: t("colour.automatic") },
-					...[...PICKER_COLOURS, ...STANDARD].map((value) => ({
-						value,
-						label: t(`colour.${value}`),
-					})),
-				]}
+				choices={colourChoices()}
 				onChoose={(colour) => setFormat({ ...format(), colour: colour || undefined })}
 			/>
 		</SettingDialog>

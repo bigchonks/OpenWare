@@ -8,6 +8,7 @@ import {
 } from "../../model/boundaries.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import { objectNamed, objectsDeleted } from "../../model/delete-objects.ts";
+import { hasSeveralRanges, rangesDeleted } from "../../model/delete-ranges.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -188,6 +189,7 @@ function deletion(
 	selected: TextSelection,
 	target: Target,
 ): Change | undefined {
+	if (hasSeveralRanges(selected)) return rangesDeleted(document, selected);
 	if (!isEmpty(selected)) return deleteRange(document, rangeOf(selected), target);
 	const paragraph = paragraphOf(document, selected);
 	const isAtStart = selected.head.offset === 0 && target.endsWith("before");

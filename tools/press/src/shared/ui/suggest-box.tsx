@@ -7,6 +7,7 @@ export function SuggestBox(props: {
 	suggestions: readonly string[];
 	/** Takes the box once it is made. */
 	onReady?: (input: HTMLInputElement) => void;
+	onFocus?: () => void;
 	onType: (text: string) => void;
 	onEnter: () => void;
 }) {
@@ -27,6 +28,7 @@ export function SuggestBox(props: {
 					autocomplete="off"
 					spellcheck={false}
 					value={props.value}
+					onFocus={() => props.onFocus?.()}
 					onInput={(event) => props.onType(event.currentTarget.value)}
 					onKeyDown={onKeyDown}
 				/>

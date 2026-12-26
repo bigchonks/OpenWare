@@ -7,7 +7,7 @@ import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { MenuButton } from "../../../shared/ui/menu-button.tsx";
 import { t } from "../../../text.ts";
-import { closePane, paneCalls, query, searchOptions, type searchState } from "../state.ts";
+import { closePane, paneCalls, paneOptions, query, type searchState } from "../state.ts";
 import { ResultsList } from "./results-list.tsx";
 import "./navigation-pane.css";
 
@@ -45,7 +45,7 @@ function SearchBox(props: { session: HeadlessSession }) {
 				onInput={(event) => search(event.currentTarget.value)}
 				onKeyDown={onKeyDown}
 			/>
-			<MenuButton label={t("find.options")} actions={searchOptions()} isArrow={true} />
+			<MenuButton label={t("find.options")} actions={paneOptions()} isArrow={true} />
 		</div>
 	);
 }

@@ -62,6 +62,14 @@ export function optionalText(args: Arguments, name: string): string | undefined 
 	throw new Error(t("problem.text", { name }));
 }
 
+/** The settings that an argument holds as an object, or undefined when it is left out. Throws when it holds anything else. */
+export function optionalSettings(args: Arguments, name: string): Arguments | undefined {
+	const value = args[name];
+	if (value === undefined) return undefined;
+	if (typeof value === "object" && value !== null && !Array.isArray(value)) return { ...value };
+	throw new Error(t("problem.settings", { name }));
+}
+
 /** The number an argument holds, or undefined when it is left out. Throws the problem `message` when it holds anything else or is out of range. */
 export function numberWithin(
 	value: unknown,

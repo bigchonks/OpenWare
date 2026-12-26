@@ -1,0 +1,50 @@
+/* Wide enough for the four fields of a row, so that OK shows without scrolling. */
+.define-dialog:has(.paragraph-tabs) {
+	inline-size: min(45rem, 100%);
+}
+
+.paragraph-tabs,
+.paragraph-tabs fieldset {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.paragraph-tabs fieldset {
+	gap: var(--openware-space-2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.paragraph-tabs legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.paragraph-tabs__general,
+.paragraph-tabs__fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	gap: var(--openware-space-2) var(--openware-space-3);
+}
+
+.paragraph-tabs__general {
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.paragraph-tabs__general label:not(.field) {
+	align-self: end;
+	padding-block-end: var(--openware-space-2);
+}
+
+.paragraph-tabs label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.paragraph-tabs [type="checkbox"] {
+	margin: 0;
+}

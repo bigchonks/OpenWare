@@ -1,5 +1,6 @@
 import type { PressRange } from "@openware/tool-sdk/headless";
 import type { Copied, CopiedPart } from "./copied.ts";
+import { hasSeveralRanges } from "./delete-ranges.ts";
 import { withoutAnchors } from "./edit-inline.ts";
 import { selectedUnit } from "./edit-table.ts";
 import { contentOf } from "./inline.ts";
@@ -96,7 +97,7 @@ function partOf(
 	if (selected.kind === "objects") return { ...plain, kind: "objects" };
 	if (selected.kind === "cells") return { ...plain, kind: "cells", unit: selectedUnit(selected) };
 	const range = rangeOf(selected);
-	const isWords = isWholeWords(before, range, text);
+	const isWords = !hasSeveralRanges(selected) && isWholeWords(before, range, text);
 	return { ...plain, kind: "text", endsInMark: endsInMark(range), isWords };
 }
 

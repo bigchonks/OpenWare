@@ -167,7 +167,7 @@ function touchedParagraphs(document: OpenDocument, selected: Selection): Paragra
 	if (selected.kind === "text" && isEmpty(selected)) {
 		return [paragraphAt(document, { in: selected.in, ...selected.head })];
 	}
-	return selectedParts(document, selected).map(({ paragraph }) => paragraph);
+	return [...new Set(selectedParts(document, selected).map(({ paragraph }) => paragraph))];
 }
 
 /** The document's package with the picked formatting given to the selected text, or to the word the cursor is in. Undefined where nothing takes it. */
@@ -187,8 +187,9 @@ export function textPainted(
 	const changes = hasParagraph ? touched.map((block) => [block, change] as const) : [];
 	const styled = openDocument(changeParagraphs({ pack }, new Map(changes)));
 	const picked = propertiesOf(findChild(brought, "w:rPr"));
-	const painted = selectedParts(styled, selected).flatMap((part) => [
-		...formatChanges(styled, [part], paintText(styled, part.paragraph, picked)),
+	const parts = Map.groupBy(selectedParts(styled, selected), ({ paragraph }) => paragraph);
+	const painted = [...parts].flatMap(([block, each]) => [
+		...formatChanges(styled, each, paintText(styled, block, picked)),
 	]);
 	return changeParagraphs(styled, new Map(painted));
 }

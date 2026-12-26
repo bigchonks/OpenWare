@@ -1,0 +1,52 @@
+.advanced-find,
+.advanced-find__more:not([hidden]) {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.advanced-find__buttons,
+.advanced-find__box {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}
+
+.advanced-find__box {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.advanced-find__box legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+/* The menus here are buttons of a dialog, so they look like those beside them. */
+.advanced-find .menu-button {
+	--button-bg: var(--openware-surface-hover);
+	--button-bg-hover: var(--openware-surface-active);
+	padding: 0 var(--openware-space-4);
+	font-weight: var(--openware-font-weight-medium);
+	border-radius: var(--openware-radius-full);
+}
+
+/* The dialog cuts off what goes past its sides, so a menu is as wide as the row of its button and scrolls. */
+.advanced-find .menu {
+	position: static;
+}
+
+.advanced-find .menu__list {
+	inline-size: 100%;
+	max-block-size: 18rem;
+	overflow-y: auto;
+}
+
+/* The last row of the options opens its menus over them, where the dialog has room. */
+.advanced-find__box .menu__list {
+	inset-block: auto calc(100% + var(--openware-space-1));
+}

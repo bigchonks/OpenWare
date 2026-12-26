@@ -7,7 +7,13 @@ import { type OfficePackage, readPart, withPart, withRelationshipsOf } from "./p
 import { paragraphWith, propertiesIn, withSectionOf } from "./paragraph-parts.ts";
 import { blocksBetween, lengthOf, paragraphIn, storyAt, tableAround } from "./places.ts";
 import { sectionsTouched } from "./selected-sections.ts";
-import { type CellSelection, isEmpty, rangeOf, type Selection } from "./selection.ts";
+import {
+	type CellSelection,
+	isEmpty,
+	rangesOf,
+	type Selection,
+	type TextSelection,
+} from "./selection.ts";
 import {
 	type ParagraphBlock,
 	paragraphsWithin,
@@ -139,7 +145,13 @@ function extractObjects({ drawings }: OpenDocument, names: readonly string[]): E
 function extractsOf(document: OpenDocument, selected: Selection): Extract[] {
 	if (selected.kind === "objects") return extractObjects(document, selected.names);
 	if (selected.kind === "cells") return [extractCells(document, selected)];
-	return isEmpty(selected) ? [] : [extractText(document, rangeOf(selected))];
+	return isEmpty(selected) ? [] : extractRanges(document, selected);
+}
+
+/** The ranges of selected text that are in the same part of the file as the first one, whose relationships the copy takes. */
+function extractRanges(document: OpenDocument, selected: TextSelection): Extract[] {
+	const extracts = rangesOf(selected).map((range) => extractText(document, range));
+	return extracts.filter(({ story }) => story.part === extracts[0]?.story.part);
 }
 
 /** The package with some blocks as all of its body, on pages set up as a section's. */
@@ -158,8 +170,10 @@ function packageWith(
 
 /** The paragraphs of the body before a text that is selected in it, whose lists that text goes on with. */
 function paragraphsBefore({ body }: OpenDocument, selected: Selection): ParagraphBlock[] {
-	if (selected.kind !== "text" || selected.in !== null) return [];
-	const first = paragraphIn(body, rangeOf(selected).paragraph);
+	if (selected.kind !== "text") return [];
+	const [range] = rangesOf(selected);
+	if (range === undefined || range.in !== null) return [];
+	const first = paragraphIn(body, range.paragraph);
 	const all = paragraphsWithin(body);
 	return all.slice(0, all.indexOf(first));
 }
@@ -172,7 +186,6 @@ export function selectedDocument(
 	const extracts = extractsOf(document, selected);
 	const [first] = extracts;
 	if (first === undefined) return undefined;
-	// Objects that are selected together are in one text.
 	const blocks = extracts.flatMap((each) => each.blocks);
 	const section = sectionsTouched(document, selected).at(-1) ?? document.sections.at(-1);
 	const pack = packageWith(document, { story: first.story, blocks }, section?.element);

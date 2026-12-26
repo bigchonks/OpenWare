@@ -73,7 +73,7 @@ function caseChanges(
 			offset += each.text.length;
 			return retypings(each, after.slice(start, offset));
 		});
-		if (words.length > 0) changes.set(paragraph, words);
+		if (words.length > 0) changes.set(paragraph, [...(changes.get(paragraph) ?? []), ...words]);
 		offset += "\n".length;
 	}
 	return changes;
@@ -95,7 +95,7 @@ function movedSelection(
 		const added = readInline(changed).text.length - readInline(block.element).text.length;
 		return { paragraph, offset: offset + added };
 	};
-	return { ...selected, anchor: moved(selected.anchor), head: moved(selected.head) };
+	return { ...selected, anchor: moved(selected.anchor), head: moved(selected.head), others: [] };
 }
 
 /** Changes the letters of the selected text, or of the word the cursor is in, to the case that `chooseCase` gives for them. */

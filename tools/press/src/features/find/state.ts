@@ -1,15 +1,15 @@
-import type { HeadlessSession, PressRange } from "@openware/tool-sdk/headless";
+import type { HeadlessSession, PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
 import { browseMatches, lastSearch } from "../../model/browsing.ts";
 import { carrySelection } from "../../model/carry-selection.ts";
+import { chosenFormats, isPlain } from "../../model/chosen-format.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
+import { currentSearch } from "../../model/current-search.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
-import { cleanText } from "../../model/edit-inline.ts";
-import { isDeletedRange, replaceRange } from "../../model/edit-text.ts";
-import type { PlacedLine } from "../../model/layout.ts";
-import { areaInLine } from "../../model/lines.ts";
+import { isDeletedRange } from "../../model/edit-text.ts";
+import { type MarkedStretches, markedStretches } from "../../model/marked-stretches.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { type OpenDocument, openDocument } from "../../model/open-document.ts";
 import {
@@ -19,15 +19,27 @@ import {
 	passagesOf,
 	rangeInPassage,
 } from "../../model/passages.ts";
-import { lengthOf, storyAt } from "../../model/places.ts";
-import { replaceRanges } from "../../model/replace-ranges.ts";
-import { type Match, matchesIn, matchFrom, nextMatch } from "../../model/search.ts";
-import { plainSearch, replacementFor, searchPattern } from "../../model/search-pattern.ts";
-import { isEmpty, type Selection, selectionOf, type TextSelection } from "../../model/selection.ts";
+import { replacedLength, replaceMatches } from "../../model/replace-matches.ts";
+import {
+	type Match,
+	matchBeside,
+	matchesIn,
+	matchFrom,
+	nextMatch,
+	type Search,
+} from "../../model/search.ts";
+import { searchOptions } from "../../model/search-options.ts";
+import { plainSearch } from "../../model/search-pattern.ts";
+import {
+	cursorAt,
+	isEmpty,
+	type Selection,
+	selectionOf,
+	type TextSelection,
+} from "../../model/selection.ts";
 import { type Stretch, selectedStretches, selectionEdges } from "../../model/selection-edges.ts";
 import { selectedText } from "../../model/state.ts";
 import { isTracking } from "../../model/tracking.ts";
-import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { resultSnippet, type Snippet } from "./logic/result-snippet.ts";
 
@@ -63,11 +75,11 @@ function isSamePlace(one: PassagePlace, other: PassagePlace): boolean {
 }
 
 /** The match that the selection is, or undefined when it is none. */
-function selectedMatch(document: OpenDocument, pattern: RegExp): Match | undefined {
+function selectedMatch(document: OpenDocument, wanted: Search): Match | undefined {
 	const selected = selection();
 	if (selected.kind !== "text" || isEmpty(selected)) return undefined;
 	const { start, end } = selectionEdges(document);
-	const match = matchFrom(document, pattern, start);
+	const match = matchFrom(document, wanted, start);
 	const isSelected =
 		match !== undefined && isSamePlace(match.start, start) && isSamePlace(match.end, end);
 	return isSelected ? match : undefined;
@@ -80,49 +92,44 @@ const NO_MATCHES: readonly Match[] = [];
 /** What the Results tab lists for a text and a document, worked out once for all that ask. */
 interface Results {
 	readonly document: OpenDocument;
-	readonly text: string;
+	readonly search: Search | undefined;
 	readonly matches: readonly Match[];
 	readonly ranges: readonly PressRange[];
-	/** The parts of each paragraph that are in a match. */
-	readonly inParagraph: ReadonlyMap<XmlElement, readonly LineStretch[]>;
-}
-
-/** A stretch of a paragraph's characters. */
-interface LineStretch {
-	readonly start: number;
-	readonly end: number;
+	readonly marked: MarkedStretches;
 }
 
 let lastResults: Results | undefined;
 
-/** Each paragraph that a range is in, with the part of it that the range covers. */
-function coveredParagraphs(document: OpenDocument, range: PressRange): [XmlElement, LineStretch][] {
-	const { paragraphs } = storyAt(document, range.in);
-	return paragraphs.slice(range.paragraph - 1, range.to).map((paragraph) => {
-		const start = paragraph.number === range.paragraph ? range.start : 0;
-		const end = paragraph.number === range.to ? range.end : lengthOf(paragraph);
-		return [paragraph.element, { start, end }];
-	});
+/** The matches of a search, none while it is too complex to make. */
+function matchesOf(document: OpenDocument, wanted: Search | undefined): readonly Match[] {
+	try {
+		return wanted === undefined ? NO_MATCHES : matchesIn(document, wanted);
+	} catch {
+		return NO_MATCHES;
+	}
 }
 
-function readResults(document: OpenDocument, text: string): Results {
-	const pattern = searchPattern(text);
-	const matches = pattern === undefined ? NO_MATCHES : matchesIn(document, pattern);
-	const ranges = matches.map(({ range }) => range);
-	const inParagraph = new Map<XmlElement, LineStretch[]>();
-	for (const [element, stretch] of ranges.flatMap((range) => coveredParagraphs(document, range))) {
-		const known = inParagraph.get(element);
-		if (known === undefined) inParagraph.set(element, [stretch]);
-		else known.push(stretch);
+/** The pane's search, or undefined while its box is empty and for wildcards that make no pattern, which are often typed only in part. */
+function paneSearch(): Search | undefined {
+	try {
+		return query() === "" ? undefined : currentSearch(query());
+	} catch {
+		return undefined;
 	}
-	return { document, text, matches, ranges, inParagraph };
+}
+
+function readResults(document: OpenDocument, wanted: Search | undefined): Results {
+	const matches = matchesOf(document, wanted);
+	const ranges = matches.map(({ range }) => range);
+	const marked = markedStretches(document, ranges);
+	return { document, search: wanted, matches, ranges, marked };
 }
 
 function results(): Results {
 	const document = currentDocument();
-	const text = query();
-	if (lastResults?.document !== document || lastResults.text !== text) {
-		lastResults = readResults(document, text);
+	const wanted = paneSearch();
+	if (lastResults?.document !== document || lastResults.search !== wanted) {
+		lastResults = readResults(document, wanted);
 	}
 	return lastResults;
 }
@@ -151,20 +158,19 @@ export function resultsShown(from: number, to: number): { range: PressRange; sni
 	});
 }
 
-/** The parts of a line that are in a match of the pane's search, from the left edge of its column. */
-export function matchAreas({ box: { block, line } }: PlacedLine) {
-	const stretches = results().inParagraph.get(block.element) ?? [];
-	return stretches.flatMap((stretch) => areaInLine(line, stretch) ?? []);
+/** What is marked in the document as found by the pane's search. */
+export function markedResults(): MarkedStretches {
+	return results().marked;
 }
 
 /** Searches the document for the pane's text and selects the first match from the selection on. */
 function searchFor(text: string): number {
 	setQuery(text);
-	const pattern = searchPattern(text);
-	if (pattern === undefined) return 0;
+	const wanted = text === "" ? undefined : currentSearch(text);
+	if (wanted === undefined) return 0;
 	browseMatches(text);
 	const document = currentDocument();
-	const first = nextMatch(document, pattern, selectionEdges(document).start);
+	const first = nextMatch(document, wanted, selectionEdges(document).start);
 	if (first !== undefined) select(selectionOf(first.range));
 	return results().matches.length;
 }
@@ -182,7 +188,7 @@ const findPane: Command = {
 			setPaneOpen(true);
 			setPaneCalls(paneCalls() + 1);
 			const words = selectedWords();
-			if (words !== "") searchFor(plainSearch(words));
+			if (words !== "") searchFor(plainSearch(words, searchOptions()));
 		}),
 };
 
@@ -224,18 +230,19 @@ export function closePane(): void {
 
 // Find and Replace
 
-/** The pattern of a text to find, which Find Again goes on with. Throws for an empty one, which nothing matches. */
-function startFinding(findWhat: string): RegExp {
-	const pattern = searchPattern(findWhat);
-	if (pattern === undefined) throw new Error(t("problem.not-found"));
+/** The search for a text, which Find Again goes on with. Throws for an empty one without formatting, which nothing matches. */
+function startFinding(findWhat: string): Search {
+	const wanted = currentSearch(findWhat);
+	if (wanted === undefined) throw new Error(t("problem.not-found"));
 	browseMatches(findWhat);
-	return pattern;
+	return wanted;
 }
 
-/** Selects the next match after the selection. Throws when the document has none. */
-function findNext(pattern: RegExp): PressRange {
+/** Selects the next match the way the search goes. Throws when there is none that way. */
+function findNext(wanted: Search): PressRange {
 	const document = currentDocument();
-	const next = nextMatch(document, pattern, selectionEdges(document).end);
+	const { direction } = searchOptions();
+	const next = matchBeside(document, wanted, selectionEdges(document), direction);
 	if (next === undefined) throw new Error(t("problem.not-found"));
 	select(selectionOf(next.range));
 	return next.range;
@@ -247,56 +254,67 @@ const find: Command = {
 
 const findAgain: Command = {
 	run: () => findNext(startFinding(lastSearch())),
-	disabled: () => lastSearch() === "",
+	disabled: () => lastSearch() === "" && isPlain(chosenFormats().find),
 };
 
-/** The text that takes the place of a match. */
-function newText({ text }: Match, replaceWith: string): string {
-	return cleanText(replacementFor(replaceWith, text));
+/** The place in the text that a place in the passages of a document is. */
+function textPlace(document: OpenDocument, { passage: number, offset }: PassagePlace): PressPlace {
+	const passage = passagesOf(document)[number];
+	if (passage === undefined) return { in: null, paragraph: 1, offset: 0 };
+	const { in: where, paragraph, start } = rangeInPassage(passage, offset, offset);
+	return { in: where, paragraph, offset: start };
 }
 
-/** What is selected once `length` characters stand where a match was: the next match that is not in them, or else the cursor after them. */
+/** What is selected once a document has `length` characters where a match was: the next match that is not in them, or else the cursor after them. */
 function selectionAfter(
 	document: OpenDocument,
-	pattern: RegExp,
-	{ match, length, cursor }: { match: Match; length: number; cursor: Selection },
+	wanted: Search,
+	{ match, length }: { readonly match: Match; readonly length: number },
 ): Selection {
 	const { passage, offset } = match.start;
 	const end = { passage, offset: offset + length };
-	const next = nextMatch(document, pattern, end);
+	const cursor = cursorAt(textPlace(document, end));
+	const { direction } = searchOptions();
+	const next = matchBeside(document, wanted, { start: match.start, end }, direction);
 	if (next === undefined) return cursor;
 	const isInside =
 		comparePassagePlaces(next.start, match.start) >= 0 && comparePassagePlaces(next.start, end) < 0;
 	return isInside ? cursor : selectionOf(next.range);
 }
 
+/** How long what stands in the place of a match is, with what a tracked change leaves of the match. */
+function lengthNow(before: OpenDocument, after: OpenDocument, { start, text }: Match): number {
+	const lengthIn = (document: OpenDocument) =>
+		passagesOf(document)[start.passage]?.text.length ?? 0;
+	return text.length + lengthIn(after) - lengthIn(before);
+}
+
 function replaceNext(args: Arguments): void {
 	const findWhat = optionalText(args, "findWhat") ?? "";
 	const replaceWith = optionalText(args, "replaceWith") ?? "";
-	const pattern = startFinding(findWhat);
+	const wanted = startFinding(findWhat);
 	const document = currentDocument();
-	const match = selectedMatch(document, pattern);
+	const match = selectedMatch(document, wanted);
 	if (match === undefined || isDeletedRange(document, match.range)) {
-		findNext(pattern);
+		findNext(wanted);
 		return;
 	}
-	const text = newText(match, replaceWith);
-	const { pack, selection: cursor, caret } = replaceRange(document, match.range, text);
+	const pack = replaceMatches(document, [match], replaceWith);
 	const changed = openDocument(pack);
-	const length = passagePlace(changed, caret).offset - match.start.offset;
+	const length = lengthNow(document, changed, match);
 	applyEdit({
 		name: t("find.replace"),
 		pack,
-		selection: selectionAfter(changed, pattern, { match, length, cursor }),
+		selection: selectionAfter(changed, wanted, { match, length }),
 		repeat: () => replaceNext({ findWhat, replaceWith }),
 	});
 }
 
 /** The stretches that a replacement of every match is limited to: the selected text, unless that is itself a match. */
-function limitsOf(document: OpenDocument, pattern: RegExp): Stretch[] {
+function limitsOf(document: OpenDocument, wanted: Search): Stretch[] {
 	const selected = selection();
 	if (selected.kind === "text" && isEmpty(selected)) return [];
-	if (selectedMatch(document, pattern) !== undefined) return [];
+	if (selectedMatch(document, wanted) !== undefined) return [];
 	return selectedStretches(document, selected);
 }
 
@@ -307,12 +325,12 @@ function isWithin(match: Match, { start, end }: Stretch): boolean {
 /** Where a place is once every match before it has given way to another text; one inside a match goes to its end. */
 function placeAfter(
 	place: PassagePlace,
-	replaced: readonly { readonly match: Match; readonly text: string }[],
+	replaced: readonly { readonly match: Match; readonly length: number }[],
 ): PassagePlace {
 	let { offset } = place;
-	for (const { match, text } of replaced) {
+	for (const { match, length } of replaced) {
 		if (match.start.passage !== place.passage || match.start.offset >= place.offset) continue;
-		offset += text.length - (Math.min(match.end.offset, place.offset) - match.start.offset);
+		offset += length - (Math.min(match.end.offset, place.offset) - match.start.offset);
 	}
 	return { passage: place.passage, offset };
 }
@@ -326,16 +344,11 @@ function movedSelection(
 	const selected = selection();
 	if (selected.kind !== "text") return selected;
 	const place = (spot: TextSelection["head"]) => {
-		const { passage, offset } = placeAfter(
-			passagePlace(document, { in: selected.in, ...spot }),
-			replaced,
-		);
-		const holder = passagesOf(changed)[passage];
-		const { paragraph, start } =
-			holder === undefined ? { paragraph: 1, start: 0 } : rangeInPassage(holder, offset, offset);
-		return { paragraph, offset: start };
+		const before = passagePlace(document, { in: selected.in, ...spot });
+		const { paragraph, offset } = textPlace(changed, placeAfter(before, replaced));
+		return { paragraph, offset };
 	};
-	return { ...selected, anchor: place(selected.anchor), head: place(selected.head) };
+	return { ...selected, anchor: place(selected.anchor), head: place(selected.head), others: [] };
 }
 
 /** Whether a selection limits the replacement now. Throws the question whether to go on after it when `rest` does not answer it. */
@@ -344,26 +357,34 @@ function isLimited(limits: readonly Stretch[], rest: boolean | undefined): boole
 	return limits.length > 0 && rest === false;
 }
 
+/** Whether a match is on the way that the search goes from the selection. */
+function isAhead(match: Match, { start, end }: Stretch): boolean {
+	const { direction } = searchOptions();
+	if (direction === "Down") return comparePassagePlaces(match.start, start) >= 0;
+	return direction === "All" || comparePassagePlaces(match.end, end) <= 0;
+}
+
 function replaceAll(args: Arguments): number {
 	const findWhat = optionalText(args, "findWhat") ?? "";
 	const replaceWith = optionalText(args, "replaceWith") ?? "";
 	const rest = optionalFlag(args, "rest");
-	const pattern = startFinding(findWhat);
+	const wanted = startFinding(findWhat);
 	const document = currentDocument();
-	const limits = limitsOf(document, pattern);
+	const limits = limitsOf(document, wanted);
 	const limited = isLimited(limits, rest);
-	const matches = matchesIn(document, pattern).filter(
+	const edges = selectionEdges(document);
+	const matches = matchesIn(document, wanted).filter(
 		(match) =>
+			isAhead(match, edges) &&
 			!isDeletedRange(document, match.range) &&
 			(!limited || limits.some((limit) => isWithin(match, limit))),
 	);
 	if (matches.length === 0) throw new Error(t("problem.not-found"));
 	const replaced = matches.map((match) => ({
 		match,
-		range: match.range,
-		text: newText(match, replaceWith),
+		length: replacedLength(match, replaceWith),
 	}));
-	const pack = replaceRanges(document, replaced);
+	const pack = replaceMatches(document, matches, replaceWith);
 	applyEdit({
 		name: t("find.replace-all"),
 		pack,
@@ -397,7 +418,7 @@ function openFindDialog(tab: FindTab): void {
 }
 
 /** What the Search options button of the Navigation pane opens. */
-export function searchOptions(): MenuAction[] {
+export function paneOptions(): MenuAction[] {
 	return [
 		{ label: t("find.advanced"), run: () => openFindDialog("find") },
 		{ label: t("find.replace"), run: () => openFindDialog("replace") },

@@ -1,52 +1,7 @@
-/* Wide enough for the four fields of a row, so that OK shows without scrolling. */
-.define-dialog:has(.paragraph-dialog) {
-	inline-size: min(45rem, 100%);
-}
-
-.paragraph-dialog,
-.paragraph-dialog fieldset {
+.paragraph-dialog {
 	display: grid;
 	gap: var(--openware-space-3);
 	min-inline-size: 0;
-}
-
-.paragraph-dialog fieldset {
-	gap: var(--openware-space-2);
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-.paragraph-dialog legend {
-	padding: 0 0 var(--openware-space-1);
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-sm);
-}
-
-.paragraph-dialog__general,
-.paragraph-dialog__fields {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-	gap: var(--openware-space-2) var(--openware-space-3);
-}
-
-.paragraph-dialog__general {
-	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-}
-
-.paragraph-dialog__general label:not(.field) {
-	align-self: end;
-	padding-block-end: var(--openware-space-2);
-}
-
-.paragraph-dialog label:not(.field) {
-	display: flex;
-	align-items: center;
-	gap: var(--openware-space-2);
-}
-
-.paragraph-dialog [type="checkbox"] {
-	margin: 0;
 }
 
 .paragraph-dialog__more {

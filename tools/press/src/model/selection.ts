@@ -15,6 +15,8 @@ export interface TextSelection {
 	readonly head: Spot;
 	/** How far from the page's left edge moves up and down keep the cursor. */
 	readonly goal?: number;
+	/** The other ranges that are selected with it, all before it in reading order, as Find In selects every match. */
+	readonly others?: readonly PressRange[];
 }
 
 /** Whole cells of one table. */
@@ -60,6 +62,17 @@ export function rangeOf({ in: where, anchor, head }: TextSelection): PressRange 
 		to: to.paragraph,
 		end: to.offset,
 	};
+}
+
+/** All the ranges of selected text, in reading order. */
+export function rangesOf(selected: TextSelection): readonly PressRange[] {
+	return [...(selected.others ?? []), rangeOf(selected)];
+}
+
+/** Several ranges as one selection, given in reading order, with the cursor at the end of the last one. */
+export function selectionOfAll(ranges: readonly PressRange[]): TextSelection | undefined {
+	const last = ranges.at(-1);
+	return last && { ...selectionOf(last), others: ranges.slice(0, -1) };
 }
 
 /** The places that selected text starts and ends at, in the order of the text. */

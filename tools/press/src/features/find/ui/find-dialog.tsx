@@ -1,8 +1,10 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, type JSX, Show } from "solid-js";
+import { chosenFormats, type FormatBox, isPlain } from "../../../model/chosen-format.ts";
 import { Question } from "../../../model/command.ts";
 import type { CommandState } from "../../../model/command-actions.ts";
 import { problem } from "../../../model/document.ts";
+import { searchOptions } from "../../../model/search-options.ts";
 import { plainSearch } from "../../../model/search-pattern.ts";
 import { SideDialog } from "../../../shared/ui/side-dialog.tsx";
 import { SuggestBox } from "../../../shared/ui/suggest-box.tsx";
@@ -26,16 +28,17 @@ function createFinding(session: () => HeadlessSession) {
 	const [replaceWith, setReplaceWith] = createSignal("");
 	const [found, setFound] = createSignal<readonly string[]>([]);
 	const [replacements, setReplacements] = createSignal<readonly string[]>([]);
-	/** How many replacements Replace All made last, or null once something else is done. */
-	const [replaced, setReplaced] = createSignal<number | null>(null);
+	/** What the last command did, or "" once something else is done. */
+	const [outcome, setOutcome] = createSignal("");
 	const [asking, setAsking] = createSignal(false);
+	const canSearch = () => findWhat() !== "" || !isPlain(chosenFormats().find);
 	const run = async (command: string, args: Readonly<Record<string, unknown>>) => {
 		setFound(withEarlier(found(), findWhat()));
-		setReplaced(null);
+		setOutcome("");
 		return await session().run(command, { findWhat: findWhat(), ...args });
 	};
 	const findNext = () => {
-		if (findWhat() !== "") void run("edit.find", {}).catch(() => undefined);
+		if (canSearch()) void run("edit.find", {}).catch(() => undefined);
 	};
 	const replace = () => {
 		setReplacements(withEarlier(replacements(), replaceWith()));
@@ -47,14 +50,24 @@ function createFinding(session: () => HeadlessSession) {
 		setReplacements(withEarlier(replacements(), replaceWith()));
 		try {
 			const count = await run("edit.replace-all", { replaceWith: replaceWith(), rest });
-			if (typeof count === "number") setReplaced(count);
+			if (typeof count === "number") setOutcome(t("find.replaced", { count }));
 		} catch (error) {
 			setAsking(error instanceof Question);
 		}
 	};
+	/** Runs a command on every match and tells how many there are. */
+	const runOnAll = async (
+		command: string,
+		args: Readonly<Record<string, unknown>>,
+		describe: (count: number) => string,
+	) => {
+		const count = await run(command, args).catch(() => undefined);
+		if (typeof count === "number") setOutcome(describe(count));
+	};
 	return {
 		...{ findWhat, setFindWhat, replaceWith, setReplaceWith, found, replacements },
-		...{ replaced, setReplaced, asking, setAsking, findNext, replace, replaceAll },
+		...{ outcome, setOutcome, asking, setAsking, canSearch },
+		...{ findNext, replace, replaceAll, runOnAll },
 	};
 }
 
@@ -64,8 +77,11 @@ type Finding = ReturnType<typeof createFinding>;
 function FindBoxes(props: {
 	finding: Finding;
 	tab: FindTab;
-	/** Takes the Find what box once it is made. */
-	onReady: (input: HTMLInputElement) => void;
+	/** Takes a box once it is made. */
+	onReady: (box: FormatBox, input: HTMLInputElement) => void;
+	/** Runs as the cursor goes to a box. */
+	onFocus: (box: FormatBox) => void;
+	formatOf: (box: FormatBox) => JSX.Element;
 }) {
 	return (
 		<>
@@ -73,18 +89,23 @@ function FindBoxes(props: {
 				label={t("find.what")}
 				value={props.finding.findWhat()}
 				suggestions={props.finding.found()}
-				onReady={props.onReady}
+				onReady={(input) => props.onReady("find", input)}
+				onFocus={() => props.onFocus("find")}
 				onType={props.finding.setFindWhat}
 				onEnter={props.finding.findNext}
 			/>
+			{props.formatOf("find")}
 			<Show when={props.tab === "replace"}>
 				<SuggestBox
 					label={t("find.replace-with")}
 					value={props.finding.replaceWith()}
 					suggestions={props.finding.replacements()}
+					onReady={(input) => props.onReady("replace", input)}
+					onFocus={() => props.onFocus("replace")}
 					onType={props.finding.setReplaceWith}
 					onEnter={props.finding.findNext}
 				/>
+				{props.formatOf("replace")}
 			</Show>
 		</>
 	);
@@ -97,7 +118,7 @@ function FindButtons(props: {
 	state: CommandState;
 	onClose: () => void;
 }) {
-	const isEmpty = () => props.finding.findWhat() === "";
+	const isEmpty = () => !props.finding.canSearch();
 	const isOff = (command: string) => isEmpty() || props.state.disabled.includes(command);
 	return (
 		<div class="find-dialog__buttons">
@@ -132,7 +153,7 @@ function FindButtons(props: {
 	);
 }
 
-/** What the last search met: a problem, or how many replacements it made. */
+/** What the last search met: a problem, or how many matches it changed or marked. */
 function Outcome(props: { finding: Finding }) {
 	return (
 		<>
@@ -143,10 +164,8 @@ function Outcome(props: { finding: Finding }) {
 					</p>
 				)}
 			</Show>
-			<p role="status" class="find-dialog__replaced">
-				<Show when={props.finding.replaced()}>
-					{(count) => t("find.replaced", { count: count() })}
-				</Show>
+			<p role="status" class="find-dialog__outcome">
+				{props.finding.outcome()}
 			</p>
 		</>
 	);
@@ -161,24 +180,64 @@ interface GoToParts {
 	readonly onClose: () => void;
 }
 
+/** What the dialog gives its advanced part. */
+interface AdvancedParts {
+	readonly isFindTab: boolean;
+	/** The box that the cursor was in last. */
+	readonly box: FormatBox;
+	readonly canSearch: boolean;
+	/** Puts a code in that box where its cursor is. */
+	readonly onInsert: (code: string) => void;
+	/** Puts the focus back in that box. */
+	readonly onLeave: () => void;
+	readonly run: Finding["runOnAll"];
+}
+
+/** The boxes of the dialog, and which of them the cursor was in last. */
+function createBoxes(finding: Finding) {
+	const inputs = new Map<FormatBox, HTMLInputElement>();
+	const [last, setLast] = createSignal<FormatBox>("find");
+	const box = () => (findTab() === "replace" ? last() : "find");
+	const focus = () => inputs.get(box())?.focus();
+	const insert = (code: string) => {
+		const input = inputs.get(box());
+		if (input === undefined) return;
+		const { selectionStart, selectionEnd, value } = input;
+		input.setRangeText(code, selectionStart ?? value.length, selectionEnd ?? value.length, "end");
+		const setText = box() === "find" ? finding.setFindWhat : finding.setReplaceWith;
+		setText(input.value);
+		input.focus();
+	};
+	return { inputs, box, setLast, focus, insert };
+}
+
 /** Finds and replaces text and goes to places, staying open beside the document while the user edits it. */
 export function FindDialog(props: {
 	session: HeadlessSession;
 	state: CommandState;
 	goTo: (parts: GoToParts) => JSX.Element;
+	/** The options of the search and what finds every match. */
+	advanced: (parts: AdvancedParts) => JSX.Element;
+	/** The formatting chosen for a box. */
+	formatOf: (box: FormatBox) => JSX.Element;
 }) {
 	const finding = createFinding(() => props.session);
+	const boxes = createBoxes(finding);
 	let firstBox: HTMLInputElement | undefined;
 	const tab = () => findTab() ?? "find";
 	const fill = () => {
 		const words = selectedWords();
-		if (words !== "") finding.setFindWhat(plainSearch(words));
-		finding.setReplaced(null);
+		if (words !== "") finding.setFindWhat(plainSearch(words, searchOptions()));
+		finding.setOutcome("");
 		firstBox?.focus();
 		firstBox?.select();
 	};
 	const takeBox = (input: HTMLInputElement) => {
 		firstBox = input;
+	};
+	const takeInput = (box: FormatBox, input: HTMLInputElement) => {
+		boxes.inputs.set(box, input);
+		if (box === "find") takeBox(input);
 	};
 	const close = () => setFindTab(null);
 	const tabs = () =>
@@ -207,8 +266,28 @@ export function FindDialog(props: {
 						onClose: close,
 					})}
 				>
-					<FindBoxes finding={finding} tab={tab()} onReady={takeBox} />
+					<FindBoxes
+						finding={finding}
+						tab={tab()}
+						onReady={takeInput}
+						onFocus={boxes.setLast}
+						formatOf={props.formatOf}
+					/>
 					<Outcome finding={finding} />
+					{props.advanced({
+						get isFindTab() {
+							return tab() === "find";
+						},
+						get box() {
+							return boxes.box();
+						},
+						get canSearch() {
+							return finding.canSearch();
+						},
+						onInsert: boxes.insert,
+						onLeave: boxes.focus,
+						run: finding.runOnAll,
+					})}
 					<FindButtons finding={finding} tab={tab()} state={props.state} onClose={close} />
 				</Show>
 			</SideDialog>

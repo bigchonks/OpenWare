@@ -1,4 +1,5 @@
 import { type ComponentProps, Show } from "solid-js";
+import { AdvancedFind, BoxFormat, FormatDialogs } from "../features/advanced-find/index.ts";
 import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts";
 import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
@@ -39,7 +40,10 @@ export function DocumentArea(
 				session={props.session}
 				state={props.state}
 				goTo={(parts) => <GoToPanel session={props.session} {...parts} />}
+				advanced={(parts) => <AdvancedFind session={props.session} {...parts} />}
+				formatOf={(box) => <BoxFormat box={box} />}
 			/>
+			<FormatDialogs session={props.session} />
 			<SymbolDialog session={props.session} state={props.state} />
 		</div>
 	);

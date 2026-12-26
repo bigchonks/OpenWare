@@ -1,33 +1,28 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { KEPT_OF_PARAGRAPH } from "../../model/apply-style.ts";
-import { choice } from "../../model/arguments.ts";
+import { choice, optionalSettings } from "../../model/arguments.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
-import { objectNamed } from "../../model/delete-objects.ts";
 import { applyEdit, currentDocument, selection } from "../../model/document.ts";
 import {
 	formatParagraphs,
 	hasNoParagraph,
 	selectedParagraphs,
 } from "../../model/format-paragraphs.ts";
-import type { ParagraphData } from "../../model/looks.ts";
+import {
+	canWrapTight,
+	givenChange,
+	isInHeadingStyle,
+	readyFor,
+} from "../../model/given-paragraph.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { keepParagraphDefault } from "../../model/new-document-defaults.ts";
 import { withNormalSettings } from "../../model/normal-style.ts";
 import { type GivenSettings, givenSettings } from "../../model/paragraph-arguments.ts";
 import { closeParagraphDialog, paragraphDialogAction } from "../../model/paragraph-dialog.ts";
 import { readParagraphLook } from "../../model/paragraph-look.ts";
-import {
-	type ParagraphSettings,
-	type ShownSettings,
-	settingsOf,
-	withSettings,
-	withTyped,
-} from "../../model/paragraph-settings.ts";
+import { type ShownSettings, settingsOf, withTyped } from "../../model/paragraph-settings.ts";
 import { withOnly } from "../../model/properties.ts";
-import type { ParagraphBlock } from "../../model/stories.ts";
-import { WORD_2012, withIgnorable } from "../../model/with-ignorable.ts";
-import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { sharedValues } from "./logic/shared-values.ts";
 
@@ -40,47 +35,14 @@ export const SCOPES = ["document", "new-documents"] as const;
 
 export type Scope = (typeof SCOPES)[number];
 
-/** The built-in heading styles, which set the outline level themselves. */
-const HEADING_STYLE = /^Heading [1-9]$/;
-
-const BODY_TEXT = "Body Text";
-
-// What applies
-
-/** Whether a paragraph is in a heading style, so that its outline level is not its own to set. */
-function isInHeadingStyle(style: string): boolean {
-	return HEADING_STYLE.test(style);
-}
-
-/** Whether tight text around it can follow a paragraph's lines: in a text box without fill and outline. */
-function canWrapTight({ story: { where } }: ParagraphBlock): boolean {
-	if (where === null || !("object" in where)) return false;
-	const box = objectNamed(currentDocument(), where.object)?.drawing;
-	return box?.fill.kind === "none" && box.line.kind === "none";
-}
-
 /** The settings that are disabled in the dialog for the selected paragraphs. */
 export function lockedSettings() {
-	const { looks } = currentDocument();
+	const document = currentDocument();
+	const { looks } = document;
 	const paragraphs = selectedParagraphs();
 	return {
 		outlineLevel: paragraphs.some((block) => isInHeadingStyle(looks.paragraph(block).style)),
-		tightWrap: !paragraphs.every(canWrapTight),
-	};
-}
-
-/** Settings without those that a paragraph cannot take: an outline level where its style sets that, collapsing without one, and a tight wrap outside a clear text box. */
-function takenSettings(
-	after: ParagraphSettings,
-	before: ParagraphSettings,
-	{ style, block }: { readonly style: string; readonly block: ParagraphBlock },
-): ParagraphSettings {
-	const outlineLevel = isInHeadingStyle(style) ? before.outlineLevel : after.outlineLevel;
-	return {
-		...after,
-		outlineLevel,
-		collapsed: outlineLevel === BODY_TEXT ? before.collapsed : after.collapsed,
-		tightWrap: canWrapTight(block) ? after.tightWrap : before.tightWrap,
+		tightWrap: !paragraphs.every((block) => canWrapTight(document, block)),
 	};
 }
 
@@ -102,19 +64,10 @@ export function shownSettings(typed: Arguments): ShownSettings {
 
 // The commands
 
-/** The root of a part with the prefix that a collapsed heading is written with, where one is. */
-function readyFor({ collapsed }: GivenSettings): (root: XmlElement) => XmlElement {
-	return (root) => (collapsed === undefined ? root : withIgnorable(root, "w15", WORD_2012));
-}
-
 const format: Command = {
 	run(args) {
 		const given = givenSettings(args, openedSettings());
-		const change = (own: XmlElement, data: ParagraphData, block: ParagraphBlock) => {
-			const before = settingsOf(data.look);
-			const after = takenSettings(withTyped(before, given), before, { style: data.style, block });
-			return withSettings(own, before, after);
-		};
+		const change = givenChange(currentDocument(), given);
 		formatParagraphs(t("paragraph.title"), change, readyFor(given));
 	},
 	disabled: hasNoParagraph,
@@ -139,13 +92,6 @@ export function defaultQuestion(): string {
 	return t("paragraph.default-question");
 }
 
-function settingsArgument({ settings = {} }: Arguments): Arguments {
-	if (typeof settings === "object" && settings !== null && !Array.isArray(settings)) {
-		return { ...settings };
-	}
-	throw new Error(t("problem.settings"));
-}
-
 /** What Normal takes of the dialog: all that it shows but what is blank and what is about the selected paragraphs alone. */
 function defaultSettings(typed: Arguments): GivenSettings {
 	const { collapsed: _, tightWrap: __, outlineLevel, ...others } = shownSettings(typed);
@@ -165,7 +111,7 @@ function setNormal(settings: GivenSettings): void {
 
 const setDefault: Command = {
 	async run(args) {
-		const settings = defaultSettings(settingsArgument(args));
+		const settings = defaultSettings(optionalSettings(args, "settings") ?? {});
 		const scope = choice(args, "scope", { choices: SCOPES, usual: undefined });
 		if (scope === undefined) throw new Question(defaultQuestion());
 		setNormal(settings);

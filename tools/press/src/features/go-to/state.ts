@@ -14,6 +14,7 @@ import type { Arguments, Commands } from "../../model/command.ts";
 import { commandActions, runCommand } from "../../model/command-actions.ts";
 import { threadOfText } from "../../model/commented-text.ts";
 import type { CommentThread } from "../../model/comments.ts";
+import { currentSearch } from "../../model/current-search.ts";
 import { bodySelection, currentDocument, select, selection } from "../../model/document.ts";
 import { type DocumentItem, itemsOf, shownBookmarks } from "../../model/document-items.ts";
 import { headerPlace } from "../../model/header-place.ts";
@@ -24,7 +25,6 @@ import { comparePassagePlaces } from "../../model/passages.ts";
 import { sameWhere } from "../../model/places.ts";
 import { inReadingOrder, readingSpot } from "../../model/reading-spots.ts";
 import { matchesIn } from "../../model/search.ts";
-import { searchPattern } from "../../model/search-pattern.ts";
 import {
 	compareSpots,
 	cursorAt,
@@ -189,9 +189,9 @@ function goTo(args: Arguments) {
 /** Selects the match after the selection or the one before it, or leaves it where there is none that way. */
 function goToMatch(step: 1 | -1): void {
 	const document = currentDocument();
-	const pattern = searchPattern(lastSearch());
-	if (pattern === undefined) return;
-	const matches = matchesIn(document, pattern);
+	const search = currentSearch(lastSearch());
+	if (search === undefined) return;
+	const matches = matchesIn(document, search);
 	const { start, end } = selectionEdges(document);
 	const match =
 		step > 0

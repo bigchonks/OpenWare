@@ -1,13 +1,14 @@
 import { For } from "solid-js";
-import type { Arguments } from "../../../model/command.ts";
-import { type ShownSettings, TIGHT_WRAPS } from "../../../model/paragraph-settings.ts";
-import { ListSetting } from "../../../shared/ui/list-setting.tsx";
-import { TickBox } from "../../../shared/ui/tick-box.tsx";
-import { t } from "../../../text.ts";
-import { lockedSettings } from "../state.ts";
+import type { Arguments } from "../../model/command.ts";
+import { type ShownSettings, TIGHT_WRAPS } from "../../model/paragraph-settings.ts";
+import { t } from "../../text.ts";
+import { ListSetting } from "./list-setting.tsx";
+import { TickBox } from "./tick-box.tsx";
 
 interface TabProps {
 	readonly settings: ShownSettings;
+	/** Whether tight wrap cannot be set. */
+	readonly isWrapLocked?: boolean;
 	readonly onChange: (changed: Arguments) => void;
 }
 
@@ -55,7 +56,7 @@ export function BreaksTab(props: TabProps) {
 					choices={TIGHT_WRAPS}
 					chosen={props.settings.tightWrap}
 					nameOf={(wrap) => t(`paragraph.wrap-${wrap}`)}
-					disabled={lockedSettings().tightWrap}
+					disabled={props.isWrapLocked ?? false}
 					onChoose={(tightWrap) => props.onChange({ tightWrap })}
 				/>
 			</fieldset>

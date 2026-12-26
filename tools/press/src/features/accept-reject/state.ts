@@ -5,6 +5,7 @@ import { withHeaderAt } from "../../model/blank-headers.ts";
 import { type TrackedChange, trackedChanges } from "../../model/changes.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
+import { hasSeveralRanges } from "../../model/delete-ranges.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -104,7 +105,18 @@ function pointsOf(document: OpenDocument, selected: Selection): PressPlace[] | u
 	return [{ in: selected.in, ...selected.head }];
 }
 
-/** The changes at the cursor or on the selected objects, or what the selection holds of its changes. */
+/** The changes that any of some parts of the text is in. */
+function changesIn(document: OpenDocument, chosen: readonly TextPart[]): TrackedChange[] {
+	const byParagraph = Map.groupBy(chosen, ({ paragraph }) => paragraph.element);
+	return trackedChanges(document).filter(({ parts }) =>
+		parts.some(({ paragraph, from, to, mark }) => {
+			const here = byParagraph.get(paragraph.element) ?? [];
+			return here.some((part) => (from < part.to && part.from < to) || (mark && part.mark));
+		}),
+	);
+}
+
+/** The changes at the cursor, on the selected objects or in any of several selected ranges, or what the selection holds of its changes. */
 function chosenHere(): Chosen {
 	const document = currentDocument();
 	const selected = selection();
@@ -112,24 +124,16 @@ function chosenHere(): Chosen {
 	if (points !== undefined) {
 		return wholeChanges(points.flatMap((place) => changeAt(document, place) ?? []));
 	}
+	if (selected.kind === "text" && hasSeveralRanges(selected)) {
+		return wholeChanges(changesIn(document, selectedParts(document, selected)));
+	}
 	return { settles: () => true, parts: (current) => selectedParts(current, selected) };
 }
 
 /** Whether a tracked change is at the cursor or in the selection. */
 function hasChangeHere(): boolean {
 	const document = currentDocument();
-	const chosen = new Map(
-		chosenHere()
-			.parts(document)
-			.map((part) => [part.paragraph.element, part]),
-	);
-	return trackedChanges(document).some(({ parts }) =>
-		parts.some(({ paragraph, from, to, mark }) => {
-			const part = chosen.get(paragraph.element);
-			if (part === undefined) return false;
-			return (from < part.to && part.from < to) || (mark && part.mark);
-		}),
-	);
+	return changesIn(document, chosenHere().parts(document)).length > 0;
 }
 
 // Going from change to change

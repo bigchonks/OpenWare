@@ -1,0 +1,39 @@
+.find-font-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.find-font-dialog__choices,
+.find-font-dialog__effects {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: var(--openware-space-2) var(--openware-space-3);
+}
+
+.find-font-dialog__choices select {
+	inline-size: 100%;
+}
+
+.find-font-dialog__effects {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.find-font-dialog__effects legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.find-font-dialog__effects label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.find-font-dialog__effects input {
+	margin: 0;
+}

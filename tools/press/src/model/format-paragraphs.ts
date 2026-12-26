@@ -19,7 +19,7 @@ import { selectedParts } from "./text-parts.ts";
 import { element, findChild, type XmlElement } from "./xml.ts";
 
 /** What a command makes of a paragraph's own properties, a w:pPr: the same ones where it changes nothing. */
-type OwnChange = (own: XmlElement, data: ParagraphData, block: ParagraphBlock) => XmlElement;
+export type OwnChange = (own: XmlElement, data: ParagraphData, block: ParagraphBlock) => XmlElement;
 
 /** What a command makes of the root of a part whose paragraphs it changes. */
 type PartChange = (root: XmlElement) => XmlElement;
@@ -38,7 +38,7 @@ function readParagraphs(document: OpenDocument, selected: Selection): readonly P
 	if (selected.kind === "objects") return paragraphsOfObjects(document, selected.names);
 	if (selected.kind === "text" && isEmpty(selected))
 		return [paragraphAt(document, { in: selected.in, ...selected.head })];
-	return selectedParts(document, selected).map(({ paragraph }) => paragraph);
+	return [...new Set(selectedParts(document, selected).map(({ paragraph }) => paragraph))];
 }
 
 const known = new WeakMap<
@@ -75,15 +75,44 @@ export function firstParagraphLook(): ParagraphLook | undefined {
 	return first && currentDocument().looks.paragraph(first).look;
 }
 
-/** What a command changes in the selected paragraphs, without those it leaves as they are. */
-function changesOf({ looks }: OpenDocument, change: OwnChange) {
+/** What a command changes in paragraphs, without those it leaves as they are. */
+function changesOf(
+	{ looks }: OpenDocument,
+	paragraphs: readonly ParagraphBlock[],
+	change: OwnChange,
+): Map<ParagraphBlock, ParagraphChange> {
 	const changes = new Map<ParagraphBlock, ParagraphChange>();
-	for (const block of selectedParagraphs()) {
+	for (const block of paragraphs) {
 		const own = findChild(block.element, "w:pPr") ?? element("w:pPr");
 		const next = change(own, looks.paragraph(block), block);
 		if (next !== own) changes.set(block, (before) => changeProperties(before, () => next));
 	}
 	return changes;
+}
+
+/** A package with the parts that hold some paragraphs readied for what changes in them. */
+function prepared(
+	pack: OfficePackage,
+	paragraphs: Iterable<ParagraphBlock>,
+	prepare: PartChange,
+): OfficePackage {
+	const parts = new Set([...paragraphs].map(({ story }) => story.part));
+	return [...parts].reduce(
+		(ready, part) => withPart(ready, part, prepare(readPart(ready, part))),
+		pack,
+	);
+}
+
+/** The document's package with the formatting of some paragraphs changed. */
+export function withParagraphsChanged(
+	document: OpenDocument,
+	paragraphs: readonly ParagraphBlock[],
+	change: OwnChange,
+	prepare: PartChange,
+): OfficePackage {
+	const changes = changesOf(document, paragraphs, change);
+	const pack = prepared(document.pack, changes.keys(), prepare);
+	return changeParagraphs({ pack }, changes);
 }
 
 /** Makes changes to paragraphs one step to undo. What the cursor types next keeps the look chosen for it. */
@@ -113,13 +142,9 @@ export function formatParagraphs(
 	beside: DocumentChange = ({ pack }) => pack,
 ): void {
 	const document = currentDocument();
-	const changes = changesOf(document, change);
+	const changes = changesOf(document, selectedParagraphs(), change);
 	const around = beside(document);
 	if (changes.size === 0 && around === document.pack) return;
-	const parts = new Set([...changes.keys()].map(({ story }) => story.part));
-	const pack = [...parts].reduce(
-		(ready, part) => withPart(ready, part, prepare(readPart(ready, part))),
-		around,
-	);
+	const pack = prepared(around, changes.keys(), prepare);
 	applyParagraphs(name, pack, changes, () => formatParagraphs(name, change, prepare, beside));
 }

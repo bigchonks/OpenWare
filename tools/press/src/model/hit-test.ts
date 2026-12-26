@@ -1,11 +1,11 @@
-import type { PressPlace } from "@openware/tool-sdk/headless";
+import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { drawnObjects } from "./drawn-objects.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { type Line, offsetToX, type Slot, xToOffset } from "./lines.ts";
 import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { storyAt, tableAround } from "./places.ts";
-import { type CellSelection, isEmpty, rangeOf, type TextSelection } from "./selection.ts";
+import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./selection.ts";
 import { paragraphsWithin, type TableBlock } from "./stories.ts";
 import { textCell } from "./table-grid.ts";
 import { pointWithin, type Turn } from "./turn.ts";
@@ -158,7 +158,11 @@ function coveredAreas(placed: PlacedLine, start: number, end: number | undefined
 /** The parts of the pages that the selected text covers. */
 export function selectedAreas(layout: Layout, selected: TextSelection): PageArea[] {
 	if (isEmpty(selected)) return [];
-	const range = rangeOf(selected);
+	return rangesOf(selected).flatMap((range) => rangeAreas(layout, range));
+}
+
+/** The parts of the pages that a range of the text covers. */
+function rangeAreas(layout: Layout, range: PressRange): PageArea[] {
 	const { blocks, paragraphs } = storyAt(layout.document, range.in);
 	const first = paragraphs[range.paragraph - 1];
 	const last = paragraphs[range.to - 1];

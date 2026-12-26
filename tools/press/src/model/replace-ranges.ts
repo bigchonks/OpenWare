@@ -1,6 +1,6 @@
 import type { PressRange } from "@openware/tool-sdk/headless";
 import { changeParagraphs } from "./change-paragraphs.ts";
-import { typedOver, typingProperties } from "./edit-text.ts";
+import { typedOver, typingProperties, withHeadersKept } from "./edit-text.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { blocksBetween, storyAt, type Where } from "./places.ts";
@@ -79,11 +79,12 @@ export function replaceRanges(
 	document: OpenDocument,
 	replacements: readonly Replacement[],
 ): OfficePackage {
+	const kept = replacements.reduce((each, { range }) => withHeadersKept(each, range), document);
 	const groups = Map.groupBy(replacements, ({ range }) => objectAround(range.in));
 	const outside = groups.get(undefined) ?? [];
 	groups.delete(undefined);
 	return [...[...groups.values()].reverse(), outside].reduce(
 		(pack, each) => (each.length === 0 ? pack : replaceApart(openDocument(pack), each)),
-		document.pack,
+		kept.pack,
 	);
 }

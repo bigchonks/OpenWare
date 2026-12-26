@@ -1,5 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createMemo, createSignal, createUniqueId, Match, Switch } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
 import {
 	closeParagraphDialog,
@@ -9,21 +9,12 @@ import {
 import { openTabsDialog } from "../../../model/tabs-dialog.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
-import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
+import { ParagraphTabs } from "../../../shared/ui/paragraph-tabs.tsx";
 import { t } from "../../../text.ts";
-import { acceptDefault, acceptParagraph, shownSettings } from "../state.ts";
-import { BreaksTab } from "./breaks-tab.tsx";
-import { IndentsTab } from "./indents-tab.tsx";
+import { acceptDefault, acceptParagraph, lockedSettings, shownSettings } from "../state.ts";
 import { ParagraphPreview } from "./paragraph-preview.tsx";
 import { SetDefaultDialog } from "./set-default-dialog.tsx";
 import "./paragraph-dialog.css";
-
-function dialogTabs() {
-	return [
-		{ key: "indents", label: t("paragraph.indents-tab") },
-		{ key: "breaks", label: t("paragraph.breaks-tab") },
-	] as const;
-}
 
 /** What is typed without the settings that go back to their usual values. */
 function withoutUnset(typed: Arguments): Arguments {
@@ -37,37 +28,17 @@ function ParagraphForm(props: {
 	onTabs: () => void;
 	onSetDefault: () => void;
 }) {
-	const id = createUniqueId();
 	const settings = typedSettings(shownSettings, () => props.typed);
 	const change = (changed: Arguments) => props.onType(withoutUnset({ ...props.typed, ...changed }));
-	const shown = () => paragraphTab() ?? "indents";
 	return (
 		<div class="paragraph-dialog">
-			<span id={`${id}-tabs`} class="visually-hidden">
-				{t("paragraph.title")}
-			</span>
-			<DialogTabs
-				id={id}
-				labelledBy={`${id}-tabs`}
-				tabs={dialogTabs()}
-				chosen={shown()}
+			<ParagraphTabs
+				settings={settings()}
+				locked={lockedSettings()}
+				chosen={paragraphTab() ?? "indents"}
 				onChoose={openParagraphTab}
+				onChange={change}
 			/>
-			<div
-				id={`${id}-panel`}
-				class="paragraph-dialog"
-				role="tabpanel"
-				aria-labelledby={`${id}-${shown()}`}
-			>
-				<Switch>
-					<Match when={shown() === "indents"}>
-						<IndentsTab settings={settings()} onChange={change} />
-					</Match>
-					<Match when={shown() === "breaks"}>
-						<BreaksTab settings={settings()} onChange={change} />
-					</Match>
-				</Switch>
-			</div>
 			<ParagraphPreview settings={settings()} />
 			<div class="paragraph-dialog__more">
 				<button type="button" onClick={() => props.onTabs()}>

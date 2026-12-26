@@ -1,0 +1,25 @@
+.search-options {
+	display: grid;
+	gap: var(--openware-space-2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-inline-size: 0;
+}
+
+.search-options legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.search-options label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.search-options [type="checkbox"] {
+	flex: none;
+	margin: 0;
+}

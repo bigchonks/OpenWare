@@ -75,16 +75,16 @@ export function formatChanges(
 	parts: readonly TextPart[],
 	change: FormatChange,
 ): Map<ParagraphBlock, ParagraphChange> {
-	return new Map(
-		parts.map((part) => {
-			const ofRun = changeIn(document, part.paragraph, change);
-			const changeParagraph = (before: XmlElement) => {
-				const formatted = withText(before, part, ofRun);
-				return part.mark ? withMark(formatted, ofRun) : formatted;
-			};
-			return [part.paragraph, changeParagraph];
-		}),
-	);
+	const changes = new Map<ParagraphBlock, ParagraphChange>();
+	for (const part of parts) {
+		const ofRun = changeIn(document, part.paragraph, change);
+		const changeOther = changes.get(part.paragraph);
+		changes.set(part.paragraph, (before) => {
+			const formatted = withText(changeOther?.(before) ?? before, part, ofRun);
+			return part.mark ? withMark(formatted, ofRun) : formatted;
+		});
+	}
+	return changes;
 }
 
 /** The paragraph a cursor is in, and the own properties of what is typed next there. */

@@ -1,5 +1,10 @@
 import type { HeadlessFile, HeadlessPlatform, HeadlessSession } from "@openware/tool-sdk/headless";
 import { commands as settling } from "./features/accept-reject/state.ts";
+import {
+	commands as findingMore,
+	readingHighlight,
+	startAdvancedFind,
+} from "./features/advanced-find/state.ts";
 import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as ordering } from "./features/arrange/state.ts";
@@ -66,6 +71,7 @@ import {
 import { openFile, startSession, commands as workspace } from "./features/workspace/state.ts";
 import { commands as wrapping } from "./features/wrap-text/state.ts";
 import { commands as zooming } from "./features/zoom/state.ts";
+import { optionalSettings } from "./model/arguments.ts";
 import { startBrowsing } from "./model/browsing.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
@@ -100,6 +106,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly problem: string | null;
 	readonly menus: readonly string[];
 	readonly search: ReturnType<typeof searchState>;
+	/** The matches that Reading Highlight marks. */
+	readonly readingHighlight: ReturnType<typeof readingHighlight>;
 	readonly misspellings: ReturnType<typeof misspellings>;
 	readonly painter: PainterMode;
 	/** The colour of the highlighter pen while it is on, or null. */
@@ -154,6 +162,7 @@ const COMMANDS = new Map<string, Command>(
 		...addingNotes,
 		...undoing,
 		...finding,
+		...findingMore,
 		...goingTo,
 		...tracking,
 		...settling,
@@ -180,14 +189,12 @@ function savingSettings(options: Arguments): Arguments {
 }
 
 /** The values that the dialog of the command `args` names shows, with the settings given typed into it. */
-function dialogSettings({ command, settings = {} }: Arguments): Arguments {
+function dialogSettings(args: Arguments): Arguments {
+	const { command } = args;
 	if (typeof command !== "string") throw new Error(t("problem.text", { name: "command" }));
 	const dialog = command === "save" ? savingSettings : COMMANDS.get(command)?.dialog;
 	if (dialog === undefined) throw new Error(t("problem.no-dialog", { command }));
-	if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
-		throw new Error(t("problem.settings"));
-	}
-	return dialog({ ...settings });
+	return dialog(optionalSettings(args, "settings") ?? {});
 }
 
 /** The ids of the commands whose controls are disabled now. */
@@ -228,6 +235,7 @@ function state(): PressSessionState {
 			...(isShapeSelected() ? [t("shapes.format-menu")] : []),
 		],
 		search: searchState(),
+		readingHighlight: readingHighlight(),
 		misspellings: misspellings(),
 		painter: painter(),
 		highlighter: highlighter(),
@@ -299,6 +307,7 @@ export async function createSession(
 	startTableChoices();
 	startBrowsing();
 	startSearch();
+	startAdvancedFind();
 	startSymbols();
 	startWordCount();
 	startSpelling();

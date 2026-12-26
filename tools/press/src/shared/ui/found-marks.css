@@ -1,6 +1,10 @@
-.search-marks__match {
+.found-marks__match {
 	position: absolute;
 	inset-block-start: 0;
 	background: color-mix(in srgb, var(--openware-warning) 40%, transparent);
 	pointer-events: none;
+}
+
+.found-marks__match--kept {
+	background: color-mix(in srgb, var(--openware-success) 45%, transparent);
 }

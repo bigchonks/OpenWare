@@ -39,7 +39,7 @@ import { pageStates } from "./page-states.ts";
 import { namedStops } from "./paragraph-tabs.ts";
 import { paragraphAt, storyAt } from "./places.ts";
 import { selectedThread } from "./selected-thread.ts";
-import { type CellSelection, cursorPlace, rangeOf, type Selection } from "./selection.ts";
+import { type CellSelection, cursorPlace, rangesOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { tableOptions } from "./table-options.ts";
 import { type TextFormat, textFormat } from "./text-look.ts";
@@ -269,7 +269,9 @@ function rangeText(document: OpenDocument, range: PressRange): string {
 export function selectedText(document: OpenDocument, selected: Selection): string {
 	if (selected.kind === "objects") return "";
 	if (selected.kind === "cells") return cellsText(document, selected);
-	return rangeText(document, rangeOf(selected));
+	return rangesOf(selected)
+		.map((range) => rangeText(document, range))
+		.join("\n");
 }
 
 /** The place whose page the status tells: the cursor's, or the first selected object's. */
@@ -292,7 +294,7 @@ function selectionState(layout: Layout, selected: Selection) {
 	const cursor = cursorPlace(selected) ?? null;
 	const text = selectedText(layout.document, selected);
 	if (selected.kind === "cells") return { ...none, cursor, text, cells: selected.cells };
-	return { ...none, cursor, text, ranges: [rangeOf(selected)] };
+	return { ...none, cursor, text, ranges: rangesOf(selected) };
 }
 
 function nameText(story: Story): { in: PressIn; story: Story }[] {

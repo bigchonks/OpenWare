@@ -1,5 +1,6 @@
 import type { Copied } from "./copied.ts";
 import { objectsDeleted } from "./delete-objects.ts";
+import { hasSeveralRanges, rangesDeleted } from "./delete-ranges.ts";
 import { emptyCells } from "./edit-cells.ts";
 import { wholeCellsDeleted } from "./edit-table.ts";
 import { type Change, replaceRange } from "./edit-text.ts";
@@ -24,7 +25,11 @@ export function cutSelection(
 	copy: Copied,
 ): Change | undefined {
 	if (selected.kind === "objects") return objectsDeleted(document, selected.names);
-	if (selected.kind === "text") return cutText(document, selected, copy);
+	if (selected.kind === "text") {
+		return hasSeveralRanges(selected)
+			? rangesDeleted(document, selected)
+			: cutText(document, selected, copy);
+	}
 	return (
 		wholeCellsDeleted(selected) ?? {
 			pack: emptyCells(document, selected.cells),

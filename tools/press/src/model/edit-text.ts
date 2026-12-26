@@ -142,7 +142,7 @@ export function typedOver(
 }
 
 /** The document with the headers that go with the sections ending in a range kept, unless the marks that end them stay as deleted. */
-function withHeadersKept(document: OpenDocument, range: PressRange): OpenDocument {
+export function withHeadersKept(document: OpenDocument, range: PressRange): OpenDocument {
 	const stamp = currentStamp();
 	const endsSection = ({ element: paragraph }: Block) =>
 		findChild(paragraph, "w:pPr/w:sectPr") !== undefined;

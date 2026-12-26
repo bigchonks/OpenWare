@@ -1,4 +1,4 @@
-import type { PressPlace } from "@openware/tool-sdk/headless";
+import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { carryPlaces } from "./carry-places.ts";
 import { holdsObject } from "./drawing.ts";
 import { readInline } from "./inline.ts";
@@ -23,6 +23,18 @@ function carriedSpot(spot: Spot, before: Story, after: Story): Spot {
 	if (carried !== undefined) return { paragraph: carried.at + 1, offset: carried.start };
 	const paragraph = Math.min(spot.paragraph, texts.length);
 	return { paragraph, offset: Math.min(spot.offset, texts[paragraph - 1]?.text.length ?? 0) };
+}
+
+/** A range of a text once the document changed. */
+function carriedRange(before: OpenDocument, after: OpenDocument, range: PressRange): PressRange {
+	const stories = [storyAt(before, range.in), storyAt(after, range.in)] as const;
+	const from = carriedSpot({ paragraph: range.paragraph, offset: range.start }, ...stories);
+	const to = carriedSpot({ paragraph: range.to, offset: range.end }, ...stories);
+	return {
+		in: range.in,
+		...{ paragraph: from.paragraph, start: from.offset },
+		...{ to: to.paragraph, end: to.offset },
+	};
 }
 
 /** The start of the text that an object which a change took away was anchored in. */
@@ -51,5 +63,7 @@ export function carrySelection(
 		[anchor, selected.anchor],
 		[head, selected.head],
 	].some(([to, from]) => to?.paragraph !== from?.paragraph || to?.offset !== from?.offset);
+	const others = selected.others?.map((range) => carriedRange(before, after, range));
+	if (others !== undefined && others.length > 0) return { ...selected, anchor, head, others };
 	return hasMoved ? { ...selected, anchor, head } : selected;
 }

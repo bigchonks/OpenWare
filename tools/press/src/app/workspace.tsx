@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount } from "solid-js";
+import { ReadingMarks } from "../features/advanced-find/index.ts";
 import { clipboardHandlers, grabText, noteLeaving } from "../features/clipboard/index.ts";
 import { CommentMargin, CommentMarks, showsCards } from "../features/comments/index.ts";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
@@ -101,6 +102,7 @@ export function Workspace(props: {
 								<LineMarks placed={placed()} />
 								<LinkAreas placed={placed()} />
 								<NoteAreas placed={placed()} />
+								<ReadingMarks placed={placed()} />
 								<SearchMarks placed={placed()} />
 								<SpellingMarks placed={placed()} />
 								<CommentMarks session={props.session} placed={placed()} />

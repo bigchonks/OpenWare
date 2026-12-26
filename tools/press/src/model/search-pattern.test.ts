@@ -1,9 +1,17 @@
 import { expect, test } from "vitest";
 import { plainSearch, replacementFor, searchPattern } from "./search-pattern.ts";
+import { findText } from "./text-pattern.ts";
 
 function found(findWhat: string, text: string): string[] {
 	const pattern = searchPattern(findWhat);
-	return pattern === undefined ? [] : [...text.matchAll(pattern)].map(([match]) => match);
+	const texts: string[] = [];
+	const source = { text, itemEnd: () => undefined };
+	let match = pattern && findText(pattern, source, 0);
+	while (pattern !== undefined && match !== undefined) {
+		texts.push(text.slice(match.start, match.end));
+		match = findText(pattern, source, match.end);
+	}
+	return texts;
 }
 
 test("Text is found whatever its capitals, and signs mean themselves", () => {
@@ -23,9 +31,9 @@ test("Codes find the characters they stand for", () => {
 });
 
 test("A replacement takes the capitals of the text it replaces", () => {
-	expect(replacementFor("outcomes", "Results")).toBe("Outcomes");
-	expect(replacementFor("outcomes", "RESULTS")).toBe("OUTCOMES");
-	expect(replacementFor("the", "A")).toBe("The");
-	expect(replacementFor("East", "north")).toBe("East");
-	expect(replacementFor("a^pb^^", "x")).toBe("a\nb^");
+	expect(replacementFor("outcomes", { text: "Results" })).toBe("Outcomes");
+	expect(replacementFor("outcomes", { text: "RESULTS" })).toBe("OUTCOMES");
+	expect(replacementFor("the", { text: "A" })).toBe("The");
+	expect(replacementFor("East", { text: "north" })).toBe("East");
+	expect(replacementFor("a^pb^^", { text: "x" })).toBe("a\nb^");
 });

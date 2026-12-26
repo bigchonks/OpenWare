@@ -1,11 +1,13 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
-import { readInline } from "./inline.ts";
+import { COLUMN_BREAK } from "./edit-inline.ts";
+import { type Piece, readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { paragraphAt, type Where } from "./places.ts";
+import { ENDNOTE_MARK, FOOTNOTE_MARK, GRAPHIC, SECTION_BREAK } from "./search-codes.ts";
 import type { ParagraphBlock, Story } from "./stories.ts";
 import { findChild } from "./xml.ts";
 
-/** Paragraphs that follow one another in one text, with no table or end of a section between them, as a search reads them. */
+/** Paragraphs that follow one another in one text, with no table between them, as a search reads them. */
 export interface Passage {
 	readonly in: Where;
 	readonly paragraphs: readonly ParagraphBlock[];
@@ -13,6 +15,8 @@ export interface Passage {
 	readonly starts: readonly number[];
 	/** Their text, with "\n" for the mark between two of them. */
 	readonly text: string;
+	/** The same text with a character of its own for each thing that a search tells apart: the marks of notes, graphics, column breaks and the marks that end sections. */
+	readonly searched: string;
 }
 
 /** A place in the passages of a document. */
@@ -41,6 +45,39 @@ export function readingOrder({ stories }: OpenDocument): Story[] {
 	return once.sort((one, other) => readingRank(one) - readingRank(other));
 }
 
+/** What a search reads for elements that the text writes as others. */
+const SEARCHED: Readonly<Record<string, string>> = {
+	"w:footnoteReference": FOOTNOTE_MARK,
+	"w:endnoteReference": ENDNOTE_MARK,
+	"w:drawing": GRAPHIC,
+	"w:pict": GRAPHIC,
+	"w:object": GRAPHIC,
+};
+
+function searchedPiece({ element, text }: Piece): string {
+	if (text === "") return "";
+	if (element.attributes["w:type"] === "column") return COLUMN_BREAK;
+	return SEARCHED[element.name] ?? text;
+}
+
+function searchedText({ element }: ParagraphBlock): string {
+	return readInline(element).pieces.map(searchedPiece).join("");
+}
+
+function endsSection({ element }: ParagraphBlock): boolean {
+	return findChild(element, "w:pPr/w:sectPr") !== undefined;
+}
+
+/** The searched text of paragraphs that follow one another, with their marks between them. */
+function searchedPassage(paragraphs: readonly ParagraphBlock[]): string {
+	return paragraphs
+		.map((paragraph, at) => {
+			const mark = endsSection(paragraph) ? SECTION_BREAK : "\n";
+			return searchedText(paragraph) + (at < paragraphs.length - 1 ? mark : "");
+		})
+		.join("");
+}
+
 function passageOf(paragraphs: readonly ParagraphBlock[], where: Where): Passage {
 	const texts = paragraphs.map(({ element }) => readInline(element).text);
 	const starts: number[] = [];
@@ -49,11 +86,8 @@ function passageOf(paragraphs: readonly ParagraphBlock[], where: Where): Passage
 		starts.push(start);
 		start += text.length + 1;
 	}
-	return { in: where, paragraphs, starts, text: texts.join("\n") };
-}
-
-function endsSection({ element }: ParagraphBlock): boolean {
-	return findChild(element, "w:pPr/w:sectPr") !== undefined;
+	const searched = searchedPassage(paragraphs);
+	return { in: where, paragraphs, starts, text: texts.join("\n"), searched };
 }
 
 /** The passages of a text and, where its tables stand, those of their cells. */
@@ -67,7 +101,6 @@ function passagesWithin({ blocks, where }: Story): Passage[] {
 	for (const block of blocks) {
 		if (block.kind === "paragraph") {
 			paragraphs.push(block);
-			if (endsSection(block)) endPassage();
 			continue;
 		}
 		endPassage();

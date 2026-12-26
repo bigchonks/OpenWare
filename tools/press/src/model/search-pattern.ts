@@ -1,62 +1,48 @@
-import { characterAt } from "./parse-xml.ts";
+import { OUTSIDE_AFTER, OUTSIDE_BEFORE, StepMaker } from "./pattern-steps.ts";
+import { CODE, codedCharacter } from "./search-codes.ts";
+import { type SearchOptions, USUAL_OPTIONS } from "./search-options.ts";
+import type { PatternStep, TextPattern } from "./text-pattern.ts";
+import { wildcardPattern } from "./wildcards.ts";
 
-/** The characters that codes stand for, both in the text to find and in the one put in its place. */
-const CHARACTERS: Readonly<Record<string, string>> = {
-	p: "\n",
-	t: "\t",
-	l: "\v",
-	"+": "\u2014",
-	"=": "\u2013",
-	s: "\u00A0",
-	"~": "\u2011",
-	"-": "\u00AD",
-	"%": "§",
-	v: "¶",
-	"^": "^",
-};
-
-/** What codes that stand for any character of a kind find. */
-const KINDS: Readonly<Record<string, string>> = {
-	"?": "[^\\n]",
-	"#": "\\p{Nd}",
-	$: "\\p{L}",
-};
-
-/** Finds a code: a character by its number, such as ^u8364, or a caret with the sign after it. */
-const CODE = /\^(?:u(\d{1,7})|(.))/gsu;
-
-/** The largest number a character has. */
-const LAST_CHARACTER = 0x10ffff;
-
-/** The character a code stands for, or undefined for one that stands for none. */
-function characterOf(number: string | undefined, sign: string | undefined): string | undefined {
-	if (number === undefined) return CHARACTERS[sign ?? ""];
-	const code = Number.parseInt(number, 10);
-	return code > 0 && code <= LAST_CHARACTER ? characterAt(code) : undefined;
-}
-
-/** Text as a pattern that finds it alone. */
-function exactly(text: string): string {
-	return text.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&");
-}
-
-/** The pattern that finds `findWhat`, whatever its capitals, or undefined when that is empty. */
-export function searchPattern(findWhat: string): RegExp | undefined {
-	if (findWhat === "") return undefined;
-	let source = "";
+/** The pattern of text with codes in it. */
+function codedPattern(findWhat: string, maker: StepMaker): TextPattern {
+	const steps: PatternStep[] = [];
 	let after = 0;
 	for (const code of findWhat.matchAll(CODE)) {
 		const [written, number, sign] = code;
-		const found = KINDS[sign ?? ""] ?? exactly(characterOf(number, sign) ?? written);
-		source += exactly(findWhat.slice(after, code.index)) + found;
+		steps.push(...maker.text(findWhat.slice(after, code.index)));
+		steps.push(...(maker.code(number, sign) ?? maker.text(written)));
 		after = code.index + written.length;
 	}
-	return new RegExp(source + exactly(findWhat.slice(after)), "giu");
+	return [...steps, ...maker.text(findWhat.slice(after))];
 }
 
-/** Text to find that means itself, without codes. */
-export function plainSearch(text: string): string {
-	return text.replaceAll("^", "^^");
+/** A pattern that finds only what starts or ends where a word does, as the options ask. */
+function withinWords(pattern: TextPattern, options: SearchOptions): TextPattern {
+	const isWhole = options.wholeWords && !options.wildcards;
+	return [
+		...(isWhole || options.prefix ? [OUTSIDE_BEFORE] : []),
+		...pattern,
+		...(isWhole || options.suffix ? [OUTSIDE_AFTER] : []),
+	];
+}
+
+/** The pattern that finds `findWhat`, or undefined when nothing is to be found. Throws a problem for wildcards that make no pattern. */
+export function searchPattern(
+	findWhat: string,
+	options: SearchOptions = USUAL_OPTIONS,
+): TextPattern | undefined {
+	const maker = new StepMaker(options);
+	const pattern = options.wildcards
+		? wildcardPattern(findWhat, maker)
+		: codedPattern(findWhat, maker);
+	return pattern.length === 0 ? undefined : withinWords(pattern, options);
+}
+
+/** Text to find that means itself, without codes and wildcards. */
+export function plainSearch(text: string, { wildcards }: SearchOptions = USUAL_OPTIONS): string {
+	const plain = text.replaceAll("^", "^^");
+	return wildcards ? plain.replace(/[\\?*<>[\]{}()@]/g, "\\$&") : plain;
 }
 
 /** The replacement with the capitals of the text it takes the place of: a first capital, or all of them. */
@@ -68,12 +54,43 @@ function withCapitalsOf(matched: string, replacement: string): string {
 	return replacement.replace(/^./su, (first) => first.toUpperCase());
 }
 
-/** The text that `replaceWith` puts in place of the text matched. */
-export function replacementFor(replaceWith: string, matched: string): string {
-	const text = replaceWith.replace(
-		CODE,
-		(written: string, number: string | undefined, sign: string | undefined) =>
-			characterOf(number, sign) ?? written,
-	);
-	return withCapitalsOf(matched, text);
+/** What a replacement can put in beside its own text. */
+export interface ReplacedText {
+	/** The text that was found. */
+	readonly text: string;
+	/** What the groups of the wildcards found. */
+	readonly groups?: readonly string[];
+	/** The text on the clipboard. */
+	readonly copied?: string;
+}
+
+/** Finds a sign after a backslash, or a code. */
+const ESCAPE_OR_CODE = /\\(.)|\^(?:u(\d{1,7})|(.))/gsu;
+
+/** The text that a group of the wildcards found, by its number, or the sign itself for any other. */
+function groupText(sign: string, groups: readonly string[]): string {
+	return /[1-9]/.test(sign) ? (groups[Number(sign) - 1] ?? "") : sign;
+}
+
+/** The text that `replaceWith` puts in place of what was found. */
+export function replacementFor(
+	replaceWith: string,
+	{ text: matched, groups = [], copied = "" }: ReplacedText,
+	{ matchCase, wildcards }: SearchOptions = USUAL_OPTIONS,
+): string {
+	const own = new Map([
+		["&", matched],
+		["c", copied],
+	]);
+	const coded = (written: string, number?: string, sign?: string) =>
+		codedCharacter(number, sign) ?? own.get(sign ?? "") ?? written;
+	if (wildcards) {
+		return replaceWith.replace(
+			ESCAPE_OR_CODE,
+			(written: string, escaped?: string, number?: string, sign?: string) =>
+				escaped === undefined ? coded(written, number, sign) : groupText(escaped, groups),
+		);
+	}
+	const text = replaceWith.replace(CODE, coded);
+	return matchCase ? text : withCapitalsOf(matched, text);
 }

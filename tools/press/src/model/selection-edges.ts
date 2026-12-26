@@ -4,7 +4,7 @@ import { selection } from "./document.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type PassagePlace, passagePlace } from "./passages.ts";
 import { lengthOf, storyAt } from "./places.ts";
-import { rangeOf, type Selection } from "./selection.ts";
+import { rangesOf, type Selection } from "./selection.ts";
 
 /** A stretch of the document between two places. */
 export interface Stretch {
@@ -30,7 +30,9 @@ function wholeStory(document: OpenDocument, where: PressRange["in"]): PressRange
 
 /** The selected text, cell by cell where cells are; a cursor is an empty stretch, and objects are none. */
 export function selectedStretches(document: OpenDocument, selected: Selection): Stretch[] {
-	if (selected.kind === "text") return [stretchOf(document, rangeOf(selected))];
+	if (selected.kind === "text") {
+		return rangesOf(selected).map((range) => stretchOf(document, range));
+	}
 	if (selected.kind === "objects") return [];
 	return selected.cells.map((cell) => stretchOf(document, wholeStory(document, cell)));
 }

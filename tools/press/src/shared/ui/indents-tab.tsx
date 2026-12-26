@@ -1,6 +1,6 @@
-import type { Arguments } from "../../../model/command.ts";
-import { MOST_INDENT } from "../../../model/indents.ts";
-import { HEIGHT_RANGE, LINES_RANGE, MOST_SPACE } from "../../../model/paragraph-arguments.ts";
+import type { Arguments } from "../../model/command.ts";
+import { MOST_INDENT } from "../../model/indents.ts";
+import { HEIGHT_RANGE, LINES_RANGE, MOST_SPACE } from "../../model/paragraph-arguments.ts";
 import {
 	ALIGNMENTS,
 	LINE_SPACINGS,
@@ -8,16 +8,17 @@ import {
 	type OutlineLevel,
 	type ShownSettings,
 	SPECIAL_INDENTS,
-} from "../../../model/paragraph-settings.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
-import { LengthField } from "../../../shared/ui/length-field.tsx";
-import { ListSetting } from "../../../shared/ui/list-setting.tsx";
-import { TickBox } from "../../../shared/ui/tick-box.tsx";
-import { t } from "../../../text.ts";
-import { lockedSettings } from "../state.ts";
+} from "../../model/paragraph-settings.ts";
+import { POINTS_PER_CENTIMETRE } from "../../model/units.ts";
+import { t } from "../../text.ts";
+import { LengthField } from "./length-field.tsx";
+import { ListSetting } from "./list-setting.tsx";
+import { TickBox } from "./tick-box.tsx";
 
 interface TabProps {
 	readonly settings: ShownSettings;
+	/** Whether the outline level cannot be set. */
+	readonly isLevelLocked?: boolean;
 	/** Gets what is changed, with undefined for what it brings back to its usual value. */
 	readonly onChange: (changed: Arguments) => void;
 }
@@ -34,7 +35,7 @@ function GeneralSettings(props: TabProps) {
 	return (
 		<fieldset>
 			<legend>{t("paragraph.general")}</legend>
-			<div class="paragraph-dialog__general">
+			<div class="paragraph-tabs__general">
 				<ListSetting
 					label={t("paragraph.alignment")}
 					choices={ALIGNMENTS}
@@ -47,7 +48,7 @@ function GeneralSettings(props: TabProps) {
 					choices={OUTLINE_LEVELS}
 					chosen={props.settings.outlineLevel}
 					nameOf={levelName}
-					disabled={lockedSettings().outlineLevel}
+					disabled={props.isLevelLocked ?? false}
 					onChoose={(outlineLevel) => props.onChange({ outlineLevel })}
 				/>
 				<TickBox
@@ -77,7 +78,7 @@ function IndentSettings(props: TabProps) {
 	return (
 		<fieldset>
 			<legend>{t("paragraph.indentation")}</legend>
-			<div class="paragraph-dialog__fields">
+			<div class="paragraph-tabs__fields">
 				{side("left", isMirrored() ? t("paragraph.inside") : t("paragraph.left"))}
 				{side("right", isMirrored() ? t("paragraph.outside") : t("paragraph.right"))}
 				<ListSetting
@@ -125,7 +126,7 @@ function SpacingSettings(props: TabProps) {
 	return (
 		<fieldset>
 			<legend>{t("paragraph.spacing")}</legend>
-			<div class="paragraph-dialog__fields">
+			<div class="paragraph-tabs__fields">
 				{space("before")}
 				{space("after")}
 				<ListSetting
@@ -157,9 +158,9 @@ function SpacingSettings(props: TabProps) {
 export function IndentsTab(props: TabProps) {
 	return (
 		<>
-			<GeneralSettings settings={props.settings} onChange={props.onChange} />
-			<IndentSettings settings={props.settings} onChange={props.onChange} />
-			<SpacingSettings settings={props.settings} onChange={props.onChange} />
+			<GeneralSettings {...props} />
+			<IndentSettings {...props} />
+			<SpacingSettings {...props} />
 		</>
 	);
 }

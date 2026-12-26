@@ -8,7 +8,7 @@ import { lengthOf, paragraphIn, storyAt } from "./places.ts";
 import {
 	type CellSelection,
 	isEmpty,
-	rangeOf,
+	rangesOf,
 	type Selection,
 	type TextSelection,
 } from "./selection.ts";
@@ -42,7 +42,7 @@ export function piecesOf(looks: Looks, { paragraph, from, to }: TextPart): Looke
 }
 
 /** The parts of a range that is not empty, the tables in it whole. */
-function partsOfRange(document: OpenDocument, range: PressRange): TextPart[] {
+export function partsOfRange(document: OpenDocument, range: PressRange): TextPart[] {
 	const story = storyAt(document, range.in);
 	const { blocks } = story;
 	const first = paragraphIn(story, range.paragraph);
@@ -98,5 +98,5 @@ export function selectedParts(document: OpenDocument, selected: Selection): Text
 	if (selected.kind === "objects") return partsOfObjects(document, selected.names);
 	if (selected.kind === "cells") return partsOfCells(document, selected);
 	if (isEmpty(selected)) return partsAtCursor(document, selected);
-	return partsOfRange(document, rangeOf(selected));
+	return rangesOf(selected).flatMap((range) => partsOfRange(document, range));
 }
