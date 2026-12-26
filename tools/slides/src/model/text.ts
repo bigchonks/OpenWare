@@ -10,9 +10,10 @@ import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
 import { listLabels } from "./list-labels.ts";
 import { type DrawnLink, readLink } from "./read-link.ts";
 import { symbolText } from "./symbol-text.ts";
+import { readStops, type TabStops, USUAL_TAB } from "./tab-stops.ts";
 import { readTextShadow, type TextShadow } from "./text-shadow.ts";
 import { fontName } from "./theme.ts";
-import { pointsOf } from "./units.ts";
+import { emuOf, pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -90,9 +91,13 @@ export interface DrawnParagraph extends SlidesParagraph {
 	readonly lineSpacing: Spacing;
 	readonly spaceBefore: Spacing;
 	readonly spaceAfter: Spacing;
+	readonly tabs: TabStops;
 	/** What its object gives a list level, counting from 1. */
 	levelLayout(level: number): LevelLayout;
 }
+
+/** What happens when text does not fit its object. */
+export type TextFit = "none" | "shrink" | "shape";
 
 /** An object's text as the state tells it, with what laying it out takes. */
 export interface DrawnText extends SlidesText {
@@ -111,6 +116,11 @@ export interface DrawnText extends SlidesText {
 	/** Its a:bodyPr's vert, such as eaVert; horz for horizontal text. */
 	readonly direction: string;
 	readonly wraps: boolean;
+	/** How many columns its lines are in, and the space between them in points. */
+	readonly columns: number;
+	readonly columnSpacing: number;
+	/** What happens when it does not fit its object: nothing, it shrinks, or the object follows its height. */
+	readonly fit: TextFit;
 	/** What shrinking the text to fit its object leaves of its size, 1 for text that is not shrunk. */
 	readonly scale: number;
 }
@@ -125,6 +135,16 @@ export interface TextSources {
 	/** The slide's position, which a slide number field shows. */
 	readonly slideNumber: number;
 }
+
+/** The most columns that text is in. */
+export const MOST_COLUMNS = 16;
+
+/** What the elements of an a:bodyPr that tell how its text is fitted mean. */
+const FITS: Readonly<Record<string, TextFit>> = {
+	"a:noAutofit": "none",
+	"a:normAutofit": "shrink",
+	"a:spAutoFit": "shape",
+};
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const DEFAULT_SIZE = 18;
@@ -313,6 +333,14 @@ function readSpacing(properties: readonly XmlElement[], name: string, fallback: 
 		: { unit: "lines", value: numberAttribute(value, "val", 100_000) / 100_000 };
 }
 
+/** Where the tabs of a paragraph go. */
+function readTabs(properties: readonly XmlElement[]): TabStops {
+	return {
+		stops: readStops(firstFound(properties, (each) => findChild(each, "a:tabLst"))),
+		every: pointsOf(firstNumber(properties, "defTabSz", emuOf(USUAL_TAB))),
+	};
+}
+
 function paragraphLevel(paragraph: XmlElement): number {
 	const level = numberAttribute(findChild(paragraph, "a:pPr"), "lvl", 0) + 1;
 	return Math.min(LEVELS.length, Math.max(1, Math.trunc(level)));
@@ -341,6 +369,7 @@ function readParagraph(paragraph: XmlElement, label: string, sources: TextSource
 		lineSpacing: readSpacing(properties, "a:lnSpc", { unit: "lines", value: 1 }),
 		spaceBefore: readSpacing(properties, "a:spcBef", none),
 		spaceAfter: readSpacing(properties, "a:spcAft", none),
+		tabs: readTabs(properties),
 		levelLayout: (other) => readLevelLayout(other, sources),
 	};
 }
@@ -359,6 +388,19 @@ function paragraphsIn(body: XmlElement | undefined): XmlElement[] {
 	return paragraphs.length === 0 ? [element("a:p")] : paragraphs;
 }
 
+/** How many columns text is in and how it is fitted to its object. */
+function readFlow(bodies: readonly XmlElement[]) {
+	const fit = firstFound(bodies, (each) => childElements(each).find(({ name }) => name in FITS));
+	const columns = Math.trunc(firstNumber(bodies, "numCol", 1));
+	const isShrunk = fit?.name === "a:normAutofit";
+	return {
+		columns: Math.min(MOST_COLUMNS, Math.max(1, columns)),
+		columnSpacing: Math.max(0, pointsOf(firstNumber(bodies, "spcCol", 0))),
+		fit: FITS[fit?.name ?? ""] ?? "none",
+		scale: isShrunk ? numberAttribute(fit, "fontScale", 100_000) / 100_000 : 1,
+	};
+}
+
 /** Reads an object's text, its formatting taken from its sources where it has none of its own. */
 export function readText(body: XmlElement | undefined, sources: TextSources): DrawnText {
 	const { styles, bodies } = sources;
@@ -366,7 +408,6 @@ export function readText(body: XmlElement | undefined, sources: TextSources): Dr
 	const labels = listLabels(
 		paragraphs.map((each) => ({ level: paragraphLevel(each), bullet: bulletOf(each, styles) })),
 	);
-	const fit = firstFound(bodies, (each) => findChild(each, "a:normAutofit"));
 	const margin = (name: string, usual: number) => pointsOf(firstNumber(bodies, name, usual));
 	return {
 		paragraphs: paragraphs.map((each, index) => readParagraph(each, labels[index] ?? "", sources)),
@@ -380,7 +421,7 @@ export function readText(body: XmlElement | undefined, sources: TextSources): Dr
 		isCentred: firstFound(bodies, (each) => booleanAttribute(each, "anchorCtr")) ?? false,
 		direction: firstAttribute(bodies, "vert") ?? "horz",
 		wraps: firstAttribute(bodies, "wrap") !== "none",
-		scale: numberAttribute(fit, "fontScale", 100_000) / 100_000,
+		...readFlow(bodies),
 	};
 }
 

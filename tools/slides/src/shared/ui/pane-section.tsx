@@ -8,12 +8,18 @@ export function PaneSection(props: {
 	name: PaneSectionName;
 	title: string;
 	disabled?: boolean;
+	/** What it is to assistive technologies in place of a region: a group of settings. */
+	isGroup?: boolean;
 	children?: JSX.Element;
 }) {
 	const isOpen = () => !props.disabled && isSectionOpen(props.name);
 	const id = () => `${props.name}-section`;
 	return (
-		<section class="pane-section" aria-labelledby={`${id()}-title`}>
+		<section
+			class="pane-section"
+			role={props.isGroup ? "group" : undefined}
+			aria-labelledby={`${id()}-title`}
+		>
 			<h3 class="pane-section__title">
 				<button
 					type="button"

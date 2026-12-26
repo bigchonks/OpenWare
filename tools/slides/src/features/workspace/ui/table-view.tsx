@@ -38,6 +38,7 @@ function CellView(props: {
 		>
 			<ObjectText
 				text={props.cell.text}
+				room={props.cell}
 				prompt={undefined}
 				label={props.editing ? label() : undefined}
 				isEdited={props.isEdited}

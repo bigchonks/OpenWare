@@ -1,4 +1,13 @@
-import { type Component, createEffect, createSignal, For, type JSX, on, Show } from "solid-js";
+import {
+	type Component,
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	type JSX,
+	on,
+	Show,
+} from "solid-js";
 import { currentSlide, notesSelection, selectInNotes } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { notesBody } from "../../../model/notes-page.ts";
@@ -15,11 +24,16 @@ import "./notes-text.css";
 /** Draws the notes as they are on the notes page, in a textbox named `label`. */
 type PageText = Component<{
 	text: DrawnText;
+	/** The size of the notes' place on the page. */
+	room: { readonly width: number; readonly height: number };
 	prompt: undefined;
 	label: string;
 	isEdited: true;
 	isUpsideDown: false;
 }>;
+
+/** The size of a place that a page without notes does not have. */
+const NO_ROOM = { width: 0, height: 0 };
 
 /** What the notes pane shows of a paragraph: its text, with only the styles that need no room. */
 function NotesParagraph(props: { runs: DrawnParagraph["runs"] }) {
@@ -89,7 +103,8 @@ function NotesKeys(props: { session: Session; region: HTMLElement | undefined })
 export function NotesText(props: { session: Session; pageText?: PageText }) {
 	const [region, setRegion] = createSignal<HTMLElement>();
 	const element = () => region()?.querySelector<HTMLElement>("[contenteditable]") ?? undefined;
-	const text = () => notesBody(currentSlide()?.notesPage)?.text ?? undefined;
+	const body = createMemo(() => notesBody(currentSlide()?.notesPage));
+	const text = () => body()?.text ?? undefined;
 	const edited: EditedText = {
 		element,
 		selection: notesSelection,
@@ -126,6 +141,7 @@ export function NotesText(props: { session: Session; pageText?: PageText }) {
 							return (
 								<Text
 									text={shown()}
+									room={body() ?? NO_ROOM}
 									prompt={undefined}
 									label={t("notes.name")}
 									isEdited={true}

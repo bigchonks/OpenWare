@@ -136,7 +136,7 @@ function SpacingSection(props: PartProps) {
 }
 
 /** The dialog's settings, which start as the paragraphs have them. Only those a person changes are applied. The tool's frame lets no form submit, so Enter applies them by itself. */
-function Settings(props: { session: Session }) {
+function Settings(props: { session: Session; onTabs: () => void }) {
 	const [typed, setTyped] = createSignal<TypedSettings>({});
 	const settings = createMemo(() => shownSettings(typed()));
 	const type = (changed: TypedSettings) => setTyped((before) => ({ ...before, ...changed }));
@@ -172,7 +172,7 @@ function Settings(props: { session: Session }) {
 			</div>
 			<DialogProblem text={paragraphDialog.problem()} />
 			<OkCancel onOk={accept} onCancel={paragraphDialog.close}>
-				<button type="button" class="paragraph-dialog__tabs" disabled>
+				<button type="button" class="paragraph-dialog__tabs" onClick={() => props.onTabs()}>
 					{t("paragraph.tabs")}
 				</button>
 			</OkCancel>
@@ -180,8 +180,12 @@ function Settings(props: { session: Session }) {
 	);
 }
 
-/** Asks for the alignment, indentation and spacing of the paragraphs. `onClosed` puts the focus back where it was. */
-export function ParagraphDialog(props: { session: Session; onClosed: () => void }) {
+/** Asks for the alignment, indentation and spacing of the paragraphs. `onTabs` asks for their tab stops, and `onClosed` puts the focus back where it was. */
+export function ParagraphDialog(props: {
+	session: Session;
+	onTabs: () => void;
+	onClosed: () => void;
+}) {
 	return (
 		<SettingsDialog
 			title={t("paragraph.title")}
@@ -189,7 +193,7 @@ export function ParagraphDialog(props: { session: Session; onClosed: () => void 
 			dialog={paragraphDialog}
 			onClosed={props.onClosed}
 		>
-			<Settings session={props.session} />
+			<Settings session={props.session} onTabs={props.onTabs} />
 		</SettingsDialog>
 	);
 }

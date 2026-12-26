@@ -63,6 +63,7 @@ function ObjectContent(props: {
 				{(text) => (
 					<ObjectText
 						text={text()}
+						room={props.object}
 						prompt={props.prompt}
 						label={props.isEdited ? props.object.name : undefined}
 						isEdited={props.isEdited}

@@ -15,6 +15,22 @@
 	place-content: var(--anchor) center;
 }
 
+/* Each column is as deep as the object before the next one starts, or deeper where the text has no room in it. */
+.object-text--columns {
+	display: block;
+	box-sizing: border-box;
+	block-size: var(--depth);
+	column-fill: auto;
+	orphans: 1;
+	widows: 1;
+}
+
+/* Moved without a change to the columns, so that no line goes on in the next one for it. */
+.object-text--columns p {
+	position: relative;
+	inset-block-start: var(--above);
+}
+
 /* The object's own frame shows that its text is being edited. */
 .object-text[contenteditable] {
 	outline: none;
@@ -27,6 +43,17 @@
 
 .object-text:is([data-direction="vert"], [data-direction="eaVert"], [data-direction="vert270"]) {
 	writing-mode: vertical-rl;
+}
+
+/* Letters one above the other. */
+.object-text[data-direction="wordArtVert"] {
+	writing-mode: vertical-lr;
+	text-orientation: upright;
+}
+
+.object-text[data-direction="wordArtVertRtl"] {
+	writing-mode: vertical-rl;
+	text-orientation: upright;
 }
 
 .object-text[data-direction="vert270"],

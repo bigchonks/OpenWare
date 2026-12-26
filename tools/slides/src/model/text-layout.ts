@@ -1,6 +1,6 @@
 import { type LaidCharacter, type PlacedPiece, piecesOf, placedPieces } from "./laid-pieces.ts";
 import { offsetShare } from "./letter-sizes.ts";
-import { measureCharacters } from "./measured-text.ts";
+import { type LetterLayout, measureCharacters } from "./measured-text.ts";
 import {
 	type DrawnParagraph,
 	type DrawnRun,
@@ -9,14 +9,15 @@ import {
 	type TextFormat,
 	USUAL_LETTERS,
 } from "./text.ts";
+import { isStacked } from "./text-direction.ts";
 import { faceOf, type TextFace } from "./text-faces.ts";
-import { textLines } from "./text-lines.ts";
+import { type TextLine, textLines } from "./text-lines.ts";
 
 /** What of a paragraph laying it out takes. */
 export type LayoutParagraph = Omit<DrawnParagraph, "level" | "levelLayout">;
 
 /** What of a text laying it out takes. */
-export interface LayoutText extends Pick<DrawnText, "wraps" | "isCentred" | "scale"> {
+export interface LayoutText extends Pick<DrawnText, "wraps" | "isCentred" | "scale" | "direction"> {
 	readonly paragraphs: readonly LayoutParagraph[];
 }
 
@@ -76,7 +77,7 @@ interface LooseParagraph {
 const LINE = 1.2;
 
 /** How far a picture bullet reaches below the baseline, as a share of its size. */
-const PICTURE_DROP = 0.125;
+export const PICTURE_DROP = 0.125;
 
 /** The share of a line's free width that lies before it. */
 const FREE_BEFORE: Readonly<Record<string, number>> = { ctr: 0.5, r: 1 };
@@ -109,22 +110,25 @@ function pieceFormat(run: TextFormat, scale: number): LaidCharacter["format"] {
 }
 
 /** A run's characters with how they are drawn: in one format, and small capitals in another. */
-async function runCharacters(run: DrawnRun, scale: number): Promise<LaidCharacter[]> {
-	const measured = await measureCharacters(run.text, run, scale);
-	const large = pieceFormat(run, scale);
+async function runCharacters(run: DrawnRun, layout: LetterLayout): Promise<LaidCharacter[]> {
+	const measured = await measureCharacters(run.text, run, layout);
+	const large = pieceFormat(run, layout.scale);
 	const least = measured.reduce((smallest, { size }) => Math.min(smallest, size), large.size);
 	const small = { ...large, size: least };
 	return measured.map((each) => ({ ...each, format: each.size < large.size ? small : large }));
 }
 
 /** The characters of a paragraph's runs, each with the formatting of its run. */
-async function charactersOf({ runs }: LayoutParagraph, scale: number): Promise<LaidCharacter[]> {
-	const laid = runs.map((run) => runCharacters(run, scale));
+async function charactersOf(
+	{ runs }: LayoutParagraph,
+	layout: LetterLayout,
+): Promise<LaidCharacter[]> {
+	const laid = runs.map((run) => runCharacters(run, layout));
 	return (await Promise.all(laid)).flat();
 }
 
 /** The bullet or number before a paragraph, which an empty one does not show. */
-async function labelOf(paragraph: LayoutParagraph, scale: number): Promise<Label | null> {
+async function labelOf(paragraph: LayoutParagraph, layout: LetterLayout): Promise<Label | null> {
 	const { bullet, label, runs, indent } = paragraph;
 	const [first] = runs;
 	if (first === undefined || (label === "" && bullet.image === null)) return null;
@@ -144,8 +148,8 @@ async function labelOf(paragraph: LayoutParagraph, scale: number): Promise<Label
 		highlight: null,
 		shadow: null,
 	};
-	const size = plain.size * scale;
-	const characters = bullet.image === null ? await runCharacters(plain, scale) : [];
+	const size = plain.size * layout.scale;
+	const characters = bullet.image === null ? await runCharacters(plain, layout) : [];
 	const least = bullet.image === null ? 0 : size;
 	const width = Math.max(-indent, least, sum(characters));
 	return { characters, picture: bullet.image, size, width };
@@ -173,9 +177,29 @@ function lineReach(
 	return { above, below };
 }
 
+/** What hangs out of a line's end: spaces and tabs. */
+const HANGING: ReadonlySet<string> = new Set([" ", "\t"]);
+
 /** A line's characters without the spaces that hang out of its end. */
 function withoutEnd(characters: readonly LaidCharacter[]): readonly LaidCharacter[] {
-	return characters.slice(0, characters.findLastIndex(({ text }) => text !== " ") + 1);
+	return characters.slice(0, characters.findLastIndex(({ text }) => !HANGING.has(text)) + 1);
+}
+
+/** A paragraph's characters with each tab as wide as its line makes it. */
+function withTabWidths(
+	characters: readonly LaidCharacter[],
+	lines: readonly TextLine[],
+): readonly LaidCharacter[] {
+	if (!characters.some(({ text }) => text === "\t")) return characters;
+	const laid = [...characters];
+	for (const { start, places } of lines) {
+		for (const [at, left] of places.entries()) {
+			const [character, right] = [laid[start + at], places[at + 1]];
+			if (character?.text !== "\t" || right === undefined) continue;
+			laid[start + at] = { ...character, width: right - left };
+		}
+	}
+	return laid;
 }
 
 /** What a paragraph's lines are made of. */
@@ -215,21 +239,24 @@ function looseLine(parts: ParagraphParts, start: number, next: number | undefine
 /** Breaks a paragraph into lines, `room` points wide. */
 async function looseParagraph(
 	paragraph: LayoutParagraph,
-	scale: number,
+	layout: LetterLayout,
 	room: number,
 ): Promise<LooseParagraph> {
-	const characters = await charactersOf(paragraph, scale);
-	const label = await labelOf(paragraph, scale);
+	const measuredCharacters = await charactersOf(paragraph, layout);
+	const label = await labelOf(paragraph, layout);
 	const usual = await faceOf(paragraph.end);
 	const measured = {
 		text: paragraph.runs.map(({ text }) => text).join(""),
-		widths: characters.map(({ width }) => width),
+		widths: measuredCharacters.map(({ width }) => width),
 		align: "l",
 		marginLeft: paragraph.marginLeft,
 		indent: paragraph.indent + (label?.width ?? 0),
+		tabs: paragraph.tabs,
 	};
-	const starts = textLines([measured], room).map(({ start }) => start);
-	const parts = { paragraph, characters, label, usual, scale };
+	const broken = textLines([measured], room);
+	const starts = broken.map(({ start }) => start);
+	const characters = withTabWidths(measuredCharacters, broken);
+	const parts = { paragraph, characters, label, usual, scale: layout.scale };
 	const lines = starts.map((start, index) => looseLine(parts, start, starts[index + 1]));
 	return { paragraph, lines };
 }
@@ -286,7 +313,8 @@ function columnOf(
 export async function layOutText(text: LayoutText, room: number): Promise<TextLayout> {
 	const { paragraphs, wraps, scale } = text;
 	const width = wraps ? room : Number.POSITIVE_INFINITY;
-	const loose = await Promise.all(paragraphs.map((each) => looseParagraph(each, scale, width)));
+	const layout = { scale, isStacked: isStacked(text.direction) };
+	const loose = await Promise.all(paragraphs.map((each) => looseParagraph(each, layout, width)));
 	const column = columnOf(text, loose, room);
 	const lines: LaidLine[] = [];
 	let top = 0;

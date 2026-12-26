@@ -1,3 +1,5 @@
+import { fontFamily } from "../../../shared/font-family.ts";
+
 interface Spacing {
 	readonly unit: "lines" | "points";
 	readonly value: number;
@@ -12,8 +14,8 @@ interface Paragraph {
 	readonly lineSpacing: Spacing;
 	readonly spaceBefore: Spacing;
 	readonly spaceAfter: Spacing;
-	/** The size its text is typed in, which an empty paragraph is as high as. */
-	readonly end: { readonly size: number };
+	/** The font and size its text is typed in, which an empty paragraph is as high as. */
+	readonly end: { readonly font: string; readonly size: number };
 }
 
 /** The height of a line of single spacing, as a share of the text's size. */
@@ -45,6 +47,8 @@ export function paragraphStyle(
 	const size = end.size * scale;
 	const height = lineSpacing.unit === "lines" ? String(lineSpacing.value * LINE) : undefined;
 	return {
+		// As its text has, so that both share a baseline and a line is no higher than its spacing says.
+		"font-family": `"${fontFamily(end.font)}", sans-serif`,
 		"font-size": points(size),
 		"line-height": height ?? points(lineSpacing.value),
 		direction: paragraph.isRightToLeft ? "rtl" : "ltr",

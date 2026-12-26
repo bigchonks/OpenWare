@@ -1,0 +1,5 @@
+.columns-settings {
+	display: grid;
+	gap: var(--openware-space-4);
+	inline-size: 16rem;
+}

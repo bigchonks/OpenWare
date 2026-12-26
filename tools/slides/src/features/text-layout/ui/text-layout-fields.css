@@ -1,0 +1,13 @@
+.text-layout-fields {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+/* The pane is too narrow for the names of two choices beside each other. */
+.text-layout-fields .radio-group {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.text-layout-fields > button {
+	justify-self: start;
+}

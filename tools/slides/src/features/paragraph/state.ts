@@ -6,7 +6,7 @@ import { formatParagraphs, paragraphsNow } from "../../model/format-paragraphs.t
 import { textObjects } from "../../model/object-selection.ts";
 import { withSpacing } from "../../model/paragraph-properties.ts";
 import type { Spacing } from "../../model/text.ts";
-import { withTextPlace } from "../../model/text-body.ts";
+import { withTextAttributes } from "../../model/text-body.ts";
 import { emuOf } from "../../model/units.ts";
 import { withAttribute, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
@@ -101,7 +101,8 @@ function setDirection(args: Arguments): void {
 function alignText(args: Arguments): void {
 	const { anchor, isCentred } = POSITIONS[givenChoice(args, "position", POSITION_NAMES)];
 	const objects = textObjects().map((object) => ({ object }));
-	changeObjects(objects, (shape) => withTextPlace(shape, { anchor, anchorCtr: isCentred ? 1 : 0 }));
+	const place = { anchor, anchorCtr: isCentred ? 1 : 0 };
+	changeObjects(objects, (shape) => withTextAttributes(shape, place));
 }
 
 function setLines({ lines }: Arguments): void {

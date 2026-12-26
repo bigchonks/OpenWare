@@ -1,7 +1,14 @@
 import { changeObjects } from "./change-objects.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { OfficePackage } from "./package.ts";
-import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
+import {
+	childElements,
+	element,
+	findChild,
+	withChildren,
+	withElements,
+	type XmlElement,
+} from "./xml.ts";
 
 /** The elements that come after the text in p:sp and a:tc. */
 const AFTER_TEXT: ReadonlySet<string> = new Set(["p:extLst", "a:tcPr", "a:extLst"]);
@@ -38,27 +45,58 @@ export function changeBodies<Item extends { readonly object: DrawnObject }>(
 	changeObjects(items, (shape, item) => withTextBody(shape, change(textBody(shape), item)), from);
 }
 
-/** Where text sits in a shape or a table's cell, as a:bodyPr and a:tcPr write it. */
-interface TextPlace {
-	readonly anchor: string;
-	readonly anchorCtr: number;
-}
+/** What a:bodyPr may hold, in the order Office Open XML wants it. */
+const BODY_ORDER = [
+	"a:prstTxWarp",
+	"a:noAutofit",
+	"a:normAutofit",
+	"a:spAutoFit",
+	"a:scene3d",
+	"a:sp3d",
+	"a:flatTx",
+	"a:extLst",
+];
 
-/** A table's cell with its text put in another place. */
-function withCellPlace(cell: XmlElement, place: TextPlace): XmlElement {
+/** The elements of a:bodyPr that tell how text is fitted to its shape, of which it has one at most. */
+const FITS = ["a:noAutofit", "a:normAutofit", "a:spAutoFit"];
+
+/** How text lies in a shape or a table's cell, as attributes of a:bodyPr, some of which a:tcPr has too. */
+type TextAttributes = Readonly<Record<string, string | number | undefined>>;
+
+/** A table's cell with its text laid out another way. */
+function withCellAttributes(cell: XmlElement, given: TextAttributes): XmlElement {
 	const { attributes, children } = findChild(cell, "a:tcPr") ?? element("a:tcPr");
 	const others = childElements(cell).filter((each) => each.name !== "a:tcPr");
 	const end = others.filter((each) => each.name !== "a:extLst").length;
-	const properties = element("a:tcPr", { ...attributes, ...place }, children);
+	const properties = element("a:tcPr", { ...attributes, ...given }, children);
 	return withChildren(cell, others.toSpliced(end, 0, properties));
 }
 
-/** A shape or a table's cell with its text put in another place. */
-export function withTextPlace(shape: XmlElement, place: TextPlace): XmlElement {
-	if (shape.name === "a:tc") return withCellPlace(shape, place);
+/** A shape with its a:bodyPr changed. */
+function withBodyProperties(
+	shape: XmlElement,
+	change: (properties: XmlElement) => XmlElement,
+): XmlElement {
 	const body = textBody(shape);
-	const { attributes, children } = findChild(body, "a:bodyPr") ?? element("a:bodyPr");
+	const properties = findChild(body, "a:bodyPr") ?? element("a:bodyPr");
 	const others = childElements(body).filter((each) => each.name !== "a:bodyPr");
-	const properties = element("a:bodyPr", { ...attributes, ...place }, children);
-	return withTextBody(shape, withChildren(body, [properties, ...others]));
+	return withTextBody(shape, withChildren(body, [change(properties), ...others]));
+}
+
+/** A shape or a table's cell with its text laid out another way. Attributes given undefined stay as they are. */
+export function withTextAttributes(shape: XmlElement, given: TextAttributes): XmlElement {
+	const changed = Object.fromEntries(
+		Object.entries(given).filter(([, value]) => value !== undefined),
+	);
+	if (shape.name === "a:tc") return withCellAttributes(shape, changed);
+	return withBodyProperties(shape, ({ name, attributes, children }) =>
+		element(name, { ...attributes, ...changed }, children),
+	);
+}
+
+/** A shape with `fit`, such as an a:spAutoFit, telling how its text is fitted to it. */
+export function withTextFit(shape: XmlElement, fit: XmlElement): XmlElement {
+	return withBodyProperties(shape, (properties) =>
+		withElements(properties, { order: BODY_ORDER, replaced: FITS, added: [fit] }),
+	);
 }

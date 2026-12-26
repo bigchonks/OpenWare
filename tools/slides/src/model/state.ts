@@ -52,7 +52,7 @@ import { view } from "./view.ts";
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
 // feature that needs another adds it to the type and to the function below that makes it.
 
-type TextNow = Omit<SlidesText, "paragraphs" | "margins"> & {
+type TextNow = Omit<SlidesText, "paragraphs"> & {
 	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end" | "label">[];
 };
 
@@ -142,6 +142,7 @@ function lineState({ kind, colour, width }: SlidesLine): SlidesLine {
 function textState(text: DrawnText): TextNow {
 	return {
 		paragraphs: text.paragraphs.map(({ runs, level, end, label }) => ({ runs, level, end, label })),
+		margins: text.margins,
 	};
 }
 

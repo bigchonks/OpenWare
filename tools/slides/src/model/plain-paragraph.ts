@@ -1,4 +1,5 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
+import { USUAL_TAB } from "./tab-stops.ts";
 import { type Spacing, USUAL_LETTERS } from "./text.ts";
 import type { LayoutParagraph, LayoutText } from "./text-layout.ts";
 
@@ -61,10 +62,11 @@ export function plainParagraph(text: string, style: PlainStyle): LayoutParagraph
 		lineSpacing: { unit: "lines", value: 1 },
 		spaceBefore: points(style.spaceBefore ?? 0),
 		spaceAfter: points(0),
+		tabs: { stops: [], every: USUAL_TAB },
 	};
 }
 
 /** Paragraphs that Slides writes itself as a text to lay out. */
 export function ownText(paragraphs: readonly LayoutParagraph[]): LayoutText {
-	return { paragraphs, wraps: true, isCentred: false, scale: 1 };
+	return { paragraphs, wraps: true, isCentred: false, direction: "horz", scale: 1 };
 }

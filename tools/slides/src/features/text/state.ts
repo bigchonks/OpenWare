@@ -1,4 +1,5 @@
 import { choice, optionalFlag } from "../../model/arguments.ts";
+import { withOwnTransform } from "../../model/change-transforms.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import {
 	changeSlides,
@@ -28,10 +29,14 @@ import type { DrawnTable } from "../../model/table.ts";
 import { cellObject, shownCells } from "../../model/table-cells.ts";
 import { withRowHeights } from "../../model/table-element.ts";
 import { type DrawnText, plainText } from "../../model/text.ts";
-import { ownTextBody } from "../../model/text-body.ts";
+import { ownTextBody, withTextFit } from "../../model/text-body.ts";
+import { columnCount, columnDepth } from "../../model/text-columns.ts";
+import { isStacked } from "../../model/text-direction.ts";
+import { layOutInBox, lineLength } from "../../model/text-in-box.ts";
+import { layOutText } from "../../model/text-layout.ts";
 import { type TextLine, textLines } from "../../model/text-lines.ts";
 import { typeText } from "../../model/type-text.ts";
-import { findChild, replaceElement, type XmlElement } from "../../model/xml.ts";
+import { element, findChild, replaceElement, type XmlElement } from "../../model/xml.ts";
 import { cursorAfter } from "../../shared/cursor-after.ts";
 import { deletedRange } from "../../shared/deleted-range.ts";
 import { cursorInLines } from "./logic/cursor-in-lines.ts";
@@ -60,17 +65,26 @@ function editingNow(): Editing | undefined {
 	return { object, text: object.text, selection };
 }
 
-/** The length of a line of an object's text, which runs down the object when it is turned. */
-function lineRoom({ width, height }: DrawnObject, { wraps, direction, margins }: DrawnText) {
-	if (!wraps) return Number.POSITIVE_INFINITY;
-	const isTurned = ["vert", "eaVert", "vert270"].includes(direction);
-	return isTurned ? height - margins.top - margins.bottom : width - margins.left - margins.right;
+/** The room that each line of an object's text has, which has no end for lines that run on. */
+function lineRoom(object: DrawnObject, text: DrawnText): number {
+	return text.wraps ? lineLength(text, object) : Number.POSITIVE_INFINITY;
+}
+
+/** How the letters of a text are laid out. */
+function lettersOf({ scale, direction }: DrawnText) {
+	return { scale, isStacked: isStacked(direction) };
 }
 
 /** The lines an object's text is drawn in. */
 async function linesOf({ object, text }: Editing): Promise<TextLine[]> {
-	const measured = text.paragraphs.map((paragraph) => measureParagraph(paragraph, text.scale));
+	const measured = text.paragraphs.map((paragraph) => measureParagraph(paragraph, lettersOf(text)));
 	return textLines(await Promise.all(measured), lineRoom(object, text));
+}
+
+/** The least height of an object's text that is in columns. */
+async function depthInColumns(object: DrawnObject, text: DrawnText): Promise<number> {
+	const { lines } = await layOutText(text, lineLength(text, object));
+	return columnDepth(lines, columnCount(text));
 }
 
 /** The room that a text takes in an object, its margins around it. */
@@ -82,12 +96,16 @@ async function roomFor(
 	const paragraphs = await Promise.all(
 		text.paragraphs.map(async (paragraph) => ({
 			...paragraph,
-			lines: textLines([await measureParagraph(paragraph, scale)], lineRoom(object, text)),
+			lines: textLines(
+				[await measureParagraph(paragraph, lettersOf(text))],
+				lineRoom(object, text),
+			),
 			sizes: paragraph.runs.flatMap((run) => Array(run.text.length).fill(run.size * scale)),
 			endSize: paragraph.end.size * scale,
 		})),
 	);
-	const { width, height } = fittedSize(paragraphs);
+	const { width, height: whole } = fittedSize(paragraphs);
+	const height = columnCount(text) === 1 ? whole : await depthInColumns(object, text);
 	return {
 		width: width + margins.left + margins.right,
 		height: height + margins.top + margins.bottom,
@@ -160,24 +178,60 @@ async function fitRows(path: string, object: DrawnObject, before: TextFrames): P
 	if (heights.size > 0) fitTo(path, object, (frame) => withRowHeights(frame, heights));
 }
 
+/** The steps in which text shrinks, as shares of its size, and how many of them it takes at most. */
+const SHRINK_STEP = 0.025;
+const MOST_STEPS = 30;
+
+function scaleAfter(steps: number): number {
+	return 1 - steps * SHRINK_STEP;
+}
+
+/** The largest share of its size at which a text fits its object, or the smallest there is where it fits at none. */
+async function fittingScale(object: DrawnObject, text: DrawnText): Promise<number> {
+	let [least, most] = [0, MOST_STEPS];
+	while (least < most) {
+		const steps = Math.floor((least + most) / 2);
+		const { isInside } = await layOutInBox({ ...text, scale: scaleAfter(steps) }, object);
+		if (isInside) most = steps;
+		else least = steps + 1;
+	}
+	return scaleAfter(least);
+}
+
+/** Shrinks the text of an object until it fits, or lets it grow back to its own size. */
+async function shrinkText(path: string, object: DrawnObject): Promise<void> {
+	const { text } = object;
+	if (text === null) return;
+	const scale = await fittingScale(object, text);
+	if (scale === text.scale) return;
+	const fontScale = scale === 1 ? undefined : Math.round(scale * 100_000);
+	fitTo(path, object, (shape) => withTextFit(shape, element("a:normAutofit", { fontScale })));
+}
+
 /** Makes an object as large as its text. */
 async function fitObject(path: string, object: DrawnObject): Promise<void> {
 	const { text } = object;
 	if (text === null || text.direction !== "horz") return;
 	const frame = await fittedFrame(object, text);
-	fitTo(path, object, (shape) => withFrame(shape, frame));
+	fitTo(path, object, () => withFrame(withOwnTransform(object), frame));
 }
 
-/** Fits those of some objects of a slide that follow the size of their text to it, and the rows of tables, where the text or the object's size is not as `before`. */
+/** Fits an object and its text to each other in the way that its own a:bodyPr tells. */
+async function fitChanged(path: string, object: DrawnObject): Promise<void> {
+	const properties = findChild(object.source, "p:txBody/a:bodyPr");
+	if (findChild(properties, "a:spAutoFit") !== undefined) await fitObject(path, object);
+	if (findChild(properties, "a:normAutofit") !== undefined) await shrinkText(path, object);
+}
+
+/** Fits those of some objects of a slide that follow the size of their text to it, the text that shrinks to its object, and the rows of tables, where the text or the object's size is not as `before`. */
 async function fitObjects(
 	path: string,
 	objects: readonly DrawnObject[],
 	before: TextFrames,
 ): Promise<void> {
 	for (const object of objects) {
-		const follows = findChild(object.source, "p:txBody/a:bodyPr/a:spAutoFit") !== undefined;
 		if (object.table !== null) await fitRows(path, object, before);
-		else if (follows && !isAsBefore(object, before)) await fitObject(path, object);
+		else if (!isAsBefore(object, before)) await fitChanged(path, object);
 	}
 }
 

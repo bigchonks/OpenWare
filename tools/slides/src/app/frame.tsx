@@ -81,6 +81,13 @@ import { InsertSymbolDialog, symbolDialog } from "../features/symbols/index.ts";
 import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
 import { LETTER_CASES } from "../features/text-case/index.ts";
+import {
+	columnsDialog,
+	DIRECTION_NAMES,
+	TextLayoutDialogs,
+	tabsDialog,
+	textLayoutShown,
+} from "../features/text-layout/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
 import {
 	type Host,
@@ -792,12 +799,52 @@ function alignmentActions(
 	};
 }
 
-/** What the Format menu offers for paragraphs, and for where their text sits in its object. */
-function paragraphMenus(
+/** The numbers of columns that Format > Columns offers, by name. */
+const COLUMN_COUNTS = { "one-column": 1, "two-columns": 2, "three-columns": 3 } as const;
+
+/** What the Format menu offers for the direction, columns and tab stops of text. `moreOptions` opens the pane that has the rest. */
+function textLayoutMenus(
 	{ session }: Host,
-	alignments: readonly MenuAction[],
-	disabled: boolean,
+	moreOptions: MenuAction,
+	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
+	const shown = textLayoutShown();
+	const directions = DIRECTION_NAMES.map((direction) => ({
+		label: t(`text-layout.${direction}`),
+		checked: shown.direction === direction,
+		isChoice: true,
+		run: () => runCommand(session, "text.direction", { direction }),
+	}));
+	const names = Object.keys(COLUMN_COUNTS) as (keyof typeof COLUMN_COUNTS)[];
+	const columns = names.map((name) => ({
+		label: t(`text-layout.${name}`),
+		checked: shown.columns === COLUMN_COUNTS[name],
+		isChoice: true,
+		run: () => runCommand(session, "text.columns", { number: COLUMN_COUNTS[name] }),
+	}));
+	return [
+		{
+			label: t("text-layout.direction"),
+			disabled: isDisabled("text.direction"),
+			items: [...directions, moreOptions],
+		},
+		{
+			label: t("text-layout.columns"),
+			disabled: isDisabled("text.columns"),
+			items: [...columns, { label: t("text-layout.more-columns"), run: columnsDialog.open }],
+		},
+		{ label: t("text-layout.tabs"), disabled: isDisabled("format.tabs"), run: tabsDialog.open },
+	];
+}
+
+/** What the Format menu offers for paragraphs, and for how their text lies in its object. */
+function paragraphMenus(
+	host: Host,
+	alignments: readonly MenuAction[],
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	const { session } = host;
+	const disabled = isDisabled("format.paragraph");
 	const shown = layoutShown();
 	const choice = (label: string, checked: boolean, run: () => void) => ({
 		label,
@@ -844,6 +891,7 @@ function paragraphMenus(
 				{ label: t("paragraph.line-spacing-options"), run: paragraphDialog.open },
 			],
 		},
+		...textLayoutMenus(host, moreOptions, isDisabled),
 	];
 }
 
@@ -1198,7 +1246,7 @@ function formatMenu(
 		characterSpacingMenu(host, isDisabled),
 		cases.change,
 		cases.clear,
-		...paragraphMenus(host, Object.values(actions.alignments()), isDisabled("format.paragraph")),
+		...paragraphMenus(host, Object.values(actions.alignments()), isDisabled),
 		...galleryMenus(host, isDisabled("paragraph.bullets")),
 		...listMenu(text.lists, isDisabled("format.bullets-numbering")),
 		...shapeFormats(host, actions.paints(), isDisabled),
@@ -1768,7 +1816,8 @@ function Dialogs(props: { host: Host }) {
 			<PrintDialog host={props.host} onClosed={focusText} />
 			<SendProgressDialog onClosed={focusText} />
 			<ColoursDialog />
-			<ParagraphDialog session={props.host.session} onClosed={focusText} />
+			<ParagraphDialog session={props.host.session} onTabs={tabsDialog.open} onClosed={focusText} />
+			<TextLayoutDialogs session={props.host.session} onClosed={focusText} />
 			<FontDialog
 				session={props.host.session}
 				colourMenu={({ label, current, disabled, choose }) => (

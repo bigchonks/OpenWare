@@ -1,0 +1,29 @@
+.tabs-settings {
+	inline-size: min(30rem, calc(100vw - 4 * var(--openware-space-4)));
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-4);
+}
+
+.tabs-settings__side {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-4);
+}
+
+.tabs-settings__stops {
+	block-size: 10rem;
+	padding-block: var(--openware-space-2);
+}
+
+.tabs-settings__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}
+
+.tabs-settings__foot {
+	display: grid;
+	grid-column: 1 / -1;
+	gap: var(--openware-space-4);
+}

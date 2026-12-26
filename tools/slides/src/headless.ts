@@ -53,6 +53,7 @@ import { recentSymbols, resetSymbols, commands as symbols } from "./features/sym
 import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text } from "./features/text/state.ts";
 import { commands as textCase } from "./features/text-case/state.ts";
+import { commands as textLayout } from "./features/text-layout/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
@@ -141,6 +142,7 @@ const COMMANDS = new Map<string, Command>(
 		...headerFooter,
 		...links,
 		...paragraph,
+		...textLayout,
 		...bullets,
 		...shapeStyles,
 		...fill,

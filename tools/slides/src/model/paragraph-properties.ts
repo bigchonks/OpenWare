@@ -1,4 +1,5 @@
 import { BULLET_PARTS } from "./bullet.ts";
+import type { TabStop } from "./tab-stops.ts";
 import type { Spacing } from "./text.ts";
 import { emuOf } from "./units.ts";
 import { element, withAttribute, withElements, type XmlElement } from "./xml.ts";
@@ -46,6 +47,15 @@ export function withBulletPart(properties: XmlElement, part: XmlElement): XmlEle
 	const kinds = Object.values(BULLET_PARTS);
 	const replaced = kinds.find((names) => names.includes(part.name)) ?? [];
 	return withElements(properties, { order: ORDER, replaced, added: [part] });
+}
+
+/** Paragraph properties with tab stops of their own in place of any they have. */
+export function withTabStops(properties: XmlElement, stops: readonly TabStop[]): XmlElement {
+	const tabs = stops.map(({ position, alignment }) =>
+		element("a:tab", { pos: emuOf(position), algn: alignment }),
+	);
+	const added = [element("a:tabLst", {}, tabs)];
+	return withElements(properties, { order: ORDER, replaced: ["a:tabLst"], added });
 }
 
 /** Paragraph properties with their margin and first-line indent, in points. */

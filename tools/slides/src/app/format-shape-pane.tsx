@@ -5,6 +5,7 @@ import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
 import { type EffectName, EffectSection } from "../features/shape-effects/index.ts";
+import { TextLayoutFields } from "../features/text-layout/index.ts";
 import { isPictureSelection } from "../model/object-selection.ts";
 import type { Session } from "../model/session.ts";
 import {
@@ -69,9 +70,13 @@ function LaterSections(props: { names: readonly ((typeof TEXT_EFFECTS)[number] |
 	);
 }
 
-/** Where the text sits in the selected objects. Both Size & Properties and Text Box hold it. */
+/** How the text of the selected objects is laid out in them. Both Size & Properties and Text Box hold it. */
 function TextBox(props: PaneProps) {
-	return <TextBoxSection session={props.session} disabled={props.isDisabled("text.align-text")} />;
+	return (
+		<TextBoxSection session={props.session} disabled={props.isDisabled("text.align-text")}>
+			<TextLayoutFields session={props.session} isDisabled={props.isDisabled} />
+		</TextBoxSection>
+	);
 }
 
 /** The sections of the effects that the selected objects are drawn with. */
