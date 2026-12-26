@@ -35,6 +35,7 @@ import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
 import { sendToMenu } from "../features/send-to/index.ts";
 import { isShapeSelected, shapeMenu, shapesMenu } from "../features/shapes/index.ts";
+import { isSorting, sortAction } from "../features/sort/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
 import {
 	isPaneOpen,
@@ -136,6 +137,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		bulletActions(session, state).menu,
 		numberingActions(session, state).menu,
 		styles.menu,
+		sortAction(state),
 		...painter.menu,
 		clear,
 		paragraph.reset,
@@ -192,7 +194,7 @@ function isAsking(): boolean {
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
-	const isFormatting = paragraphTab() !== null || openTabs() !== null;
+	const isFormatting = paragraphTab() !== null || openTabs() !== null || isSorting();
 	const isBeside = findTab() !== null || symbolTab() !== null;
 	const isSetting = isSizing || isChanging || isDefining || isFormatting;
 	return isWriting || isSetting || isBeside;

@@ -38,6 +38,7 @@ import { commands as selecting } from "./features/selection/state.ts";
 import { commands as sending } from "./features/send-to/state.ts";
 import { keepSession, restoreSession } from "./features/session/state.ts";
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
+import { commands as sorting } from "./features/sort/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
 import {
 	commands as checkingSpelling,
@@ -126,6 +127,7 @@ const COMMANDS = new Map<string, Command>(
 		...indenting,
 		...settingParagraphs,
 		...tabbing,
+		...sorting,
 		...styling,
 		...bulleting,
 		...numbering,

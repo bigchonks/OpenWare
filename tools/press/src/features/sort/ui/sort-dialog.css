@@ -1,0 +1,36 @@
+.define-dialog:has(.sort-dialog) {
+	inline-size: min(36rem, 100%);
+}
+
+.sort-dialog {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.sort-dialog__key {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+	align-items: end;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.sort-dialog__end {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--openware-space-3);
+}
+
+.sort-dialog__separator {
+	inline-size: 6rem;
+}
+
+.sort-dialog__ticks {
+	display: grid;
+	gap: var(--openware-space-2);
+}
