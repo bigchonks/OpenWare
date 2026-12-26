@@ -1,0 +1,20 @@
+.box-preview {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	max-inline-size: 16rem;
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.box-preview__lines {
+	fill: none;
+}
+
+/* On the paper, which has the document's colours in every theme. */
+.box-preview__text {
+	fill: currentColor;
+	opacity: 0.35;
+}

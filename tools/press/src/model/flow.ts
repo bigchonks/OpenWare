@@ -125,6 +125,11 @@ function keepsNext(look: ParagraphLook, at: number, last: number): boolean {
 	return look.keepLines || (look.widowControl && (at === 0 || at === last - 1));
 }
 
+/** Where the text of a paragraph with indents starts and ends in a column, whichever of its lines goes out furthest. */
+function frameEnds({ left, right, firstLine }: ParagraphLook["indent"], width: number) {
+	return { start: left + Math.min(0, firstLine), end: width - right };
+}
+
 /** Breaks the texts of a document into lines and rows. */
 export class Flow {
 	private readonly looks: Looks;
@@ -299,18 +304,24 @@ export class Flow {
 	): LineFrame | undefined {
 		const { frame, look } = this.looks.paragraph(block);
 		if (frame === undefined) return undefined;
-		const shares = (other: Block | undefined) =>
-			other?.kind === "paragraph" && sharesFrame(frame, this.looks.paragraph(other).frame);
-		const { left, right, firstLine } = look.indent;
-		const end = (border: ParagraphFrame["top"], isShared: boolean, gap: number) =>
-			isShared ? { border: null, reach: gap } : { border, reach: border?.space ?? 0 };
-		const top = end(frame.top, shares(beside.before), before);
-		const bottom = end(frame.bottom, shares(beside.after), after);
+		const { start, end } = frameEnds(look.indent, width);
+		const shares = (other: Block | undefined) => {
+			if (other?.kind !== "paragraph") return false;
+			const beyond = this.looks.paragraph(other);
+			const ends = frameEnds(beyond.look.indent, width);
+			return sharesFrame(frame, beyond.frame) && ends.start === start && ends.end === end;
+		};
+		const endOf = (border: ParagraphFrame["top"]) => ({ border, reach: border?.space ?? 0 });
+		const { between } = frame;
+		const top = shares(beside.before) ? { border: null, reach: before } : endOf(frame.top);
+		const bottom = shares(beside.after)
+			? { border: between, reach: after + (between?.space ?? 0) }
+			: endOf(frame.bottom);
 		return {
 			...{ ...frame, top: top.border, bottom: bottom.border },
 			...{ above: top.reach, below: bottom.reach },
-			start: left + Math.min(0, firstLine) - (frame.left?.space ?? 0),
-			end: width - right + (frame.right?.space ?? 0),
+			start: start - (frame.left?.space ?? 0),
+			end: end + (frame.right?.space ?? 0),
 		};
 	}
 

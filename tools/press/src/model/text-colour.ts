@@ -1,6 +1,6 @@
 import { hslOf, rgbOf } from "./colour-maths.ts";
-import { themeColour, themeColourId } from "./text-look.ts";
 import type { Theme } from "./theme.ts";
+import { themeColour, themeColourId } from "./written-colour.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** The standard colours of the colour picker, by the names commands take. */

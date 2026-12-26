@@ -1,0 +1,17 @@
+.colour-field__sample {
+	inline-size: 1.25em;
+	block-size: 1.25em;
+	border-radius: var(--openware-radius-small);
+	box-shadow: inset 0 0 0 1px var(--openware-border-strong);
+}
+
+.colour-field > button {
+	justify-content: flex-start;
+	inline-size: 100%;
+}
+
+/* Out of the dialog's own box, which would cut it off or scroll. */
+.colour-field .menu__list {
+	position: fixed;
+	inset: var(--colour-field-top) auto auto var(--colour-field-left);
+}

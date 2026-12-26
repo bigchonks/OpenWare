@@ -6,6 +6,7 @@ import { changeActions } from "../features/accept-reject/index.ts";
 import { alignMenu } from "../features/align/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
+import { boxActions, isFraming } from "../features/borders-shading/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { clipboardActions } from "../features/clipboard/index.ts";
@@ -136,6 +137,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		tabsDialogAction(state),
 		bulletActions(session, state).menu,
 		numberingActions(session, state).menu,
+		boxActions(session, state).menu,
 		styles.menu,
 		sortAction(state),
 		...painter.menu,
@@ -196,7 +198,7 @@ function isAsking(): boolean {
 	const isWriting = savingAs() || printing() || exporting();
 	const isFormatting = paragraphTab() !== null || openTabs() !== null || isSorting();
 	const isBeside = findTab() !== null || symbolTab() !== null;
-	const isSetting = isSizing || isChanging || isDefining || isFormatting;
+	const isSetting = isSizing || isChanging || isDefining || isFormatting || isFraming();
 	return isWriting || isSetting || isBeside;
 }
 

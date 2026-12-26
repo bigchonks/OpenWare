@@ -1,9 +1,10 @@
 import { type Border, readBorder } from "./border.ts";
+import type { Diagonals } from "./border-strokes.ts";
 import { fittedColumns } from "./fitted-columns.ts";
 import type { Looks } from "./looks.ts";
 import { layered, type Properties, propertiesOf } from "./properties.ts";
+import { readShading, type Shading } from "./shading.ts";
 import type { TableBlock, TableCell, TableRow } from "./stories.ts";
-import { readColour } from "./text-look.ts";
 import type { Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
 import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
@@ -17,7 +18,8 @@ export interface CellFrame {
 	readonly width: number;
 	readonly margins: Sides<number>;
 	readonly borders: Sides<Border | null>;
-	readonly fill: string | null;
+	readonly diagonals: Diagonals;
+	readonly shading: Shading | null;
 	/** Where its text stands: top, center or bottom. */
 	readonly anchor: string;
 }
@@ -162,6 +164,14 @@ class FrameReader {
 		});
 	}
 
+	private diagonals(cell: XmlElement): Diagonals {
+		const own = findChild(cell, "w:tcPr/w:tcBorders");
+		return {
+			down: readBorder(findChild(own, "w:tl2br"), this.theme),
+			up: readBorder(findChild(own, "w:tr2bl"), this.theme),
+		};
+	}
+
 	private cell(cell: TableCell, column: number, rowEdges: { top: boolean; bottom: boolean }) {
 		const { element, span } = cell;
 		const left = this.columns.slice(0, column).reduce((total, each) => total + each, 0);
@@ -179,7 +189,8 @@ class FrameReader {
 			width: Math.max(LEAST_COLUMN, width),
 			margins: this.margins(element),
 			borders: this.borders(element, edges),
-			fill: readColour(shading, { value: "fill", theme: "themeFill" }, this.theme)?.hex ?? null,
+			diagonals: this.diagonals(element),
+			shading: readShading(shading, this.theme),
 			anchor: findChild(element, "w:tcPr/w:vAlign")?.attributes["w:val"] ?? "top",
 		};
 	}

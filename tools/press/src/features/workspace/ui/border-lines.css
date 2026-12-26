@@ -1,0 +1,9 @@
+/* Its lines stand on its edges, so half of each is outside it. They are drawn on the page and not pointed at.
+   The line of text that some are placed in has no width, which may not narrow them. */
+.border-lines {
+	position: absolute;
+	max-inline-size: none;
+	overflow: visible;
+	fill: none;
+	pointer-events: none;
+}

@@ -3,6 +3,7 @@ import { FONT_FAMILIES, loadFont } from "@openware/typesetting";
 import { createSignal } from "solid-js";
 import { optionalFlag, optionalText } from "../../model/arguments.ts";
 import { changeParagraphs, type ParagraphChange } from "../../model/change-paragraphs.ts";
+import { moreColours, pickerColours } from "../../model/colour-picker.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, selection } from "../../model/document.ts";
@@ -23,14 +24,7 @@ import { paragraphAt } from "../../model/places.ts";
 import { withOnly, withProperty } from "../../model/properties.ts";
 import { isEmpty, type Selection } from "../../model/selection.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
-import {
-	colourElement,
-	colourHex,
-	pickerShades,
-	STANDARD_COLOURS,
-	shadeName,
-	type ThemeShade,
-} from "../../model/text-colour.ts";
+import { colourElement, colourHex } from "../../model/text-colour.ts";
 import type { TextLook } from "../../model/text-look.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
 import {
@@ -237,55 +231,13 @@ export interface FontState extends CommandState {
 	readonly fontBoxes: { readonly font: string; readonly size: number | null };
 }
 
-/** What the Colours dialog is open for, or null while it is closed. */
-interface ColourRequest {
-	/** The colour of the selection, as #RRGGBB. */
-	readonly current: string;
-	/** Takes the colour chosen, as #RRGGBB. */
-	choose(colour: string): void;
-}
-
-const [colourRequest, setColourRequest] = createSignal<ColourRequest | null>(null);
-
-export { colourRequest };
-
-/** Closes the Colours dialog. */
-export function closeColours(): void {
-	setColourRequest(null);
-}
-
-/** A theme colour's name in the language of the interface. */
-function shadeLabel({ base, change, percent }: ThemeShade): string {
-	const colour = t(`colour.${base}`);
-	if (change === null) return colour;
-	return t(change === "Lighter" ? "colour.lighter" : "colour.darker", { colour, percent });
-}
-
 /** The items of the colour picker, each running text.font-colour with its colour. */
 function colourActions(session: HeadlessSession): MenuAction[] {
 	const choose = (colour: string) => void runCommand(session, "text.font-colour", { colour });
-	const { theme } = currentDocument().looks;
-	const item = (name: string, label: string): MenuAction => ({
-		label,
-		colour: colourHex(name, theme),
-		run: () => choose(name),
-	});
-	const shades = pickerShades(theme);
-	const standard = Object.keys(STANDARD_COLOURS) as (keyof typeof STANDARD_COLOURS)[];
 	return [
 		{ label: t("colour.automatic"), run: () => choose("Automatic") },
-		{
-			label: t("colour.theme"),
-			colours: shades.map((shade) => item(shadeName(shade), shadeLabel(shade))),
-		},
-		{
-			label: t("colour.standard"),
-			colours: standard.map((name) => item(name, t(`colour.${name}`))),
-		},
-		{
-			label: t("colour.more"),
-			run: () => setColourRequest({ current: shownLooks()[0]?.colour.hex ?? "#000000", choose }),
-		},
+		...pickerColours(currentDocument().looks.theme, choose),
+		moreColours(() => shownLooks()[0]?.colour.hex ?? "#000000", choose),
 	];
 }
 

@@ -1,8 +1,8 @@
 import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
+import { closeColours, colourRequest } from "../../../model/colour-request.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
 import { t } from "../../../text.ts";
-import { closeColours, colourRequest } from "../state.ts";
 import { CustomColour } from "./custom-colour.tsx";
 import { StandardColours } from "./standard-colours.tsx";
 import "./colours-dialog.css";

@@ -8,9 +8,9 @@ import {
 	type ThemedColour,
 } from "./style-catalog.ts";
 import { readStyles, type StyleSheet } from "./styles.ts";
-import { partKept, themeColour } from "./text-look.ts";
 import type { Theme } from "./theme.ts";
 import { twipsOf } from "./units.ts";
+import { partKept, themeColour } from "./written-colour.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 const HEADING_FONTS = {

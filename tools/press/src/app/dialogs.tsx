@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { BordersDialog } from "../features/borders-shading/index.ts";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
 import { ExportDialog } from "../features/export-pdf/index.ts";
@@ -28,6 +29,7 @@ const SESSION_DIALOGS = [
 	LayoutDialog,
 	ParagraphDialog,
 	TabsDialog,
+	BordersDialog,
 	SortDialog,
 	UpdateContentsDialog,
 	ShowNotesDialog,
@@ -45,9 +47,9 @@ export function Dialogs(props: { host: Host }) {
 			<PrintNotice />
 			<ExportDialog host={props.host} />
 			<SendDialog />
-			<ColoursDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
 			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>
+			<ColoursDialog />
 		</>
 	);
 }

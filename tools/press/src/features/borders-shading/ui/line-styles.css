@@ -1,0 +1,33 @@
+.line-styles__label {
+	margin-block: 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.line-styles__list {
+	block-size: 12rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.line-styles__line {
+	display: grid;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	font-size: var(--openware-font-size-sm);
+}
+
+.line-styles__sample {
+	inline-size: 100%;
+	block-size: 0.75rem;
+	fill: none;
+	stroke: currentColor;
+}
+
+/* The lit line of a border in relief. */
+.line-styles__lit {
+	stroke-opacity: 0.4;
+}

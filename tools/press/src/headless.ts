@@ -8,6 +8,7 @@ import {
 import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
 import { commands as ordering } from "./features/arrange/state.ts";
+import { commands as boxingIn, startBoxChoices } from "./features/borders-shading/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
 import { commands as clipping, startClipboard } from "./features/clipboard/state.ts";
@@ -135,6 +136,7 @@ const COMMANDS = new Map<string, Command>(
 		...indenting,
 		...settingParagraphs,
 		...tabbing,
+		...boxingIn,
 		...sorting,
 		...styling,
 		...bulleting,
@@ -302,6 +304,7 @@ export async function createSession(
 	startFontChoices();
 	startPainter();
 	startHighlighter();
+	startBoxChoices();
 	startBulletChoices();
 	startNumberChoices();
 	startTableChoices();

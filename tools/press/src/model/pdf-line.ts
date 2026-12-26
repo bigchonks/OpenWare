@@ -1,5 +1,6 @@
 import { themeFor } from "@openware/tool-sdk/theme";
 import { authorColour } from "./author-colour.ts";
+import { allSides, textBoxesIn } from "./boxed-text.ts";
 import { barPlaceIn, type ChangeArea, changeAreasIn } from "./change-areas.ts";
 import { commentsOn } from "./commented-text.ts";
 import type { LineBox } from "./flow.ts";
@@ -7,7 +8,7 @@ import type { PlacedLine } from "./layout.ts";
 import { areaInLine, type Label, type Segment } from "./lines.ts";
 import { linksIn, type TextLink } from "./links.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
-import type { LineFrame } from "./paragraph-frame.ts";
+import { frameArea, type LineFrame } from "./paragraph-frame.ts";
 import { drawBorders } from "./pdf-borders.ts";
 import { movedBy } from "./pdf-canvas.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
@@ -181,17 +182,10 @@ function drawStretch(pen: Pen, stretch: Stretch, { block, line }: LineBox): void
 
 /** Draws the shading and borders of a line's paragraph. */
 function drawFrame(canvas: Surface, frame: LineFrame, height: number): void {
-	const { start, end, above, below, fill, left, right, top, bottom } = frame;
-	const inside = { left: start, top: -above, width: end - start, height: above + height + below };
-	if (fill !== null) canvas.fillArea(inside, { hex: fill });
-	const half = (border: typeof left) => (border?.width ?? 0) / 2;
-	const area = {
-		left: inside.left - half(left),
-		top: inside.top - half(top),
-		width: inside.width + half(left) + half(right),
-		height: inside.height + half(top) + half(bottom),
-	};
-	drawBorders(canvas, area, { left, right, top, bottom });
+	const area = frameArea(frame, height);
+	const { hex } = frame.shading ?? { hex: null };
+	if (hex !== null) canvas.fillArea(area, { hex });
+	drawBorders(canvas, area, frame);
 }
 
 /** Tints the text of a line that comments are on in their authors' colours. */
@@ -214,7 +208,7 @@ function drawBars({ canvas, layout }: Pen, { bars, block, line: { height } }: Li
 	}
 }
 
-/** Draws what is behind the text of a line: its paragraph's frame, highlighting, the bars of its tab stops, and the tint of comments. */
+/** Draws what is behind the text of a line: its paragraph's frame, highlighting, the boxes round its text, the bars of its tab stops, and the tint of comments. */
 function drawBehind(pen: Pen, box: LineBox): void {
 	const { line, frame } = box;
 	const { height } = line;
@@ -223,6 +217,9 @@ function drawBehind(pen: Pen, box: LineBox): void {
 		if (look.background === null) continue;
 		const area = { left, top: 0, width, height };
 		pen.canvas.fillArea(area, { hex: look.background });
+	}
+	for (const { left, width, border } of textBoxesIn(line)) {
+		drawBorders(pen.canvas, { left, top: 0, width, height }, allSides(border));
 	}
 	drawBars(pen, box);
 	if (pen.markup) drawTints(pen, box);

@@ -23,8 +23,8 @@ import { closeParagraphDialog, paragraphDialogAction } from "../../model/paragra
 import { readParagraphLook } from "../../model/paragraph-look.ts";
 import { type ShownSettings, settingsOf, withTyped } from "../../model/paragraph-settings.ts";
 import { withOnly } from "../../model/properties.ts";
+import { sharedValues } from "../../shared/shared-values.ts";
 import { t } from "../../text.ts";
-import { sharedValues } from "./logic/shared-values.ts";
 
 const FORMAT = "format.paragraph";
 const RESET = "paragraph.reset";

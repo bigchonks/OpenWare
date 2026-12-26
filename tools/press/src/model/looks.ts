@@ -7,6 +7,7 @@ import { type OfficePackage, readPart, relatedPart, relationshipsOf } from "./pa
 import { type ParagraphFrame, readParagraphFrame } from "./paragraph-frame.ts";
 import { type ParagraphLook, readParagraphLook } from "./paragraph-look.ts";
 import { type Properties, propertiesOf } from "./properties.ts";
+import { readShading } from "./shading.ts";
 import type { ParagraphBlock, Story } from "./stories.ts";
 import { readStyles, type StyleSheet } from "./styles.ts";
 import { readTextLook, type TextLook } from "./text-look.ts";
@@ -46,6 +47,8 @@ export interface Looks {
 	paragraph(block: ParagraphBlock): ParagraphData;
 	/** How text with the character properties `own` looks in a paragraph. */
 	textIn(block: ParagraphBlock, own: Properties): TextLook;
+	/** The paragraph properties that would be in force on a paragraph if its own were `own`. */
+	propertiesIn(block: ParagraphBlock, own: Properties): Properties;
 	/** The object a w:drawing of the part at `part` holds. */
 	drawing(element: XmlElement, part: string): Drawing | undefined;
 }
@@ -88,7 +91,7 @@ class DocumentLooks implements Looks {
 
 	paragraph(block: ParagraphBlock): ParagraphData {
 		const { tableStyle, automatic } = block.story;
-		const key = `${tableStyle} ${automatic?.hex}`;
+		const key = `${tableStyle} ${automatic?.hex} ${this.cellFill(block.story)}`;
 		const known = this.paragraphs.get(key) ?? new WeakMap<XmlElement, ParagraphData>();
 		this.paragraphs.set(key, known);
 		const data = known.get(block.element) ?? this.readParagraph(block);
@@ -97,7 +100,12 @@ class DocumentLooks implements Looks {
 	}
 
 	textIn(block: ParagraphBlock, own: Properties): TextLook {
-		return this.textLook(own, this.paragraph(block).styleId, block.story);
+		const { styleId, frame } = this.paragraph(block);
+		return this.textLook(own, { styleId, frame, story: block.story });
+	}
+
+	propertiesIn({ story }: ParagraphBlock, own: Properties): Properties {
+		return this.paragraphProperties(own, story).properties;
 	}
 
 	drawing(element: XmlElement, part: string): Drawing | undefined {
@@ -128,7 +136,8 @@ class DocumentLooks implements Looks {
 		const styleId = own.get("w:pStyle")?.attributes["w:val"] ?? this.styles.paragraphDefault;
 		const { list, properties } = this.paragraphProperties(own, story);
 		const inline = readInline(element);
-		const text = (each: Properties) => this.textLook(each, styleId, story);
+		const frame = readParagraphFrame(properties, this.theme);
+		const text = (each: Properties) => this.textLook(each, { styleId, frame, story });
 		const ofRun = new Map<XmlElement | undefined, TextLook>();
 		const pieces = inline.pieces.map((piece): LookedPiece => {
 			const run = propertiesOf(findChild(piece.run, "w:rPr"));
@@ -142,7 +151,7 @@ class DocumentLooks implements Looks {
 		return {
 			inline,
 			look: readParagraphLook(properties),
-			frame: readParagraphFrame(properties, this.theme),
+			frame,
 			styleId,
 			style:
 				this.styles.nameOf(styleId) ??
@@ -167,15 +176,29 @@ class DocumentLooks implements Looks {
 		return { list, properties: this.styles.paragraph(own, { table: tableStyle, level }) };
 	}
 
-	private textLook(own: Properties, style: string | undefined, story: Story): TextLook {
-		const look = readTextLook(
-			this.styles.text(own, { table: story.tableStyle, style }),
-			this.theme,
-		);
-		return look.colour.theme === "Automatic" && story.automatic !== undefined
+	/** The colour of the shading of the cell that a text is in, or null outside tables and for a cell with none of its own. */
+	private cellFill({ trail }: Story): string | null {
+		const holder = trail.at(-1);
+		if (holder?.name !== "w:tc") return null;
+		return readShading(findChild(holder, "w:tcPr/w:shd"), this.theme)?.hex ?? null;
+	}
+
+	private textLook(own: Properties, { styleId, frame, story }: TextPlace): TextLook {
+		const behind = frame?.shading?.hex ?? this.cellFill(story);
+		const properties = this.styles.text(own, { table: story.tableStyle, style: styleId });
+		const look = readTextLook(properties, this.theme, behind);
+		const isAutomatic = look.colour.theme === "Automatic" && behind === null;
+		return isAutomatic && story.automatic !== undefined
 			? { ...look, colour: automaticColour(story.automatic) }
 			: look;
 	}
+}
+
+/** The paragraph that text is in, as far as it gives the text its look. */
+interface TextPlace {
+	readonly styleId: string | undefined;
+	readonly frame: ParagraphFrame | undefined;
+	readonly story: Story;
 }
 
 function automaticColour({ hex, theme }: PressColour): PressColour {

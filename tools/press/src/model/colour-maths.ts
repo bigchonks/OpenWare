@@ -85,3 +85,11 @@ export function mixLinear(colour: Rgb, share: number, towards: 0 | 1): Rgb {
 	);
 	return [red ?? 0, green ?? 0, blue ?? 0];
 }
+
+/** The colour that a share of one, from 0 to 1, laid over another makes from afar. Both are #RRGGBB. */
+export function hexBlend(over: string, under: string, share: number): string {
+	const [red, green, blue] = rgbOf(under);
+	const [addedRed, addedGreen, addedBlue] = rgbOf(over);
+	const part = (below: number, above: number) => below + (above - below) * share;
+	return hexOf([part(red, addedRed), part(green, addedGreen), part(blue, addedBlue)]);
+}

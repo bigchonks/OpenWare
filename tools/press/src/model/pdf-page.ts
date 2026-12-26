@@ -1,5 +1,6 @@
+import { diagonalStrokes } from "./border-strokes.ts";
 import type { LaidPage, PlacedCell, PlacedLine, PlacedObject, TurnedText } from "./layout.ts";
-import { drawBorders } from "./pdf-borders.ts";
+import { drawBorders, drawStrokes } from "./pdf-borders.ts";
 import { turnedRound } from "./pdf-canvas.ts";
 import { drawLine } from "./pdf-line.ts";
 import { drawObject } from "./pdf-object.ts";
@@ -10,7 +11,9 @@ const RULE_WIDTH = 0.75;
 
 function drawCell(canvas: Surface, { frame, left, top, height }: PlacedCell): void {
 	const area = { left, top, width: frame.width, height };
-	if (frame.fill !== null) canvas.fillArea(area, { hex: frame.fill });
+	const { hex } = frame.shading ?? { hex: null };
+	if (hex !== null) canvas.fillArea(area, { hex });
+	drawStrokes(canvas, diagonalStrokes(area, frame.diagonals));
 	drawBorders(canvas, area, frame.borders);
 }
 

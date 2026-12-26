@@ -1,7 +1,9 @@
 import type { JSX } from "solid-js";
+import { borderStrokes } from "../../../model/border-strokes.ts";
 import type { LineBox } from "../../../model/flow.ts";
+import { frameArea } from "../../../model/paragraph-frame.ts";
 import { points } from "../../../shared/points.ts";
-import { borderLine } from "../logic/border-line.ts";
+import { BorderLines } from "./border-lines.tsx";
 import "./paragraph-frame-view.css";
 
 /** The shading and borders of a paragraph as far as one of its lines goes, behind the text of that. */
@@ -10,20 +12,21 @@ export function ParagraphFrameView(props: {
 	/** The height of the line. */
 	height: number;
 }) {
+	const area = () => frameArea(props.frame, props.height);
 	const style = (): JSX.CSSProperties => {
-		const { frame, height } = props;
-		const { above, below, start, end } = frame;
+		const { left, top, width, height } = area();
 		return {
-			left: points(start - (frame.left?.width ?? 0)),
-			top: points(-above - (frame.top?.width ?? 0)),
-			width: points(end - start),
-			height: points(above + height + below),
-			"background-color": frame.fill ?? undefined,
-			"border-top": borderLine(frame.top),
-			"border-bottom": borderLine(frame.bottom),
-			"border-left": borderLine(frame.left),
-			"border-right": borderLine(frame.right),
+			left: points(left),
+			top: points(top),
+			width: points(width),
+			height: points(height),
+			"background-color": props.frame.shading?.hex ?? undefined,
 		};
 	};
-	return <span class="paragraph-frame-view" style={style()} />;
+	return (
+		<>
+			<span class="paragraph-frame-view" style={style()} />
+			<BorderLines area={area()} strokes={borderStrokes(area(), props.frame)} />
+		</>
+	);
 }
