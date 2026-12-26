@@ -99,6 +99,7 @@ interface Writer {
 }
 
 const LETTERED = { least: 1, most: MOST_LETTERED };
+const COUNTED = { least: 0, most: Number.MAX_SAFE_INTEGER };
 const SPELLED = { least: 0, most: MOST_SPELLED };
 
 /** How each w:numFmt that is more than the number itself writes it. */
@@ -107,7 +108,8 @@ const WRITERS: ReadonlyMap<string, Writer> = new Map([
 	["upperRoman", { ...LETTERED, write: (value: number) => roman(value).toUpperCase() }],
 	["lowerLetter", { ...LETTERED, write: letters }],
 	["upperLetter", { ...LETTERED, write: (value: number) => letters(value).toUpperCase() }],
-	["ordinal", { least: 0, most: Number.MAX_SAFE_INTEGER, write: ordinal }],
+	["numberInDash", { ...COUNTED, write: (value: number) => `- ${value} -` }],
+	["ordinal", { ...COUNTED, write: ordinal }],
 	["cardinalText", { ...SPELLED, write: (value: number) => capitalised(words(value)) }],
 	["ordinalText", { ...SPELLED, write: (value: number) => capitalised(ordinalWords(value)) }],
 ]);

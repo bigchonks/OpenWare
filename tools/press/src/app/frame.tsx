@@ -31,6 +31,7 @@ import { listDialog, listValueActions } from "../features/list-values/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
+import { isNumberingPages, numberFormatActions } from "../features/page-number-formats/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { paragraphActions } from "../features/paragraph-dialog/index.ts";
 import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
@@ -213,9 +214,11 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 /** The actions for headers and footers, and for the page numbers that go into them and the text. */
 function headerMenus(session: HeadlessSession, state: PressSessionState) {
 	const headers = headerActions(session, state);
-	const numbers = pageNumberActions(session, state);
+	const formats = numberFormatActions(state);
+	const numbers = pageNumberActions(session, state, formats.open);
 	return {
 		...headers,
+		context: formats.context,
 		insert: [...headers.insert, numbers.menu],
 		keys: { ...headers.keys, ...numbers.keys },
 	};
@@ -237,7 +240,7 @@ function isAsking(): boolean {
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
 	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
-	const isListing = listDialog() !== null || isSorting() || isSettingPane();
+	const isListing = listDialog() !== null || isSorting() || isSettingPane() || isNumberingPages();
 	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
 	const isSetting =
 		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isFraming();
@@ -355,6 +358,7 @@ function contextActions(actions: FrameActions): MenuAction[] {
 	}
 	const text = selection().kind === "objects" ? [] : actions.format().context;
 	return [
+		...actions.headers().context(),
 		...text,
 		...actions.textBoxes().context(),
 		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],

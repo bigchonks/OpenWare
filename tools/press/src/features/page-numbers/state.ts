@@ -22,8 +22,8 @@ import {
 } from "../../model/insert-page-number.ts";
 import { replaceWithRuns } from "../../model/insert-runs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { notePlace } from "../../model/note-place.ts";
-import { type OpenDocument, type OpenSection, openDocument } from "../../model/open-document.ts";
+import { numberedSections, takesNoNumbers } from "../../model/numbered-sections.ts";
+import { openDocument } from "../../model/open-document.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import {
 	NUMBER_PLACES,
@@ -34,10 +34,8 @@ import {
 import { placeholderAt } from "../../model/placeholders.ts";
 import { paragraphAt } from "../../model/places.ts";
 import { withoutPageNumbers } from "../../model/remove-page-numbers.ts";
-import { selectedSections } from "../../model/selected-sections.ts";
-import { cursorPlace, rangeOf } from "../../model/selection.ts";
+import { rangeOf } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
-import { view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
 const INSERT = "insert.page-number";
@@ -48,12 +46,6 @@ const TIME = "field.time";
 
 /** Which of a page's header and footer holds the designs of each place outside the text. */
 const SIDES = { top: "header", bottom: "footer", margins: "header" } as const;
-
-/** Whether page numbers can be neither inserted nor removed: while Viewing, in a note, and in Web Layout, which shows no pages. */
-function takesNoNumbers(): boolean {
-	const where = cursorPlace(selection())?.in ?? null;
-	return isReadOnly() || notePlace(where) !== undefined || view() === "web-layout";
-}
 
 /** The text that a field takes the place of, empty at a cursor, or undefined while cells or objects are selected. */
 function fieldRange(): PressRange | undefined {
@@ -113,17 +105,9 @@ const insertNumber: Command = {
 	disabled: takesNoNumbers,
 };
 
-/** The sections that the selection touches, or that of the cursor's page while it is in a text box. */
-function touchedSections({ sections }: OpenDocument): readonly OpenSection[] {
-	const selected = selectedSections();
-	if (selected.length > 0) return selected;
-	const { section } = laidPageAt(cursorPage());
-	return sections.slice(section - 1, section);
-}
-
 function removeNumbers(): void {
 	const document = currentDocument();
-	const pack = withoutPageNumbers(document, touchedSections(document));
+	const pack = withoutPageNumbers(document, numberedSections(document));
 	if (pack === document.pack) return;
 	changeHeaders(pack, t("page-numbers.remove"), removeNumbers);
 }
@@ -163,7 +147,7 @@ export const commands: Commands = {
 	[REMOVE]: { run: removeNumbers, disabled: takesNoNumbers },
 	[PAGE]: fieldCommand(
 		() => t("page-numbers.insert-page"),
-		() => ({ code: "PAGE", text: String(cursorPage() + 1) }),
+		() => ({ code: "PAGE", text: currentLayout().numbersOn(cursorPage()).text }),
 	),
 	[DATE]: fieldCommand(
 		() => t("page-numbers.insert-date"),
@@ -196,15 +180,19 @@ function positionMenu(
 	return { label: name(), disabled: hasNoPlace, submenu };
 }
 
-/** The Page Number item of the Insert menu, and the actions of the keys, as the session's state has them now. */
-export function pageNumberActions(session: HeadlessSession, state: CommandState) {
+/** The Page Number item of the Insert menu, and the actions of the keys, as the session's state has them now, `format` being the item that opens Page Number Format. */
+export function pageNumberActions(
+	session: HeadlessSession,
+	state: CommandState,
+	format: MenuAction,
+) {
 	const { plain } = commandActions(session, state);
 	const remove = plain(REMOVE, t("page-numbers.remove"));
 	const galleries = NUMBER_POSITIONS.map((position) => positionMenu(session, state, position));
 	const menu: MenuAction = {
 		label: t("page-numbers.menu"),
 		disabled: remove.disabled,
-		submenu: [...galleries, remove],
+		submenu: [...galleries, format, remove],
 	};
 	const keys = {
 		page: plain(PAGE, t("page-numbers.insert-page"), "Alt+Shift+P"),

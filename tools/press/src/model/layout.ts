@@ -9,6 +9,7 @@ import { alignedShare } from "./lines.ts";
 import { mirroredBy, movedLine } from "./mirrored-line.ts";
 import type { NoteBoxes, NoteRule } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
+import { numberPages } from "./number-pages.ts";
 import {
 	type AnchoredDrawing,
 	isBlank,
@@ -230,17 +231,17 @@ class LayoutBuilder {
 	build(): Layout {
 		const { document, showsMarks, frame, flow } = this;
 		const paginated = paginate({ document, flow, frame });
-		const pages = paginated.length;
-		for (const page of paginated) {
+		const numbers = numberPages(document, flow, paginated);
+		for (const [index, page] of paginated.entries()) {
 			const setup = document.sections[page.section];
 			if (setup === undefined) continue;
-			const draft = this.addPage(setup, page, pages);
+			const draft = this.addPage(setup, page, numbersAt(numbers, index));
 			for (const region of page.regions) this.placeRegion(region, draft);
 			this.placeBodyObjects(draft);
 			this.placeHeaders(draft);
 		}
 		return {
-			numbersOn: (page) => ({ page: page + 1, pages }),
+			numbersOn: (page) => numbersAt(numbers, page),
 			...{ document, showsMarks, frame },
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
 			lines: this.byParagraph,
@@ -251,13 +252,16 @@ class LayoutBuilder {
 		};
 	}
 
-	private addPage(section: OpenSection, { section: at, top, bottom }: TextPage, pages: number) {
-		const page = this.drafts.length + 1;
+	private addPage(
+		section: OpenSection,
+		{ section: at, top, bottom }: TextPage,
+		numbers: PageNumbers,
+	): DraftPage {
 		const number = at + 1;
-		const kind = this.headerKind(section, number);
+		const kind = this.headerKind(section, number, numbers);
 		const draft: DraftPage = {
-			...{ section, number, top, bottom, objects: [], numbers: { page, pages } },
-			margins: drawnMargins(section.margins, page, this.document.mirrorMargins),
+			...{ section, number, top, bottom, objects: [], numbers },
+			margins: drawnMargins(section.margins, numbers.page, this.document.mirrorMargins),
 			...{ body: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },
 			footer: { ...emptyText(), place: { side: "footer", kind, section: number } },
@@ -453,12 +457,23 @@ class LayoutBuilder {
 		this.placeFloating(story, draft);
 	}
 
-	/** Which of its section's headers and footers the next page shows. */
-	private headerKind(section: OpenSection, number: number): HeaderPlace["kind"] {
+	/** Which of its section's headers and footers the next page shows. Even pages are those that show an even number. */
+	private headerKind(
+		section: OpenSection,
+		number: number,
+		numbers: PageNumbers,
+	): HeaderPlace["kind"] {
 		const isFirst = !this.drafts.some((each) => each.number === number);
 		if (section.firstDiffers && isFirst) return "first";
-		return this.document.evenDiffers && this.drafts.length % 2 === 1 ? "even" : "primary";
+		return this.document.evenDiffers && numbers.number % 2 === 0 ? "even" : "primary";
 	}
+}
+
+/** What the fields that tell of pages read on a page, by its place from 0. Throws when there is none. */
+function numbersAt(numbers: readonly PageNumbers[], page: number): PageNumbers {
+	const found = numbers[page];
+	if (found === undefined) throw new Error("The document has no such page");
+	return found;
 }
 
 /** A page as the sizes of objects that follow it are measured on it. */

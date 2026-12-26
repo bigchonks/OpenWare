@@ -1,6 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
-import { bookmarkNamed } from "./bookmarks.ts";
 import { buildingBlock } from "./building-block.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import { CONTENTS_GALLERY, type ContentsTable, contentsAt, contentsTables } from "./contents.ts";
@@ -15,6 +14,7 @@ import { type Layout, layOut } from "./layout.ts";
 import { lineAt } from "./movement.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { type OfficePackage, withPart } from "./package.ts";
+import { pageOfMark } from "./page-references.ts";
 import { lengthOf, paragraphAt, paragraphIn, sameWhere, storyAt, type Where } from "./places.ts";
 import { cursorAt, type Selection, type Spot } from "./selection.ts";
 import { type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
@@ -220,13 +220,6 @@ function firstTitle({ in: where }: PressPlace, paragraph: number): Selection {
 /** Whether a table is one of those that a change is for, `index` being its place among the document's. */
 type Choice = (table: ContentsTable, index: number) => boolean;
 
-/** The page that a bookmark starts on, from 1, or undefined where there is none of its name. */
-function pageOfMark(layout: Layout, name: string): number | undefined {
-	const mark = bookmarkNamed(layout.document, name);
-	const line = mark && lineAt(layout, mark.start);
-	return line && line.page + 1;
-}
-
 /** The text of a paragraph's fields that read the page of a bookmark, those of one field together. */
 function pageReferences({ element: whole }: ParagraphBlock) {
 	const read = Map.groupBy(readInline(whole).pieces, ({ field }) => field);
@@ -240,7 +233,7 @@ function pageReferences({ element: whole }: ParagraphBlock) {
 function numberChanges(layout: Layout, { paragraphs }: ContentsTable) {
 	return paragraphs.flatMap((paragraph) =>
 		pageReferences(paragraph).flatMap(({ mark, pieces }) => {
-			const page = String(pageOfMark(layout, mark) ?? "");
+			const page = pageOfMark(layout, mark) ?? "";
 			const isSame = pieces.map(({ text }) => text).join("") === page;
 			return page === "" || isSame ? [] : resultChanges(paragraph.story, pieces, page);
 		}),

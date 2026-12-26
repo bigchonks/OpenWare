@@ -1,4 +1,5 @@
 import type { PressHeaderKind, PressMargins, PressSection } from "@openware/tool-sdk/headless";
+import { type PageNumbering, readPageNumbering } from "./page-numbering.ts";
 import { isOn } from "./properties.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
@@ -28,6 +29,8 @@ export interface Section
 	/** How far its headers and footers are from the page's edges. */
 	readonly distance: { readonly header: number; readonly footer: number };
 	readonly columns: readonly Column[];
+	/** How its pages are numbered. */
+	readonly numbering: PageNumbering;
 	/** Whether its first page has a header and footer of its own. */
 	readonly firstDiffers: boolean;
 	/** The relationship ids of its own headers and footers by their kinds. */
@@ -99,6 +102,7 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 		start: findChild(section, "w:type")?.attributes["w:val"] ?? "nextPage",
 		distance: { header: points(margin, "w:header", 720), footer: points(margin, "w:footer", 720) },
 		columns: readColumns(findChild(section, "w:cols"), text),
+		numbering: readPageNumbering(section),
 		firstDiffers: isOn(findChild(section, "w:titlePg")),
 		headers: references(section, "w:headerReference"),
 		footers: references(section, "w:footerReference"),

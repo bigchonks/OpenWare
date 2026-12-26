@@ -10,6 +10,7 @@ import { ShowNotesDialog } from "../features/footnotes/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { ListIndentsDialog, ListValueDialog } from "../features/list-values/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
+import { PageNumberFormatDialog } from "../features/page-number-formats/index.ts";
 import { ParagraphDialog } from "../features/paragraph-dialog/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
@@ -29,6 +30,7 @@ const SESSION_DIALOGS = [
 	DefineNumberDialog,
 	ListValueDialog,
 	ListIndentsDialog,
+	PageNumberFormatDialog,
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,

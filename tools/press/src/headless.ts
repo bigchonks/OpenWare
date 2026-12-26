@@ -38,6 +38,7 @@ import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
+import { commands as formattingNumbers } from "./features/page-number-formats/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as settingParagraphs } from "./features/paragraph-dialog/state.ts";
 import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
@@ -162,6 +163,7 @@ const COMMANDS = new Map<string, Command>(
 		...breaking,
 		...editingHeaders,
 		...numberingPages,
+		...formattingNumbers,
 		...pageSetup,
 		...tables,
 		...picturing,
