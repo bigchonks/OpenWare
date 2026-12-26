@@ -173,9 +173,9 @@ export function onlyTable(): DrawnObject | undefined {
 	return others.length === 0 ? table : undefined;
 }
 
-/** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
+/** The objects that outline commands act on: the shapes that shape commands do, lines and connectors, and pictures. */
 export function outlinedObjects(): DrawnObject[] {
-	return selectedOfKinds("shape", "text-box", "connector");
+	return selectedOfKinds("shape", "text-box", "connector", "picture");
 }
 
 /** The selected objects that take effects such as shadows. Those in graphic frames, such as tables, have nowhere to keep them. */

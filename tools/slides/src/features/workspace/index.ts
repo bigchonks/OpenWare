@@ -1,5 +1,6 @@
 export { type Host, requestNew, requestOpen, startWorkspace } from "./state.ts";
 export { LayoutPicture } from "./ui/layout-picture.tsx";
+export { ObjectPicture } from "./ui/object-picture.tsx";
 export { ObjectText } from "./ui/object-text.tsx";
 export { ProblemAlert } from "./ui/problem-alert.tsx";
 export { SaveChangesDialog } from "./ui/save-changes-dialog.tsx";

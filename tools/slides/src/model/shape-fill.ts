@@ -1,24 +1,27 @@
 import { FILL_ELEMENTS } from "./fill.ts";
 import {
 	childElements,
+	element,
 	type OrderedElements,
 	withChildren,
 	withElements,
 	type XmlElement,
 } from "./xml.ts";
 
+/** The elements of a p:spPr that draw an object in three dimensions. */
+const DEPTH_ELEMENTS = ["a:scene3d", "a:sp3d"];
+
+/** The elements of a p:spPr that give an object's shape. */
+const GEOMETRIES = ["a:custGeom", "a:prstGeom"];
+
+/** The elements of a p:spPr that give an object effects such as shadows. */
+const EFFECT_ELEMENTS = ["a:effectLst", "a:effectDag"];
+
 /** The elements of a p:spPr that say how an object looks: its fill, outline and effects. */
-const LOOK_ELEMENTS = [
-	...FILL_ELEMENTS,
-	"a:ln",
-	"a:effectLst",
-	"a:effectDag",
-	"a:scene3d",
-	"a:sp3d",
-];
+const LOOK_ELEMENTS = [...FILL_ELEMENTS, "a:ln", ...EFFECT_ELEMENTS, ...DEPTH_ELEMENTS];
 
 /** What p:spPr may hold, in the order Office Open XML wants it. */
-const ORDER = ["a:xfrm", "a:custGeom", "a:prstGeom", ...LOOK_ELEMENTS, "a:extLst"];
+const ORDER = ["a:xfrm", ...GEOMETRIES, ...LOOK_ELEMENTS, "a:extLst"];
 
 /** What p:sp may hold, in that order. */
 const SHAPE_ORDER = ["p:nvSpPr", "p:spPr", "p:style", "p:txBody", "p:extLst"];
@@ -65,7 +68,37 @@ export function withOutline(object: XmlElement, line: XmlElement): XmlElement {
 
 /** An object's element with an a:effectLst as its effects, in place of those of its style. */
 export function withEffects(object: XmlElement, effects: XmlElement): XmlElement {
-	return withProperties(object, { replaced: ["a:effectLst", "a:effectDag"], added: [effects] });
+	return withProperties(object, { replaced: EFFECT_ELEMENTS, added: [effects] });
+}
+
+/** An object's element with an a:scene3d and an a:sp3d as what draws it in three dimensions, or without those left out. */
+export function withDepthElements(object: XmlElement, added: readonly XmlElement[]): XmlElement {
+	return withProperties(object, { replaced: DEPTH_ELEMENTS, added });
+}
+
+/** An object's element in a preset shape, such as ellipse, in place of its own. */
+export function withPresetShape(object: XmlElement, preset: string): XmlElement {
+	const outline = element("a:prstGeom", { prst: preset }, [element("a:avLst")]);
+	return withProperties(object, { replaced: GEOMETRIES, added: [outline] });
+}
+
+/** The elements of a p:spPr that give an object effects or draw it in three dimensions. */
+const EFFECTS_AND_DEPTH = [...EFFECT_ELEMENTS, ...DEPTH_ELEMENTS];
+
+/** Those among what a p:spPr holds that give effects or depth. */
+export function effectsAndDepthIn(properties: XmlElement | undefined): XmlElement[] {
+	return childElements(properties).filter(({ name }) => EFFECTS_AND_DEPTH.includes(name));
+}
+
+/** An object's element with the effects and the depth of another p:spPr, `look`, in place of its own. */
+export function withEffectsAndDepth(object: XmlElement, look: XmlElement): XmlElement {
+	return withProperties(object, { replaced: EFFECTS_AND_DEPTH, added: effectsAndDepthIn(look) });
+}
+
+/** An object's element with the shape, the outline, the effects and the depth of another p:spPr, `look`, in place of its own. */
+export function withLook(object: XmlElement, look: XmlElement): XmlElement {
+	const replaced = [...GEOMETRIES, "a:ln", ...EFFECTS_AND_DEPTH];
+	return withProperties(object, { replaced, added: childElements(look) });
 }
 
 /** A shape's p:sp that looks as the p:style given says, without a fill, outline or effects of its own. */

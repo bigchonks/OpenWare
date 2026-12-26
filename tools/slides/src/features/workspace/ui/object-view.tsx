@@ -1,4 +1,5 @@
-import { createUniqueId, Index, type JSX, Show } from "solid-js";
+import { createMemo, createUniqueId, Index, type JSX, Show } from "solid-js";
+import { bevelOf, depthView } from "../../../model/depth.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
 import { croppedPicture, editedObject } from "../../../model/object-selection.ts";
@@ -7,6 +8,7 @@ import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { EffectFilter } from "../../../shared/ui/effect-filter.tsx";
 import { linkMark } from "../logic/link-mark.ts";
+import { viewTransform } from "../logic/view-transform.ts";
 import { BackgroundFill } from "./background-fill.tsx";
 import { ObjectCopy } from "./object-copy.tsx";
 import { ObjectShape } from "./object-shape.tsx";
@@ -142,8 +144,17 @@ export function ObjectView(props: ViewProps) {
 	const turn = () => [props.object, ...groups()].reduce((sum, { rotation }) => sum + rotation, 0);
 	/** In crop mode the slide editor draws the picture over the slide, with what the crop cuts off. */
 	const isCropped = () => props.editing && props.object === croppedPicture();
+	const bevel = createMemo(() => bevelOf(props.object.source));
+	const isLit = () => isFiltered(props.object) || bevel() !== null;
+	const view = createMemo(() => depthView(props.object.source));
+	const flatPlace = () => objectPlace(props.object, groups()[0]);
+	const turnedPlace = () => {
+		const [flat, seen] = [flatPlace(), view()];
+		if (seen === null) return flat;
+		return { ...flat, transform: `${flat.transform} ${viewTransform(seen, props.object)}` };
+	};
 	const place = (): JSX.CSSProperties => ({
-		...objectPlace(props.object, groups()[0]),
+		...turnedPlace(),
 		...(isCropped() ? { opacity: 0 } : opacityStyle(props.opacitiesOf?.(props.object).object)),
 	});
 	return (
@@ -173,14 +184,15 @@ export function ObjectView(props: ViewProps) {
 				{...linkMark(linkOf(props.object), () => "")}
 				style={{
 					...place(),
-					filter: isFiltered(props.object) ? `url(#${filter})` : undefined,
+					filter: isLit() ? `url(#${filter})` : undefined,
 				}}
 			>
-				<Show when={isFiltered(props.object)}>
+				<Show when={isLit()}>
 					<svg class="object-view__filter" aria-hidden="true">
 						<EffectFilter
 							id={filter}
 							effects={props.object.effects}
+							bevel={bevel()}
 							turn={turn()}
 							width={props.object.width}
 							height={props.object.height}

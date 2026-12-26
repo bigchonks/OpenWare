@@ -1,7 +1,15 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { LayoutTemplate, SquarePlus } from "lucide-solid";
-import { type ComponentProps, createMemo, createSignal, For, onMount, Show } from "solid-js";
+import {
+	type ComponentProps,
+	createMemo,
+	createSignal,
+	For,
+	type JSX,
+	onMount,
+	Show,
+} from "solid-js";
 import { accessibilityStatus } from "../features/accessibility/index.ts";
 import { shownEffect } from "../features/animations/index.ts";
 import {
@@ -52,18 +60,21 @@ import {
 	ParagraphDialog,
 	paragraphDialog,
 } from "../features/paragraph/index.ts";
+import {
+	borderArguments,
+	effectPreview,
+	PICTURE_EFFECTS,
+	type PictureEffectName,
+	pictureEffectShown,
+	softEdgesName,
+	stylePreview,
+} from "../features/picture-styles/index.ts";
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { openPrint, PrintDialog } from "../features/print/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
-import {
-	EFFECT_KINDS,
-	type EffectName,
-	EffectPicture,
-	effectShown,
-	SOFT_EDGES,
-} from "../features/shape-effects/index.ts";
+import { EFFECT_KINDS, EffectPicture, effectShown } from "../features/shape-effects/index.ts";
 import {
 	type ShapeStyle,
 	StylePicture,
@@ -96,6 +107,7 @@ import { ThemePicture, themeChoices, variantChoices } from "../features/themes/i
 import {
 	type Host,
 	LayoutPicture,
+	ObjectPicture,
 	ProblemAlert,
 	requestNew,
 	requestOpen,
@@ -108,7 +120,10 @@ import { ZoomDialog, zoomDialog } from "../features/zoom/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
 import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
+import type { Arguments } from "../model/command.ts";
 import { currentSlide, documentName, notesSelection, sections } from "../model/document.ts";
+import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
+import type { EffectPreset } from "../model/effect-preset.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
@@ -119,16 +134,18 @@ import {
 	selectedPictures,
 	selectedTables,
 } from "../model/object-selection.ts";
+import type { DrawnObject } from "../model/objects.ts";
 import {
 	type PaletteColour,
 	shownColour,
 	standardPalette,
 	themePalette,
 } from "../model/palette.ts";
+import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
-import { taskPane } from "../model/task-pane.ts";
+import { type PaneSectionName, taskPane } from "../model/task-pane.ts";
 import { type View, view } from "../model/view.ts";
 import { shownParts } from "../model/window-parts.ts";
 import type { Swatch } from "../shared/ui/swatch-grid.tsx";
@@ -647,29 +664,24 @@ function dialogColours(current: string, choose: (colour: string) => void): MenuE
 	];
 }
 
-/** What the menus that paint the selected shapes' fill or outline need to know of it. */
+/** What the menus that paint the selected objects' fill or outline need to know of it. */
 interface Paint {
-	readonly command: "shape.fill" | "shape.outline";
-	readonly noneCommand: "shape.no-fill" | "shape.no-outline";
-	readonly noneLabel: string;
+	readonly command: "shape.fill" | "shape.outline" | "picture.border";
+	/** The item that takes the paint away. */
+	readonly none: MenuAction;
 	readonly moreLabel: string;
 	/** The colour the Colours dialog starts with. */
 	current(): ChosenColour;
 }
 
-/** The colours to paint the selected shapes with, by name, and the ways to choose another or none. */
+/** The colours to paint the selected objects with, by name, and the ways to choose another or none. */
 function paintActions(
 	{ session }: Host,
 	isDisabled: (command: string) => boolean,
-	{ command, noneCommand, noneLabel, moreLabel, current }: Paint,
+	{ command, none, moreLabel, current }: Paint,
 ) {
 	const disabled = isDisabled(command);
 	const paint = (args: ChosenColour) => runCommand(session, command, { ...args });
-	const none: MenuAction = {
-		label: noneLabel,
-		disabled: isDisabled(noneCommand),
-		run: () => runCommand(session, noneCommand),
-	};
 	const more: MenuAction = {
 		label: moreLabel,
 		disabled,
@@ -687,8 +699,7 @@ function fillActions(host: Host, isDisabled: (command: string) => boolean) {
 	};
 	const paints = paintActions(host, isDisabled, {
 		command: "shape.fill",
-		noneCommand: "shape.no-fill",
-		noneLabel: t("fill.no-fill"),
+		none: { label: t("fill.no-fill"), ...commandRunner(host, isDisabled)("shape.no-fill") },
 		moreLabel: t("fill.more-colours"),
 		current,
 	});
@@ -702,22 +713,27 @@ function fillActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { ...paints, eyedropper };
 }
 
+/** The colour of the selected objects' outline, which the Colours dialog starts with. */
+function outlineColour(): ChosenColour {
+	const { hex, transparency } = outlineShown().colour ?? { hex: "#000000", transparency: 0 };
+	return { colour: hex, transparency };
+}
+
 /** The ways to give the selected objects an outline colour, by name, as Shape Outline and the Format Shape pane show them. */
 function outlineActions(host: Host, isDisabled: (command: string) => boolean) {
 	return paintActions(host, isDisabled, {
 		command: "shape.outline",
-		noneCommand: "shape.no-outline",
-		noneLabel: t("outline.no-outline"),
-		moreLabel: t("outline.more-colours"),
-		current: () => {
-			const { hex, transparency } = outlineShown().colour ?? { hex: "#000000", transparency: 0 };
-			return { colour: hex, transparency };
+		none: {
+			label: t("outline.no-outline"),
+			...commandRunner(host, isDisabled)("shape.no-outline"),
 		},
+		moreLabel: t("outline.more-colours"),
+		current: outlineColour,
 	});
 }
 
-/** The submenus of Shape Outline that set how the outline is drawn. */
-function lineMenus({ session }: Host): MenuEntry[] {
+/** The submenus that set how the outline of the selected objects is drawn, by name. `give` takes the settings of the item chosen. */
+function lineMenus({ session }: Host, give: (settings: GivenLineSettings) => void) {
 	const { kind, settings, takesArrows } = outlineShown();
 	const shown: Readonly<Record<string, unknown>> = kind === "none" ? {} : settings;
 	const choice = (label: string, given: GivenLineSettings): MenuAction => ({
@@ -725,7 +741,7 @@ function lineMenus({ session }: Host): MenuEntry[] {
 		isChoice: true,
 		checked: Object.entries(given).every(([name, value]) => shown[name] === value),
 		picture: () => <LinePicture settings={given} />,
-		run: () => runCommand(session, "shape.line", { ...given }),
+		run: () => give(given),
 	});
 	const more = (label: string): MenuAction => ({
 		label,
@@ -739,16 +755,17 @@ function lineMenus({ session }: Host): MenuEntry[] {
 	const arrows = ARROW_STYLES.map((style, index) =>
 		choice(t("outline.arrow-style", { number: index + 1 }), style),
 	);
-	return [
-		{ label: t("outline.weight"), items: [...weights, more(t("outline.more-lines"))] },
-		{ label: t("outline.sketched"), items: sketches },
-		{ label: t("outline.dashes"), items: [...dashes, more(t("outline.more-lines"))] },
-		{
+	const moreLines = more(t("outline.more-lines"));
+	return {
+		weight: { label: t("outline.weight"), items: [...weights, moreLines] },
+		sketched: { label: t("outline.sketched"), items: sketches },
+		dashes: { label: t("outline.dashes"), items: [...dashes, moreLines] },
+		arrows: {
 			label: t("outline.arrows"),
 			disabled: !takesArrows,
 			items: [...arrows, more(t("outline.more-arrows"))],
 		},
-	];
+	};
 }
 
 /** What Format > Shape Fill and the Drawing toolbar's Shape Fill offer. */
@@ -773,12 +790,13 @@ interface PaintMenus extends PaneMenus {
 function paintMenus(host: Host, isDisabled: (command: string) => boolean): PaintMenus {
 	const fills = fillActions(host, isDisabled);
 	const { colours, none, more } = outlineActions(host, isDisabled);
+	const lines = lineMenus(host, (given) => runCommand(host.session, "shape.line", { ...given }));
 	return {
 		fills: fillMenu(fills),
-		outlines: [...colours, none, more, ...lineMenus(host)],
+		outlines: [...colours, none, more, ...Object.values(lines)],
 		fillColours: [...fills.colours, fills.more, fills.eyedropper],
 		lineColours: [...colours, more],
-		effectPresets: (name) => effectPresets(host, name),
+		effectPresets: (name) => effectPresets(name, shapeEffectGiver(host)),
 		effectColours: (name) => effectColours(host, name),
 	};
 }
@@ -904,8 +922,7 @@ function paragraphMenus(
 /** The gallery of Format > Shape Styles, each style drawn on the theme's background colour. */
 function shapeStyleMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
 	const shown = shownStyle();
-	const slide = currentSlide();
-	const hex = slide === undefined ? "" : shownColour("Background 1", slide.colours);
+	const hex = backgroundHex();
 	const swatch = (style: ShapeStyle): Swatch => ({
 		label: t("shape-styles.name", { style: t(style.kind), colour: t(style.colour) }),
 		hex,
@@ -923,16 +940,27 @@ function shapeStyleMenu({ session }: Host, isDisabled: (command: string) => bool
 	};
 }
 
-/** The widths of soft edges, as Format > Shape Effects and the Format Shape pane offer them. */
-function softEdgeItems({ session }: Host): MenuAction[] {
-	const { command, fields } = EFFECT_KINDS["soft-edges"];
+/** What the item of a gallery of effects gives: a preset by its name, or the width of soft edges. */
+type GivenPreset = { readonly preset: string } | { readonly size: number };
+
+/** Gives what a person chose of an effect to the selected objects. */
+type EffectGiver = (name: EffectName, given: GivenPreset) => void;
+
+/** Gives effects as Format > Shape Effects and the Format Shape pane do. */
+function shapeEffectGiver({ session }: Host): EffectGiver {
+	return (name, given) => runCommand(session, EFFECT_KINDS[name].command, { ...given });
+}
+
+/** The widths of soft edges that menus offer. */
+function softEdgeItems(give: EffectGiver): MenuAction[] {
+	const { fields } = EFFECT_KINDS["soft-edges"];
 	const { settingIn } = effectShown("soft-edges");
 	const shown = fields.map(settingIn)[0];
 	const choice = (label: string, size: number): MenuAction => ({
 		label,
 		checked: shown === size,
 		isChoice: true,
-		run: () => runCommand(session, command, { size }),
+		run: () => give("soft-edges", { size }),
 	});
 	return [
 		choice(t("shape-effects.no-soft-edges"), 0),
@@ -940,15 +968,30 @@ function softEdgeItems({ session }: Host): MenuAction[] {
 	];
 }
 
-/** The gallery of an effect's presets, each drawn on the theme's background colour, after the item that takes the effect away. */
-function effectGallery({ session }: Host, name: EffectName): MenuEntry[] {
-	const { command, none, presets } = EFFECT_KINDS[name];
-	const shown = effectShown(name).preset;
+/** The theme's background colour on the current slide, which galleries draw their pictures on. */
+function backgroundHex(): string {
 	const slide = currentSlide();
-	const hex = slide === undefined ? "" : shownColour("Background 1", slide.colours);
+	return slide === undefined ? "" : shownColour("Background 1", slide.colours);
+}
+
+/** A gallery of effects as a menu shows it. */
+interface EffectGalleryView {
+	readonly gallery: Pick<EffectGallery, "none" | "presets">;
+	/** The name of the preset that the selected objects have in common. */
+	readonly shown: string | undefined;
+	/** Draws a preset. */
+	picture(preset: EffectPreset): JSX.Element;
+	/** Gives the preset of a name to the selected objects. */
+	choose(preset: string): void;
+}
+
+/** The gallery of an effect's presets, each drawn on the theme's background colour, after the item that takes the effect away. */
+function effectGallery({ gallery, shown, picture, choose }: EffectGalleryView): MenuEntry[] {
+	const { none, presets } = gallery;
+	const hex = backgroundHex();
 	const give = (preset: string) => ({
 		checked: shown === preset,
-		run: () => runCommand(session, command, { preset }),
+		run: () => choose(preset),
 	});
 	const groups = presets.map(({ label, rows }) => ({
 		label: t(label),
@@ -956,7 +999,7 @@ function effectGallery({ session }: Host, name: EffectName): MenuEntry[] {
 			row.map((preset) => ({
 				label: preset.label(),
 				hex,
-				picture: () => <EffectPicture effect={preset.element} />,
+				picture: () => picture(preset),
 				...give(preset.name),
 			})),
 		),
@@ -964,9 +1007,15 @@ function effectGallery({ session }: Host, name: EffectName): MenuEntry[] {
 	return [{ label: t(none.label), isChoice: true, ...give(none.name) }, ...groups];
 }
 
-/** What the Presets button of an effect's section in the Format Shape pane offers. */
-function effectPresets(host: Host, name: EffectName): MenuEntry[] {
-	return name === "soft-edges" ? softEdgeItems(host) : effectGallery(host, name);
+/** What the Presets button of an effect's section in the Format Shape pane offers, and the effect's submenus. */
+function effectPresets(name: EffectName, give: EffectGiver): MenuEntry[] {
+	if (name === "soft-edges") return softEdgeItems(give);
+	return effectGallery({
+		gallery: EFFECT_KINDS[name],
+		shown: effectShown(name).preset,
+		picture: ({ element }) => <EffectPicture effect={element} />,
+		choose: (preset) => give(name, { preset }),
+	});
 }
 
 /** The colours that a shadow or a glow can have, which stays as transparent as it is unless the Colours dialog gives it another. */
@@ -986,31 +1035,40 @@ function effectColours({ session }: Host, name: EffectName): MenuEntry[] {
 	];
 }
 
-/** What Format > Shape Effects offers. */
-function effectsMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+/** The item at the end of an effect's submenu that opens the Format Shape pane at the effect's section. */
+function effectOptions({ session }: Host, label: string, section: PaneSectionName): MenuAction {
+	return { label, run: () => runCommand(session, "format.shape-pane", { section }) };
+}
+
+/** The submenus of the effects that both shapes and pictures get from their menus. */
+function effectMenus(host: Host, give: EffectGiver): Submenu[] {
 	const effect = (name: EffectName, ...more: readonly MenuEntry[]): Submenu => ({
 		label: t(`format-shape.${name}`),
 		items: [
-			...effectPresets(host, name),
+			...effectPresets(name, give),
 			...more,
-			{
-				label: t(`shape-effects.${name}-options`),
-				run: () => runCommand(host.session, "format.shape-pane", { section: name }),
-			},
+			effectOptions(host, t(`shape-effects.${name}-options`), name),
 		],
 	});
 	const glowColours: Submenu = {
 		label: t("shape-effects.more-glow-colours"),
 		items: effectColours(host, "glow"),
 	};
+	return [
+		effect("shadow"),
+		effect("reflection"),
+		effect("glow", glowColours),
+		effect("soft-edges"),
+	];
+}
+
+/** What Format > Shape Effects offers. */
+function effectsMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
 	return {
 		label: t("shape.effects"),
 		disabled: isDisabled("shape.shadow"),
 		items: [
-			effect("shadow"),
-			effect("reflection"),
-			effect("glow", glowColours),
-			effect("soft-edges"),
+			...effectMenus(host, shapeEffectGiver(host)),
 			unavailable(t("shape-effects.bevel")),
 			unavailable(t("format-shape.3-d-rotation")),
 		],
@@ -1500,10 +1558,110 @@ function cropMenu(host: Host, isDisabled: (command: string) => boolean): Submenu
 	};
 }
 
+/** The first selected picture as a choice of a gallery draws it. */
+function PicturePreview(props: { object: DrawnObject | undefined }) {
+	return <Show when={props.object}>{(object) => <ObjectPicture object={object()} />}</Show>;
+}
+
+/** The gallery of picture styles, each drawn on the selected picture. */
+function pictureStyleMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	const hex = backgroundHex();
+	const rows = PICTURE_STYLES.map((row) =>
+		row.map((style) => ({
+			label: t(style.label),
+			hex,
+			picture: () => <PicturePreview object={stylePreview(style)} />,
+			run: () => runCommand(session, "picture.style", { style: style.name }),
+		})),
+	);
+	const label = t("picture.styles");
+	return { label, disabled: isDisabled("picture.style"), items: [{ label, rows }] };
+}
+
+/** What Picture Border offers, in the Picture menu and in a picture's menu. */
+function pictureBorderMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const give = (args: Arguments) => runCommand(host.session, "picture.border", args);
+	const disabled = isDisabled("picture.border");
+	const { colours, none, more } = paintActions(host, isDisabled, {
+		command: "picture.border",
+		none: { label: t("outline.no-outline"), disabled, run: () => give({ colour: "none" }) },
+		moreLabel: t("outline.more-colours"),
+		current: outlineColour,
+	});
+	const eyedropper: MenuAction = {
+		label: t("colour.eyedropper"),
+		disabled,
+		run: () =>
+			requestColour({
+				tool: "eyedropper",
+				current: outlineColour(),
+				choose: ({ colour }) => give({ colour }),
+			}),
+	};
+	const { weight, sketched, dashes } = lineMenus(host, (given) => give(borderArguments(given)));
+	return {
+		label: t("picture.border"),
+		disabled,
+		items: [...colours, none, more, eyedropper, weight, sketched, dashes],
+	};
+}
+
+/** The names that picture.effects takes for the effects that Shape Effects gives too. */
+const PICTURE_EFFECT_NAMES = {
+	shadow: "Shadow",
+	reflection: "Reflection",
+	glow: "Glow",
+	"soft-edges": "Soft Edges",
+} as const satisfies Readonly<Record<EffectName, PictureEffectName>>;
+
+/** What Picture > Picture Effects offers. */
+function pictureEffectsMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const give = (effect: PictureEffectName, preset: string) =>
+		runCommand(host.session, "picture.effects", { effect, preset });
+	const depth = (
+		effect: "Preset" | "Bevel" | "3-D Rotation",
+		label: string,
+		options: MenuAction,
+	) => ({
+		label,
+		items: [
+			...effectGallery({
+				gallery: PICTURE_EFFECTS[effect],
+				shown: pictureEffectShown(effect),
+				picture: ({ element }) => <PicturePreview object={effectPreview(effect, element)} />,
+				choose: (preset) => give(effect, preset),
+			}),
+			options,
+		],
+	});
+	const formatOptions = effectOptions(host, t("shape-effects.3-d-options"), "3-d-format");
+	const rotationOptions = effectOptions(
+		host,
+		t("shape-effects.3-d-rotation-options"),
+		"3-d-rotation",
+	);
+	return {
+		label: t("picture.effects"),
+		disabled: isDisabled("picture.effects"),
+		items: [
+			depth("Preset", t("picture.preset"), formatOptions),
+			...effectMenus(host, (name, given) =>
+				give(
+					PICTURE_EFFECT_NAMES[name],
+					"size" in given ? softEdgesName(given.size) : given.preset,
+				),
+			),
+			depth("Bevel", t("shape-effects.bevel"), formatOptions),
+			depth("3-D Rotation", t("format-shape.3-d-rotation"), rotationOptions),
+		],
+	};
+}
+
 /** What the Picture menu offers. */
 function pictureMenu(
+	host: Host,
 	{ change, reset }: ReturnType<typeof pictureActions>,
-	crop: Submenu,
+	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [
 		unavailable(t("picture.corrections")),
@@ -1513,11 +1671,11 @@ function pictureMenu(
 		unavailable(t("picture.compress")),
 		change,
 		reset,
-		unavailable(t("picture.styles")),
-		unavailable(t("picture.border")),
-		unavailable(t("picture.effects")),
+		pictureStyleMenu(host, isDisabled),
+		pictureBorderMenu(host, isDisabled),
+		pictureEffectsMenu(host, isDisabled),
 		unavailable(t("picture.layout")),
-		crop,
+		cropMenu(host, isDisabled),
 		unavailable(t("picture.format")),
 	];
 }
@@ -1573,7 +1731,7 @@ function pictureContextMenu(
 		...Object.values(actions.edits().clipboard),
 		actions.picture().change,
 		{ label: t("picture.crop"), ...commandRunner(host, isDisabled)("picture.crop-mode") },
-		unavailable(t("picture.border")),
+		pictureBorderMenu(host, isDisabled),
 		...placingMenus(actions.arranging()),
 		...actions.links().context,
 		unavailable(t("picture.save-as")),
@@ -2078,8 +2236,7 @@ function barMenus(
 		"slide-show": showMenu(show(), slides().hide),
 		review: reviewMenu(host, isDisabled),
 		view: viewMenu(host, { panes: [notes(), thumbnails()], zoom: zoom() }, isDisabled),
-		picture:
-			selectedPictures().length === 0 ? null : pictureMenu(picture(), cropMenu(host, isDisabled)),
+		picture: selectedPictures().length === 0 ? null : pictureMenu(host, picture(), isDisabled),
 		table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
 	};
 }

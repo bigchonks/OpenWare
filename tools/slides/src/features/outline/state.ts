@@ -6,11 +6,13 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { givenColour } from "../../model/given-colour.ts";
 import type { DrawnLine } from "../../model/line.ts";
 import {
+	dashSettings,
 	type GivenLineSettings,
 	LINE_CHOICES,
 	type LineChoice,
 	type LineSettings,
 	lineSettings,
+	WIDEST_LINE,
 } from "../../model/line-settings.ts";
 import { withTransparency } from "../../model/named-colour.ts";
 import { outlinedObjects } from "../../model/object-selection.ts";
@@ -19,9 +21,6 @@ import { withOutline } from "../../model/shape-fill.ts";
 import { takesArrows } from "../../model/takes-arrows.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
-
-/** The widest a line can be, in points. */
-export const WIDEST = 1584;
 
 /** The colour an outline gets that has none to keep. */
 export const FIRST_COLOUR = "Accent 1";
@@ -100,7 +99,7 @@ function givenSettings(args: Arguments): GivenLineSettings {
 	const width = optionalNumberFrom(args, "width", {
 		label: "width",
 		least: 0,
-		most: WIDEST,
+		most: WIDEST_LINE,
 		problem: "problem.range-points",
 	});
 	const names = Object.keys(LINE_CHOICES) as LineChoice[];
@@ -109,11 +108,11 @@ function givenSettings(args: Arguments): GivenLineSettings {
 		const value = choice(args, name, { choices, usual: undefined });
 		return value === undefined ? [] : [[name, value] as const];
 	});
+	const settings: GivenLineSettings = Object.fromEntries(chosen);
 	return {
 		...(width === undefined ? {} : { width }),
-		// What makes the dots round.
-		...(args.dash === "round-dot" ? { cap: "round" } : {}),
-		...(Object.fromEntries(chosen) as GivenLineSettings),
+		...(settings.dash === undefined ? {} : dashSettings(settings.dash)),
+		...settings,
 	};
 }
 

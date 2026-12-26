@@ -1,11 +1,12 @@
 import { For, type JSX, Show } from "solid-js";
+import type { EffectName } from "../../../model/effect-galleries.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { askedSection } from "../../../model/task-pane.ts";
 import { ColourChoice } from "../../../shared/ui/colour-choice.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { PaneSection } from "../../../shared/ui/pane-section.tsx";
 import { t } from "../../../text.ts";
-import { EFFECT_KINDS, type EffectName, effectShown } from "../state.ts";
+import { EFFECT_KINDS, effectShown } from "../state.ts";
 
 /** What a press of a field's arrows adds, by what its number counts. */
 const UNITS = {

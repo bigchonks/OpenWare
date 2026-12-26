@@ -1,5 +1,8 @@
 import type { DrawnLine, LineArrow } from "./line.ts";
 
+/** The widest a line can be, in points. */
+export const WIDEST_LINE = 1584;
+
 const ARROWS = {
 	none: "none",
 	arrow: "triangle",
@@ -58,6 +61,11 @@ export type LineSettings = {
 
 /** Settings a person gave. Those left out keep their values. */
 export type GivenLineSettings = Partial<LineSettings>;
+
+/** The settings that a kind of dash gives a line: round dots take round ends too. */
+export function dashSettings(dash: LineSettings["dash"]): GivenLineSettings {
+	return dash === "round-dot" ? { dash, cap: "round" } : { dash };
+}
 
 /** The dashes that files made elsewhere hold and no choice names, as the choice that looks most like each. */
 const OTHER_DASHES: Readonly<Record<string, keyof Choices["dash"]>> = {

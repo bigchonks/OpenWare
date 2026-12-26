@@ -17,13 +17,12 @@ import type { DrawnObject } from "../../model/objects.ts";
 import { ownSize } from "../../model/own-size.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
 import { uncropped } from "../../model/plain-picture.ts";
-import { propertiesOf } from "../../model/read-transform.ts";
 import { LONGEST_SIDE, resizeObjects } from "../../model/resize-objects.ts";
+import { withPresetShape } from "../../model/shape-fill.ts";
 import { GALLERY, galleryShape, type ShapeId, shapeNamed } from "../../model/shape-gallery.ts";
 import { centreOf, turnPoint } from "../../model/turn-point.ts";
 import {
 	childElements,
-	element,
 	findChild,
 	replaceElement,
 	withChildren,
@@ -286,26 +285,10 @@ function givenShape(args: Arguments): ShapeId {
 	throw new Error(t("problem.no-shape", { name }));
 }
 
-/** A picture's element with the outline of a preset shape in place of its own. */
-function withOutline(source: XmlElement, preset: string): XmlElement {
-	const properties = propertiesOf(source);
-	if (properties === undefined) return source;
-	const outline = element("a:prstGeom", { prst: preset }, [element("a:avLst")]);
-	const isOutline = ({ name }: XmlElement) => name === "a:prstGeom" || name === "a:custGeom";
-	const parts = childElements(properties).filter((part) => !isOutline(part));
-	const place = parts.filter(({ name }) => name === "a:xfrm");
-	const others = parts.filter(({ name }) => name !== "a:xfrm");
-	return replaceElement(
-		source,
-		properties,
-		withChildren(properties, [...place, outline, ...others]),
-	);
-}
-
 function cropToShape(args: Arguments): void {
 	const { preset } = galleryShape(givenShape(args));
 	const items = selectedPictures().map((object) => ({ object }));
-	changeObjects(items, (source) => withOutline(source, preset));
+	changeObjects(items, (source) => withPresetShape(source, preset));
 }
 
 /** The proportions that Aspect Ratio offers, by the way they lie. */

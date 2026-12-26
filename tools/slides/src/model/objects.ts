@@ -165,6 +165,22 @@ function lineOf(followed: readonly XmlElement[], sheet: Sheet): DrawnLine {
 	return readLine(own ?? usual, reference, sheet.context);
 }
 
+/** An object as it is drawn once its element is `source`, which has another shape, outline or effects of its own. */
+export function withLookOf(
+	object: DrawnObject,
+	source: XmlElement,
+	context: DrawingContext,
+): DrawnObject {
+	const line = findChild(propertiesOf(source), "a:ln");
+	return {
+		...object,
+		source,
+		geometry: readGeometry([source]),
+		line: readLine(line, findChild(source, "p:style/a:lnRef"), context),
+		effects: effectsOfObject([source], context),
+	};
+}
+
 /** The master's text style for an object: the title's, the body's or other text's. */
 function masterStyle(placeholder: Placeholder | null, sheet: Sheet): XmlElement | undefined {
 	if (placeholder === null) return findChild(sheet.textStyles, "p:otherStyle");

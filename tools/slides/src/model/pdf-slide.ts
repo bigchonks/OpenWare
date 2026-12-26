@@ -1,4 +1,5 @@
 import { alternativeText, isDecorative } from "./alternative-text.ts";
+import { depthView, viewMatrix } from "./depth.ts";
 import type { DrawnFill } from "./fill.ts";
 import { moved, scaled, turned } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
@@ -91,16 +92,18 @@ async function drawAsMarked(
 	else await draw();
 }
 
-/** Draws with an object's top left as the origin, turned as the object is. `origin` is the corner of the group holding it. */
+/** Draws with an object's top left as the origin, turned as the object is, and as its 3-D rotation shows it from far away. `origin` is the corner of the group holding it. */
 async function inFrame(
 	canvas: SheetCanvas,
-	{ left, top, width, height, rotation }: DrawnObject,
+	{ source, left, top, width, height, rotation }: DrawnObject,
 	origin: { readonly left: number; readonly top: number },
 	draw: () => Promise<void>,
 ): Promise<void> {
+	const view = depthView(source);
 	await canvas.apart(async () => {
 		canvas.transform(moved(left - origin.left, top - origin.top));
 		if (rotation !== 0) canvas.transform(turned(rotation, width / 2, height / 2));
+		if (view !== null) canvas.transform(viewMatrix(view, { width, height }));
 		await draw();
 	});
 }

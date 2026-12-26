@@ -34,6 +34,7 @@ import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
 import { focusedPart, paneSizes, commands as panes, resetPanes } from "./features/panes/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
+import { commands as pictureStyles } from "./features/picture-styles/state.ts";
 import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
@@ -170,6 +171,7 @@ const COMMANDS = new Map<string, Command>(
 		...shapes,
 		...pictures,
 		...crop,
+		...pictureStyles,
 		...tables,
 		...tableLayout,
 		...tableDesign,

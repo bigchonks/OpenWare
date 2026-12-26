@@ -1,5 +1,5 @@
 import { type JSX, Show } from "solid-js";
-import { LINE_CHOICES, type LineSettings } from "../../../model/line-settings.ts";
+import { LINE_CHOICES, type LineSettings, WIDEST_LINE } from "../../../model/line-settings.ts";
 import { outlinedObjects } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { askedSection } from "../../../model/task-pane.ts";
@@ -8,7 +8,7 @@ import { KindSection } from "../../../shared/ui/kind-section.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { SolidSettings } from "../../../shared/ui/solid-settings.tsx";
 import { t } from "../../../text.ts";
-import { choicesOf, FIRST_COLOUR, outlineShown, WIDEST } from "../state.ts";
+import { choicesOf, FIRST_COLOUR, outlineShown } from "../state.ts";
 
 /** The kinds of line, in the order the section lists them. One without a command is not part of Slides yet, and only shows that an object has it. */
 const KINDS = [
@@ -91,7 +91,7 @@ function LineFields(props: { session: Session }) {
 			<NumberField
 				label={t("outline.width")}
 				value={outlineShown().settings.width ?? null}
-				most={WIDEST}
+				most={WIDEST_LINE}
 				unit={POINTS}
 				onCommit={setWidth}
 			/>

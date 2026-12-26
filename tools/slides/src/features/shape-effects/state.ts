@@ -4,8 +4,14 @@ import { changeObjects } from "../../model/change-objects.ts";
 import type { DrawingContext } from "../../model/colour.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide } from "../../model/document.ts";
+import {
+	EFFECT_GALLERIES,
+	type EffectGallery,
+	type EffectName,
+	presetElement,
+	presetsIn,
+} from "../../model/effect-galleries.ts";
 import { withEffect } from "../../model/effect-list.ts";
-import type { PresetGroup } from "../../model/effect-preset.ts";
 import { givenColour } from "../../model/given-colour.ts";
 import { GLOW_PRESETS } from "../../model/glow-presets.ts";
 import { nameOfColour, withTransparency } from "../../model/named-colour.ts";
@@ -43,17 +49,9 @@ export interface EffectField {
 	write(effect: XmlElement, value: number): XmlElement;
 }
 
-/** The effects that Format > Shape Effects gives, by the sections of the Format Shape pane that set them. */
-export type EffectName = "shadow" | "reflection" | "glow" | "soft-edges";
-
 /** An effect as its menu, its section of the pane and its command know it. */
-interface EffectKind {
+interface EffectKind extends EffectGallery {
 	readonly command: string;
-	/** The elements of a:effectLst that hold it. */
-	readonly elements: readonly string[];
-	/** What takes it away: its name for the command, and in the interface. */
-	readonly none: { readonly name: string; readonly label: TextKey };
-	readonly presets: readonly PresetGroup[];
 	/** What settings given to an object without the effect start from. */
 	readonly usual: XmlElement;
 	readonly fields: readonly EffectField[];
@@ -221,55 +219,35 @@ const SOFT_EDGE_FIELDS: readonly EffectField[] = [
 
 // Kinds of effect
 
-/** The element of a preset, or undefined for a name that no gallery has. */
-function presetElement(groups: readonly PresetGroup[], name: string): XmlElement | undefined {
-	return presetsIn(groups).find((preset) => preset.name === name)?.element;
-}
-
-function presetsIn(groups: readonly PresetGroup[]) {
-	return groups.flatMap(({ rows }) => rows.flat());
-}
-
 export const EFFECT_KINDS: Readonly<Record<EffectName, EffectKind>> = {
 	shadow: {
 		command: "shape.shadow",
-		elements: ["a:outerShdw", "a:innerShdw", "a:prstShdw"],
-		none: { name: "No Shadow", label: "shape-effects.no-shadow" },
-		presets: SHADOW_PRESETS,
+		...EFFECT_GALLERIES.shadow,
 		usual: presetElement(SHADOW_PRESETS, "Offset: Bottom Right") ?? element("a:outerShdw"),
 		fields: SHADOW_FIELDS,
 		colour: shadowColour,
 	},
 	reflection: {
 		command: "shape.reflection",
-		elements: ["a:reflection"],
-		none: { name: "No Reflection", label: "shape-effects.no-reflection" },
-		presets: REFLECTION_PRESETS,
+		...EFFECT_GALLERIES.reflection,
 		usual:
 			presetElement(REFLECTION_PRESETS, "Half Reflection: Touching") ?? element("a:reflection"),
 		fields: REFLECTION_FIELDS,
 	},
 	glow: {
 		command: "shape.glow",
-		elements: ["a:glow"],
-		none: { name: "No Glow", label: "shape-effects.no-glow" },
-		presets: GLOW_PRESETS,
+		...EFFECT_GALLERIES.glow,
 		usual: presetElement(GLOW_PRESETS, "Glow: 5 pt; Accent colour 1") ?? element("a:glow"),
 		fields: GLOW_FIELDS,
 		colour: glowColour,
 	},
 	"soft-edges": {
 		command: "shape.soft-edges",
-		elements: ["a:softEdge"],
-		none: { name: "No Soft Edges", label: "shape-effects.no-soft-edges" },
-		presets: [],
+		...EFFECT_GALLERIES["soft-edges"],
 		usual: element("a:softEdge"),
 		fields: SOFT_EDGE_FIELDS,
 	},
 };
-
-/** The widths of soft edges that the menu offers, in points. */
-export const SOFT_EDGES = [1, 2.5, 5, 10, 25, 50] as const;
 
 // Commands
 

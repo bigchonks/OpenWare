@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import type { Bevel } from "../../model/depth.ts";
 import { shadowOffset } from "../../model/effect-copies.ts";
 import type { DrawnEffects, Glow, Shadow } from "../../model/visual-effects.ts";
 import { cssColour } from "../css-colour.ts";
@@ -14,6 +15,50 @@ function SoftEdge(props: { width: number }) {
 				<feFuncA type="linear" slope="2" intercept="-1" />
 			</feComponentTransfer>
 			<feComposite in="SourceGraphic" in2="band" operator="in" />
+		</>
+	);
+}
+
+/** How high the light that falls on a bevel stands, in degrees, and how much of it a flat surface has to give back to keep its colours. */
+const LIGHT = { elevation: 55, constant: 1 / Math.sin((55 * Math.PI) / 180) };
+
+/** What turns the blurred edge of an outline into a bevel's profile: only the half of the blur that lies inside shows. */
+function profileTable(profile: readonly number[]): string {
+	const outside = profile.slice(1).map(() => profile[0] ?? 0);
+	return [...outside, ...profile].join(" ");
+}
+
+/** Lights what is drawn so far from the top left, as if its edges sloped down. */
+function BevelledEdges(props: { bevel: Bevel }) {
+	return (
+		<>
+			<feGaussianBlur in="face" stdDeviation={props.bevel.width / 2} />
+			<feComponentTransfer result="relief">
+				<feFuncA type="table" tableValues={profileTable(props.bevel.profile)} />
+			</feComponentTransfer>
+			<feDiffuseLighting
+				in="relief"
+				surfaceScale={String(props.bevel.height)}
+				diffuseConstant={String(LIGHT.constant)}
+				result="light"
+			>
+				<feDistantLight azimuth="225" elevation={String(LIGHT.elevation)} />
+			</feDiffuseLighting>
+			<feComposite in="light" in2="face" operator="arithmetic" k1="1" result="shaded" />
+			<feSpecularLighting
+				in="relief"
+				surfaceScale={String(props.bevel.height)}
+				specularConstant="0.8"
+				specularExponent="60"
+				result="shine"
+			>
+				<feDistantLight azimuth="225" elevation={String(LIGHT.elevation)} />
+			</feSpecularLighting>
+			<feComposite in="shine" in2="face" operator="in" result="gleam" />
+			<feMerge>
+				<feMergeNode in="shaded" />
+				<feMergeNode in="gleam" />
+			</feMerge>
 		</>
 	);
 }
@@ -56,12 +101,13 @@ function GlowAround(props: { glow: Glow }) {
 }
 
 /**
- * A filter, which styles name by `id`, that gives what is drawn in a frame its soft edges, inner
- * shadow and glow. `turn` is how far the frame is turned on the slide, in degrees.
+ * A filter, which styles name by `id`, that gives what is drawn in a frame its soft edges, bevel,
+ * inner shadow and glow. `turn` is how far the frame is turned on the slide, in degrees.
  */
 export function EffectFilter(props: {
 	id: string;
 	effects: DrawnEffects;
+	bevel?: Bevel | null;
 	turn: number;
 	width: number;
 	height: number;
@@ -77,6 +123,8 @@ export function EffectFilter(props: {
 			>
 				<SoftEdge width={props.effects.softEdge} />
 			</Show>
+			<feOffset dx="0" dy="0" result="face" />
+			<Show when={props.bevel}>{(bevel) => <BevelledEdges bevel={bevel()} />}</Show>
 			<feOffset dx="0" dy="0" result="object" />
 			<Show when={innerShadow()}>
 				{(shadow) => <InnerShadow shadow={shadow()} turn={props.turn} />}

@@ -14,8 +14,9 @@ import { FillSection } from "../features/fill/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
-import { type EffectName, EffectSection } from "../features/shape-effects/index.ts";
+import { EffectSection } from "../features/shape-effects/index.ts";
 import { TextLayoutFields } from "../features/text-layout/index.ts";
+import type { EffectName } from "../model/effect-galleries.ts";
 import { isPictureSelection } from "../model/object-selection.ts";
 import type { Session } from "../model/session.ts";
 import {

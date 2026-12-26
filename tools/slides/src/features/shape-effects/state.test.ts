@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createSession } from "../../headless.ts";
 import { currentSlide } from "../../model/document.ts";
-import { EFFECT_KINDS, type EffectName, effectShown } from "./state.ts";
+import type { EffectName } from "../../model/effect-galleries.ts";
+import { EFFECT_KINDS, effectShown } from "./state.ts";
 
 let tool: ReturnType<typeof createSession>;
 
