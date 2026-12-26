@@ -9,7 +9,7 @@ import { numberingActions } from "../features/numbering/index.ts";
 import { SpacingButton } from "../features/spacing/index.ts";
 import type { CommandState } from "../model/command-actions.ts";
 import { t } from "../text.ts";
-import { ListButton } from "./list-button.tsx";
+import { SplitButton } from "./split-button.tsx";
 import "./paragraph-toolbar.css";
 
 /** The Paragraph toolbar, which the features that format paragraphs put their buttons in. */
@@ -18,8 +18,8 @@ export function ParagraphToolbar(props: { session: HeadlessSession; state: Comma
 	const numbering = createMemo(() => numberingActions(props.session, props.state));
 	return (
 		<div role="toolbar" aria-label={t("toolbar.paragraph")} class="paragraph-toolbar">
-			<ListButton actions={bullets()} icon={List} arrow={t("bullets.choose")} />
-			<ListButton actions={numbering()} icon={ListOrdered} arrow={t("numbering.choose")} />
+			<SplitButton actions={bullets()} icon={List} arrow={t("bullets.choose")} />
+			<SplitButton actions={numbering()} icon={ListOrdered} arrow={t("numbering.choose")} />
 			<IndentButtons session={props.session} state={props.state} />
 			<AlignmentButtons session={props.session} state={props.state} />
 			<SpacingButton session={props.session} state={props.state} />

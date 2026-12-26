@@ -11,7 +11,7 @@ import {
 	Superscript,
 	Underline,
 } from "lucide-solid";
-import { createMemo } from "solid-js";
+import { createMemo, type JSX } from "solid-js";
 import { runCommand } from "../../../model/command-actions.ts";
 import { FONT_SIZES } from "../../../model/font-sizes.ts";
 import { ComboBox } from "../../../shared/ui/combo-box.tsx";
@@ -31,7 +31,12 @@ const SIZE_GROUPS = [
 ];
 
 /** The Font toolbar: the font, size, style, script and colour of the selected text. */
-export function FontToolbar(props: { session: HeadlessSession; state: FontState }) {
+export function FontToolbar(props: {
+	session: HeadlessSession;
+	state: FontState;
+	/** What stands before Font Colour. */
+	children: JSX.Element;
+}) {
 	const actions = createMemo(() => fontActions(props.session, props.state));
 	const fonts = createMemo(fontGroups);
 	const isDisabled = (command: string) => props.state.disabled.includes(command);
@@ -69,6 +74,7 @@ export function FontToolbar(props: { session: HeadlessSession; state: FontState 
 			/>
 			<IconButton name={t("font.subscript")} action={actions().subscript} icon={Subscript} />
 			<IconButton name={t("font.superscript")} action={actions().superscript} icon={Superscript} />
+			{props.children}
 			<span class="font-toolbar__colour">
 				<IconButton name={t("font.colour")} action={actions().lastColour} icon={Baseline} />
 				<MenuButton

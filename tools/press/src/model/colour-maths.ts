@@ -68,6 +68,12 @@ function toLinear(value: number): number {
 	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
+/** How bright a colour looks, from 0 for black to 1 for white. */
+export function brightnessOf(colour: Rgb): number {
+	const [red = 0, green = 0, blue = 0] = colour.map(toLinear);
+	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
 function fromLinear(value: number): number {
 	return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
 }

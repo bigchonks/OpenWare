@@ -4,6 +4,7 @@ import type { Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
 import { objectNamed } from "../../model/delete-objects.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
+import { endHighlighter } from "../../model/highlighter.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import {
 	hasNoLook,
@@ -110,6 +111,7 @@ function painterCommand(mode: PainterMode, isOn: () => boolean): Command {
 				return;
 			}
 			copyFormatting();
+			endHighlighter();
 			setPainter(mode);
 		},
 		disabled: () => isReadOnly() || hasNothingToPick(),

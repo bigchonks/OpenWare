@@ -1,5 +1,5 @@
 import type { PressColour, PressTextFormat } from "@openware/tool-sdk/headless";
-import { adjustHsl, hexOf, rgbOf } from "./colour-maths.ts";
+import { adjustHsl, brightnessOf, hexOf, rgbOf } from "./colour-maths.ts";
 import { isOn, type Properties } from "./properties.ts";
 import { SCHEME_COLOURS, type Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
@@ -45,7 +45,8 @@ const THEME_COLOURS: Readonly<Record<string, readonly [keyof typeof SCHEME_COLOU
 	followedHyperlink: ["folHlink", "Followed Hyperlink"],
 };
 
-const HIGHLIGHTS: Readonly<Record<string, string>> = {
+/** The colours of highlights, by what w:highlight writes. */
+export const HIGHLIGHTS: Readonly<Record<string, string>> = {
 	black: "#000000",
 	blue: "#0000FF",
 	cyan: "#00FFFF",
@@ -68,6 +69,9 @@ const HIGHLIGHTS: Readonly<Record<string, string>> = {
 const USUAL_FONT = "Times New Roman";
 
 const AUTOMATIC: PressColour = { hex: "#000000", theme: "Automatic" };
+const AUTOMATIC_ON_DARK: PressColour = { hex: "#FFFFFF", theme: "Automatic" };
+/** The brightness below which white text reads better on a colour than black. */
+const DARK = 0.179;
 
 /** The part of a theme colour that a tint or shade written as two hex digits keeps, from 0 to 1. */
 export function partKept(value: string | undefined): number {
@@ -148,6 +152,12 @@ function backgroundOf(properties: Properties, theme: Theme): string | null {
 	return highlight ?? shading?.hex ?? null;
 }
 
+/** The colour of text that has none of its own: black, or white on a dark colour. */
+function automaticOn(background: string | null): PressColour {
+	const isDark = background !== null && brightnessOf(rgbOf(background)) < DARK;
+	return isDark ? AUTOMATIC_ON_DARK : AUTOMATIC;
+}
+
 /** The language that text is checked in. Hidden text is not checked, as nobody sees its errors. */
 function proofingOf(properties: Properties): string | null {
 	if (isOn(properties.get("w:noProof")) || isOn(properties.get("w:vanish"))) return null;
@@ -157,6 +167,7 @@ function proofingOf(properties: Properties): string | null {
 /** How text with the character properties in force looks. */
 export function readTextLook(properties: Properties, theme: Theme): TextLook {
 	const colour = { value: "val", theme: "themeColor" };
+	const background = backgroundOf(properties, theme);
 	const size = numberAttribute(properties.get("w:sz"), "w:val", 20) / 2;
 	return {
 		font: fontOf(properties.get("w:rFonts"), theme),
@@ -165,12 +176,12 @@ export function readTextLook(properties: Properties, theme: Theme): TextLook {
 		italic: isOn(properties.get("w:i")),
 		underline: properties.get("w:u")?.attributes["w:val"] ?? "none",
 		strike: strikeOf(properties),
-		colour: readColour(properties.get("w:color"), colour, theme) ?? AUTOMATIC,
+		colour: readColour(properties.get("w:color"), colour, theme) ?? automaticOn(background),
 		hidden: isOn(properties.get("w:vanish")),
 		capitals: capitalsOf(properties),
 		raised: raisedOf(properties),
 		spacing: pointsFromTwips(numberAttribute(properties.get("w:spacing"), "w:val", 0)),
-		background: backgroundOf(properties, theme),
+		background,
 		proofing: proofingOf(properties),
 	};
 }

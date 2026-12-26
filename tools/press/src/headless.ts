@@ -17,6 +17,11 @@ import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as goingTo } from "./features/go-to/state.ts";
 import { commands as grouping, startGroups } from "./features/group/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
+import {
+	highlightAfter,
+	commands as highlighting,
+	startHighlighter,
+} from "./features/highlight/state.ts";
 import { commands as indenting } from "./features/indents/state.ts";
 import { commands as linking } from "./features/links/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
@@ -65,6 +70,7 @@ import { problem, setProblem } from "./model/document.ts";
 import { followPages } from "./model/follow-pages.ts";
 import { followText } from "./model/follow-text.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
+import { highlighter } from "./model/highlighter.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
 import { currentLayout, documentState } from "./model/state.ts";
@@ -91,6 +97,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly search: ReturnType<typeof searchState>;
 	readonly misspellings: ReturnType<typeof misspellings>;
 	readonly painter: PainterMode;
+	/** The colour of the highlighter pen while it is on, or null. */
+	readonly highlighter: string | null;
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -103,6 +111,7 @@ const COMMANDS = new Map<string, Command>(
 		...text,
 		...clipping,
 		...formatting,
+		...highlighting,
 		...changingCase,
 		...painting,
 		...aligning,
@@ -210,6 +219,7 @@ function state(): PressSessionState {
 		search: searchState(),
 		misspellings: misspellings(),
 		painter: painter(),
+		highlighter: highlighter(),
 	};
 }
 
@@ -255,6 +265,7 @@ function runCommand(id: string, args: Arguments): unknown {
 	if (command.disabled?.(args)) return undefined;
 	const result = command.run(args);
 	paintAfter(id);
+	highlightAfter(id);
 	return result;
 }
 
@@ -269,6 +280,7 @@ export async function createSession(
 	startClipboard();
 	startFontChoices();
 	startPainter();
+	startHighlighter();
 	startBulletChoices();
 	startNumberChoices();
 	startTableChoices();

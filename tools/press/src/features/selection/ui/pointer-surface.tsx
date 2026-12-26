@@ -4,6 +4,7 @@ import { currentDocument, selection, setHeaderPage } from "../../../model/docume
 import { holdsObject } from "../../../model/drawing.ts";
 import { editedHeader, headerAround } from "../../../model/edited-header.ts";
 import { type HeaderSide, isSameHeader } from "../../../model/header-place.ts";
+import { highlighter } from "../../../model/highlighter.ts";
 import {
 	characterUnder,
 	headerSideAt,
@@ -179,7 +180,7 @@ function selectTo(session: HeadlessSession, from: PressPlace, to: PressPlace): v
 	void session.run("text.select", where === null ? range : { ...range, in: where });
 }
 
-/** Selects once more what the pointer has selected, which Format Painter then gives its formatting to as a whole. */
+/** Selects once more what the pointer has selected, which Format Painter or the highlighter pen then formats as a whole. */
 function selectAgain(session: HeadlessSession): void {
 	const selected = selection();
 	if (selected.kind === "objects") {
@@ -194,9 +195,9 @@ function selectAgain(session: HeadlessSession): void {
 	}
 }
 
-/** Has Format Painter wait until the button that is pressed is let go. Only the left one selects something to paint. */
+/** Has Format Painter and the highlighter pen wait until the button that is pressed is let go. Only the left one selects something to paint. */
 function paintOnRelease(session: HeadlessSession): void {
-	if (painter() === "off") return;
+	if (painter() === "off" && highlighter() === null) return;
 	holdPainter();
 	const onUp = ({ button }: MouseEvent) => {
 		if (releasePainter() && button === 0) selectAgain(session);
@@ -366,8 +367,9 @@ class PointerSelection {
 		if (event.button === 0 && event.detail === 1) this.startDragging(object);
 	}
 
-	/** Moves the selected text as far as the pointer is dragged, where that is pressed on. A click on it puts the cursor there once the button is let go. Tells whether it was pressed on. */
+	/** Moves the selected text as far as the pointer is dragged, where that is pressed on and no highlighter pen draws over it. A click on it puts the cursor there once the button is let go. Tells whether it was pressed on. */
 	private pressSelected(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
+		if (highlighter() !== null) return false;
 		const pressed = characterUnder(shownLayout(), nearest, point);
 		const drag = this.handlers.onGrabText(event, pressed, (to, moved) =>
 			placeAt(to, objectUnder(moved, to.page)),

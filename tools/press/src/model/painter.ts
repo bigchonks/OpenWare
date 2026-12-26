@@ -19,13 +19,13 @@ export function endPainter(): void {
 	isWaiting = false;
 }
 
-/** Has the painter wait while the pointer selects, as each move of a drag selects anew. */
+/** Has the painter, or the highlighter pen, wait while the pointer selects, as each move of a drag selects anew. */
 export function holdPainter(): void {
 	isHeld = true;
 	isWaiting = false;
 }
 
-/** Lets the painter go on. Tells whether something was selected while it waited. */
+/** Lets the painter or the pen go on. Tells whether something was selected while it waited. */
 export function releasePainter(): boolean {
 	const wasSelected = isHeld && isWaiting;
 	isHeld = false;
@@ -33,8 +33,13 @@ export function releasePainter(): boolean {
 	return wasSelected;
 }
 
+/** Whether what has just been selected is what the user wants, and not a step of a drag that is still going on. */
+export function isSettled(): boolean {
+	isWaiting = isHeld;
+	return !isHeld;
+}
+
 /** Whether what has just been selected takes the formatting now: not while the painter is off or held. */
 export function paintsNow(): boolean {
-	isWaiting = isHeld;
-	return painter() !== "off" && !isHeld;
+	return isSettled() && painter() !== "off";
 }

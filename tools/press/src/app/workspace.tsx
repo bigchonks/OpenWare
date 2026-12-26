@@ -8,6 +8,7 @@ import { NoteAreas, showNotes } from "../features/footnotes/index.ts";
 import { isPainting } from "../features/format-painter/index.ts";
 import { LineMarks } from "../features/formatting-marks/index.ts";
 import { editHeader, setPointedHeader, shownHeader } from "../features/headers/index.ts";
+import { isHighlighting } from "../features/highlight/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { grabObject, ObjectHandles, pressHandle } from "../features/move-resize/index.ts";
 import { pressRotation, RotationHandles } from "../features/rotate/index.ts";
@@ -47,7 +48,10 @@ export function Workspace(props: {
 	return (
 		<div
 			class="press-frame__workspace"
-			classList={{ "press-frame__workspace--painting": isPainting() }}
+			classList={{
+				"press-frame__workspace--painting": isPainting(),
+				"press-frame__workspace--highlighting": isHighlighting(),
+			}}
 			on:wheel={wheelZoom(props.session)}
 		>
 			<DocumentInput

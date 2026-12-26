@@ -5,6 +5,7 @@ import { forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import { type Drawing, holdsObject } from "../../model/drawing.ts";
+import { endHighlighter, highlighter } from "../../model/highlighter.ts";
 import {
 	cellAreas,
 	cursorArea,
@@ -224,12 +225,17 @@ const selectAll: Command = {
 	},
 };
 
+/** Turns Format Painter or the highlighter pen off. Tells whether one was on. */
+function putPenAway(): boolean {
+	const isOn = painter() !== "off" || highlighter() !== null;
+	endPainter();
+	endHighlighter();
+	return isOn;
+}
+
 const selectNone: Command = {
 	run() {
-		if (painter() !== "off") {
-			endPainter();
-			return;
-		}
+		if (putPenAway()) return;
 		forgetChosenShape();
 		const selected = selection();
 		if (selected.kind !== "text") {

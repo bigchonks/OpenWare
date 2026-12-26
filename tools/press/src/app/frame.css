@@ -72,6 +72,14 @@
 		copy;
 }
 
+/* While the highlighter pen is on, the pointer is a pen with a broad tip, drawn the same way. */
+.press-frame__workspace.press-frame__workspace--highlighting * {
+	cursor:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='white' stroke-width='5' d='M4 20h5l2-2-5-5-2 3zM7 13l9-9 4 4-9 9'/%3E%3Cpath stroke='black' stroke-width='2' d='M4 20h5l2-2-5-5-2 3zM7 13l9-9 4 4-9 9'/%3E%3C/svg%3E")
+		4 20,
+		text;
+}
+
 .press-frame__toolbars .toolbar__divider {
 	margin: 0 var(--openware-space-1);
 	border: 0;

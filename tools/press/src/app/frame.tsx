@@ -1,5 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { Highlighter } from "lucide-solid";
 import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { changeActions } from "../features/accept-reject/index.ts";
 import { alignMenu } from "../features/align/index.ts";
@@ -19,6 +20,7 @@ import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { browseActions } from "../features/go-to/index.ts";
 import { groupActions } from "../features/group/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
+import { highlightActions } from "../features/highlight/index.ts";
 import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
@@ -70,6 +72,7 @@ import { FormatShapePane } from "./format-shape-pane.tsx";
 import { InsertToolbar } from "./insert-toolbar.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
+import { SplitButton } from "./split-button.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./frame.css";
 
@@ -102,6 +105,7 @@ function fileActions(host: Host) {
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */
 function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const font = fontActions(session, state);
+	const highlight = highlightActions(session, state);
 	const alignment = alignmentActions(session, state);
 	const spacing = spacingActions(session, state);
 	const indents = indentActions(session, state);
@@ -113,7 +117,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const text = [
 		...[font.bold, font.italic, font.underline, font.strikethrough],
 		...[font.subscript, font.superscript, font.increase, font.decrease],
-		...[font.chooseColour, font.reset],
+		...[font.chooseColour, highlight.menu, font.reset],
 	];
 	const alignments = Object.values(alignment).map((action) => ({ ...action, isChoice: true }));
 	const menu: MenuAction[] = [
@@ -132,6 +136,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const keys = [
 		styles.keys,
 		font,
+		highlight.keys,
 		textCase.keys,
 		alignment,
 		spacing,
@@ -139,7 +144,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		painter.keys,
 		{ marks },
 	];
-	return { menu, keys };
+	return { menu, highlight, keys };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -378,7 +383,7 @@ function MenuBar(props: { actions: FrameActions }) {
 /** The toolbars, then the Mode box and Save at their end. */
 function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameActions }) {
 	const session = props.host.session;
-	const { tables, pictures, links, comments } = props.actions;
+	const { format, tables, pictures, links, comments } = props.actions;
 	return (
 		<div class="press-frame__toolbars">
 			<div role="toolbar" aria-label={t("toolbar.quick-access")} class="press-frame__quick-access">
@@ -388,7 +393,13 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<StylesToolbar session={session} state={props.state} />
 			<hr class="toolbar__divider" aria-orientation="vertical" />
-			<FontToolbar session={session} state={props.state} />
+			<FontToolbar session={session} state={props.state}>
+				<SplitButton
+					actions={format().highlight}
+					icon={Highlighter}
+					arrow={t("highlight.choose")}
+				/>
+			</FontToolbar>
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<ParagraphToolbar session={session} state={props.state} />
 			<hr class="toolbar__divider" aria-orientation="vertical" />
