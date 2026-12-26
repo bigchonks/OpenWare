@@ -1,5 +1,6 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { withHeaderAt } from "./blank-headers.ts";
+import { withoutEmptied } from "./bookmarks.ts";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import { copySelection } from "./copy-selection.ts";
 import { cutText } from "./cut-selection.ts";
@@ -56,7 +57,8 @@ function cutAround(
 	const block = paragraphAt(document, place);
 	const marked = changeParagraphs(document, new Map([[block, putAt(place.offset, [mark])]]));
 	const { pack } = cutText(openDocument(marked), selected, copy);
-	return markLifted(openDocument(pack), mark);
+	// A bookmark on text that is cut goes with it, so that its name is free where the text is put.
+	return markLifted(openDocument(withoutEmptied(document, pack)), mark);
 }
 
 /** Moves or copies the selected text to a place, and selects it there. Undefined where it stays as it is. */

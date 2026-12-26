@@ -7,6 +7,7 @@ import { alignMenu } from "../features/align/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
 import { AltTextPane, altTextActions, isAltTextPaneOpen } from "../features/alt-text/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
+import { bookmarkAction, isBookmarking } from "../features/bookmarks/index.ts";
 import { boxActions, isFraming } from "../features/borders-shading/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
@@ -230,7 +231,8 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	const isChanging = changingCells() !== null || linking() !== null;
+	const isChanging = changingCells() !== null;
+	const isLinking = linking() !== null || isBookmarking();
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
@@ -238,7 +240,7 @@ function isAsking(): boolean {
 	const isListing = listDialog() !== null || isSorting() || isSettingPane();
 	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
 	const isSetting =
-		isSizing || isChanging || isDefining || isFormatting || isListing || isFraming();
+		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isFraming();
 	return isWriting || isSetting || isBeside;
 }
 
@@ -265,6 +267,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const group = createMemo(() => groupActions(session, state()));
 	const altText = createMemo(() => altTextActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
+	const bookmark = createMemo(() => bookmarkAction());
 	const symbols = createMemo(() => symbolActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
@@ -299,6 +302,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			group,
 			altText,
 			links,
+			bookmark,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
 		...{ comments, views, zoom, symbols },
@@ -321,6 +325,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		...actions.format().keys,
 		actions.breaks().keys,
 		actions.links().keys,
+		{ bookmark: actions.bookmark() },
 		actions.symbols().keys,
 		actions.contents().keys,
 		actions.footnotes().keys,
@@ -387,7 +392,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group, altText, textBoxes, symbols } = props.actions;
+	const { group, altText, textBoxes, bookmark, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -402,8 +407,8 @@ function MenuBar(props: { actions: FrameActions }) {
 				label={t("menu.insert")}
 				actions={[
 					...[breaks().insert, tables().insert, pictures().insert, shapes()],
-					...[textBoxes().insert, links().insert, comments().insert, ...headers().insert],
-					symbols().menu,
+					...[textBoxes().insert, links().insert, bookmark(), comments().insert],
+					...[...headers().insert, symbols().menu],
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />

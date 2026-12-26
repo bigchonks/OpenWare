@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { BookmarkDialog } from "../features/bookmarks/index.ts";
 import { BordersDialog } from "../features/borders-shading/index.ts";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
@@ -31,6 +32,7 @@ const SESSION_DIALOGS = [
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,
+	BookmarkDialog,
 	LayoutDialog,
 	FontDialog,
 	ParagraphDialog,

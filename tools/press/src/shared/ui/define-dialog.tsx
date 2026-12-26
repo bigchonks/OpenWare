@@ -12,6 +12,10 @@ export function DefineDialog(props: {
 	acceptLabel?: string;
 	/** Whether what it was accepted for is still going on. */
 	isBusy?: boolean;
+	/** Whether it lacks what accepting it needs. */
+	isIncomplete?: boolean;
+	/** The buttons after the one that accepts it. */
+	others?: JSX.Element;
 	/** Runs as it opens, to fill it in. */
 	onOpen: () => void;
 	onAccept: () => void;
@@ -56,7 +60,8 @@ export function DefineDialog(props: {
 					{props.children}
 					<DialogButtons
 						acceptLabel={props.acceptLabel}
-						isIncomplete={props.isBusy}
+						isIncomplete={props.isBusy || props.isIncomplete}
+						others={props.others}
 						onAccept={() => props.onAccept()}
 						onCancel={() => props.onClose()}
 					/>

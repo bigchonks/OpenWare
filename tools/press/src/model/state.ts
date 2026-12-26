@@ -1,4 +1,5 @@
 import type {
+	PressBookmark,
 	PressCell,
 	PressCellIn,
 	PressField,
@@ -12,6 +13,7 @@ import type {
 	PressRun,
 	PressTable,
 } from "@openware/tool-sdk/headless";
+import { bookmarkRange, bookmarksIn } from "./bookmarks.ts";
 import { changesIn } from "./changes.ts";
 import { commentStates, threadOfText } from "./commented-text.ts";
 import {
@@ -322,6 +324,13 @@ function linkStates(document: OpenDocument): PressLink[] {
 	}));
 }
 
+function bookmarkStates(document: OpenDocument): PressBookmark[] {
+	return bookmarksIn(document).map((bookmark) => ({
+		name: bookmark.name,
+		...bookmarkRange(bookmark),
+	}));
+}
+
 function fieldStates(document: OpenDocument): PressField[] {
 	return fieldsIn(document).map((field) => ({
 		...{ in: field.paragraph.story.where, paragraph: field.paragraph.number, start: field.start },
@@ -359,6 +368,7 @@ export function documentState() {
 		objects: orderedObjects(layout).map(objectState),
 		pages: pageStates(layout),
 		links: linkStates(document),
+		bookmarks: bookmarkStates(document),
 		fields: fieldStates(document),
 		footnotes: noteStates(layout, document.notes.footnote),
 		endnotes: noteStates(layout, document.notes.endnote),

@@ -1,0 +1,18 @@
+.bookmark-dialog__options {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	justify-content: space-between;
+	gap: var(--openware-space-3);
+}
+
+.bookmark-dialog__options .radio-choices {
+	grid-auto-flow: column;
+	gap: var(--openware-space-3);
+}
+
+.bookmark-dialog__options > label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}

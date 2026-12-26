@@ -1,5 +1,6 @@
 import { batch, createSignal } from "solid-js";
 import { withHeaderAt } from "./blank-headers.ts";
+import { withoutEmptied } from "./bookmarks.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
@@ -174,10 +175,11 @@ function stepBack({ name, repeat }: Pick<Step, "name" | "repeat">): Step | undef
 	return open === null ? undefined : { name, repeat, pack: open, selection: selection() };
 }
 
-/** Changes the document. */
+/** Changes the document. A bookmark goes with the last of its text. */
 export function applyEdit(edit: Edit): void {
 	const step = stepBack(edit);
 	if (step === undefined) return;
+	const changed = withoutEmptied(openDocument(step.pack), edit.pack);
 	const last = undoSteps().at(-1);
 	const joined = edit.joins === true && last?.name === edit.name ? last : undefined;
 	const steps =
@@ -187,7 +189,7 @@ export function applyEdit(edit: Edit): void {
 	batch(() => {
 		setUndoSteps(steps);
 		setRedoSteps([]);
-		setPack(edit.pack);
+		setPack(changed);
 		select(edit.selection);
 		setChangedAt(edit.selection);
 	});

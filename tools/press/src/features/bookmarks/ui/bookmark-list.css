@@ -1,0 +1,19 @@
+.bookmark-list__label {
+	margin-block-end: var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.bookmark-list__names {
+	block-size: 11rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.bookmark-list__name {
+	padding: var(--openware-space-1) var(--openware-space-2);
+	overflow-wrap: anywhere;
+}

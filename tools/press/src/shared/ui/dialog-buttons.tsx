@@ -1,3 +1,4 @@
+import type { JSX } from "solid-js";
 import { t } from "../../text.ts";
 import "./dialog-buttons.css";
 
@@ -7,6 +8,8 @@ export function DialogButtons(props: {
 	acceptLabel?: string | undefined;
 	/** Whether the dialog lacks what OK needs. */
 	isIncomplete?: boolean | undefined;
+	/** The buttons between that one and Cancel, for a dialog that does more than one thing. */
+	others?: JSX.Element;
 	onAccept: () => void;
 	onCancel: () => void;
 }) {
@@ -20,6 +23,7 @@ export function DialogButtons(props: {
 			>
 				{props.acceptLabel ?? t("button.ok")}
 			</button>
+			{props.others}
 			<button type="button" onClick={() => props.onCancel()}>
 				{t("button.cancel")}
 			</button>

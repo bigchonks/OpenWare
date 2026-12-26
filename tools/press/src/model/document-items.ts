@@ -1,5 +1,5 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
-import { type Bookmark, bookmarksIn } from "./bookmarks.ts";
+import { type Bookmark, bookmarksIn, isHidden } from "./bookmarks.ts";
 import type { ItemKind } from "./browsing.ts";
 import { fieldsIn } from "./fields.ts";
 import { headingsIn } from "./headings.ts";
@@ -78,7 +78,7 @@ function equationItems(document: OpenDocument): DocumentItem[] {
 
 /** The bookmarks that a person made, without the hidden ones. */
 export function shownBookmarks(document: OpenDocument): Bookmark[] {
-	return bookmarksIn(document).filter(({ name }) => !name.startsWith("_"));
+	return bookmarksIn(document).filter((bookmark) => !isHidden(bookmark));
 }
 
 /** How the items of each kind are found. */

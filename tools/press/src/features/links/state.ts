@@ -6,6 +6,8 @@ import {
 	bookmarkNamed,
 	bookmarksIn,
 	freeMarkName,
+	isHidden,
+	knownBookmark,
 	withBookmark,
 } from "../../model/bookmarks.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
@@ -20,6 +22,7 @@ import {
 	setProblem,
 	typingFormat,
 } from "../../model/document.ts";
+import { shownBookmarks } from "../../model/document-items.ts";
 import { linkObjects, linkRange, unlinkObjects, unlinkText } from "../../model/edit-links.ts";
 import { type Change, replaceRange } from "../../model/edit-text.ts";
 import { type Heading, headingsIn } from "../../model/headings.ts";
@@ -87,8 +90,7 @@ function webGoal(document: OpenDocument, typed: string): Goal {
 
 function placeGoal(document: OpenDocument, name: string): Goal {
 	if (name === TOP) return { document, address: null, place: TOP_MARK, shown: name };
-	const bookmark = bookmarkNamed(document, name);
-	if (bookmark === undefined) throw new Error(t("problem.no-bookmark", { name }));
+	const bookmark = knownBookmark(document, name);
 	return { document, address: null, place: bookmark.name, shown: bookmark.name };
 }
 
@@ -240,10 +242,8 @@ function hasNoLink(): boolean {
 
 /** Where a bookmark starts, the start of the document for its top. */
 function startOf(document: OpenDocument, name: string): PressPlace {
-	const bookmark = bookmarkNamed(document, name);
-	if (bookmark !== undefined) return bookmark.start;
-	if (name === TOP_MARK) return { in: null, paragraph: 1, offset: 0 };
-	throw new Error(t("problem.no-bookmark", { name }));
+	const isTop = name === TOP_MARK && bookmarkNamed(document, name) === undefined;
+	return isTop ? { in: null, paragraph: 1, offset: 0 } : knownBookmark(document, name).start;
 }
 
 const open: Command = {
@@ -340,11 +340,11 @@ function goalSettings(document: OpenDocument, { address, place }: LinkTarget) {
 	if (address !== null) return mailParts(address) ?? { address };
 	if (place === TOP_MARK) return { place: TOP };
 	const bookmark = bookmarkNamed(document, place ?? "");
-	const isHidden = bookmark?.name.startsWith("_") ?? false;
+	const isUnlisted = bookmark !== undefined && isHidden(bookmark);
 	const heading = headingsIn(document).findIndex(
 		(each) => bookmark !== undefined && isOn(each, bookmark),
 	);
-	return isHidden && heading >= 0 ? { heading: heading + 1 } : { place: place ?? "" };
+	return isUnlisted && heading >= 0 ? { heading: heading + 1 } : { place: place ?? "" };
 }
 
 /** What the dialog opens with: the values of the link at the cursor or on the selection, and the text that a link goes on. */
@@ -436,11 +436,10 @@ function headingChoices(document: OpenDocument): PlaceChoice[] {
 /** The places in the document that a link can lead to, the hidden bookmarks left out. */
 export function placeChoices() {
 	const document = currentDocument();
-	const bookmarks = bookmarksIn(document).filter(({ name }) => !name.startsWith("_"));
 	return {
 		top: { label: t("links.top"), depth: 0, args: { place: TOP } } satisfies PlaceChoice,
 		headings: headingChoices(document),
-		bookmarks: bookmarks.map(
+		bookmarks: shownBookmarks(document).map(
 			({ name }): PlaceChoice => ({ label: name, depth: 0, args: { place: name } }),
 		),
 	};

@@ -1,7 +1,7 @@
 import type { HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
 import { anchorPlace } from "../../model/anchor-place.ts";
 import { choice } from "../../model/arguments.ts";
-import { bookmarkNamed } from "../../model/bookmarks.ts";
+import { knownBookmark } from "../../model/bookmarks.ts";
 import {
 	browseItems,
 	ITEM_KINDS,
@@ -25,9 +25,9 @@ import { comparePassagePlaces } from "../../model/passages.ts";
 import { sameWhere } from "../../model/places.ts";
 import { inReadingOrder, readingSpot } from "../../model/reading-spots.ts";
 import { matchesIn } from "../../model/search.ts";
+import { selectStretch } from "../../model/select-stretch.ts";
 import {
 	compareSpots,
-	cursorAt,
 	cursorPlace,
 	endsOf,
 	type Selection,
@@ -134,9 +134,7 @@ function commentBy(name: string): DocumentItem {
 function itemNamed(kind: ItemKind, name: string): DocumentItem {
 	if (kind === "Comment") return commentBy(name);
 	if (kind !== "Bookmark") throw new Error(t("problem.go-to-number"));
-	const bookmark = bookmarkNamed(currentDocument(), name);
-	if (bookmark === undefined) throw new Error(t("problem.no-bookmark", { name }));
-	return bookmark;
+	return knownBookmark(currentDocument(), name);
 }
 
 // Going there
@@ -151,21 +149,10 @@ function findItem(kind: ItemKind, target: Target): DocumentItem | undefined {
 	return items[target.number - 1] ?? items.at(-1);
 }
 
-/** Puts the cursor at the start of an item, or selects one that has an end in the same text. */
-function selectItem({ start, end }: DocumentItem): void {
-	if (end === undefined || !sameWhere(start.in, end.in)) {
-		select(cursorAt(start));
-		return;
-	}
-	const { in: where, paragraph } = start;
-	const range = { paragraph, start: start.offset, to: end.paragraph, end: end.offset };
-	select(selectionOf({ in: where, ...range }));
-}
-
 /** Goes to an item, which Next and Previous then go on from. */
 function goToItem(kind: ItemKind, target: Target): void {
 	const item = findItem(kind, target);
-	if (item !== undefined) selectItem(item);
+	if (item !== undefined) selectStretch(item);
 	browseItems(kind);
 }
 
