@@ -14,6 +14,7 @@ import { movedBy } from "./pdf-canvas.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
 import { remembered } from "./remembered.ts";
 import type { ParagraphBlock } from "./stories.ts";
+import { textLines } from "./text-lines.ts";
 
 /** The width of the lines that mark changes and comments. */
 const MARK_WIDTH = 1.5;
@@ -22,23 +23,8 @@ const TINT_LINE = 0.75;
 /** How much of a comment's colour the text it is on does not show, in per cent. */
 const TINT_TRANSPARENCY = 82;
 
-/** Where lines on text stand and how thick they are, in sizes of the text. */
-const UNDER = 0.12;
-const THROUGH = -0.27;
+/** Where the line through deleted text stands, in sizes of the text. */
 const DELETED = -0.28;
-const THICKNESS = 0.055;
-
-/** The dashes and gaps of the underlines that are not solid, in their thickness. */
-const UNDERLINES: Readonly<Record<string, readonly number[]>> = {
-	dotted: [1, 1.5],
-	dottedHeavy: [1, 1.5],
-	dash: [4, 2.5],
-	dashedHeavy: [4, 2.5],
-	dashLong: [8, 3],
-	dashLongHeavy: [8, 3],
-	dotDash: [4, 2, 1, 2],
-	dotDotDash: [4, 2, 1, 2, 1, 2],
-};
 
 /** The dashes and gaps of what fills a tab, in points. */
 const LEADERS: Readonly<Record<string, readonly number[]>> = {
@@ -106,44 +92,18 @@ function shownText({ kind, object, text }: Segment): string {
 	return kind === "object" && object?.drawing === undefined ? (object?.text ?? "") : "";
 }
 
-/** Draws the lines under and through a segment's text. */
-function drawDecoration({ canvas }: Pen, segment: Segment, baseline: number): void {
-	const { look, left, width, size } = segment;
-	const thickness = size * THICKNESS * (look.bold ? 1.5 : 1);
-	const lines = (at: number, isDouble: boolean, dashes: readonly number[] = []) => {
-		const middle = baseline + size * at;
-		for (const top of isDouble ? [middle - thickness, middle + thickness] : [middle]) {
-			canvas.line(
-				{ left, top },
-				{ left: left + width, top },
-				{
-					paint: { hex: look.colour.hex },
-					width: thickness,
-					dashes: dashes.map((length) => length * thickness),
-				},
-			);
-		}
-	};
-	if (look.underline.startsWith("wav")) drawWave(canvas, segment, baseline + size * UNDER);
-	else if (look.underline !== "none") {
-		lines(UNDER, look.underline === "double", UNDERLINES[look.underline]);
-	}
-	if (look.strike !== "none") lines(THROUGH, look.strike === "double");
-}
+/** What of a pen draws text alone. */
+type TextPen = Pick<Pen, "canvas" | "write">;
 
-function drawWave(canvas: Surface, { look, left, width, size }: Segment, top: number): void {
-	const step = Math.max(1, size * 0.12);
-	const count = Math.min(2000, Math.ceil(width / step));
-	const points = Array.from({ length: count + 1 }, (_, at) => {
-		const x = Math.min(left + width, left + at * step);
-		return `${x} ${top + (at % 2 === 0 ? 0 : step / 2)}`;
-	});
-	const paint = { hex: look.colour.hex };
-	canvas.path(`M${points.join("L")}`, undefined, { paint, width: size * THICKNESS });
+/** Draws the lines under and through a segment's text. */
+function drawDecoration({ canvas }: TextPen, segment: Segment, baseline: number): void {
+	for (const { path, width, dashes, colour } of textLines(segment, baseline)) {
+		canvas.path(path, undefined, { paint: { hex: colour }, width, dashes });
+	}
 }
 
 /** Draws what fills a tab. */
-function drawLeader({ canvas }: Pen, segment: Segment, baseline: number): void {
+function drawLeader({ canvas }: TextPen, segment: Segment, baseline: number): void {
 	const { look, size, left, width, leader } = segment;
 	const top = leader === "middleDot" ? baseline - size * MIDDLE : baseline;
 	const line = { width: leader === "heavy" ? 1.5 : 0.75, dashes: LEADERS[leader] ?? DOTS };
@@ -151,14 +111,16 @@ function drawLeader({ canvas }: Pen, segment: Segment, baseline: number): void {
 	canvas.line({ left, top }, { left: left + width, top }, { paint, ...line });
 }
 
-function drawSegment(pen: Pen, segment: Segment, baseline: number): void {
+/** Draws the text of a segment, or what fills its tab, on a baseline. */
+export function drawSegment(pen: TextPen, segment: Segment, baseline: number): void {
 	const { look, face, size, shift, left, leader } = segment;
+	const { features, scale } = look;
 	const text = shownText(segment);
 	if (text !== "") {
 		const { hex: colour } = look.colour;
 		const advances = segment.kind === "text" ? { advances: segment.advances } : {};
 		const place = { left, baseline: baseline - shift };
-		pen.write({ text, face, size, colour, ...place, ...advances });
+		pen.write({ text, face, size, colour, features, scale, ...place, ...advances });
 		drawDecoration(pen, segment, baseline - shift);
 	}
 	if (segment.kind === "tab" && leader !== "none") drawLeader(pen, segment, baseline);
@@ -227,14 +189,14 @@ function drawBehind(pen: Pen, box: LineBox): void {
 
 function drawLabel(pen: Pen, label: Label, baseline: number): void {
 	const { text, left, width, look, face, image } = label;
-	const { size } = look;
+	const { size, features, scale } = look;
 	const drawPicture = image && pen.pictureAt(image);
 	if (drawPicture) {
 		drawPicture({ left, top: baseline - size, width, height: size });
 		return;
 	}
 	const { hex: colour } = look.colour;
-	pen.write({ text, face, size, colour, left, baseline });
+	pen.write({ text, face, size, colour, features, scale, left, baseline });
 }
 
 /** Draws the line that marks a change, under what is inserted or through what is deleted. */

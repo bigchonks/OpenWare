@@ -5,6 +5,7 @@ import type { Arguments } from "./command.ts";
 import type { GivenSettings } from "./paragraph-arguments.ts";
 import { OUTLINE_LEVELS, SWITCH_NAMES } from "./paragraph-settings.ts";
 import { FONT_STYLE_NAMES, TEXT_SWITCHES, UNDERLINE_NAMES } from "./text-settings.ts";
+import { LIGATURE_NAMES, NO_SET, NUMBER_FORM_NAMES, NUMBER_SPACING_NAMES } from "./typography.ts";
 import { POINTS_PER_CENTIMETRE } from "./units.ts";
 
 const DECIMALS = 2;
@@ -58,7 +59,24 @@ function describeSpacing(font: Arguments): string[] {
 	];
 }
 
+/** The OpenType features of the Advanced tab. */
+function describeFeatures(font: Arguments): string[] {
+	const { ligatures, numberSpacing, numberForms, stylisticSet: set } = font;
+	const joined = LIGATURE_NAMES.find((each) => each === ligatures);
+	const spaced = NUMBER_SPACING_NAMES.find((each) => each === numberSpacing);
+	const formed = NUMBER_FORM_NAMES.find((each) => each === numberForms);
+	const setName = set === NO_SET ? t("font-dialog.no-set") : `${set ?? ""}`;
+	return [
+		...told(t("font-dialog.ligatures"), joined && t(`font-dialog.ligatures-${joined}`)),
+		...told(t("font-dialog.number-spacing"), spaced && t(`font-dialog.number-spacing-${spaced}`)),
+		...told(t("font-dialog.number-forms"), formed && t(`font-dialog.number-forms-${formed}`)),
+		...told(t("font-dialog.stylistic-set"), setName || undefined),
+		...toldSwitch(t("font-dialog.alternates"), font.contextualAlternates),
+	];
+}
+
 function describeFont(font: Arguments): string[] {
+	const { underlineColour: line } = font;
 	const style = FONT_STYLE_NAMES.find((each) => each === font.style);
 	const underline = UNDERLINE_NAMES.find((each) => each === font.underline);
 	return [
@@ -67,8 +85,13 @@ function describeFont(font: Arguments): string[] {
 		...[inPoints(font.size) ?? []].flat(),
 		...(typeof font.colour === "string" ? [colourName(font.colour)] : []),
 		...told(t("font.underline"), underline && t(`advanced-find.underline-${underline}`)),
+		...told(
+			t("font-dialog.underline-colour"),
+			typeof line === "string" ? colourName(line) : undefined,
+		),
 		...TEXT_SWITCHES.flatMap((name) => toldSwitch(t(`advanced-find.${name}`), font[name])),
 		...describeSpacing(font),
+		...describeFeatures(font),
 	];
 }
 

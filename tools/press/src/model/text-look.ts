@@ -4,6 +4,7 @@ import { brightnessOf, rgbOf } from "./colour-maths.ts";
 import { isOn, type Properties } from "./properties.ts";
 import { readShading, type Shading } from "./shading.ts";
 import type { Theme } from "./theme.ts";
+import { featuresOf, kernedFrom, readTypography, type Typography } from "./typography.ts";
 import { pointsFromTwips } from "./units.ts";
 import { readColour } from "./written-colour.ts";
 import { numberAttribute, type XmlElement } from "./xml.ts";
@@ -13,12 +14,25 @@ export type TextFormat = Omit<PressTextFormat, "language">;
 
 /** How text looks: what the state tells of it, and what else drawing it takes. */
 export interface TextLook extends TextFormat {
+	/** The name of the theme's font that it follows, as text.font takes it, or null for a font of its own. */
+	readonly themeFont: "+Heading" | "+Body" | null;
+	/** The colour of its underline, or null for that of the text. */
+	readonly underlineColour: PressColour | null;
 	readonly hidden: boolean;
 	/** Capital letters in place of small ones, at their size or, for small caps, smaller. */
 	readonly capitals: "none" | "all" | "small";
 	readonly raised: "none" | "superscript" | "subscript";
 	/** Points added between characters. */
 	readonly spacing: number;
+	/** The width of its characters, in per cent of the font's. */
+	readonly scale: number;
+	/** How far it is raised above the line, in points. */
+	readonly position: number;
+	/** The size in points from which it is kerned, or 0 where it is not. */
+	readonly kernedFrom: number;
+	readonly typography: Typography;
+	/** The tags of the OpenType features that it is drawn with, such as "kern liga", or "" for none. */
+	readonly features: string;
 	/** The colour behind it, that of its highlight or else of its shading, or null. */
 	readonly background: string | null;
 	readonly shading: Shading | null;
@@ -54,15 +68,31 @@ export const HIGHLIGHTS: Readonly<Record<string, string>> = {
 /** The font of text that names none, as the format's specification has it. */
 const USUAL_FONT = "Times New Roman";
 
+/** The width of characters as their font has it, and the most it can be made, in per cent. */
+const USUAL_SCALE = 100;
+export const MOST_SCALE = 600;
+
 const AUTOMATIC: PressColour = { hex: "#000000", theme: "Automatic" };
 const AUTOMATIC_ON_DARK: PressColour = { hex: "#FFFFFF", theme: "Automatic" };
 /** The brightness below which white text reads better on a colour than black. */
 const DARK = 0.179;
 
-function fontOf(fonts: XmlElement | undefined, theme: Theme): string {
+function themeFontOf(fonts: XmlElement | undefined): TextLook["themeFont"] {
 	const themed = fonts?.attributes["w:asciiTheme"];
-	if (themed === undefined) return fonts?.attributes["w:ascii"] ?? USUAL_FONT;
-	return themed.startsWith("major") ? theme.fonts.heading : theme.fonts.body;
+	if (themed === undefined) return null;
+	return themed.startsWith("major") ? "+Heading" : "+Body";
+}
+
+function fontOf(fonts: XmlElement | undefined, theme: Theme): string {
+	const themed = themeFontOf(fonts);
+	if (themed === null) return fonts?.attributes["w:ascii"] ?? USUAL_FONT;
+	return themed === "+Heading" ? theme.fonts.heading : theme.fonts.body;
+}
+
+/** The width of characters in per cent, as far as the format lets it go. */
+function scaleOf(properties: Properties): number {
+	const scale = numberAttribute(properties.get("w:w"), "w:val", USUAL_SCALE);
+	return Math.min(MOST_SCALE, Math.max(1, scale));
 }
 
 function strikeOf(properties: Properties): TextLook["strike"] {
@@ -105,20 +135,30 @@ export function readTextLook(
 	const colour = { value: "val", theme: "themeColor" };
 	const shading = readShading(properties.get("w:shd"), theme);
 	const background = highlightOf(properties) ?? shading?.hex ?? null;
-	const size = numberAttribute(properties.get("w:sz"), "w:val", 20) / 2;
+	const written = numberAttribute(properties.get("w:sz"), "w:val", 20) / 2;
+	const size = Math.min(1638, Math.max(1, written));
+	const spacing = pointsFromTwips(numberAttribute(properties.get("w:spacing"), "w:val", 0));
+	const underline = { value: "color", theme: "themeColor" };
 	return {
 		font: fontOf(properties.get("w:rFonts"), theme),
-		size: Math.min(1638, Math.max(1, size)),
+		themeFont: themeFontOf(properties.get("w:rFonts")),
+		size,
 		bold: isOn(properties.get("w:b")),
 		italic: isOn(properties.get("w:i")),
 		underline: properties.get("w:u")?.attributes["w:val"] ?? "none",
+		underlineColour: readColour(properties.get("w:u"), underline, theme) ?? null,
 		strike: strikeOf(properties),
 		colour:
 			readColour(properties.get("w:color"), colour, theme) ?? automaticOn(background ?? behind),
 		hidden: isOn(properties.get("w:vanish")),
 		capitals: capitalsOf(properties),
 		raised: raisedOf(properties),
-		spacing: pointsFromTwips(numberAttribute(properties.get("w:spacing"), "w:val", 0)),
+		spacing,
+		scale: scaleOf(properties),
+		position: numberAttribute(properties.get("w:position"), "w:val", 0) / 2,
+		kernedFrom: kernedFrom(properties),
+		typography: readTypography(properties),
+		features: featuresOf(properties, { size, spacing }),
 		background,
 		shading,
 		border: readBorder(properties.get("w:bdr"), theme),

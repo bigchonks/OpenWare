@@ -8,13 +8,13 @@ import {
 	type GivenBox,
 	LINE_WIDTHS,
 } from "../../../model/box-settings.ts";
+import { ColourField } from "../../../shared/ui/colour-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import { hasInside, type ShownBox } from "../state.ts";
 import { BoxPreview } from "./box-preview.tsx";
-import { ColourField } from "./colour-field.tsx";
 import { LineStyles } from "./line-styles.tsx";
 
 /** How each width is written. */

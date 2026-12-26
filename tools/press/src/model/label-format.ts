@@ -1,7 +1,8 @@
 import { t } from "../text.ts";
-import { optionalFlag, optionalText } from "./arguments.ts";
+import { choice, optionalFlag, optionalText } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
 import { currentDocument } from "./document.ts";
+import { fontName } from "./font-name.ts";
 import { LEAST_SIZE, MOST_SIZE } from "./font-sizes.ts";
 import { faceFor } from "./fonts.ts";
 import { selectedParagraphs } from "./format-paragraphs.ts";
@@ -11,7 +12,6 @@ import { colourElement, colourHex } from "./text-colour.ts";
 import { switchElement, withFont, withSize } from "./text-properties.ts";
 import type { XmlElement } from "./xml.ts";
 
-const LONGEST_FONT_NAME = 255;
 /** The size the preview draws a label at beside no text, in points. */
 const USUAL_SIZE = 12;
 
@@ -21,11 +21,16 @@ export const ALIGNMENTS = ["Left", "Centred", "Right"] as const;
 export type LabelAlignment = (typeof ALIGNMENTS)[number];
 
 /** What a w:lvlJc writes for each alignment. */
-export const WRITTEN_ALIGNMENTS: Readonly<Record<LabelAlignment, string>> = {
+const WRITTEN_ALIGNMENTS: Readonly<Record<LabelAlignment, string>> = {
 	Left: "left",
 	Centred: "center",
 	Right: "right",
 };
+
+/** The alignment that arguments name, or `usual` when it is left out. */
+export function labelAlignment(args: Arguments, usual: LabelAlignment): LabelAlignment {
+	return choice(args, "alignment", { choices: ALIGNMENTS, usual });
+}
 
 /** What Font sets for a bullet or number alone; what is left out follows the text. */
 export interface LabelFormat {
@@ -34,15 +39,6 @@ export interface LabelFormat {
 	readonly size?: number | undefined;
 	readonly bold?: boolean | undefined;
 	readonly italic?: boolean | undefined;
-}
-
-/** The font that arguments name, or undefined when it is left out. Throws when it cannot be a font's name. */
-export function fontName(args: Arguments): string | undefined {
-	const font = optionalText(args, "font")?.trim();
-	if (font === undefined) return undefined;
-	const isName = font !== "" && font.length <= LONGEST_FONT_NAME && !/\p{C}/u.test(font);
-	if (!isName) throw new Error(t("problem.font"));
-	return font;
 }
 
 function sizeArgument({ size }: Arguments): number | undefined {
@@ -111,4 +107,9 @@ export function previewPaper() {
 /** The font that text in a font of that name is drawn with. */
 export function shownFont(font: string): string {
 	return faceFor({ font, bold: false, italic: false }).family;
+}
+
+/** What a level of a list gets of a label's formatting and alignment, over the look it has. */
+export function labelParts(look: XmlElement, format: LabelFormat, alignment: LabelAlignment) {
+	return { look: withLabelFormat(look, format), align: WRITTEN_ALIGNMENTS[alignment] };
 }

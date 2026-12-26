@@ -1,11 +1,13 @@
+import type { PressColour } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import { choice, numberWithin, optionalFlag, optionalText } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
+import { fontName } from "./font-name.ts";
 import { LEAST_SIZE, MOST_SIZE } from "./font-sizes.ts";
 import type { TextFormatting } from "./format-text.ts";
 import { type Properties, withoutProperties, withProperty } from "./properties.ts";
 import { colourElement } from "./text-colour.ts";
-import type { TextLook } from "./text-look.ts";
+import { MOST_SCALE, type TextLook } from "./text-look.ts";
 import {
 	switchElement,
 	withBold,
@@ -16,6 +18,16 @@ import {
 	withStrike,
 } from "./text-properties.ts";
 import type { Theme } from "./theme.ts";
+import {
+	LIGATURE_NAMES,
+	MOST_SETS,
+	NO_SET,
+	NUMBER_FORM_NAMES,
+	NUMBER_SPACING_NAMES,
+	readTypography,
+	type Typography,
+	typographyElements,
+} from "./typography.ts";
 import { element, findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
 /** One setting of the Font dialog, as text is searched for it and as text gets it. */
@@ -59,6 +71,17 @@ const UNDERLINES = {
 export type FontStyle = keyof typeof FONT_STYLES;
 export type UnderlineStyle = keyof typeof UNDERLINES;
 
+/** The font style of text that is bold and italic, or not. */
+export function fontStyleOf({ bold, italic }: Pick<TextLook, "bold" | "italic">): FontStyle {
+	if (bold) return italic ? "Bold Italic" : "Bold";
+	return italic ? "Italic" : "Regular";
+}
+
+/** The name of the underline that w:u writes, or null for one that the dialog does not list. */
+export function underlineName(value: string): UnderlineStyle | null {
+	return UNDERLINE_NAMES.find((name) => UNDERLINES[name] === value) ?? null;
+}
+
 export const FONT_STYLE_NAMES = Object.keys(FONT_STYLES) as readonly FontStyle[];
 export const UNDERLINE_NAMES = Object.keys(UNDERLINES) as readonly UnderlineStyle[];
 
@@ -68,16 +91,14 @@ export const TEXT_SWITCHES = [
 	...(["smallCaps", "allCaps", "hidden"] as const),
 ] as const;
 
-type TextSwitch = (typeof TEXT_SWITCHES)[number];
+export type TextSwitch = (typeof TEXT_SWITCHES)[number];
 
-const MOST_FONT_NAME = 255;
-const MOST_SCALE = 600;
 /** The most points between characters, and up or down from the line. */
-const MOST_DISTANCE = 1584;
-/** How far text is spaced or moved where no number says. */
-const USUAL_SPACING = 1;
-const USUAL_POSITION = 3;
-const USUAL_KERNING = 1;
+export const MOST_DISTANCE = 1584;
+/** How far text is spaced or moved, and from which size it is kerned, where no number says. */
+export const USUAL_SPACING = 1;
+export const USUAL_POSITION = 3;
+export const USUAL_KERNING = 1;
 const TWIPS = 20;
 const HALVES = 2;
 
@@ -140,6 +161,11 @@ const SWITCHES: Readonly<Record<TextSwitch, SwitchSetting>> = {
 	},
 };
 
+/** Whether text that looks so has a setting that is on or off. */
+export function hasSwitch(look: TextLook, name: TextSwitch): boolean {
+	return SWITCHES[name].isOn(look);
+}
+
 function readSwitch(name: TextSwitch): SettingReader {
 	const { isOn, write } = SWITCHES[name];
 	return (args) => {
@@ -159,11 +185,8 @@ function readSwitch(name: TextSwitch): SettingReader {
 // Settings with a value
 
 const readFont: SettingReader = (args, { fonts }) => {
-	const font = optionalText(args, "font")?.trim();
+	const font = fontName(args);
 	if (font === undefined) return undefined;
-	if (font === "" || font.length > MOST_FONT_NAME || /\p{Cc}/u.test(font)) {
-		throw new Error(t("problem.font"));
-	}
 	const themed = new Map([
 		["+Heading", fonts.heading],
 		["+Body", fonts.body],
@@ -200,28 +223,57 @@ const readSize: SettingReader = (args) => {
 	};
 };
 
-const readColour: SettingReader = (args, theme) => {
-	const colour = optionalText(args, "colour");
+/** A colour that an argument names. */
+interface GivenColour {
+	/** The w:color that stands for it. */
+	readonly property: XmlElement;
+	/** Whether text or a line has it, one of its own by how it looks. */
+	isOf(colour: PressColour): boolean;
+}
+
+function colourIn(args: Arguments, name: string, theme: Theme): GivenColour | undefined {
+	const colour = optionalText(args, name);
 	if (colour === undefined) return undefined;
 	const property = colourElement(colour, theme);
 	if (property === undefined) throw new Error(t("problem.colour", { colour }));
 	const isNamed = colour === "Automatic" || property.attributes["w:themeColor"] !== undefined;
 	const hex = `#${property.attributes["w:val"]}`;
+	return { property, isOf: (each) => (isNamed ? each.theme === colour : each.hex === hex) };
+}
+
+const readColour: SettingReader = (args, theme) => {
+	const colour = colourIn(args, "colour", theme);
+	if (colour === undefined) return undefined;
 	return {
-		fits: (look) => (isNamed ? look.colour.theme === colour : look.colour.hex === hex),
-		write: ({ own }) => withProperty(own, property),
+		fits: (look) => colour.isOf(look.colour),
+		write: ({ own }) => withProperty(own, colour.property),
 	};
 };
 
-const readUnderline: SettingReader = (args) => {
+/** The colour of an underline that has none of its own. */
+const TEXT_COLOUR: PressColour = { hex: "#000000", theme: "Automatic" };
+
+/** The attributes that give a w:u the colour of a w:color. */
+function underlineColour({ property: { attributes } }: GivenColour) {
+	const { "w:val": value, ...themed } = attributes;
+	return { "w:color": value, ...themed };
+}
+
+/** The style and the colour of an underline, each of which stays where it is left out. A colour alone underlines text that is not. */
+const readUnderline: SettingReader = (args, theme) => {
 	const name = choice(args, "underline", { choices: UNDERLINE_NAMES, usual: undefined });
-	if (name === undefined) return undefined;
-	const value = UNDERLINES[name];
+	const colour = colourIn(args, "underlineColour", theme);
+	if (name === undefined && colour === undefined) return undefined;
+	const value = name && UNDERLINES[name];
 	return {
-		fits: (look) => look.underline === value,
-		write: ({ own }) => {
-			const before = findChild(own, "w:u")?.attributes ?? {};
-			return withProperty(own, element("w:u", { ...before, "w:val": value }));
+		fits: (look) =>
+			(value === undefined || look.underline === value) &&
+			(colour === undefined || colour.isOf(look.underlineColour ?? TEXT_COLOUR)),
+		write: ({ own, look }) => {
+			const now = look.underline === UNDERLINES["(none)"] ? UNDERLINES.Single : look.underline;
+			const { "w:val": _, ...before } = findChild(own, "w:u")?.attributes ?? {};
+			const colours = colour === undefined ? before : underlineColour(colour);
+			return withProperty(own, element("w:u", { "w:val": value ?? now, ...colours }));
 		},
 	};
 };
@@ -281,13 +333,43 @@ const readKerning: SettingReader = (args) => {
 	return numberSetting("w:kern", { value, usual: 0, isExact: from !== undefined });
 };
 
+// OpenType features
+
+/** The stylistic set that an argument names or numbers. */
+function setIn(args: Arguments): Typography["stylisticSet"] | undefined {
+	const set = args.stylisticSet;
+	if (set === undefined || set === NO_SET) return set;
+	const isKnown = typeof set === "number" && Number.isInteger(set) && set >= 1 && set <= MOST_SETS;
+	if (!isKnown) throw new Error(t("problem.stylistic-set", { most: MOST_SETS }));
+	return set;
+}
+
+const readFeatures: SettingReader = (args) => {
+	const spacings = { choices: NUMBER_SPACING_NAMES, usual: undefined };
+	const given = {
+		ligatures: choice(args, "ligatures", { choices: LIGATURE_NAMES, usual: undefined }),
+		numberSpacing: choice(args, "numberSpacing", spacings),
+		numberForms: choice(args, "numberForms", { choices: NUMBER_FORM_NAMES, usual: undefined }),
+		stylisticSet: setIn(args),
+		contextualAlternates: optionalFlag(args, "contextualAlternates"),
+	};
+	const names = FEATURE_SETTINGS.filter((name) => given[name] !== undefined);
+	if (names.length === 0) return undefined;
+	return {
+		fits: (_, shown) => {
+			const has = readTypography(shown);
+			return names.every((name) => has[name] === given[name]);
+		},
+		write: ({ own }) => typographyElements(given).reduce(withProperty, own),
+	};
+};
+
 const READERS: readonly SettingReader[] = [
 	readFont,
 	readStyle,
 	readSize,
 	readColour,
 	readUnderline,
-	...TEXT_SWITCHES.map(readSwitch),
 	readScale,
 	readShift({
 		name: "spacing",
@@ -304,19 +386,33 @@ const READERS: readonly SettingReader[] = [
 		usualBy: USUAL_POSITION,
 	}),
 	readKerning,
+	readFeatures,
 ];
+
+/** The names of the settings that turn on OpenType features. */
+const FEATURE_SETTINGS = [
+	...(["ligatures", "numberSpacing", "numberForms"] as const),
+	...(["stylisticSet", "contextualAlternates"] as const),
+] as const;
 
 /** The names of the settings that are read. */
 const NAMES: ReadonlySet<string> = new Set([
-	...["font", "style", "size", "colour", "underline", ...TEXT_SWITCHES],
+	...["font", "style", "size", "colour", "underline", "underlineColour", ...TEXT_SWITCHES],
 	...["scale", "spacing", "spacingBy", "position", "positionBy", "kerning", "kerningFrom"],
+	...FEATURE_SETTINGS,
 ]);
 
 /** The settings that arguments of the Font dialog give. Throws for one that is not known, and for a value that a setting cannot have. */
 export function textSettings(args: Arguments, theme: Theme): TextSetting[] {
 	const unknown = Object.keys(args).find((name) => !NAMES.has(name));
 	if (unknown !== undefined) throw new Error(t("problem.no-font-setting", { name: unknown }));
-	return READERS.flatMap((read) => read(args, theme) ?? []);
+	// What is taken away goes first, as it would take what comes in its place with it, such as a subscript for a superscript.
+	const isTurnedOn = (name: TextSwitch) => args[name] === true;
+	const switches = [
+		...TEXT_SWITCHES.filter((name) => !isTurnedOn(name)),
+		...TEXT_SWITCHES.filter(isTurnedOn),
+	];
+	return [...READERS, ...switches.map(readSwitch)].flatMap((read) => read(args, theme) ?? []);
 }
 
 /** Text's own properties with settings one after another. */

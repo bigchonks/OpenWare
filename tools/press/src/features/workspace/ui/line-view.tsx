@@ -5,6 +5,8 @@ import { FALLBACKS } from "../../../model/fonts.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
+import { textLines } from "../../../model/text-lines.ts";
+import { featureSettings } from "../../../shared/feature-settings.ts";
 import { leaderStyle } from "../../../shared/leader-style.ts";
 import { points } from "../../../shared/points.ts";
 import { segmentStyle } from "../../../shared/segment-style.ts";
@@ -18,19 +20,33 @@ function shownText({ kind, object, text }: Segment): string {
 	return kind === "object" ? (object?.text ?? "") : "";
 }
 
+/** How wide a box is before its characters are made wider or narrower, and what does that. The line keeps the room of what shows. */
+function scaledStyle(width: number, scale: number): Record<string, string> {
+	if (scale === 1) return { width: points(width) };
+	return {
+		width: points(width / scale),
+		"margin-inline-end": points(width - width / scale),
+		transform: `scaleX(${scale})`,
+		"transform-origin": "left",
+	};
+}
+
 function SegmentView(props: { segment: Segment }) {
 	const style = () => {
 		const { look, face, size, shift, wordSpacing, letterSpacing, width, gap, leader } =
 			props.segment;
+		const scale = look.scale / 100;
 		return {
 			...segmentStyle(look, face, FALLBACKS),
 			...leaderStyle(leader),
-			width: points(width),
+			...scaledStyle(width, scale),
 			"margin-inline-start": points(gap),
 			top: points(-shift),
 			"font-size": points(size),
-			"letter-spacing": points(look.spacing + letterSpacing),
-			"word-spacing": points(wordSpacing),
+			"font-feature-settings": featureSettings(look.features),
+			"letter-spacing": points((look.spacing + letterSpacing) / scale),
+			"word-spacing": points(wordSpacing / scale),
+			"text-decoration": "none",
 		};
 	};
 	return (
@@ -68,6 +84,10 @@ function LabelView(props: { label: Label }) {
 			...segmentStyle(look, face, FALLBACKS),
 			left: points(left),
 			"font-size": points(look.size),
+			"font-feature-settings": featureSettings(look.features),
+			"letter-spacing": points((look.spacing * 100) / look.scale),
+			transform: look.scale === 100 ? undefined : `scaleX(${look.scale / 100})`,
+			"transform-origin": "left",
 		};
 	};
 	return (
@@ -97,6 +117,22 @@ function TextBoxes(props: { line: PlacedLine["box"]["line"] }) {
 			}}
 		</Index>
 	);
+}
+
+/** The lines under and through a piece of the text of a line, as a PDF has them. */
+function TextLines(props: { segment: Segment; line: PlacedLine["box"]["line"] }) {
+	const area = () => ({
+		...{ left: props.segment.left, top: 0 },
+		...{ width: props.segment.width, height: props.line.height },
+	});
+	const strokes = () => textLines(props.segment, props.line.baseline - props.segment.shift);
+	return <BorderLines area={area()} strokes={strokes()} />;
+}
+
+/** Whether a segment has lines under or through its text. */
+function isLined(segment: Segment): boolean {
+	const { underline, strike } = segment.look;
+	return (underline !== "none" || strike !== "none") && shownText(segment) !== "";
 }
 
 /** A line of text in its place on the page. */
@@ -145,6 +181,9 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 				<span class="line-view__strut" style={{ height: points(line().baseline) }} />
 				<Index each={line().segments}>{(segment) => <SegmentView segment={segment()} />}</Index>
 			</span>
+			<Index each={line().segments.filter(isLined)}>
+				{(segment) => <TextLines segment={segment()} line={line()} />}
+			</Index>
 			{props.layer(() => props.placed)}
 		</div>
 	);

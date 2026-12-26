@@ -11,11 +11,20 @@ const PARAGRAPH_ORDER =
 		" ",
 	);
 
-/** The order the schema gives the children of w:rPr. */
-const TEXT_ORDER =
-	"ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath".split(
+/** The formatting of text that Word 2010 added, in its order. */
+const WORD_2010_ORDER =
+	"w14:glow w14:shadow w14:reflection w14:textOutline w14:textFill w14:scene3d w14:props3d w14:ligatures w14:numForm w14:numSpacing w14:stylisticSets w14:cntxtAlts".split(
 		" ",
 	);
+
+/** The order the schema gives the children of w:rPr, those that Word 2010 added after the others. */
+const TEXT_ORDER = [
+	..."ins del moveFrom moveTo rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath".split(
+		" ",
+	),
+	...WORD_2010_ORDER,
+	"rPrChange",
+];
 
 /** The order the schema gives the children of w:sectPr. */
 const SECTION_ORDER =
@@ -128,7 +137,7 @@ export function toggled(paragraph: Properties, character: Properties): Propertie
 /** An element that holds properties, such as a w:pPr, with `property` in place of the one of its name, where the schema has it. */
 export function withProperty(holder: XmlElement, property: XmlElement): XmlElement {
 	const order = ORDERS[holder.name] ?? PARAGRAPH_ORDER;
-	/** What the order does not name, such as w14:glow and w:rPrChange, comes last. */
+	/** What the order does not name comes last. */
 	const place = (each: XmlElement) => {
 		const at = order.indexOf(each.name.replace(/^[wm]:/, ""));
 		return at < 0 ? order.length : at;

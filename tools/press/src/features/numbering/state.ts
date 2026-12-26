@@ -6,12 +6,11 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { changeListFormat } from "../../model/format-lists.ts";
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import {
-	ALIGNMENTS,
 	type LabelAlignment,
 	type LabelFormat,
+	labelAlignment,
 	labelFormat,
-	WRITTEN_ALIGNMENTS,
-	withLabelFormat,
+	labelParts,
 } from "../../model/label-format.ts";
 import { ListChoices, NO_LIST } from "../../model/list-choices.ts";
 import { commonKey, selectedLevels, usedLevels } from "../../model/list-levels.ts";
@@ -88,7 +87,7 @@ function numberSettings(args: Arguments): NumberSettings {
 	return {
 		numberStyle: choice(args, "numberStyle", { choices: NUMBER_STYLES, usual: numberStyle }),
 		format: formatArgument(args),
-		alignment: choice(args, "alignment", { choices: ALIGNMENTS, usual: alignment }),
+		alignment: labelAlignment(args, alignment),
 		font: labelFormat(args, "font"),
 	};
 }
@@ -100,8 +99,7 @@ function defineNumber(settings: NumberSettings): void {
 	const parts = {
 		style: numberStyle,
 		text: format,
-		align: WRITTEN_ALIGNMENTS[alignment],
-		look: withLabelFormat(element("w:rPr"), font),
+		...labelParts(element("w:rPr"), font, alignment),
 	};
 	changeListFormat(command, ownNumberFormat(parts));
 	choices.noteChosen();

@@ -13,12 +13,14 @@ import {
 } from "lucide-solid";
 import { createMemo, type JSX } from "solid-js";
 import { runCommand } from "../../../model/command-actions.ts";
+import { showFontSamples } from "../../../model/font-choices.ts";
 import { FONT_SIZES } from "../../../model/font-sizes.ts";
+import type { MenuAction } from "../../../model/menu-action.ts";
 import { ComboBox } from "../../../shared/ui/combo-box.tsx";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { MenuButton } from "../../../shared/ui/menu-button.tsx";
 import { t } from "../../../text.ts";
-import { type FontState, fontActions, fontGroups, setSizeBox, showFontSamples } from "../state.ts";
+import { type FontState, fontActions, fontGroups, setSizeBox } from "../state.ts";
 import "./font-toolbar.css";
 
 /** The number typed into the Font Size box, with a point or a comma. */
@@ -34,6 +36,8 @@ const SIZE_GROUPS = [
 export function FontToolbar(props: {
 	session: HeadlessSession;
 	state: FontState;
+	/** The menu of the arrow beside Underline. */
+	underlines: MenuAction;
 	/** What stands before Font Colour. */
 	children: JSX.Element;
 }) {
@@ -66,7 +70,15 @@ export function FontToolbar(props: {
 			<IconButton name={t("font.decrease")} action={actions().decrease} icon={AArrowDown} />
 			<IconButton name={t("font.bold")} action={actions().bold} icon={Bold} />
 			<IconButton name={t("font.italic")} action={actions().italic} icon={Italic} />
-			<IconButton name={t("font.underline")} action={actions().underline} icon={Underline} />
+			<span class="font-toolbar__pair">
+				<IconButton name={t("font.underline")} action={actions().underline} icon={Underline} />
+				<MenuButton
+					label={t("font.choose-underline")}
+					actions={props.underlines.submenu ?? []}
+					disabled={props.underlines.disabled}
+					isArrow={true}
+				/>
+			</span>
 			<IconButton
 				name={t("font.strikethrough")}
 				action={actions().strikethrough}
@@ -75,7 +87,7 @@ export function FontToolbar(props: {
 			<IconButton name={t("font.subscript")} action={actions().subscript} icon={Subscript} />
 			<IconButton name={t("font.superscript")} action={actions().superscript} icon={Superscript} />
 			{props.children}
-			<span class="font-toolbar__colour">
+			<span class="font-toolbar__pair">
 				<IconButton name={t("font.colour")} action={actions().lastColour} icon={Baseline} />
 				<MenuButton
 					label={t("font.choose-colour")}

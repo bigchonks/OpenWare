@@ -1,4 +1,5 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import type { Arguments } from "./command.ts";
 import type { MenuAction } from "./menu-action.ts";
 
 /** What the interface shows of the session's state for the commands of its menus and toolbars. */
@@ -15,6 +16,21 @@ export async function runCommand(
 	args?: Readonly<Record<string, unknown>>,
 ): Promise<void> {
 	await session.run(command, args).catch(() => undefined);
+}
+
+/** Runs a command of a dialog, and closes that. On a problem it stays open and shows it. */
+export async function acceptDialog(
+	session: HeadlessSession,
+	command: string,
+	args: Arguments,
+	close: () => void,
+): Promise<void> {
+	try {
+		await session.run(command, args);
+		close();
+	} catch {
+		// The dialog shows the problem that the session's state now holds.
+	}
 }
 
 /** Makes actions that run commands, as the session's state has them now. */

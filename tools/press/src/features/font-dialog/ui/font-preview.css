@@ -1,0 +1,9 @@
+.font-preview {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 6rem;
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}

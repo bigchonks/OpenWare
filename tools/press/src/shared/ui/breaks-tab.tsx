@@ -1,9 +1,8 @@
-import { For } from "solid-js";
 import type { Arguments } from "../../model/command.ts";
 import { type ShownSettings, TIGHT_WRAPS } from "../../model/paragraph-settings.ts";
 import { t } from "../../text.ts";
 import { ListSetting } from "./list-setting.tsx";
-import { TickBox } from "./tick-box.tsx";
+import { TickBoxes } from "./tick-boxes.tsx";
 
 interface TabProps {
 	readonly settings: ShownSettings;
@@ -20,35 +19,19 @@ const PAGINATION = [
 ] as const;
 const EXCEPTIONS = ["suppressLineNumbers", "dontHyphenate"] as const;
 
-/** Settings that are on or off, under a heading. */
-function Switches(
-	props: TabProps & {
-		readonly heading: string;
-		readonly names: readonly ((typeof PAGINATION)[number] | (typeof EXCEPTIONS)[number])[];
-	},
-) {
-	return (
-		<fieldset>
-			<legend>{props.heading}</legend>
-			<For each={props.names}>
-				{(name) => (
-					<TickBox
-						label={t(`paragraph.${name}`)}
-						checked={props.settings[name]}
-						onChange={(checked) => props.onChange({ [name]: checked })}
-					/>
-				)}
-			</For>
-		</fieldset>
-	);
-}
+type Switch = (typeof PAGINATION)[number] | (typeof EXCEPTIONS)[number];
 
 /** The Line and Page Breaks tab of the Paragraph dialog. */
 export function BreaksTab(props: TabProps) {
+	const switches = {
+		labelOf: (name: Switch) => t(`paragraph.${name}`),
+		isOn: (name: Switch) => props.settings[name],
+		onChange: (changed: Arguments) => props.onChange(changed),
+	};
 	return (
 		<>
-			<Switches {...props} heading={t("paragraph.pagination")} names={PAGINATION} />
-			<Switches {...props} heading={t("paragraph.exceptions")} names={EXCEPTIONS} />
+			<TickBoxes {...switches} heading={t("paragraph.pagination")} names={PAGINATION} />
+			<TickBoxes {...switches} heading={t("paragraph.exceptions")} names={EXCEPTIONS} />
 			<fieldset>
 				<legend>{t("paragraph.text-box")}</legend>
 				<ListSetting

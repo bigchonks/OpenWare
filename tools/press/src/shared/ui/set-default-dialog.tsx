@@ -1,14 +1,16 @@
 import { createSignal } from "solid-js";
-import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
-import { SettingDialog } from "../../../shared/ui/setting-dialog.tsx";
-import { t } from "../../../text.ts";
-import { defaultQuestion, SCOPES, type Scope } from "../state.ts";
+import { SCOPES, type Scope } from "../../model/default-command.ts";
+import { t } from "../../text.ts";
+import { RadioChoices } from "./radio-choices.tsx";
+import { SettingDialog } from "./setting-dialog.tsx";
 
 const [USUAL_SCOPE] = SCOPES;
 
-/** Asks which documents take the Paragraph dialog's settings as their default. */
+/** Asks which documents take the settings of a dialog as their default. */
 export function SetDefaultDialog(props: {
 	open: boolean;
+	title: string;
+	question: string;
 	onAccept: (scope: Scope) => void;
 	onClose: () => void;
 }) {
@@ -20,13 +22,13 @@ export function SetDefaultDialog(props: {
 	return (
 		<SettingDialog
 			open={props.open}
-			title={t("paragraph.default-title")}
+			title={props.title}
 			onOpen={onOpen}
 			onAccept={() => props.onAccept(scope())}
 			onClose={props.onClose}
 		>
 			<RadioChoices
-				label={defaultQuestion()}
+				label={props.question}
 				hasHeading={true}
 				choices={SCOPES.map((each) => [each, t(`paragraph.default-${each}`)] as const)}
 				chosen={scope()}

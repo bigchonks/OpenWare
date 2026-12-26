@@ -1,0 +1,69 @@
+/* Wide enough for the five fields of a row on the Advanced tab, so that OK shows without scrolling. */
+.define-dialog:has(.font-dialog) {
+	inline-size: min(46rem, 100%);
+}
+
+.font-dialog,
+.font-dialog__panel,
+.font-dialog__tab {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.font-dialog__row {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	align-items: end;
+	gap: var(--openware-space-2) var(--openware-space-3);
+}
+
+.font-dialog__group {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+	align-items: end;
+	gap: var(--openware-space-2) var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.font-dialog__group--narrow {
+	grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+}
+
+.font-dialog__pair,
+.font-dialog__wide {
+	grid-column: span 2;
+	min-inline-size: 0;
+}
+
+/* A setting with the number that goes with it. */
+.font-dialog__pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-3);
+}
+
+.font-dialog :is(.field, select) {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.font-dialog__group legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.font-dialog__group label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.font-dialog [type="checkbox"] {
+	margin: 0;
+}

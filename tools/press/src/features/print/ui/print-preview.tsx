@@ -4,8 +4,8 @@ import { type ChosenLayout, chosenSheets, layOutChosen } from "../../../model/ch
 import type { PageSettings } from "../../../model/pdf-settings.ts";
 import { type SketchedSheet, sketchSheet } from "../../../model/sketch-sheet.ts";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
+import { SheetMarks } from "../../../shared/ui/sheet-marks.tsx";
 import { t } from "../../../text.ts";
-import { SheetMarks } from "./sheet-marks.tsx";
 import "./print-preview.css";
 
 /** The sheets that settings print, or none while the page numbers typed so far name no pages. */

@@ -1,5 +1,5 @@
 import type { Drawing } from "./drawing.ts";
-import { advanceIn, type FontFace, faceFor } from "./fonts.ts";
+import { type Cluster, clustersOf, type FontFace, faceFor } from "./fonts.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { PictureBullet } from "./numbering.ts";
 import type { TabStop } from "./paragraph-tabs.ts";
@@ -144,8 +144,7 @@ const SMALL_CAPITAL_SIZE = 0.8;
 const LEAST_TAB = 1;
 
 const OPTIONAL_HYPHEN = "\u00AD";
-/** The characters that take no room: they only tell where a line may end, or how those beside them join. */
-const TAKES_NO_ROOM = /^\p{Default_Ignorable_Code_Point}$/u;
+
 /** What an optional hyphen shows as among formatting marks. */
 const HYPHEN_MARK = "¬";
 /** The tabs, breaks and objects, each a part of its own. */
@@ -172,21 +171,30 @@ function capital(text: string): string {
 		.join("");
 }
 
-function advancesOf(text: string, face: FontFace, size: number, spacing: number): number[] {
-	return [...text].flatMap((character) => {
-		const width = TAKES_NO_ROOM.test(character) ? 0 : advanceIn(face, character) * size + spacing;
-		return character.length === 1 ? [width] : [width, 0];
-	});
+/** How far the pen moves on for each UTF-16 unit of a cluster, whose characters share its width, on type that is `across` wide. */
+function clusterAdvances({ text, advance }: Cluster, across: number, spacing: number): number[] {
+	const characters = [...text];
+	const width = advance === 0 ? 0 : (advance * across) / characters.length + spacing;
+	return characters.flatMap((each) => (each.length === 1 ? [width] : [width, 0]));
+}
+
+/** How far the pen moves on for each UTF-16 unit of text of a look, drawn at a size. */
+function advancesOf(text: string, look: TextLook, size = look.size): number[] {
+	const across = (size * look.scale) / 100;
+	return clustersOf(text, faceFor(look), look.features).flatMap((cluster) =>
+		clusterAdvances(cluster, across, look.spacing),
+	);
 }
 
 function sum(values: readonly number[]): number {
 	return values.reduce((total, value) => total + value, 0);
 }
 
-/** The size of a look's text, and how far it is raised above the baseline. */
-function placing({ size, raised }: TextLook): { size: number; shift: number } {
-	if (raised === "none") return { size, shift: 0 };
-	return { size: size * RAISED_SIZE, shift: size * (raised === "superscript" ? 0.35 : -0.14) };
+/** The size of a look's text, before small capitals are drawn smaller, and how far it is raised above the baseline. */
+export function placing({ size, raised, position }: TextLook): { size: number; shift: number } {
+	if (raised === "none") return { size, shift: position };
+	const shift = size * (raised === "superscript" ? 0.35 : -0.14);
+	return { size: size * RAISED_SIZE, shift: shift + position };
 }
 
 function textToken(look: TextLook, start: number, text: string, small = false): Token {
@@ -194,7 +202,7 @@ function textToken(look: TextLook, start: number, text: string, small = false): 
 	const { size: whole, shift } = placing(look);
 	const size = small ? whole * SMALL_CAPITAL_SIZE : whole;
 	const shown = small || look.capitals === "all" ? capital(text) : text;
-	const advances = advancesOf(shown, face, size, look.spacing);
+	const advances = advancesOf(shown, look, size);
 	const isSpace = /^[ \u3000]/.test(text);
 	return {
 		...{ start, text: shown, advances, kind: "text", look, face, size, shift, isSpace },
@@ -333,8 +341,11 @@ interface Extent {
 function extentOf(token: Pick<Token, "face" | "look" | "object">): Extent {
 	if (token.object?.drawing !== undefined) return { above: token.object.height, below: 0 };
 	const { ascent, descent, gap } = token.face;
-	const { size } = token.look;
-	return { above: (ascent + gap / 2) * size, below: (descent + gap / 2) * size };
+	const { size, position } = token.look;
+	return {
+		above: (ascent + gap / 2) * size + position,
+		below: (descent + gap / 2) * size - position,
+	};
 }
 
 function measureHeight(extents: readonly Extent[], look: ParagraphData["look"]) {
@@ -696,10 +707,29 @@ function addSegment(segments: Segment[], added: Segment): void {
 	};
 }
 
+/** Text of one look and without tabs or breaks on a line of its own. */
+export function textLine(
+	text: string,
+	look: TextLook,
+): Pick<Line, "width" | "height" | "baseline" | "segments"> {
+	const parts = [...text.matchAll(PARTS)].map(({ 0: part, index }) => ({ part, index }));
+	const tokens = parts.flatMap(({ part, index }) =>
+		part.startsWith(" ") ? [textToken(look, index, part)] : wordTokens(look, index, part),
+	);
+	const segments: Segment[] = [];
+	let width = 0;
+	for (const token of tokens) {
+		addSegment(segments, { ...token, left: width, gap: 0 });
+		width += token.width;
+	}
+	const { above, below } = extentOf({ face: faceFor(look), look, object: undefined });
+	return { width, height: above + below, baseline: above, segments };
+}
+
 /** How wide a paragraph's label is. */
 function labelWidth({ text, picture }: LabelSource, look: TextLook): number {
 	if (picture !== undefined) return picture.ratio * look.size;
-	return sum(advancesOf(text, faceFor(look), look.size, look.spacing));
+	return sum(advancesOf(text, look));
 }
 
 /** Where the text starts after a label that ends at `after`. A tab goes to the first stop, which the left indent of a hanging line is too. */
@@ -710,8 +740,7 @@ function textAfterLabel(
 ): number {
 	if (suffix === "nothing") return after;
 	if (suffix === "space") {
-		const { label } = data;
-		return after + sum(advancesOf(" ", faceFor(label), label.size, label.spacing));
+		return after + sum(advancesOf(" ", data.label));
 	}
 	const { tabs, indent } = data.look;
 	const own = tabs.find((tab) => tab.position > after && tab.kind !== "bar")?.position;

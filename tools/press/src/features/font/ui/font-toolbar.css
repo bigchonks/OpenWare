@@ -5,6 +5,6 @@
 }
 
 /* Font Colour and its arrow are one control with two parts. */
-.font-toolbar__colour {
+.font-toolbar__pair {
 	display: inline-flex;
 }

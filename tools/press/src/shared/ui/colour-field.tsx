@@ -1,10 +1,10 @@
 import { createSignal, createUniqueId } from "solid-js";
-import { type AUTOMATIC, NO_COLOUR } from "../../../model/box-elements.ts";
-import { colourLabel, moreColours, pickerColours } from "../../../model/colour-picker.ts";
-import { currentDocument } from "../../../model/document.ts";
-import type { MenuAction } from "../../../model/menu-action.ts";
-import { colourHex } from "../../../model/text-colour.ts";
-import { MenuList } from "../../../shared/ui/menu-list.tsx";
+import { type AUTOMATIC, NO_COLOUR } from "../../model/box-elements.ts";
+import { colourLabel, moreColours, pickerColours } from "../../model/colour-picker.ts";
+import { currentDocument } from "../../model/document.ts";
+import type { MenuAction } from "../../model/menu-action.ts";
+import { colourHex } from "../../model/text-colour.ts";
+import { MenuList } from "./menu-list.tsx";
 import "./colour-field.css";
 
 /** A button of the dialog that shows a colour and opens the colour picker for another. */

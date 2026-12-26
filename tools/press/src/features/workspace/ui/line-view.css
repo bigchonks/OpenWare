@@ -1,5 +1,5 @@
-/* The places in a line are worked out from the widths of its characters, so the browser may not
-   change them by kerning or ligatures. */
+/* The places in a line are worked out from the widths of its characters, so the browser may only
+   kern and join those that the layout does, which each piece of text has as its features. */
 .line-view {
 	position: absolute;
 	inline-size: 0;

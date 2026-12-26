@@ -1,3 +1,4 @@
+import { WORD_2010 } from "./with-ignorable.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** The number styles of Define New Number Format in its order, and what w:numFmt writes for each. */
@@ -25,7 +26,6 @@ export const NUMBER_STYLES = Object.keys(WRITTEN_STYLES) as NumberStyle[];
 export const USUAL_NUMBER_STYLE: NumberStyle = "1, 2, 3, …";
 
 const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
-const WORD_2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
 
 /** The format of a list's level that a number style stands for. */
 export function writtenFormat(style: NumberStyle): string {

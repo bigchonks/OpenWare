@@ -1,25 +1,56 @@
 import type { HeadlessPlatform } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
+import type { Arguments } from "./command.ts";
 import { setProblem } from "./document.ts";
 import { newDocumentPackage } from "./new-document.ts";
-import { withNormalSettings } from "./normal-style.ts";
-import { openDocument } from "./open-document.ts";
+import { withNormalFont, withNormalSettings } from "./normal-style.ts";
+import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
-import { type GivenSettings, givenSettings } from "./paragraph-arguments.ts";
+import { givenSettings } from "./paragraph-arguments.ts";
+import { textSettings } from "./text-settings.ts";
 
-/** Where the paragraph settings of new documents are in the tool's scratch storage. */
-const PATH = "new-documents/paragraph.json";
+/** One part of the look that this device keeps for new documents. */
+interface KeptLook {
+	/** Where its settings are in the tool's scratch storage. */
+	readonly path: string;
+	/** The settings that a kept file holds. Throws for any that are none. */
+	read(kept: Arguments): Arguments;
+	/** A document's package with the settings in Normal. */
+	give(document: OpenDocument, settings: Arguments): OfficePackage;
+}
+
+const PARAGRAPH: KeptLook = {
+	path: "new-documents/paragraph.json",
+	read: (kept) => ({ ...givenSettings(kept, { lineSpacing: null, mirrorIndents: null }) }),
+	give: withNormalSettings,
+};
+
+const FONT: KeptLook = {
+	path: "new-documents/font.json",
+	read(kept) {
+		textSettings(kept, openDocument(newDocumentPackage()).looks.theme);
+		return kept;
+	},
+	give: withNormalFont,
+};
+
+const LOOKS = [PARAGRAPH, FONT];
 
 /** The scratch storage of this device, or undefined for a session that keeps nothing. */
 let scratch: HeadlessPlatform["scratch"] | undefined;
-/** The paragraph settings that new documents have in Normal, where they are not the usual ones. */
-let settings: GivenSettings = {};
+/** The settings that new documents have in Normal, where they are not the usual ones. */
+let settings: ReadonlyMap<KeptLook, Arguments> = new Map();
 
-/** The settings that a kept file holds. Throws when it holds none. */
-function readSettings(data: ArrayBuffer): GivenSettings {
-	const kept: unknown = JSON.parse(new TextDecoder().decode(data));
-	if (typeof kept !== "object" || kept === null) throw new Error("The file holds no settings");
-	return givenSettings({ ...kept }, { lineSpacing: null, mirrorIndents: null });
+/** The settings that this device keeps for a part of the look: none where they cannot be read. */
+async function readKept({ path, read }: KeptLook): Promise<Arguments> {
+	try {
+		const data = await scratch?.read(path);
+		if (!data) return {};
+		const kept: unknown = JSON.parse(new TextDecoder().decode(data));
+		return typeof kept === "object" && kept !== null ? read({ ...kept }) : {};
+	} catch {
+		return {};
+	}
 }
 
 /** Takes up what this device keeps for new documents, or the usual look where that is nothing or cannot be read. */
@@ -27,25 +58,30 @@ export async function loadNewDocumentDefaults(
 	platform: HeadlessPlatform | undefined,
 ): Promise<void> {
 	scratch = platform?.scratch;
-	settings = {};
-	try {
-		const data = await scratch?.read(PATH);
-		if (data) settings = readSettings(data);
-	} catch {
-		settings = {};
-	}
+	const kept = LOOKS.map(async (look) => [look, await readKept(look)] as const);
+	settings = new Map(await Promise.all(kept));
+}
+
+async function keep(look: KeptLook, chosen: Arguments): Promise<void> {
+	settings = new Map([...settings, [look, chosen]]);
+	const data = new TextEncoder().encode(JSON.stringify(chosen));
+	await scratch?.write(look.path, data).catch(() => setProblem(t("problem.default-not-kept")));
 }
 
 /** Has new documents start with paragraph settings in Normal, on this device from now on. */
-export async function keepParagraphDefault(chosen: GivenSettings): Promise<void> {
-	settings = chosen;
-	const data = new TextEncoder().encode(JSON.stringify(chosen));
-	await scratch?.write(PATH, data).catch(() => setProblem(t("problem.default-not-kept")));
+export function keepParagraphDefault(chosen: Arguments): Promise<void> {
+	return keep(PARAGRAPH, chosen);
+}
+
+/** Has new documents start with settings of the Font dialog in Normal, on this device from now on. */
+export function keepFontDefault(chosen: Arguments): Promise<void> {
+	return keep(FONT, chosen);
 }
 
 /** The package of a new document with the look that this device keeps for them. */
 export function startedPackage(): OfficePackage {
-	const pack = newDocumentPackage();
-	if (Object.keys(settings).length === 0) return pack;
-	return withNormalSettings(openDocument(pack), settings);
+	return LOOKS.reduce((pack, look) => {
+		const chosen = settings.get(look) ?? {};
+		return Object.keys(chosen).length === 0 ? pack : look.give(openDocument(pack), chosen);
+	}, newDocumentPackage());
 }

@@ -11,7 +11,7 @@ import {
 	setTextMatrix,
 } from "pdf-lib";
 import { rgbOf } from "./colour-maths.ts";
-import { advanceIn, type FontFace } from "./fonts.ts";
+import { advanceIn, clustersOf, type FontFace, type ShapedGlyph } from "./fonts.ts";
 import type { Canvas, LineLook } from "./pdf-canvas.ts";
 import type { PdfFonts } from "./pdf-fonts.ts";
 
@@ -25,6 +25,10 @@ export interface PlainText {
 	readonly baseline: number;
 	/** How far the pen moves on for each of its UTF-16 units, or undefined for the widths of the font. */
 	readonly advances?: readonly number[];
+	/** The tags of the OpenType features that shape it, or none. */
+	readonly features?: string;
+	/** The width of its characters in per cent of the font's, 100 where it is left out. */
+	readonly scale?: number;
 }
 
 /** The characters that only tell how others are drawn or where lines end. */
@@ -47,25 +51,38 @@ export function textWidth(text: string, face: FontFace, size: number): number {
 	return [...text].reduce((total, character) => total + advanceIn(face, character) * size, 0);
 }
 
-/** A character of a text at its place on the baseline. */
+/** A character of a text at its place on the baseline, or several that are drawn as one, such as a ligature. */
 export interface PlacedCharacter {
 	readonly character: string;
 	readonly left: number;
 	/** How far the pen moves on after it. */
 	readonly advance: number;
+	/** What draws it where OpenType features shape the text. */
+	readonly shaped: ShapedGlyph | undefined;
+}
+
+/** The size of a text across its line, where its characters are wider or narrower than the font's. */
+function sizeAcross({ size, scale = 100 }: PlainText): number {
+	return (size * scale) / 100;
 }
 
 /** The characters of a text that are drawn, each at the place that its layout gives it. */
 export function placedCharacters(drawn: PlainText): PlacedCharacter[] {
-	const { text, face, size, advances } = drawn;
+	const { text, face, advances } = drawn;
 	const placed: PlacedCharacter[] = [];
 	let { left } = drawn;
 	let at = 0;
-	for (const character of text) {
-		const advance = advances?.[at] ?? advanceIn(face, character) * size;
-		if (!UNSEEN.test(character)) placed.push({ character, left, advance });
+	for (const { text: character, advance: width, shaped } of clustersOf(
+		text,
+		face,
+		drawn.features,
+	)) {
+		const end = at + character.length;
+		const given = advances?.slice(at, end).reduce((total, each) => total + each, 0);
+		const advance = given ?? width * sizeAcross(drawn);
+		if (!UNSEEN.test(character)) placed.push({ character, left, advance, shaped });
 		left += advance;
-		at += character.length;
+		at = end;
 	}
 	return placed;
 }
@@ -102,9 +119,10 @@ class TextWriter {
 	}
 
 	private add(placed: PlacedCharacter): void {
-		const { character, left } = placed;
-		const { face, size } = this.drawn;
-		const glyph = this.fonts.glyph(face, character);
+		const { character, left, shaped } = placed;
+		const { face } = this.drawn;
+		const across = sizeAcross(this.drawn);
+		const glyph = shaped ? this.fonts.shaped(face, shaped) : this.fonts.glyph(face, character);
 		if (glyph === undefined) {
 			this.flush();
 			this.missing(placed);
@@ -112,13 +130,13 @@ class TextWriter {
 		}
 		if (this.run?.font !== glyph.font) this.flush();
 		const run = this.run ?? { font: glyph.font, left, parts: [], pen: left };
-		const gap = ((left - run.pen) / size) * 1000;
+		const gap = ((left - run.pen) / across) * 1000;
 		if (Math.abs(gap) > NEAR) {
 			run.parts.push((-gap).toFixed(2));
 			run.pen = left;
 		}
 		run.parts.push(`<${glyph.code}>`);
-		run.pen += glyph.advance * size;
+		run.pen += glyph.advance * across;
 		this.run = run;
 	}
 
@@ -136,11 +154,11 @@ class TextWriter {
 		const { run } = this;
 		this.run = undefined;
 		if (run === undefined) return;
-		const { size, baseline } = this.drawn;
+		const { size, baseline, scale = 100 } = this.drawn;
 		this.canvas.push(
 			beginText(),
 			setFontAndSize(this.canvas.nameOf("Font", run.font), size),
-			setTextMatrix(1, 0, 0, -1, run.left, baseline),
+			setTextMatrix(scale / 100, 0, 0, -1, run.left, baseline),
 			PDFOperator.of(PDFOperatorNames.ShowTextAdjusted, [`[${run.parts.join("")}]`]),
 			endText(),
 		);

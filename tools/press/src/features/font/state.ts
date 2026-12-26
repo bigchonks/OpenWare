@@ -1,19 +1,19 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { FONT_FAMILIES, loadFont } from "@openware/typesetting";
 import { createSignal } from "solid-js";
-import { optionalFlag, optionalText } from "../../model/arguments.ts";
+import { optionalText } from "../../model/arguments.ts";
 import { changeParagraphs, type ParagraphChange } from "../../model/change-paragraphs.ts";
 import { moreColours, pickerColours } from "../../model/colour-picker.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, selection } from "../../model/document.ts";
+import { allFontChoices, type FontChoice, fontChoice } from "../../model/font-choices.ts";
+import { fontName } from "../../model/font-name.ts";
 import { LEAST_SIZE, largerSize, MOST_SIZE, smallerSize } from "../../model/font-sizes.ts";
 import {
 	formatChanges,
 	formatSelection,
 	formatTyping,
 	hasNoTextToFormat,
-	isAllText,
 	isTextLocked,
 	shownLooks,
 	type TextFormatting,
@@ -25,7 +25,6 @@ import { withOnly, withProperty } from "../../model/properties.ts";
 import { isEmpty, type Selection } from "../../model/selection.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { colourElement, colourHex } from "../../model/text-colour.ts";
-import type { TextLook } from "../../model/text-look.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
 import {
 	clearedText,
@@ -38,6 +37,7 @@ import {
 	withStrike,
 	withUnderline,
 } from "../../model/text-properties.ts";
+import { toggleCommand } from "../../model/toggle-command.ts";
 import { childElements, findChild, withChildren, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
@@ -45,7 +45,6 @@ import { t } from "../../text.ts";
 const FIRST_COLOUR = "#FF0000";
 /** The fonts that Recently Used lists at most. */
 const MOST_RECENT = 5;
-const LONGEST_FONT_NAME = 255;
 
 const [lastColour, setLastColour] = createSignal(FIRST_COLOUR);
 const [recentFonts, setRecentFonts] = createSignal<readonly string[]>([]);
@@ -54,28 +53,6 @@ const [recentFonts, setRecentFonts] = createSignal<readonly string[]>([]);
 export function startFontChoices(): void {
 	setLastColour(FIRST_COLOUR);
 	setRecentFonts([]);
-}
-
-/** A formatting that is on or off. */
-interface Toggle {
-	name(): string;
-	isOn(look: TextLook): boolean;
-	change(formatting: TextFormatting, on: boolean): XmlElement;
-}
-
-/** The command that switches a formatting: the way `on` says, or on unless all the text has it. */
-function toggleCommand({ name, isOn, change }: Toggle): Command {
-	return {
-		run(args) {
-			const on = optionalFlag(args, "on") ?? !isAllText(isOn);
-			formatSelection(name(), (formatting) => change(formatting, on));
-		},
-		disabled: hasNoTextToFormat,
-		pressed() {
-			const looks = shownLooks();
-			return looks.length > 0 && looks.every(isOn) ? name() : undefined;
-		},
-	};
 }
 
 function raisedCommand(raised: "superscript" | "subscript"): Command {
@@ -133,9 +110,8 @@ const fontSize: Command = {
 
 const font: Command = {
 	run(args) {
-		const name = optionalText(args, "font")?.trim() ?? "";
-		const isWritten = name !== "" && name.length <= LONGEST_FONT_NAME;
-		if (!isWritten || /[\p{Cc}\p{Cs}\uFFFE\uFFFF]/u.test(name)) throw new Error(t("problem.font"));
+		const name = fontName(args);
+		if (name === undefined) throw new Error(t("problem.font"));
 		formatSelection(t("font.font"), (formatting) => withFont(formatting, name));
 		if (name.startsWith("+")) return;
 		const others = recentFonts().filter((each) => each !== name);
@@ -284,51 +260,21 @@ export function fontActions(session: HeadlessSession, state: FontState) {
 	} satisfies Readonly<Record<string, MenuAction>>;
 }
 
-const sampleFonts = new Set<string>();
-
-/** Gives the browser the regular style of every font that the Font box lists, to draw each name in itself. */
-export async function showFontSamples(): Promise<void> {
-	const missing = FONT_FAMILIES.filter((family) => !sampleFonts.has(family));
-	for (const family of missing) sampleFonts.add(family);
-	await Promise.allSettled(
-		missing.map(async (family) => {
-			document.fonts.add(new FontFace(family, await loadFont(family)));
-		}),
-	);
-}
-
-/** A choice of the Font box: what text.font takes, the name shown, and how it is drawn. */
-export interface FontChoice {
-	readonly value: string;
-	readonly label: string;
-	readonly sample: Readonly<Record<string, string>>;
-}
-
-/** Draws a name in a font. */
-function drawnIn(font: string): Record<string, string> {
-	return { "font-family": `"${font}"` };
-}
-
 /** The fonts that the Font box lists, in groups: the theme's, those used recently, then all. */
 export function fontGroups(): { label: string; choices: FontChoice[] }[] {
 	const { heading, body } = currentDocument().looks.theme.fonts;
-	const own = (font: string): FontChoice => ({ value: font, label: font, sample: drawnIn(font) });
 	const groups = [
 		{
 			label: t("font.theme-fonts"),
 			choices: [
-				{
-					value: "+Heading",
-					label: t("font.heading-font", { font: heading }),
-					sample: drawnIn(heading),
-				},
-				{ value: "+Body", label: t("font.body-font", { font: body }), sample: drawnIn(body) },
+				fontChoice("+Heading", t("font.heading-font", { font: heading }), heading),
+				fontChoice("+Body", t("font.body-font", { font: body }), body),
 			],
 		},
-		{ label: t("font.recent-fonts"), choices: recentFonts().map(own) },
+		{ label: t("font.recent-fonts"), choices: recentFonts().map((font) => fontChoice(font)) },
 		{
 			label: t("font.all-fonts"),
-			choices: [...FONT_FAMILIES].sort((one, other) => one.localeCompare(other, "en")).map(own),
+			choices: allFontChoices(),
 		},
 	];
 	return groups.filter(({ choices }) => choices.length > 0);

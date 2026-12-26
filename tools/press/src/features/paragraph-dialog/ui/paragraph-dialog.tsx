@@ -10,10 +10,16 @@ import { openTabsDialog } from "../../../model/tabs-dialog.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { ParagraphTabs } from "../../../shared/ui/paragraph-tabs.tsx";
+import { SetDefaultDialog } from "../../../shared/ui/set-default-dialog.tsx";
 import { t } from "../../../text.ts";
-import { acceptDefault, acceptParagraph, lockedSettings, shownSettings } from "../state.ts";
+import {
+	acceptDefault,
+	acceptParagraph,
+	defaultQuestion,
+	lockedSettings,
+	shownSettings,
+} from "../state.ts";
 import { ParagraphPreview } from "./paragraph-preview.tsx";
-import { SetDefaultDialog } from "./set-default-dialog.tsx";
 import "./paragraph-dialog.css";
 
 /** What is typed without the settings that go back to their usual values. */
@@ -77,6 +83,8 @@ export function ParagraphDialog(props: { session: HeadlessSession }) {
 			nested={
 				<SetDefaultDialog
 					open={isAsking()}
+					title={t("paragraph.default-title")}
+					question={defaultQuestion()}
 					onAccept={(scope) => void acceptDefault(props.session, typed(), scope)}
 					onClose={() => setIsAsking(false)}
 				/>

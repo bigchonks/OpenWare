@@ -3,16 +3,20 @@ import type { Area, Corner, LineLook, Matrix, Paint } from "./pdf-canvas.ts";
 import type { Surface } from "./pdf-pen.ts";
 import { missingBox, type PlacedCharacter, type PlainText, placedCharacters } from "./pdf-text.ts";
 
-/** Characters of one font on one baseline, each at a place of its own. */
+/** Characters of one font on one baseline, each at a place of its own, or a ligature. */
 interface TextMark {
 	readonly kind: "text";
 	text: string;
-	/** Where each of its UTF-16 units stands. */
+	/** Where each of its UTF-16 units stands, or the first alone where those after it are one with it. */
 	readonly lefts: number[];
 	readonly baseline: number;
 	readonly face: FontFace;
 	readonly size: number;
 	readonly colour: string;
+	/** The tags of the OpenType features that it is drawn with. */
+	readonly features: string;
+	/** The width of its characters in per cent of the font's. */
+	readonly scale: number;
 }
 
 /** Something drawn on a sketch, in points. */
@@ -62,7 +66,7 @@ export class Sketch implements Surface {
 
 	/** Draws text at the places that its layout gives its characters, without its spaces. */
 	write(drawn: PlainText): void {
-		const { size, baseline, colour } = drawn;
+		const { size, baseline, colour, features = "", scale = 100 } = drawn;
 		let run: TextMark | undefined;
 		for (const placed of placedCharacters(drawn)) {
 			const { character, left } = placed;
@@ -72,12 +76,15 @@ export class Sketch implements Surface {
 				this.missing(drawn, placed);
 				continue;
 			}
-			if (run?.face !== face) {
-				run = { kind: "text", text: "", lefts: [], baseline, face, size, colour };
+			const isJoined = [...character].length > 1;
+			if (run?.face !== face || isJoined) {
+				const look = { baseline, face, size, colour, features, scale };
+				run = { kind: "text", text: "", lefts: [], ...look };
 				this.marks.push(run);
 			}
 			run.text += character;
-			run.lefts.push(...Array.from({ length: character.length }, () => left));
+			run.lefts.push(...Array.from({ length: isJoined ? 1 : character.length }, () => left));
+			if (isJoined) run = undefined;
 		}
 	}
 

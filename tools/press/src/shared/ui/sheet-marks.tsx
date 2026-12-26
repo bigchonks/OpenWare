@@ -1,8 +1,9 @@
 import { createUniqueId, For, Match, Switch } from "solid-js";
-import { imageUrl } from "../../../model/image-url.ts";
-import type { Paint } from "../../../model/pdf-canvas.ts";
-import type { Mark } from "../../../model/sketch.ts";
-import { PathGradients } from "../../../shared/ui/path-gradients.tsx";
+import { imageUrl } from "../../model/image-url.ts";
+import type { Paint } from "../../model/pdf-canvas.ts";
+import type { Mark } from "../../model/sketch.ts";
+import { featureSettings } from "../feature-settings.ts";
+import { PathGradients } from "./path-gradients.tsx";
 import "./sheet-marks.css";
 
 type MarkOf<Kind extends Mark["kind"]> = Extract<Mark, { kind: Kind }>;
@@ -52,8 +53,9 @@ function PathMark(props: { mark: MarkOf<"path"> }) {
 }
 
 /** The font of the document that characters are drawn with, as CSS properties. */
-function fontOf({ face, size }: MarkOf<"text">): Record<string, string> {
+function fontOf({ face, size, features }: MarkOf<"text">): Record<string, string> {
 	return {
+		"font-feature-settings": featureSettings(features),
 		"font-family": `"${face.family}"`,
 		"font-size": `${size}px`,
 		"font-weight": face.bold ? "bold" : "normal",
@@ -63,10 +65,12 @@ function fontOf({ face, size }: MarkOf<"text">): Record<string, string> {
 
 /** Characters of one font, each at its own place. */
 function TextMark(props: { mark: MarkOf<"text"> }) {
+	const scale = () => props.mark.scale / 100;
 	return (
 		<text
 			class="sheet-marks__text"
-			x={props.mark.lefts.join(" ")}
+			transform={`scale(${scale()} 1)`}
+			x={props.mark.lefts.map((left) => left / scale()).join(" ")}
 			y={props.mark.baseline}
 			fill={props.mark.colour}
 			style={fontOf(props.mark)}

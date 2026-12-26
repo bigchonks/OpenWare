@@ -13,7 +13,7 @@ import { ensurePart, ensurePartWith } from "./ensure-part.ts";
 import { type AnchoredDrawing, isBlank, type OpenDocument } from "./open-document.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
 import type { Stamp } from "./tracking.ts";
-import { WORD_2012, withIgnorable } from "./with-ignorable.ts";
+import { WORD_2010, WORD_2012, withIgnorable } from "./with-ignorable.ts";
 import { withNodes } from "./with-nodes.ts";
 import {
 	childElements,
@@ -27,7 +27,7 @@ import {
 } from "./xml.ts";
 
 /** The namespaces that comments need beside those of the text. */
-const WORD_2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
+
 const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
 /** The numbers below which the ids of paragraphs stay. */

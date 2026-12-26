@@ -1,6 +1,7 @@
 import { unzipSync, type Zippable, zipSync } from "fflate";
 import { parseXml } from "./parse-xml.ts";
 import type { PictureInfo } from "./picture-file.ts";
+import { withWord2010 } from "./with-ignorable.ts";
 import {
 	childElements,
 	childrenNamed,
@@ -68,7 +69,7 @@ export function writePackage(pack: OfficePackage): Uint8Array {
 	for (const path of paths) {
 		const part = pack.parts.get(path);
 		if (part === undefined) continue;
-		const data = part instanceof Uint8Array ? part : writeXml(part);
+		const data = part instanceof Uint8Array ? part : writeXml(withWord2010(part));
 		files[path] = [data, { level: PACKED.test(path) ? 0 : 6 }];
 	}
 	return zipSync(files, { mtime: new Date(1980, 0, 1) });

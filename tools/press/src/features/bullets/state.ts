@@ -1,7 +1,7 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
-import { choice, optionalText } from "../../model/arguments.ts";
+import { optionalText } from "../../model/arguments.ts";
 import { BULLET_LIBRARY, FILLED_ROUND } from "../../model/bullet-library.ts";
 import {
 	type BulletParts,
@@ -17,16 +17,16 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { currentDocument } from "../../model/document.ts";
 import { drawPicture, loadPicture } from "../../model/draw-picture.ts";
 import { filesArgument } from "../../model/file-arguments.ts";
+import { fontName } from "../../model/font-name.ts";
 import { applyListFormat } from "../../model/format-lists.ts";
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import { imageUrl } from "../../model/image-url.ts";
 import {
-	ALIGNMENTS,
-	fontName,
 	type LabelAlignment,
 	type LabelFormat,
+	labelAlignment,
 	labelFormat,
-	WRITTEN_ALIGNMENTS,
+	labelParts,
 	withLabelFormat,
 } from "../../model/label-format.ts";
 import { ListChoices, NO_LIST } from "../../model/list-choices.ts";
@@ -87,7 +87,7 @@ function bulletSettings(args: Arguments): BulletSettings {
 		font: fontName(args),
 		picture: pictureArgument(args),
 		format: labelFormat(args, "format"),
-		alignment: choice(args, "alignment", { choices: ALIGNMENTS, usual: "Left" }),
+		alignment: labelAlignment(args, "Left"),
 	};
 }
 
@@ -120,8 +120,7 @@ function defineBullet(settings: BulletSettings): void {
 	const added = picture && addPictureBullet(pack, main, picture);
 	const label = bulletElements({
 		text,
-		look: withLabelFormat(look, format),
-		align: WRITTEN_ALIGNMENTS[alignment],
+		...labelParts(look, format, alignment),
 		picture: added?.id,
 	});
 	const command = { name: t("bullets.define"), repeat: () => defineBullet(settings) };

@@ -17,6 +17,7 @@ import { commands as listingContents } from "./features/contents/state.ts";
 import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
+import { commands as formattingFont } from "./features/font-dialog/state.ts";
 import { commands as addingNotes } from "./features/footnotes/state.ts";
 import { paintAfter, commands as painting, startPainter } from "./features/format-painter/state.ts";
 import { commands as marking } from "./features/formatting-marks/state.ts";
@@ -129,6 +130,7 @@ const COMMANDS = new Map<string, Command>(
 		...symbols,
 		...clipping,
 		...formatting,
+		...formattingFont,
 		...highlighting,
 		...changingCase,
 		...painting,

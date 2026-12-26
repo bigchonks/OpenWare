@@ -1,13 +1,13 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { FONT_FAMILIES } from "@openware/typesetting";
-import { createSignal, createUniqueId, For } from "solid-js";
+import { createSignal, For } from "solid-js";
 import { colourChoices } from "../../../model/colour-choices.ts";
 import type { Arguments } from "../../../model/command.ts";
 import { FONT_SIZES } from "../../../model/font-sizes.ts";
 import { FONT_STYLE_NAMES, TEXT_SWITCHES, UNDERLINE_NAMES } from "../../../model/text-settings.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { OwnChoice } from "../../../shared/ui/own-choice.tsx";
-import { TickBox } from "../../../shared/ui/tick-box.tsx";
+import { TickBoxes } from "../../../shared/ui/tick-boxes.tsx";
 import { t } from "../../../text.ts";
 import { givenOnly } from "../logic/given-only.ts";
 import { acceptFormat, closeFormat, formatDialog, formatOpened } from "../state.ts";
@@ -55,7 +55,6 @@ function fontChoices(): FontChoice[] {
 
 /** The settings of the dialog, each blank until it is chosen. */
 function FontSettings(props: { typed: Arguments; onType: (typed: Arguments) => void }) {
-	const id = createUniqueId();
 	const change = (changed: Arguments) => props.onType(givenOnly({ ...props.typed, ...changed }));
 	const isOn = (name: string) => {
 		const value = props.typed[name];
@@ -78,18 +77,14 @@ function FontSettings(props: { typed: Arguments; onType: (typed: Arguments) => v
 					)}
 				</For>
 			</div>
-			<fieldset class="find-font-dialog__effects" aria-labelledby={id}>
-				<legend id={id}>{t("advanced-find.effects")}</legend>
-				<For each={TEXT_SWITCHES}>
-					{(name) => (
-						<TickBox
-							label={t(`advanced-find.${name}`)}
-							checked={isOn(name)}
-							onChange={(on) => change({ [name]: on })}
-						/>
-					)}
-				</For>
-			</fieldset>
+			<TickBoxes
+				class="find-font-dialog__effects"
+				heading={t("advanced-find.effects")}
+				names={TEXT_SWITCHES}
+				labelOf={(name) => t(`advanced-find.${name}`)}
+				isOn={isOn}
+				onChange={change}
+			/>
 		</div>
 	);
 }

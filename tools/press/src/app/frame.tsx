@@ -15,6 +15,7 @@ import { contentsActions } from "../features/contents/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
+import { fontDialogActions, isFontOpen } from "../features/font-dialog/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
 import { PainterButton, painterActions } from "../features/format-painter/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
@@ -127,6 +128,7 @@ function numberingMenu(
 /** The Format menu's items, and all the actions that format text and paragraphs with a key. */
 function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const font = fontActions(session, state);
+	const dialog = fontDialogActions(session, state);
 	const highlight = highlightActions(session, state);
 	const alignment = alignmentActions(session, state);
 	const spacing = spacingActions(session, state);
@@ -139,12 +141,14 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const lists = listValueActions(session, state);
 	const styles = styleActions(session, state, clear);
 	const text = [
-		...[font.bold, font.italic, font.underline, font.strikethrough],
-		...[font.subscript, font.superscript, font.increase, font.decrease],
+		...[font.bold, font.italic, font.underline, dialog.underlines],
+		...[font.strikethrough, dialog.doubleStrikethrough, font.subscript, font.superscript],
+		...[...dialog.effects, font.increase, font.decrease],
 		...[font.chooseColour, highlight.menu, font.reset],
 	];
 	const alignments = Object.values(alignment).map((action) => ({ ...action, isChoice: true }));
 	const menu: MenuAction[] = [
+		dialog.open,
 		paragraph.open,
 		{ label: t("font.text"), submenu: text },
 		textCase.menu,
@@ -165,6 +169,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const keys = [
 		styles.keys,
 		font,
+		dialog.keys,
 		highlight.keys,
 		textCase.keys,
 		alignment,
@@ -174,7 +179,8 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		painter.keys,
 		{ marks },
 	];
-	return { menu, highlight, keys, context: [paragraph.open, ...lists.context] };
+	const context = [dialog.open, paragraph.open, ...lists.context];
+	return { menu, highlight, underlines: dialog.underlines, keys, context };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -213,8 +219,8 @@ function isAsking(): boolean {
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
-	const isFormatting = paragraphTab() !== null || openTabs() !== null || isSorting();
-	const isListing = listDialog() !== null;
+	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
+	const isListing = listDialog() !== null || isSorting();
 	const isBeside = findTab() !== null || symbolTab() !== null;
 	const isSetting =
 		isSizing || isChanging || isDefining || isFormatting || isListing || isFraming();
@@ -433,7 +439,7 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<StylesToolbar session={session} state={props.state} />
 			<hr class="toolbar__divider" aria-orientation="vertical" />
-			<FontToolbar session={session} state={props.state}>
+			<FontToolbar session={session} state={props.state} underlines={format().underlines}>
 				<SplitButton
 					actions={format().highlight}
 					icon={Highlighter}

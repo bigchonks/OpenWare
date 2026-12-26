@@ -18,8 +18,8 @@ import {
 	typingFormat,
 } from "../../model/document.ts";
 import { replaceRange } from "../../model/edit-text.ts";
+import { fontName } from "../../model/font-name.ts";
 import { typingAt } from "../../model/format-text.ts";
-import { fontName } from "../../model/label-format.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { placeholderAt } from "../../model/placeholders.ts";
 import { rangeOf } from "../../model/selection.ts";

@@ -1,9 +1,9 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { KEPT_OF_PARAGRAPH } from "../../model/apply-style.ts";
-import { choice, optionalSettings } from "../../model/arguments.ts";
-import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
-import { type CommandState, commandActions } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, selection } from "../../model/document.ts";
+import type { Arguments, Command, Commands } from "../../model/command.ts";
+import { acceptDialog, type CommandState, commandActions } from "../../model/command-actions.ts";
+import { defaultCommand, type Scope } from "../../model/default-command.ts";
+import { currentDocument } from "../../model/document.ts";
 import {
 	formatParagraphs,
 	hasNoParagraph,
@@ -29,11 +29,6 @@ import { t } from "../../text.ts";
 const FORMAT = "format.paragraph";
 const RESET = "paragraph.reset";
 const SET_DEFAULT = "format.paragraph-default";
-
-/** The documents that a default can be set for. */
-export const SCOPES = ["document", "new-documents"] as const;
-
-export type Scope = (typeof SCOPES)[number];
 
 /** The settings that are disabled in the dialog for the selected paragraphs. */
 export function lockedSettings() {
@@ -99,26 +94,14 @@ function defaultSettings(typed: Arguments): GivenSettings {
 	return Object.fromEntries(Object.entries(shown).filter(([, value]) => value !== null));
 }
 
-/** Puts settings into the document's Normal style, as one step of Undo. */
-function setNormal(settings: GivenSettings): void {
-	applyEdit({
-		name: t("paragraph.set-default"),
-		pack: withNormalSettings(currentDocument(), settings),
-		selection: selection(),
-		repeat: () => setNormal(settings),
-	});
-}
-
-const setDefault: Command = {
-	async run(args) {
-		const settings = defaultSettings(optionalSettings(args, "settings") ?? {});
-		const scope = choice(args, "scope", { choices: SCOPES, usual: undefined });
-		if (scope === undefined) throw new Question(defaultQuestion());
-		setNormal(settings);
-		if (scope === "new-documents") await keepParagraphDefault(settings);
-	},
+const setDefault = defaultCommand({
+	name: () => t("paragraph.set-default"),
+	question: defaultQuestion,
+	settingsOf: (typed) => ({ ...defaultSettings(typed) }),
+	give: withNormalSettings,
+	keep: keepParagraphDefault,
 	disabled: hasNoParagraph,
-};
+});
 
 export const commands: Commands = {
 	[FORMAT]: format,
@@ -135,19 +118,9 @@ export function paragraphActions(session: HeadlessSession, state: CommandState) 
 	} satisfies Readonly<Record<string, MenuAction>>;
 }
 
-/** Runs a command of the dialog with what is typed in it, and closes it. On a problem it stays open and shows that. */
-async function accept(session: HeadlessSession, command: string, args: Arguments): Promise<void> {
-	try {
-		await session.run(command, args);
-		closeParagraphDialog();
-	} catch {
-		// The dialog shows the problem that the session's state now holds.
-	}
-}
-
 /** Sets what is typed in both tabs on the paragraphs. */
 export function acceptParagraph(session: HeadlessSession, typed: Arguments): Promise<void> {
-	return accept(session, FORMAT, typed);
+	return acceptDialog(session, FORMAT, typed, closeParagraphDialog);
 }
 
 /** Makes what the dialog shows the default of some documents. */
@@ -156,5 +129,5 @@ export function acceptDefault(
 	settings: Arguments,
 	scope: Scope,
 ): Promise<void> {
-	return accept(session, SET_DEFAULT, { settings, scope });
+	return acceptDialog(session, SET_DEFAULT, { settings, scope }, closeParagraphDialog);
 }
