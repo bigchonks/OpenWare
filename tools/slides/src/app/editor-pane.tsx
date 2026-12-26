@@ -1,5 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
+import { CropKeys, CropLayer } from "../features/crop/index.ts";
 import { Eyedropper } from "../features/font/index.ts";
 import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
@@ -105,13 +106,15 @@ export function EditorPane(props: {
 				)}
 				overlay={(scale, region) => (
 					<>
-						{/* First, as the keys of the others act at the text cursor it follows. */}
+						<CropKeys session={props.session} region={region()} />
+						{/* First of what acts on text, as the keys of the others act at the text cursor it follows. */}
 						<TextEditing session={props.session} region={region()} />
 						<SelectionLayer session={props.session} region={region()} scale={scale()} />
 						<CellSelecting session={props.session} region={region()} />
 						<CellKeys session={props.session} region={region()} />
 						<MoveResize session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
+						<CropLayer session={props.session} region={region()} scale={scale()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />
 					</>

@@ -1,8 +1,9 @@
 import { createUniqueId, For } from "solid-js";
-import type { DrawnObject } from "../../../model/objects.ts";
-import { pathData } from "../../../model/outline-path.ts";
-import type { OutlinePart } from "../../../model/shape-outline.ts";
-import { imageUrl } from "../state.ts";
+import { imageUrl } from "../../model/image-url.ts";
+import type { DrawnObject } from "../../model/objects.ts";
+import { pathData } from "../../model/outline-path.ts";
+import type { OutlinePart } from "../../model/shape-outline.ts";
+import { wholePicture } from "../whole-picture.ts";
 
 /** The image at `path` inside an object's outline, over its fill, `paint`. A crop makes it larger than the object's frame, or smaller. */
 export function ObjectImage(props: {
@@ -15,11 +16,8 @@ export function ObjectImage(props: {
 	const filled = () => props.parts.filter(({ isFilled }) => isFilled);
 	const place = () => {
 		const { width, height, crop } = props.object;
-		const [wide, high] = [
-			width / (1 - crop.left - crop.right),
-			height / (1 - crop.top - crop.bottom),
-		];
-		return { x: -crop.left * wide, y: -crop.top * high, width: wide, height: high };
+		const { left, top, ...size } = wholePicture({ left: 0, top: 0, width, height }, crop);
+		return { x: left, y: top, ...size };
 	};
 	return (
 		<>

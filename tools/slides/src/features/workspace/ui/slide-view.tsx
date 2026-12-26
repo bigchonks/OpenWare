@@ -1,11 +1,11 @@
 import { type ComponentProps, For, Index } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { presentation } from "../../../model/document.ts";
+import { imageUrl } from "../../../model/image-url.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
 import { findChild } from "../../../model/xml.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
 import { backgroundStyle } from "../logic/background-style.ts";
-import { imageUrl } from "../state.ts";
 import { ObjectView } from "./object-view.tsx";
 import "./slide-view.css";
 

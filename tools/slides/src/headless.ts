@@ -14,6 +14,7 @@ import { commands as altText } from "./features/alt-text/state.ts";
 import { commands as animations } from "./features/animations/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
+import { commands as crop } from "./features/crop/state.ts";
 import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as find } from "./features/find/state.ts";
@@ -162,6 +163,7 @@ const COMMANDS = new Map<string, Command>(
 		...align,
 		...shapes,
 		...pictures,
+		...crop,
 		...tables,
 		...tableDesign,
 		...altText,

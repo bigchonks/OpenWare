@@ -1,11 +1,11 @@
 import { For, Index, type JSX, Show } from "solid-js";
+import { imageUrl } from "../../../model/image-url.ts";
 import { editedCell, editedTable, selectedCells } from "../../../model/object-selection.ts";
 import type { DrawnCell, DrawnTable } from "../../../model/table.ts";
 import { shownCells } from "../../../model/table-cells.ts";
 import { t } from "../../../text.ts";
 import { backgroundStyle } from "../logic/background-style.ts";
 import { borderStyle } from "../logic/border-style.ts";
-import { imageUrl } from "../state.ts";
 import { ObjectText } from "./object-text.tsx";
 import "./table-view.css";
 

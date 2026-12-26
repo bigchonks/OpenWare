@@ -178,8 +178,8 @@ function onPlaced(command: Command): Command {
 export const commands: Commands = {
 	"format.shape-pane": {
 		run(args) {
-			const section = choice(args, "section", { choices: PANE_SECTIONS, usual: paneSection() });
-			openTaskPane("format-shape", section);
+			const asked = choice(args, "section", { choices: PANE_SECTIONS, usual: undefined });
+			openTaskPane("format-shape", asked ?? paneSection());
 		},
 		disabled: () => selectedObjects().length === 0,
 	},

@@ -18,6 +18,7 @@ import type {
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
+import { wholePicture } from "../shared/whole-picture.ts";
 import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./document.ts";
 import type { NotesPage } from "./notes-page.ts";
 import {
+	croppedPicture,
 	editedCell,
 	editedObject,
 	editedText,
@@ -57,7 +59,7 @@ type TextNow = Omit<SlidesText, "paragraphs"> & {
 	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end" | "label">[];
 };
 
-type PictureNow = Pick<SlidesPicture, "image">;
+type PictureNow = Pick<SlidesPicture, "image" | "cropping" | "pictureWidth">;
 
 type CellNow = Omit<SlidesTableCell, "text"> & { readonly text: TextNow };
 
@@ -149,9 +151,12 @@ function textState(text: DrawnText): TextNow {
 	};
 }
 
-function pictureState({ kind, image: path }: DrawnObject): PictureNow | null {
+function pictureState(object: DrawnObject): PictureNow | null {
+	const { kind, image: path, crop } = object;
 	const image = kind === "picture" && path !== null ? imageState(path) : undefined;
-	return image === undefined ? null : { image };
+	if (image === undefined) return null;
+	const { width } = wholePicture(object, crop);
+	return { image, cropping: object === croppedPicture(), pictureWidth: width };
 }
 
 /** How the state names the alignments of a cell's paragraphs, and the places of its text. Any other is as for a new table. */

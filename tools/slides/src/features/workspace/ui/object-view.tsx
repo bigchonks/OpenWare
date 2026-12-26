@@ -1,7 +1,7 @@
 import { createUniqueId, Index, type JSX, Show } from "solid-js";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
-import { editedObject } from "../../../model/object-selection.ts";
+import { croppedPicture, editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
@@ -140,9 +140,11 @@ export function ObjectView(props: ViewProps) {
 	const groups = () => props.groups ?? [];
 	const isEmpty = () => props.editing && promptOf(props.object) !== null;
 	const turn = () => [props.object, ...groups()].reduce((sum, { rotation }) => sum + rotation, 0);
+	/** In crop mode the slide editor draws the picture over the slide, with what the crop cuts off. */
+	const isCropped = () => props.editing && props.object === croppedPicture();
 	const place = (): JSX.CSSProperties => ({
 		...objectPlace(props.object, groups()[0]),
-		...opacityStyle(props.opacitiesOf?.(props.object).object),
+		...(isCropped() ? { opacity: 0 } : opacityStyle(props.opacitiesOf?.(props.object).object)),
 	});
 	return (
 		<Show when={!props.object.hidden}>

@@ -1,0 +1,79 @@
+/* While a picture is cropped, the layer over the slide takes every press on it. */
+.crop-layer {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+}
+
+.crop-layer__frame {
+	position: absolute;
+	cursor: move;
+}
+
+.crop-layer__image {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	max-inline-size: none;
+	overflow: visible;
+}
+
+/* Dims what the crop cuts off. */
+.crop-layer__veil {
+	fill: color-mix(in srgb, var(--openware-surface-sunken) 65%, transparent);
+}
+
+.crop-layer__frame::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	outline: 1px solid var(--openware-accent);
+	pointer-events: none;
+}
+
+/* A bar along an edge, inside the frame. At a corner two of them meet. */
+.crop-layer__handle {
+	position: absolute;
+	z-index: 1;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	translate: -50% -50%;
+	border: 0 solid var(--openware-accent);
+}
+
+.crop-layer__handle--left {
+	translate: 0 -50%;
+	border-left-width: 0.3125rem;
+}
+
+.crop-layer__handle--right {
+	translate: -100% -50%;
+	border-right-width: 0.3125rem;
+}
+
+.crop-layer__handle--top {
+	translate: -50% 0;
+	border-top-width: 0.3125rem;
+}
+
+.crop-layer__handle--bottom {
+	translate: -50% -100%;
+	border-bottom-width: 0.3125rem;
+}
+
+.crop-layer__handle--left.crop-layer__handle--top {
+	translate: 0 0;
+}
+
+.crop-layer__handle--right.crop-layer__handle--top {
+	translate: -100% 0;
+}
+
+.crop-layer__handle--left.crop-layer__handle--bottom {
+	translate: 0 -100%;
+}
+
+.crop-layer__handle--right.crop-layer__handle--bottom {
+	translate: -100% -100%;
+}

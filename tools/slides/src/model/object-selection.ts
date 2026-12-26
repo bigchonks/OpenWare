@@ -1,4 +1,5 @@
 import { t } from "../text.ts";
+import { cropMode } from "./crop-mode.ts";
 import {
 	currentPosition,
 	currentSlide,
@@ -148,6 +149,17 @@ export function selectedPictures(): DrawnObject[] {
 export function isPictureSelection(): boolean {
 	const count = selectedPictures().length;
 	return count > 0 && count === selectedObjects().length;
+}
+
+/** The selected picture, or undefined unless it is all that is selected. */
+export function onlyPicture(): DrawnObject | undefined {
+	const object = onlySelected();
+	return object?.kind === "picture" ? object : undefined;
+}
+
+/** The picture that is in crop mode, or undefined while none is. */
+export function croppedPicture(): DrawnObject | undefined {
+	return cropMode() ? onlyPicture() : undefined;
 }
 
 /** The selected tables, or the one being edited. */

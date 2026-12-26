@@ -44,7 +44,12 @@ interface TableSizes {
 	insertTable(columns: number, rows: number): void;
 }
 
-export type MenuEntry = MenuAction | Submenu | Colours | TableSizes;
+/** What the items after it have in common. It cannot be chosen. */
+interface Heading {
+	readonly heading: string;
+}
+
+export type MenuEntry = MenuAction | Submenu | Colours | TableSizes | Heading;
 
 /** The items of a menu that the focus moves between: those that can be chosen now, and the first of each group of colours or grid of sizes. */
 function itemsOf(list: HTMLElement | undefined): HTMLElement[] {
@@ -232,9 +237,16 @@ function SizeItems(props: { sizes: TableSizes; onChoose: (action: MenuAction) =>
 	);
 }
 
-/** An item of a menu: an action, a submenu, a group of colours, or a grid of table sizes. */
+/** An item of a menu, or a heading of some: an action, a submenu, a group of colours, or a grid of table sizes. */
 function MenuItem(props: { entry: MenuEntry; onChoose: (action: MenuAction) => void }) {
 	const { entry } = props;
+	if ("heading" in entry) {
+		return (
+			<p class="menu-list__heading menu-list__heading--items" aria-hidden="true">
+				{entry.heading}
+			</p>
+		);
+	}
 	if ("rows" in entry) return <ColourItems colours={entry} onChoose={props.onChoose} />;
 	if ("insertTable" in entry) return <SizeItems sizes={entry} onChoose={props.onChoose} />;
 	if ("items" in entry) return <SubmenuItem submenu={entry} onChoose={props.onChoose} />;

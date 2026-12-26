@@ -8,9 +8,9 @@ import type { OutlinePart } from "../../../model/shape-outline.ts";
 import { svgPaint } from "../../../shared/svg-paint.ts";
 import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
 import { LineEnd } from "../../../shared/ui/line-end.tsx";
+import { ObjectImage } from "../../../shared/ui/object-image.tsx";
 import { strokeStyle } from "../logic/stroke-style.ts";
 import { CraftedStroke } from "./crafted-stroke.tsx";
-import { ObjectImage } from "./object-image.tsx";
 import "./object-shape.css";
 
 /** Mirrors a flipped object about its middle, which for one of no width or height is its edge. */

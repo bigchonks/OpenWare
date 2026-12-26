@@ -1,4 +1,5 @@
 import { createResource, For, type JSX, Show } from "solid-js";
+import { imageUrl } from "../../../model/image-url.ts";
 import { letterStretches, offsetShare } from "../../../model/letter-sizes.ts";
 import { linkKey } from "../../../model/read-link.ts";
 import { requestFont } from "../../../model/request-font.ts";
@@ -13,7 +14,6 @@ import { paragraphStyle } from "../logic/paragraph-style.ts";
 import { runLayers } from "../logic/run-layers.ts";
 import { splitAtTabs } from "../logic/split-at-tabs.ts";
 import { tabStyle } from "../logic/tab-style.ts";
-import { imageUrl } from "../state.ts";
 import "./object-text.css";
 
 type Run = DrawnParagraph["runs"][number];

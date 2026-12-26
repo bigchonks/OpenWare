@@ -1,11 +1,14 @@
 import { t } from "../text.ts";
 import { isPictureSelection } from "./object-selection.ts";
-import { type PanePage, panePage, tabOfPage, taskPane } from "./task-pane.ts";
+import { type PanePage, PICTURE_PAGE, panePage, tabOfPage, taskPane } from "./task-pane.ts";
 
-/** The page of the Format Shape pane that shows now. Pictures have no text, and so none of its pages. */
+/** The page of the Format Shape pane that shows now. Pictures have no text, and so none of its pages, and alone have one for themselves. */
 export function shownPage(): PanePage {
 	const page = panePage();
-	return isPictureSelection() && tabOfPage(page) === "text-options" ? "fill-line" : page;
+	const isMissing = isPictureSelection()
+		? tabOfPage(page) === "text-options"
+		: page === PICTURE_PAGE;
+	return isMissing ? "fill-line" : page;
 }
 
 /** The name of the open task pane, or null while none is. The Format Shape pane is named after what is selected. */

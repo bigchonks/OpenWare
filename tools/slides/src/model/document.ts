@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { setCollapsedSections } from "./collapsed-sections.ts";
+import { setCropMode } from "./crop-mode.ts";
 import { withDatesNow } from "./dates-now.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import { clearHistory, dropLastStep, type Moment, past, recordChange } from "./history.ts";
@@ -130,6 +131,7 @@ function changeSelection(objects: ObjectSelection, slides = slideSelection()): v
 	batch(() => {
 		setSlideSelection(slides);
 		setObjectSelection(objects);
+		setCropMode(false);
 		setNotesSelection(null);
 		const after = editedPlace();
 		const isStillEdited = before?.path === after?.path && before?.name === after?.name;
@@ -244,6 +246,7 @@ export function openPresentation(name: string, file: OfficePackage, origin: "fil
 	batch(() => {
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
+		setCropMode(false);
 		setUngrouped([]);
 		setCollapsedSections(new Set<string>());
 		clearHistory();
@@ -263,6 +266,7 @@ export function openPresentation(name: string, file: OfficePackage, origin: "fil
 export function closePresentation(): void {
 	batch(() => {
 		setObjectSelection(NO_OBJECTS);
+		setCropMode(false);
 		setUngrouped([]);
 		setCollapsedSections(new Set<string>());
 		clearHistory();
@@ -308,6 +312,8 @@ function asCurrentType(pack: OfficePackage): OfficePackage {
 export function restoreMoment({ pack, place }: Moment): void {
 	const isSameView = place.view === view();
 	batch(() => {
+		// A change made while a picture is cropped is taken back without ending that.
+		if (place.objects !== objectSelection()) setCropMode(false);
 		setDocumentPackage(asCurrentType(pack));
 		setUngrouped(place.ungrouped);
 		setSlideSelection(place.slides);

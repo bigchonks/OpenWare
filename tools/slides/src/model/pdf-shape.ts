@@ -1,4 +1,5 @@
 import { dashArray } from "../shared/dash-array.ts";
+import { wholePicture } from "../shared/whole-picture.ts";
 import { ARROW_STROKE, placedArrows } from "./arrow-heads.ts";
 import { hexOf, rgbOf } from "./colour-maths.ts";
 import type { DrawnLine } from "./line.ts";
@@ -48,11 +49,9 @@ function litPaint({ colour, gradient }: Paint, brightness: number): Paint {
 	};
 }
 
-/** The part of an object's image that its frame shows, as the frame that all of the image would take. */
+/** The frame that all of an object's image would take, of which the object's own shows what its crop leaves. */
 function imageFrame({ width, height, crop }: DrawnObject) {
-	const wide = width / (1 - crop.left - crop.right);
-	const high = height / (1 - crop.top - crop.bottom);
-	return { left: -crop.left * wide, top: -crop.top * high, width: wide, height: high };
+	return wholePicture({ left: 0, top: 0, width, height }, crop);
 }
 
 /** Draws the object's image inside of its outline. */

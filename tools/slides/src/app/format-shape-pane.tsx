@@ -1,6 +1,15 @@
-import { Baseline, PaintBucket, Scaling, Sparkles, SquareText, WandSparkles } from "lucide-solid";
+import {
+	Baseline,
+	Image,
+	PaintBucket,
+	Scaling,
+	Sparkles,
+	SquareText,
+	WandSparkles,
+} from "lucide-solid";
 import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
 import { AltTextFields } from "../features/alt-text/index.ts";
+import { CropSection } from "../features/crop/index.ts";
 import { FillSection } from "../features/fill/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
@@ -14,6 +23,7 @@ import {
 	PANE_PAGES,
 	type PanePage,
 	type PaneTab,
+	PICTURE_PAGE,
 	tabOfPage,
 	taskPane,
 } from "../model/task-pane.ts";
@@ -34,6 +44,7 @@ const PAGE_ICONS: Readonly<Record<PanePage, typeof Baseline>> = {
 	"fill-line": PaintBucket,
 	effects: Sparkles,
 	"size-properties": Scaling,
+	picture: Image,
 	"text-fill-outline": Baseline,
 	"text-effects": WandSparkles,
 	"text-box": SquareText,
@@ -132,6 +143,9 @@ function PageSections(props: PaneProps) {
 					<AltTextFields session={props.session} />
 				</PaneSection>
 			</Match>
+			<Match when={shownPage() === PICTURE_PAGE}>
+				<CropSection session={props.session} />
+			</Match>
 			<Match when={shownPage() === "text-fill-outline"}>
 				<PaneSection name="fill" title={t("format-shape.text-fill")} disabled />
 				<PaneSection name="line" title={t("format-shape.text-outline")} disabled />
@@ -151,7 +165,8 @@ function Pages(props: PaneProps) {
 	const tab = createMemo(() => tabOfPage(shownPage()));
 	// Made anew for another tab alone, so that a page's tab keeps the focus once it is chosen.
 	const tabs = createMemo(() => {
-		const pages: readonly PanePage[] = PANE_PAGES[tab()];
+		const own: readonly PanePage[] = isPictureSelection() ? [PICTURE_PAGE] : [];
+		const pages: readonly PanePage[] = [...PANE_PAGES[tab()], ...own];
 		return pages.map((id) => ({ id, label: t(`format-shape.${id}`), icon: PAGE_ICONS[id] }));
 	});
 	return (
@@ -205,7 +220,7 @@ function OptionTabs(props: { children: JSX.Element }) {
 
 /**
  * The Format Shape pane, while it is open: how the selected objects look and where they lie. Pictures
- * have no text, so for them it shows the pages of Shape Options alone.
+ * have no text, so for them it shows the pages of Shape Options and one of their own.
  */
 export function FormatShapePane(props: PaneProps) {
 	return (

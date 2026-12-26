@@ -11,18 +11,17 @@ import { fittedFrame } from "../../model/fit-to-place.ts";
 import { insertPicture, PICTURE_NAME } from "../../model/insert-picture.ts";
 import { findObject, selectedPictures, selectObjects } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
+import { ownSize } from "../../model/own-size.ts";
 import { readPart, withPart } from "../../model/package.ts";
 import { pictureArgument, pictureArguments } from "../../model/picture-file.ts";
 import { pictureInPlace, takesPicture } from "../../model/picture-in-place.ts";
-import type { PixelSize } from "../../model/picture-size.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
 import { plainPicture, uncropped, withImage } from "../../model/plain-picture.ts";
-import { naturalSize, type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
+import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
 import { withSlideRoot } from "../../model/remove-objects.ts";
 import { type ResizedPlace, resizeObjects } from "../../model/resize-objects.ts";
 import { runCommand, type Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
-import { storedImage } from "../../model/stored-image.ts";
 import { view } from "../../model/view.ts";
 import { replaceElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
@@ -110,12 +109,6 @@ function reset(): void {
 		selectedPictures().map((object) => ({ object })),
 		plainPicture,
 	);
-}
-
-/** The size that a picture has at the resolution of its image, or undefined for one that Slides does not read. */
-function ownSize({ image: path }: DrawnObject): PixelSize | undefined {
-	const image = path === null ? undefined : storedImage(path);
-	return image && naturalSize(image.bytes, image.type.extension);
 }
 
 /** Resets the selected pictures and gives each its whole image, upright and at its own size, with its top-left corner where it was. */

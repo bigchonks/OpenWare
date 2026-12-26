@@ -1,9 +1,10 @@
 import { For, Show } from "solid-js";
+import { croppedPicture } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { placeOnSlide } from "../../../model/place-on-slide.ts";
 import { canTurn } from "../../../model/turn-objects.ts";
+import { handleCursor } from "../../../shared/handle-cursor.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
-import { handleCursor } from "../logic/handle-cursor.ts";
 import { holdsSelection } from "../logic/holds-selection.ts";
 import "./object-frames.css";
 
@@ -68,7 +69,8 @@ export function ObjectFrames(props: {
 					}}
 					style={objectPlace(object, props.origin, props.scale)}
 				>
-					<Show when={props.selected.has(object.name)}>
+					{/* A picture in crop mode has its crop handles instead. */}
+					<Show when={props.selected.has(object.name) && object !== croppedPicture()}>
 						<SizingHandles object={object} scale={props.scale} />
 						<Show when={canTurn(object)}>
 							<span

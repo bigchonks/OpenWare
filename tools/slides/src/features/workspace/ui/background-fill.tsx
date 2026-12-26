@@ -1,12 +1,12 @@
 import type { JSX } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
+import { imageUrl } from "../../../model/image-url.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { pathData } from "../../../model/outline-path.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
 import { backgroundStyle } from "../logic/background-style.ts";
 import { slideUnder } from "../logic/slide-under.ts";
-import { imageUrl } from "../state.ts";
 import "./background-fill.css";
 
 /** The slide's background seen through an object's outline, as if nothing were behind it. `groups` are the groups holding the object, from the innermost out. */

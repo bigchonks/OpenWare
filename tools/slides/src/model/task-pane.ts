@@ -21,7 +21,8 @@ export const PANE_SECTIONS = [
 	"alt-text",
 ] as const;
 
-export type PaneSectionName = (typeof PANE_SECTIONS)[number];
+/** Those, and the section that the pane has for pictures alone. */
+export type PaneSectionName = (typeof PANE_SECTIONS)[number] | "crop";
 
 /** The pages of sections that the Format Shape pane has, each with an icon tab, by the tab that holds them. */
 export const PANE_PAGES = {
@@ -30,7 +31,10 @@ export const PANE_PAGES = {
 } as const;
 
 export type PaneTab = keyof typeof PANE_PAGES;
-export type PanePage = (typeof PANE_PAGES)[PaneTab][number];
+/** The page that the pane has for pictures alone, after those of Shape Options. */
+export const PICTURE_PAGE = "picture";
+
+export type PanePage = (typeof PANE_PAGES)[PaneTab][number] | typeof PICTURE_PAGE;
 
 /** The page where the pane opens at each section. */
 const PAGE_OF: Readonly<Record<PaneSectionName, PanePage>> = {
@@ -46,10 +50,11 @@ const PAGE_OF: Readonly<Record<PaneSectionName, PanePage>> = {
 	position: "size-properties",
 	"alt-text": "size-properties",
 	"text-box": "text-box",
+	crop: PICTURE_PAGE,
 };
 
 /** The sections that are open until a person closes them: the first that each page has. */
-const FIRST_OPEN: readonly PaneSectionName[] = ["fill", "size", "text-box"];
+const FIRST_OPEN: readonly PaneSectionName[] = ["fill", "size", "text-box", "crop"];
 
 /** The task pane open in the side panel, or null while none is. */
 const [taskPane, setTaskPane] = createSignal<TaskPane | null>(null);
@@ -68,8 +73,8 @@ export { askedSection, panePage, paneSection, taskPane };
 
 /** The tab of the Format Shape pane that holds a page. */
 export function tabOfPage(page: PanePage): PaneTab {
-	const pages: readonly PanePage[] = PANE_PAGES["shape-options"];
-	return pages.includes(page) ? "shape-options" : "text-options";
+	const pages: readonly PanePage[] = PANE_PAGES["text-options"];
+	return pages.includes(page) ? "text-options" : "shape-options";
 }
 
 export function isSectionOpen(section: PaneSectionName): boolean {

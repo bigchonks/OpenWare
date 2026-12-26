@@ -12,6 +12,7 @@ import {
 	shownList,
 } from "../features/bullets/index.ts";
 import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
+import { CROP_SHAPES, RATIOS } from "../features/crop/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import { FindDialog, openFind } from "../features/find/index.ts";
@@ -111,6 +112,7 @@ import { formatsNow } from "../model/format-text.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
 import {
+	croppedPicture,
 	editedText,
 	selectedObjects,
 	selectedPictures,
@@ -1401,8 +1403,56 @@ function pictureActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { change, reset };
 }
 
+/** The ways to crop the selected picture, as the Picture menu offers them. */
+function cropMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const action = commandRunner(host, isDisabled);
+	const shape = (id: ShapeId): MenuAction => {
+		const label = galleryName(id);
+		return {
+			label,
+			picture: () => <ShapePicture id={id} />,
+			run: () => runCommand(host.session, "picture.crop-to-shape", { shape: label }),
+		};
+	};
+	const ratio = (label: string): MenuAction => ({
+		label,
+		run: () => runCommand(host.session, "picture.aspect-ratio", { ratio: label }),
+	});
+	return {
+		label: t("picture.crop"),
+		disabled: isDisabled("picture.crop-to-shape"),
+		items: [
+			{
+				label: t("picture.crop"),
+				checked: croppedPicture() !== undefined,
+				...action("picture.crop-mode"),
+			},
+			{
+				label: t("picture.crop-to-shape"),
+				items: CROP_SHAPES.map(({ name, shapes }) => ({
+					label: t(`shapes.${name}`),
+					items: shapes.map(shape),
+				})),
+			},
+			{
+				label: t("picture.aspect-ratio"),
+				disabled: isDisabled("picture.aspect-ratio"),
+				items: (["square", "portrait", "landscape"] as const).flatMap((name) => [
+					{ heading: t(`picture.${name}`) },
+					...RATIOS[name].map(ratio),
+				]),
+			},
+			{ label: t("picture.crop-fill"), ...action("picture.crop-fill") },
+			{ label: t("picture.crop-fit"), ...action("picture.crop-fit") },
+		],
+	};
+}
+
 /** What the Picture menu offers. */
-function pictureMenu({ change, reset }: ReturnType<typeof pictureActions>): MenuEntry[] {
+function pictureMenu(
+	{ change, reset }: ReturnType<typeof pictureActions>,
+	crop: Submenu,
+): MenuEntry[] {
 	return [
 		unavailable(t("picture.corrections")),
 		unavailable(t("picture.colour")),
@@ -1415,7 +1465,7 @@ function pictureMenu({ change, reset }: ReturnType<typeof pictureActions>): Menu
 		unavailable(t("picture.border")),
 		unavailable(t("picture.effects")),
 		unavailable(t("picture.layout")),
-		unavailable(t("picture.crop")),
+		crop,
 		unavailable(t("picture.format")),
 	];
 }
@@ -1470,7 +1520,7 @@ function pictureContextMenu(
 	return [
 		...Object.values(actions.edits().clipboard),
 		actions.picture().change,
-		unavailable(t("picture.crop")),
+		{ label: t("picture.crop"), ...commandRunner(host, isDisabled)("picture.crop-mode") },
 		unavailable(t("picture.border")),
 		...placingMenus(actions.arranging()),
 		...actions.links().context,
@@ -1939,7 +1989,8 @@ function barMenus(
 		"slide-show": showMenu(show(), slides().hide),
 		review: reviewMenu(host, isDisabled),
 		view: viewMenu(host, { notes: notes(), zoom: zoom() }, isDisabled),
-		picture: selectedPictures().length === 0 ? null : pictureMenu(picture()),
+		picture:
+			selectedPictures().length === 0 ? null : pictureMenu(picture(), cropMenu(host, isDisabled)),
 		table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
 	};
 }
