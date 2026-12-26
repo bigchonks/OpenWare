@@ -3,6 +3,7 @@ import { t } from "../text.ts";
 import { openPresentation } from "./document.ts";
 import { type OfficePackage, readPackage } from "./package.ts";
 import { readPresentation } from "./presentation.ts";
+import { savedView } from "./view.ts";
 
 /** How many presentations the session has started, which numbers the next one's name. */
 let started = 0;
@@ -23,6 +24,8 @@ export function readPresentationFile({ name, bytes }: HeadlessFile): OfficePacka
 	try {
 		const pack = readPackage(bytes);
 		readPresentation(pack);
+		// Reads the view it opens in too, whose part may be damaged.
+		savedView(pack);
 		return pack;
 	} catch {
 		throw new Error(t("problem.cannot-open", { file: name }));

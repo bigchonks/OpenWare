@@ -230,9 +230,15 @@ export function hasUnsavedChanges(): boolean {
 	return documentPackage() !== savedPackage();
 }
 
+/** Notes that the open presentation has changes that no save has written, as one brought back with them has. */
+export function markUnsaved(): void {
+	setSavedPackage(null);
+}
+
 /** Makes `pack` the open presentation, from a file or a new one, without unsaved changes and with its first slide current. Throws, leaving the open one as it was, when `pack` holds no presentation. */
 export function openPresentation(name: string, pack: OfficePackage, origin: "file" | "new"): void {
 	const [first] = readPresentation(pack).slides;
+	const opensIn = savedView(pack);
 	batch(() => {
 		// The object being edited is the open presentation's, not one of the new one's.
 		setObjectSelection(NO_OBJECTS);
@@ -244,7 +250,7 @@ export function openPresentation(name: string, pack: OfficePackage, origin: "fil
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
 		setHasFile(origin === "file");
-		setView(savedView(pack));
+		setView(opensIn);
 		resetZooms();
 		setSelectionPane("slides");
 		selectOnly(...(first === undefined ? [] : [first.path]));

@@ -6,7 +6,7 @@ import { createSession } from "./headless.ts";
 import "./main.css";
 
 const openware = await connect();
-const session = trackSession(createSession());
+const session = trackSession(await createSession(openware));
 const root = document.getElementById("root");
 
 if (root !== null) {

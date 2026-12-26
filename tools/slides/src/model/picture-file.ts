@@ -1,6 +1,7 @@
 import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import type { Arguments } from "./command.ts";
+import { noteFileName } from "./file-names.ts";
 import {
 	freePartPath,
 	type OfficePackage,
@@ -62,6 +63,7 @@ export function addPicture(
 	slide: string,
 	{ file, type }: PictureFile,
 ): { pack: OfficePackage; id: string } {
+	noteFileName(file.bytes, file.name);
 	const path = freePartPath(pack, "ppt/media/image", type.extension);
 	const added = withContentType(withPart(pack, path, file.bytes), path, type.mediaType);
 	return relateParts(added, slide, "image", path);

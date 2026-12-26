@@ -1,5 +1,6 @@
 import type {
 	HeadlessFile,
+	HeadlessPlatform,
 	HeadlessSession,
 	SlidesHistory,
 	SlidesShow,
@@ -32,6 +33,7 @@ import { commands as save, savePresentation, writePresentation } from "./feature
 import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
+import { keepSession, leaveSession, restoreSession } from "./features/session/state.ts";
 import { commands as shapeStyles } from "./features/shape-styles/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
@@ -256,8 +258,25 @@ async function runAndFit(id: string, args: Arguments): Promise<unknown> {
 	return result;
 }
 
-/** Slides without its interface. The open presentation is the tool's one model, so a new session starts with none. */
-export function createSession(): HeadlessSession<SlidesSessionState> {
+/** Answers a call, then saves what it changed in the Openware session that Slides runs in. */
+async function answerAndKeep<Result>(action: () => Result | Promise<Result>): Promise<Result> {
+	const result = await answer(action);
+	await keepSession();
+	return result;
+}
+
+/**
+ * Slides without its interface. The open presentation is the tool's one model, so a new session
+ * starts with none, or with the one that `platform` last kept, which takes a moment to read.
+ */
+export function createSession(
+	platform: HeadlessPlatform,
+): Promise<HeadlessSession<SlidesSessionState>>;
+export function createSession(): HeadlessSession<SlidesSessionState>;
+export function createSession(
+	platform?: HeadlessPlatform,
+): HeadlessSession<SlidesSessionState> | Promise<HeadlessSession<SlidesSessionState>> {
+	leaveSession();
 	closePresentation();
 	resetNumbering();
 	resetColours();
@@ -268,15 +287,16 @@ export function createSession(): HeadlessSession<SlidesSessionState> {
 	resetClipboard();
 	resetShow();
 	setNotesShown(true);
-	return {
+	const session: HeadlessSession<SlidesSessionState> = {
 		open: ([file]) =>
-			answer(() => {
+			answerAndKeep(() => {
 				if (file !== undefined) openFile(file);
 				showNotesPage();
 			}),
-		run: (id, args = {}) => answer(() => runAndFit(id, args)),
+		run: (id, args = {}) => answerAndKeep(() => runAndFit(id, args)),
 		state,
-		save: (options = {}) => answer(() => saveFile(options)),
+		save: (options = {}) => answerAndKeep(() => saveFile(options)),
 		commands: () => ["open", ...COMMANDS.keys()],
 	};
+	return platform === undefined ? session : restoreSession(platform).then(() => session);
 }
