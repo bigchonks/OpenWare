@@ -2,8 +2,6 @@ import type { NewIdentity } from "./add-object.ts";
 import { frameElements } from "./object-frame.ts";
 import { type CellPosition, tableElementOf } from "./table.ts";
 import { MEDIUM_STYLE_2 } from "./table-style.ts";
-import { textBody, withTextBody } from "./text-body.ts";
-import { withoutText } from "./text-edit.ts";
 import { emuOf } from "./units.ts";
 import {
 	childElements,
@@ -33,7 +31,8 @@ interface NewTable {
 	readonly rows: number;
 }
 
-function emptyCell(): XmlElement {
+/** A new cell, without text. */
+export function emptyCell(): XmlElement {
 	const paragraph = element("a:p", {}, [element("a:endParaRPr", { lang: "en-US" })]);
 	const body = [element("a:bodyPr"), element("a:lstStyle"), paragraph];
 	return element("a:tc", {}, [element("a:txBody", {}, body), element("a:tcPr")]);
@@ -53,7 +52,7 @@ function total(lengths: readonly number[]): number {
 }
 
 /** A graphic frame holding `table` in place of its own, and as large as that. */
-function withTable(frame: XmlElement, table: XmlElement): XmlElement {
+export function withTable(frame: XmlElement, table: XmlElement): XmlElement {
 	const [own, extent] = [tableElementOf(frame), findChild(frame, "p:xfrm/a:ext")];
 	if (own === undefined || extent === undefined) return frame;
 	const { widths, heights } = lengthsOf(table);
@@ -90,27 +89,6 @@ export function tableFrame(given: NewTable): XmlElement {
 		element("a:graphic", {}, [element("a:graphicData", { uri: TABLE_URI }, [table])]),
 	]);
 	return withTable(frame, table);
-}
-
-/** A cell for the row below: empty, formatted like `cell`, and merged with none above it. */
-function cellBelow(cell: XmlElement, slideNumber: number): XmlElement {
-	const { rowSpan: _, vMerge: __, ...attributes } = cell.attributes;
-	return withTextBody({ ...cell, attributes }, withoutText(textBody(cell), slideNumber));
-}
-
-/** A table's graphic frame with one more row at its bottom, as high as the last one and formatted like it. */
-export function withRowBelow(frame: XmlElement, slideNumber: number): XmlElement {
-	const table = tableElementOf(frame);
-	const last = childrenNamed(table, "a:tr").at(-1);
-	if (table === undefined || last === undefined) return frame;
-	const cells = childrenNamed(last, "a:tc").map((cell) => cellBelow(cell, slideNumber));
-	const children = childElements(table);
-	// What an extension says of the last row, such as its id, is not so of the new one.
-	const row = withChildren(last, cells);
-	return withTable(
-		frame,
-		withChildren(table, children.toSpliced(children.indexOf(last) + 1, 0, row)),
-	);
 }
 
 /** A table's graphic frame with the rows, counting from 1, as high as `heights` gives for them in points. */

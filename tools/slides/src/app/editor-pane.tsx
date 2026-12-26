@@ -12,8 +12,15 @@ import { ShapeDrawing } from "../features/shapes/index.ts";
 import { CellKeys, CellSelecting } from "../features/tables/index.ts";
 import { focusText, TextEditing } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
-import { isPictureSelection, selectedObjects } from "../model/object-selection.ts";
+import {
+	editedCell,
+	editedTable,
+	isPictureSelection,
+	selectedCells,
+	selectedObjects,
+} from "../model/object-selection.ts";
 import { runCommand, type Session } from "../model/session.ts";
+import { cellPlaceAt } from "../shared/cell-place-at.ts";
 import { objectNamesAt } from "../shared/object-names-at.ts";
 import { t } from "../text.ts";
 import { ContextMenu } from "./context-menu.tsx";
@@ -28,21 +35,16 @@ export type OrderActions = Readonly<
 export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAction>>;
 
 /** What a right-click in the slide editor falls on. */
-type Place = "text" | "object" | "slide";
+type Place = "text" | "cell" | "object" | "slide";
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
 	return { label, disabled: true, run: () => undefined };
 }
 
-/** What a right-click on text being edited offers. */
-function textActions(
-	clipboard: ClipboardActions,
-	lists: readonly MenuEntry[],
-	links: readonly MenuEntry[],
-): MenuEntry[] {
+/** What a right-click on text being edited offers after Cut, Copy and Paste. */
+function textActions(lists: readonly MenuEntry[], links: readonly MenuEntry[]): MenuEntry[] {
 	return [
-		...Object.values(clipboard),
 		unavailable(t("format.font")),
 		{ label: t("format.paragraph"), run: paragraphDialog.open },
 		...lists,
@@ -63,10 +65,24 @@ function pickObject(session: Session, target: Element): boolean {
 	return true;
 }
 
+/** Puts the text cursor in the table's cell that a right-click falls on, unless it is there or the cell is among those selected. Gives whether it falls on one. */
+function pickCell(session: Session, target: Element): boolean {
+	const [cell, [table]] = [cellPlaceAt(target), objectNamesAt(target)];
+	if (cell === undefined || table === undefined) return false;
+	const [cursor, selected] = [editedCell(), selectedCells()];
+	const acted = selected.length === 0 && cursor !== undefined ? [cursor] : selected;
+	const isActedOn = acted.some(({ row, column }) => row === cell[0] && column === cell[1]);
+	if (editedTable()?.object.name !== table || !isActedOn) {
+		runCommand(session, "text.edit", { object: table, cell });
+	}
+	return true;
+}
+
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
- * of the text being edited, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
- * and numbering and `links` for links, `picture` what a picture's menu holds, and `object` what any other object's does.
+ * of the text being edited, of a table's cells, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
+ * and numbering and `links` for links, `picture` what a picture's menu holds, `cell` what a cell's
+ * does before what is for its text, and `object` what any other object's does.
  */
 export function EditorPane(props: {
 	openware: Openware;
@@ -76,12 +92,14 @@ export function EditorPane(props: {
 	links: readonly MenuEntry[];
 	picture: readonly MenuEntry[];
 	object: readonly MenuEntry[];
+	cell: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
 	const opensAt = (target: Element) => {
 		editor = target.closest("section");
-		if (target.closest("[contenteditable]") !== null) setPlace("text");
+		if (pickCell(props.session, target)) setPlace("cell");
+		else if (target.closest("[contenteditable]") !== null) setPlace("text");
 		else if (pickObject(props.session, target)) setPlace("object");
 		else {
 			runCommand(props.session, "select.none");
@@ -90,13 +108,21 @@ export function EditorPane(props: {
 		return true;
 	};
 	const focus = () => {
-		if (place() === "text") focusText();
+		if (place() === "text" || place() === "cell") focusText();
 		else editor?.focus({ preventScroll: true });
 	};
 	const entries = (): readonly MenuEntry[] => {
-		if (place() === "text") return textActions(props.clipboard, props.lists, props.links);
-		if (place() === "slide") return [props.clipboard.paste];
-		return isPictureSelection() ? props.picture : props.object;
+		const clipboard = Object.values(props.clipboard);
+		switch (place()) {
+			case "text":
+				return [...clipboard, ...textActions(props.lists, props.links)];
+			case "cell":
+				return [...clipboard, ...props.cell, ...textActions(props.lists, props.links)];
+			case "slide":
+				return [props.clipboard.paste];
+			default:
+				return isPictureSelection() ? props.picture : props.object;
+		}
 	};
 	return (
 		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>

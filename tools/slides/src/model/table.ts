@@ -201,7 +201,7 @@ function readCell(reading: Reading, cell: CellReading): DrawnCell {
 }
 
 /** How many rows or columns a cell spans, as an attribute of it tells. */
-function spanOf(cell: XmlElement, name: "rowSpan" | "gridSpan"): number {
+export function spanOf(cell: XmlElement, name: "rowSpan" | "gridSpan"): number {
 	return Math.max(1, Math.trunc(numberAttribute(cell, name, 1)));
 }
 

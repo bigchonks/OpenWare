@@ -1,8 +1,8 @@
-.insert-table-dialog {
+.table-size-dialog {
 	inline-size: min(20rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
-.insert-table-dialog__settings {
+.table-size-dialog__settings {
 	display: grid;
 	gap: var(--openware-space-4);
 }

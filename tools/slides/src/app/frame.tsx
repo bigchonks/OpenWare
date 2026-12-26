@@ -81,7 +81,8 @@ import {
 import { layoutsNow } from "../features/slides/index.ts";
 import { InsertSymbolDialog, symbolDialog } from "../features/symbols/index.ts";
 import { hasOption, STYLE_OPTIONS } from "../features/table-design/index.ts";
-import { InsertTableDialog, tableDialog } from "../features/tables/index.ts";
+import { splitDialog, USUAL_SPLIT } from "../features/table-layout/index.ts";
+import { NEW_TABLE, TableSizeDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
 import { LETTER_CASES } from "../features/text-case/index.ts";
 import {
@@ -1352,18 +1353,68 @@ function tableItems({ session }: Host): MenuEntry[] {
 	];
 }
 
+/** The ways to select, add, remove, merge and split the cells of a table, by name, as the Table menu and a cell's menu show them. */
+function cellActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	const select: Submenu = {
+		label: t("table.select"),
+		items: [
+			{ label: t("table.select-table"), ...action("table.select-table") },
+			{ label: t("table.select-column"), ...action("table.select-column") },
+			{ label: t("table.select-row"), ...action("table.select-row") },
+		],
+	};
+	const insert: Submenu = {
+		label: t("table.insert-menu"),
+		items: [
+			{ label: t("table.insert-row-above"), ...action("table.insert-row-above") },
+			{ label: t("table.insert-row-below"), ...action("table.insert-row-below") },
+			{ label: t("table.insert-column-left"), ...action("table.insert-column-left") },
+			{ label: t("table.insert-column-right"), ...action("table.insert-column-right") },
+		],
+	};
+	return {
+		select,
+		insert,
+		deleteColumns: { label: t("table.delete-columns"), ...action("table.delete-columns") },
+		deleteRows: { label: t("table.delete-rows"), ...action("table.delete-rows") },
+		deleteTable: { label: t("table.delete"), ...action("table.delete") },
+		merge: { label: t("table.merge-cells"), ...action("table.merge-cells") },
+		split: {
+			label: t("table.split-cells"),
+			disabled: isDisabled("table.split-cells"),
+			run: splitDialog.open,
+		},
+	};
+}
+
+/** What a right-click on a table's cell offers besides what one on any text does. */
+function cellContextMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const cells = cellActions(host, isDisabled);
+	return [
+		cells.insert,
+		cells.deleteRows,
+		cells.deleteColumns,
+		cells.merge,
+		cells.split,
+		cells.select,
+		unavailable(t("table.format")),
+	];
+}
+
 /** What the Table menu offers. */
 function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const action = commandRunner(host, isDisabled);
+	const cells = cellActions(host, isDisabled);
 	return [
+		cells.select,
+		cells.insert,
 		{
-			label: t("table.select"),
-			items: [
-				{ label: t("table.select-table"), ...action("table.select-table") },
-				{ label: t("table.select-column"), ...action("table.select-column") },
-				{ label: t("table.select-row"), ...action("table.select-row") },
-			],
+			label: t("table.delete-menu"),
+			items: [cells.deleteColumns, cells.deleteRows, cells.deleteTable],
 		},
+		cells.merge,
+		cells.split,
 		{
 			label: t("table.style-options"),
 			items: STYLE_OPTIONS.map((option) => ({
@@ -1889,7 +1940,6 @@ function zoomKeys(zoom: ReturnType<typeof zoomActions>): Shortcut[] {
 /** The dialogs that ask for a command's settings, and need nothing of the frame but the session. */
 const SETTINGS_DIALOGS = [
 	InsertLinkDialog,
-	InsertTableDialog,
 	SlideSizeDialog,
 	RenameSectionDialog,
 	ZoomDialog,
@@ -1930,6 +1980,22 @@ function Dialogs(props: { host: Host }) {
 			<For each={SETTINGS_DIALOGS}>
 				{(SettingsDialog) => <SettingsDialog session={props.host.session} onClosed={focusText} />}
 			</For>
+			<TableSizeDialog
+				session={props.host.session}
+				title={t("table.insert")}
+				dialog={tableDialog}
+				command="table.insert"
+				usual={NEW_TABLE}
+				onClosed={focusText}
+			/>
+			<TableSizeDialog
+				session={props.host.session}
+				title={t("table.split-cells")}
+				dialog={splitDialog}
+				command="table.split-cells"
+				usual={USUAL_SPLIT}
+				onClosed={focusText}
+			/>
 			<BulletsDialog
 				openware={props.host.openware}
 				session={props.host.session}
@@ -2250,6 +2316,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						links={links().context}
 						picture={pictureContextMenu(host, actions, isDisabled)}
 						object={objectContextMenu(host, actions, isDisabled)}
+						cell={cellContextMenu(host, isDisabled)}
 						clipboard={edits().clipboard}
 						paints={paints()}
 						isDisabled={isDisabled}

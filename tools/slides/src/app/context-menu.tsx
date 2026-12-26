@@ -22,6 +22,11 @@ export function ContextMenu(props: {
 	let menu: HTMLDivElement | undefined;
 
 	const open = (event: MouseEvent) => {
+		// A right-click on the open menu itself falls on nothing under it.
+		if (menu?.contains(event.target as Node)) {
+			event.preventDefault();
+			return;
+		}
 		if (!props.opensAt(event.target as Element)) return;
 		event.preventDefault();
 		setPoint({ x: event.clientX, y: event.clientY });

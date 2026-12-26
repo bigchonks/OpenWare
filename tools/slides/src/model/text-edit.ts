@@ -230,7 +230,7 @@ function paragraphsIn(body: XmlElement): XmlElement[] {
 }
 
 /** A p:txBody with `paragraphs` in place of its own. */
-function withParagraphs(body: XmlElement, paragraphs: readonly XmlElement[]): XmlElement {
+export function withParagraphs(body: XmlElement, paragraphs: readonly XmlElement[]): XmlElement {
 	const others = childElements(body).filter((each) => each.name !== "a:p");
 	return withChildren(body, [...others, ...paragraphs]);
 }

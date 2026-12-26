@@ -167,6 +167,12 @@ export function selectedTables(): DrawnObject[] {
 	return selectedObjects().filter(({ kind }) => kind === "table");
 }
 
+/** The table that is edited or selected alone, or undefined while there is none. */
+export function onlyTable(): DrawnObject | undefined {
+	const [table, ...others] = selectedTables();
+	return others.length === 0 ? table : undefined;
+}
+
 /** The objects that outline commands act on: the shapes that shape commands do, and lines and connectors. */
 export function outlinedObjects(): DrawnObject[] {
 	return selectedOfKinds("shape", "text-box", "connector");

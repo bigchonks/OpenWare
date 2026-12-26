@@ -4,10 +4,10 @@ import { presentation } from "../../model/document.ts";
 import { moveObjects, movingObjects } from "../../model/move-objects.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { placeOnSlide } from "../../model/place-on-slide.ts";
+import { spanAround } from "../../model/span-around.ts";
 import { boundsOf } from "../../shared/bounds-of.ts";
 import { type AlignEdge, alignedStart } from "./logic/aligned-start.ts";
 import { distributedStarts } from "./logic/distributed-starts.ts";
-import { spanAround } from "./logic/span-around.ts";
 
 /** What objects are lined up with: the slide, or the span of the selected objects. */
 export type AlignTo = "slide" | "selected";

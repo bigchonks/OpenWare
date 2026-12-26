@@ -1,5 +1,5 @@
 import { addObject } from "../../model/add-object.ts";
-import { numberFrom, optionalNumberFrom, optionalText } from "../../model/arguments.ts";
+import { numberFrom, optionalText } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { commandDialog } from "../../model/command-dialog.ts";
 import {
@@ -9,10 +9,11 @@ import {
 	documentPackage,
 	presentation,
 } from "../../model/document.ts";
+import { insertLines } from "../../model/grid-lines.ts";
 import {
 	editedCell,
 	editedTable,
-	selectedTables,
+	onlyTable,
 	selectText,
 	tableNamed,
 } from "../../model/object-selection.ts";
@@ -21,13 +22,12 @@ import { readPart, withPart } from "../../model/package.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "../../model/table.ts";
 import { cellAt, shownCells } from "../../model/table-cells.ts";
-import { tableFrame, withRowBelow } from "../../model/table-element.ts";
+import { tableFrame } from "../../model/table-element.ts";
+import { readGrid, withGrid } from "../../model/table-grid.ts";
+import { type TableSize, tableSizeFrom } from "../../model/table-size.ts";
 import { plainText } from "../../model/text.ts";
 import { replaceElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-
-/** The most columns, and the most rows, that a new table can have. */
-export const MOST_CELLS = 75;
 
 /** What new tables are named before their number, as files name them in every language. */
 const NAME = "Table";
@@ -37,38 +37,14 @@ const WIDTH_SHARE = 0.67;
 const TOP = 56.88;
 const ROW_HEIGHT = 29.2;
 
-/** The size of a new table, as the Insert Table dialog asks for it. */
-export interface TableSize {
-	readonly columns: number;
-	readonly rows: number;
-}
-
 /** The size that the dialog starts with, which a table has unless a command tells another. */
 export const NEW_TABLE: TableSize = { columns: 5, rows: 2 };
 
 /** The Insert Table dialog, which runs table.insert. */
 export const tableDialog = commandDialog();
 
-/** The whole number that an argument holds for a field of the dialog, or the usual one when it is left out. Throws when it holds anything else. */
-function countOf(args: Arguments, name: keyof TableSize): number {
-	const label = t(`table.${name}`);
-	const count = optionalNumberFrom(args, name, {
-		label,
-		least: 1,
-		most: MOST_CELLS,
-		problem: "problem.range",
-	});
-	if (count === undefined) return NEW_TABLE[name];
-	if (!Number.isInteger(count)) throw new Error(t("problem.whole-number", { name: label }));
-	return count;
-}
-
-function sizeOf(args: Arguments): TableSize {
-	return { columns: countOf(args, "columns"), rows: countOf(args, "rows") };
-}
-
 function insertTable(args: Arguments): void {
-	const size = sizeOf(args);
+	const size = tableSizeFrom(args, NEW_TABLE);
 	const slideWidth = presentation()?.size.width ?? 0;
 	const width = slideWidth * WIDTH_SHARE;
 	const place = { left: (slideWidth - width) / 2, top: TOP, width, rowHeight: ROW_HEIGHT };
@@ -85,7 +61,10 @@ function selectCell({ name }: DrawnObject, { row, column, text }: DrawnCell): vo
 function addRow({ name, source }: DrawnObject, { rows }: DrawnTable): void {
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined) return;
-	const longer = withRowBelow(source, currentNumber());
+	const last = { start: rows.length - 1, size: 1 };
+	const added = { axis: "rows", at: rows.length, like: last } as const;
+	const grid = insertLines(readGrid(source), added, currentNumber());
+	const longer = withGrid(source, grid, currentNumber());
 	const root = replaceElement(readPart(pack, slide.path), source, longer);
 	changeSlide(withPart(pack, slide.path, root), {
 		names: new Set([name]),
@@ -126,15 +105,9 @@ function selectBlock(
 	selectText(name, all, { cursor, to });
 }
 
-/** The table that is edited or selected alone, or undefined while there is none. */
-function currentTable(): DrawnObject | undefined {
-	const [table, ...others] = selectedTables();
-	return others.length === 0 ? table : undefined;
-}
-
 function selectCells(args: Arguments): void {
 	const name = optionalText(args, "table");
-	const object = name === undefined ? currentTable() : tableNamed(name);
+	const object = name === undefined ? onlyTable() : tableNamed(name);
 	if (!object?.table) throw new Error(t("problem.select-table"));
 	const { rows, columns } = object.table;
 	const [inRows, inColumns] = [
@@ -149,7 +122,7 @@ function selectCells(args: Arguments): void {
 }
 
 function selectTable(): void {
-	const object = currentTable();
+	const object = onlyTable();
 	if (!object?.table) return;
 	const { rows, columns } = object.table;
 	const last = { row: rows.length, column: columns.length };
@@ -177,12 +150,15 @@ function inTable(run: Command["run"]): Command {
 }
 
 export const commands: Commands = {
-	"table.insert": { ...onSlide(insertTable), dialog: (typed) => ({ ...sizeOf(typed) }) },
+	"table.insert": {
+		...onSlide(insertTable),
+		dialog: (typed) => ({ ...tableSizeFrom(typed, NEW_TABLE) }),
+	},
 	// Moving on repeats nothing: the row it may add belongs to the end of that table.
 	"table.next-cell": { ...inTable(() => moveToCell(1)), repeats: () => null },
 	"table.previous-cell": inTable(() => moveToCell(-1)),
 	"table.select-cells": onSlide(selectCells),
-	"table.select-table": { run: selectTable, disabled: () => currentTable() === undefined },
+	"table.select-table": { run: selectTable, disabled: () => onlyTable() === undefined },
 	"table.select-row": inTable(() => selectWhole("row")),
 	"table.select-column": inTable(() => selectWhole("column")),
 };

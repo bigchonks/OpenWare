@@ -36,6 +36,14 @@ function editCell(session: Session, { table, place }: CellOnSlide, event: MouseE
 	placeCursor({ x: event.clientX, y: event.clientY });
 }
 
+/** Keeps the selected cells for the menu that a right-click on one of them opens. The browser would move the text cursor there, which leaves that cell alone selected. */
+function keepForMenu(event: MouseEvent): void {
+	const place = cellUnder(event.target)?.place;
+	if (event.button !== 2 || place === undefined) return;
+	const isSelected = selectedCells().some(({ row, column }) => isSamePlace([row, column], place));
+	if (isSelected) event.preventDefault();
+}
+
 /** Selects the cells of a table that a drag in `region`, the slide editor, goes across. */
 export function CellSelecting(props: { session: Session; region: HTMLElement | undefined }) {
 	let from: CellOnSlide | undefined;
@@ -62,6 +70,7 @@ export function CellSelecting(props: { session: Session; region: HTMLElement | u
 		else if (selectedCells().length > 0) editCell(props.session, start, event);
 		setDraggingCells(false);
 	};
+	listen(() => props.region, "mousedown", keepForMenu);
 	listen(() => props.region, "mousedown", press);
 	listen(() => document, "mousemove", follow);
 	listen(() => document, "mouseup", release);

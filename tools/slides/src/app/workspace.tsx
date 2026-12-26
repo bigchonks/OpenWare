@@ -38,6 +38,8 @@ export function Workspace(props: {
 	/** What a right-click on a picture offers, and on any other object. */
 	picture: readonly MenuEntry[];
 	object: readonly MenuEntry[];
+	/** What a right-click on a table's cell offers besides what one on any text does. */
+	cell: readonly MenuEntry[];
 	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
@@ -97,6 +99,7 @@ export function Workspace(props: {
 							lists={props.lists}
 							picture={props.picture}
 							object={props.object}
+							cell={props.cell}
 							links={props.links}
 						/>
 						<Show when={hasNotesPane()}>
