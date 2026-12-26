@@ -4,6 +4,7 @@ import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
 import { cursorAt, cursorPlace, isEmpty, type Selection } from "./selection.ts";
+import { savedStyleOptions, setStyleOptions } from "./style-options.ts";
 import { isTracking, savedTracking, setIsTracking } from "./tracking.ts";
 import { isReading, savedView, showView } from "./view.ts";
 import type { XmlElement } from "./xml.ts";
@@ -126,6 +127,7 @@ export function openPackage(
 	batch(() => {
 		showView(savedView(opened, main));
 		openZoom(opened, main);
+		setStyleOptions(savedStyleOptions(opened, main));
 		setName(file);
 		setFormat(type);
 		setPack(opened);

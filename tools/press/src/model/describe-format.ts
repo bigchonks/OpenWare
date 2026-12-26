@@ -121,13 +121,23 @@ function describeParagraph(given: GivenSettings): string[] {
 	];
 }
 
-/** What the dialog tells of the formatting chosen for a box, such as Format: Bold, Red, or "" for none. */
-export function describeFormat({ font = {}, paragraph = {}, style, highlight }: ChosenFormat) {
-	const values = [
+/** What is told of formatting, setting by setting, such as Bold, Red. */
+export function describeSettings({
+	font = {},
+	paragraph = {},
+	style,
+	highlight,
+}: ChosenFormat): string {
+	return [
 		...describeFont(font),
 		...describeParagraph(paragraph),
 		...told(t("styles.style"), style),
 		...toldSwitch(t("advanced-find.highlight"), highlight),
-	];
-	return values.length === 0 ? "" : t("advanced-find.chosen", { values: values.join(", ") });
+	].join(", ");
+}
+
+/** What the dialog tells of the formatting chosen for a box, such as Format: Bold, Red, or "" for none. */
+export function describeFormat(format: ChosenFormat): string {
+	const values = describeSettings(format);
+	return values === "" ? "" : t("advanced-find.chosen", { values });
 }

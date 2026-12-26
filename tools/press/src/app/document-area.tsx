@@ -4,6 +4,7 @@ import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts"
 import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
+import { ApplyStylesDialog } from "../features/styles-pane/index.ts";
 import { SymbolDialog } from "../features/symbols/index.ts";
 import { RulerTabs, TabAlignmentButton } from "../features/tabs/index.ts";
 import type { PressSessionState } from "../headless.ts";
@@ -45,6 +46,7 @@ export function DocumentArea(
 			/>
 			<FormatDialogs session={props.session} />
 			<SymbolDialog session={props.session} state={props.state} />
+			<ApplyStylesDialog session={props.session} state={props.state} />
 		</div>
 	);
 }

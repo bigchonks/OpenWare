@@ -36,6 +36,10 @@ export interface StyleEntry {
 	readonly type: string;
 	/** The id of the character style that goes with a paragraph style, or the other way round. */
 	readonly link: string | undefined;
+	/** The id of the style it is based on. */
+	readonly basedOn: string | undefined;
+	/** The other names it goes by. */
+	readonly aliases: readonly string[];
 	/** Whether what names no style of its type has it. */
 	readonly isDefault: boolean;
 	/** Whether the Styles gallery holds it. */
@@ -97,6 +101,11 @@ function shownWhen(style: XmlElement): StyleEntry["shown"] {
 	return isOn(findChild(style, "w:semiHidden")) ? "never" : "always";
 }
 
+function readAliases(style: XmlElement): string[] {
+	const names = childValue(style, "w:aliases")?.split(",") ?? [];
+	return names.map((name) => name.trim()).filter((name) => name !== "");
+}
+
 function readEntry(style: XmlElement): StyleEntry {
 	const isCustom = booleanAttribute(style, "w:customStyle") ?? false;
 	const usualPriority = isCustom ? CUSTOM_PRIORITY : 0;
@@ -105,6 +114,8 @@ function readEntry(style: XmlElement): StyleEntry {
 		name: shownName(childValue(style, "w:name") ?? ""),
 		type: style.attributes["w:type"] ?? "paragraph",
 		link: childValue(style, "w:link"),
+		basedOn: childValue(style, "w:basedOn"),
+		aliases: readAliases(style),
 		isDefault: booleanAttribute(style, "w:default") ?? false,
 		isQuick: isOn(findChild(style, "w:qFormat")),
 		isCustom,

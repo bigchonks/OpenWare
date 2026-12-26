@@ -252,9 +252,7 @@ export function FindDialog(props: {
 				title={t("find.dialog")}
 				calls={dialogCalls()}
 				isOpen={findTab() !== null}
-				tabs={tabs()}
-				chosen={tab()}
-				onChoose={setFindTab}
+				tabs={{ tabs: tabs(), chosen: tab(), onChoose: setFindTab }}
 				onShow={fill}
 				onClose={close}
 			>

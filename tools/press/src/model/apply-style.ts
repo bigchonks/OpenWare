@@ -1,7 +1,9 @@
+import { t } from "../text.ts";
 import { builtInSheet, builtInStyle } from "./built-in-styles.ts";
 import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import { applyEdit, currentDocument, selection } from "./document.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
+import { findNamed } from "./find-named.ts";
 import { hasNoParagraph, selectedParagraphs } from "./format-paragraphs.ts";
 import { type FormatChange, formatChanges, formatTyping, typingAt } from "./format-text.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -9,6 +11,7 @@ import { type OfficePackage, readPart, relatedPart } from "./package.ts";
 import { withOnly, withoutProperties, withProperty } from "./properties.ts";
 import { isEmpty, type Selection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
+import { styleOptions } from "./style-options.ts";
 import { readStyles, type StyleEntry } from "./styles.ts";
 import { isWhole, piecesOf, selectedParts, type TextPart, wholePart } from "./text-parts.ts";
 import { KEPT_FORMATTING } from "./text-properties.ts";
@@ -23,6 +26,13 @@ export function availableStyles({ looks }: Pick<OpenDocument, "looks">): StyleEn
 	const names = new Set(own.map(({ name }) => name));
 	const others = builtInSheet(looks.theme).entries.filter(({ name }) => !names.has(name));
 	return [...own, ...others].filter(({ type }) => type === "paragraph" || type === "character");
+}
+
+/** The style with a name, whatever its capitals. Throws a problem when there is none. */
+export function styleNamed(name: string): StyleEntry {
+	const style = findNamed(availableStyles(currentDocument()), name.trim());
+	if (style !== undefined) return style;
+	throw new Error(t("problem.no-style", { name }));
 }
 
 /** A style as a package holds it, which may not be the document's yet. */
@@ -137,6 +147,11 @@ function isPartOfOne(document: OpenDocument, selected: Selection): boolean {
 	return part !== undefined && others.length === 0 && !part.mark && !isWhole(part);
 }
 
+/** Whether a linked style goes on the selected text alone and not on its paragraph. */
+function takesTwin(document: OpenDocument): boolean {
+	return !styleOptions().disableLinked && isPartOfOne(document, selection());
+}
+
 /** What an edit that applies a style is called, and how it is made again. */
 interface StyleCommand {
 	readonly name: string;
@@ -171,7 +186,7 @@ export function applyStyle(name: string, wanted: StyleEntry): void {
 	const { pack, style, twin } = held;
 	if (style.type === "character") {
 		styleText({ name, repeat }, pack, characterChange(style));
-	} else if (twin !== undefined && isPartOfOne(document, selection())) {
+	} else if (twin !== undefined && takesTwin(document)) {
 		styleText({ name, repeat }, pack, characterChange({ id: twin, isDefault: false }));
 	} else {
 		styleParagraphs({ name, repeat }, held);

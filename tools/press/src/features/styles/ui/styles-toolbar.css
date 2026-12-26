@@ -1,0 +1,6 @@
+/* The box and its buttons stay in one row. */
+.styles-toolbar {
+	display: flex;
+	flex: none;
+	align-items: center;
+}

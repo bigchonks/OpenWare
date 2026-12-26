@@ -1,6 +1,6 @@
 import type { HeadlessSession, PressRange } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
-import { availableStyles } from "../../model/apply-style.ts";
+import { availableStyles, styleNamed } from "../../model/apply-style.ts";
 import {
 	choice,
 	optionalFlag,
@@ -29,7 +29,6 @@ import {
 	select,
 	selection,
 } from "../../model/document.ts";
-import { findNamed } from "../../model/find-named.ts";
 import { PLAIN_SETTINGS, settingsGiven } from "../../model/given-paragraph.ts";
 import { type MarkedStretches, markedStretches } from "../../model/marked-stretches.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
@@ -125,9 +124,7 @@ function paragraphGiven(args: Arguments): Pick<ChosenFormat, "paragraph"> {
 function styleGiven(args: Arguments): Pick<ChosenFormat, "style"> {
 	const name = optionalText(args, "style");
 	if (name === undefined) return {};
-	const style = findNamed(availableStyles(currentDocument()), name.trim());
-	if (style === undefined) throw new Error(t("problem.no-style", { name }));
-	return { style: style.name };
+	return { style: styleNamed(name).name };
 }
 
 function highlightGiven(args: Arguments): Pick<ChosenFormat, "highlight"> {

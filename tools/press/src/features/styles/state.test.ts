@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { createSession } from "../../headless.ts";
+import { builtInName } from "../../model/built-in-name.ts";
 import { STYLES_ON_USE } from "../../model/style-catalog.ts";
-import { builtInName } from "./logic/built-in-name.ts";
 
 const HOSTILE = [null, "", " ", "\u0000", "x".repeat(100_000), Number.NaN, 1e308, -1, [], {}];
 

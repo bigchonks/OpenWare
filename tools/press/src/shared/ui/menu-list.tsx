@@ -4,6 +4,7 @@ import {
 	createUniqueId,
 	For,
 	Index,
+	type JSX,
 	Match,
 	onMount,
 	Show,
@@ -91,7 +92,58 @@ function itemRole({ checked, isChoice }: MenuAction) {
 	return { role, "aria-checked": checked } as const;
 }
 
-function Item(props: ItemProps) {
+/** Runs `onLeave` as the focus goes from an item and its menu to something else. */
+function leaving(onLeave: () => void) {
+	return ({ currentTarget, relatedTarget }: FocusEvent & { currentTarget: HTMLElement }) => {
+		if (!(relatedTarget instanceof Node) || !currentTarget.contains(relatedTarget)) onLeave();
+	};
+}
+
+/** The place of an item, on which a right-click opens a menu of what else the item offers. */
+function OthersPlace(
+	props: ItemProps & {
+		class?: string;
+		/** The item, given whether the menu covers it. */
+		children: (isCovered: () => boolean) => JSX.Element;
+	},
+) {
+	const [open, setOpen] = createSignal(false);
+	let place: HTMLDivElement | undefined;
+	const others = () => props.action.others ?? [];
+	const onContextMenu = (event: MouseEvent) => {
+		if (others().length === 0) return;
+		event.preventDefault();
+		event.stopPropagation();
+		setOpen(true);
+	};
+	const close = () => {
+		place?.querySelector("button")?.focus();
+		setOpen(false);
+	};
+	return (
+		<div
+			ref={place}
+			class={`menu ${props.class ?? ""}`}
+			role="none"
+			onContextMenu={onContextMenu}
+			onFocusOut={leaving(() => setOpen(false))}
+		>
+			{props.children(open)}
+			<Show when={others().length > 0}>
+				<MenuList
+					label={props.action.label}
+					actions={others()}
+					open={open()}
+					onChoose={props.onChoose}
+					onClose={close}
+				/>
+			</Show>
+		</div>
+	);
+}
+
+/** An item that shows its text. It takes the focus as the pointer moves on it, and not as a menu that scrolls brings it under a still one. */
+function Item(props: ItemProps & { isCovered?: boolean }) {
 	const detailId = createUniqueId();
 	return (
 		<button
@@ -103,7 +155,7 @@ function Item(props: ItemProps) {
 			aria-describedby={props.action.detail === undefined ? undefined : detailId}
 			aria-keyshortcuts={props.action.shortcuts?.join(" ").replaceAll("Ctrl", "Control")}
 			onMouseDown={(event) => event.preventDefault()}
-			onPointerEnter={(event) => event.currentTarget.focus()}
+			onPointerMove={(event) => props.isCovered || event.currentTarget.focus()}
 			onClick={() => props.onChoose(props.action)}
 		>
 			<ItemText action={props.action} detailId={detailId} />
@@ -200,57 +252,30 @@ function DrawingView(props: { drawing: LineDrawing }) {
 	);
 }
 
-/** Runs `onLeave` as the focus goes from an item and its menu to something else. */
-function leaving(onLeave: () => void) {
-	return ({ currentTarget, relatedTarget }: FocusEvent & { currentTarget: HTMLElement }) => {
-		if (!(relatedTarget instanceof Node) || !currentTarget.contains(relatedTarget)) onLeave();
-	};
-}
-
-/** An item that shows as its drawing alone, whose name its tooltip tells. A right-click opens a menu of what else it offers. */
+/** An item that shows as its drawing alone, whose name its tooltip tells. */
 function DrawnItem(props: ItemProps & { onFocus: () => void }) {
-	const [open, setOpen] = createSignal(false);
-	let trigger: HTMLButtonElement | undefined;
-	const others = () => props.action.others ?? [];
-	const onContextMenu = (event: MouseEvent) => {
-		if (others().length === 0) return;
-		event.preventDefault();
-		event.stopPropagation();
-		setOpen(true);
-	};
-	const close = () => {
-		trigger?.focus();
-		setOpen(false);
-	};
 	return (
-		<div class="menu menu-list__drawn-place" role="none" onFocusOut={leaving(() => setOpen(false))}>
-			<button
-				ref={trigger}
-				type="button"
-				role="menuitem"
-				tabindex="-1"
-				class="menu-list__drawn-item"
-				aria-label={props.action.label}
-				title={props.action.label}
-				disabled={props.action.disabled}
-				onMouseDown={(event) => event.preventDefault()}
-				onPointerEnter={(event) => open() || event.currentTarget.focus()}
-				onFocus={() => props.onFocus()}
-				onContextMenu={onContextMenu}
-				onClick={() => props.onChoose(props.action)}
-			>
-				<Show when={props.action.drawing}>{(drawing) => <DrawingView drawing={drawing()} />}</Show>
-			</button>
-			<Show when={others().length > 0}>
-				<MenuList
-					label={props.action.label}
-					actions={others()}
-					open={open()}
-					onChoose={props.onChoose}
-					onClose={close}
-				/>
-			</Show>
-		</div>
+		<OthersPlace {...props} class="menu-list__drawn-place">
+			{(isCovered) => (
+				<button
+					type="button"
+					role="menuitem"
+					tabindex="-1"
+					class="menu-list__drawn-item"
+					aria-label={props.action.label}
+					title={props.action.label}
+					disabled={props.action.disabled}
+					onMouseDown={(event) => event.preventDefault()}
+					onPointerMove={(event) => isCovered() || event.currentTarget.focus()}
+					onFocus={() => props.onFocus()}
+					onClick={() => props.onChoose(props.action)}
+				>
+					<Show when={props.action.drawing}>
+						{(drawing) => <DrawingView drawing={drawing()} />}
+					</Show>
+				</button>
+			)}
+		</OthersPlace>
 	);
 }
 
@@ -323,12 +348,24 @@ function SubmenuItem(props: ItemProps) {
 	);
 }
 
+/** An item with a text that a right-click offers more on. */
+function ItemWithOthers(props: ItemProps) {
+	return (
+		<OthersPlace {...props}>
+			{(isCovered) => <Item {...props} isCovered={isCovered()} />}
+		</OthersPlace>
+	);
+}
+
 /** An action as what it is shows: an item, one with a submenu, or a group or grid of items. */
 function Entry(props: ItemProps) {
 	return (
 		<Switch fallback={<Item action={props.action} onChoose={props.onChoose} />}>
 			<Match when={props.action.submenu !== undefined}>
 				<SubmenuItem action={props.action} onChoose={props.onChoose} />
+			</Match>
+			<Match when={props.action.others !== undefined}>
+				<ItemWithOthers action={props.action} onChoose={props.onChoose} />
 			</Match>
 			<Match when={props.action.sizes !== undefined}>
 				<SizeGrid action={props.action} onChoose={props.onChoose} />

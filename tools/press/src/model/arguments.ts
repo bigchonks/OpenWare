@@ -62,6 +62,13 @@ export function optionalText(args: Arguments, name: string): string | undefined 
 	throw new Error(t("problem.text", { name }));
 }
 
+/** The text an argument holds. Throws when it holds anything else or is left out. */
+export function requiredText(args: Arguments, name: string): string {
+	const value = optionalText(args, name);
+	if (value !== undefined) return value;
+	throw new Error(t("problem.text", { name }));
+}
+
 /** The settings that an argument holds as an object, or undefined when it is left out. Throws when it holds anything else. */
 export function optionalSettings(args: Arguments, name: string): Arguments | undefined {
 	const value = args[name];

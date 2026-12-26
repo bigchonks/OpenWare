@@ -47,6 +47,14 @@ import {
 	spellingActions,
 } from "../features/spelling/index.ts";
 import { StylesToolbar, styleActions } from "../features/styles/index.ts";
+import {
+	isApplying,
+	isSettingPane,
+	isStylesPaneOpen,
+	StylesPane,
+	StylesPaneButton,
+	stylesPaneActions,
+} from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
@@ -139,7 +147,11 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const painter = painterActions(session, state);
 	const textCase = textCaseActions(session, state);
 	const lists = listValueActions(session, state);
-	const styles = styleActions(session, state, clear);
+	const pane = stylesPaneActions(session, state);
+	const styles = styleActions(session, state, {
+		styleMenu: pane.styleMenu,
+		more: [...pane.menu, clear],
+	});
 	const text = [
 		...[font.bold, font.italic, font.underline, dialog.underlines],
 		...[font.strikethrough, dialog.doubleStrikethrough, font.subscript, font.superscript],
@@ -168,6 +180,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	];
 	const keys = [
 		styles.keys,
+		pane.keys,
 		font,
 		dialog.keys,
 		highlight.keys,
@@ -180,7 +193,8 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		{ marks },
 	];
 	const context = [dialog.open, paragraph.open, ...lists.context];
-	return { menu, highlight, underlines: dialog.underlines, keys, context };
+	const underlines = dialog.underlines;
+	return { menu, highlight, underlines, keys, context, stylesPane: pane.button };
 }
 
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
@@ -220,8 +234,8 @@ function isAsking(): boolean {
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
 	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
-	const isListing = listDialog() !== null || isSorting();
-	const isBeside = findTab() !== null || symbolTab() !== null;
+	const isListing = listDialog() !== null || isSorting() || isSettingPane();
+	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
 	const isSetting =
 		isSizing || isChanging || isDefining || isFormatting || isListing || isFraming();
 	return isWriting || isSetting || isBeside;
@@ -437,7 +451,9 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 				<PainterButton session={session} state={props.state} />
 			</div>
 			<hr class="toolbar__divider" aria-orientation="vertical" />
-			<StylesToolbar session={session} state={props.state} />
+			<StylesToolbar session={session} state={props.state}>
+				<StylesPaneButton action={format().stylesPane} />
+			</StylesToolbar>
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<FontToolbar session={session} state={props.state} underlines={format().underlines}>
 				<SplitButton
@@ -499,6 +515,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						</Show>
 						<Show when={shownPlace() === "list"}>
 							<CommentsPane session={session} />
+						</Show>
+						<Show when={isStylesPaneOpen()}>
+							<StylesPane session={session} styleBox={state().styleBox} />
 						</Show>
 						<Show when={isShapePaneOpen()}>
 							<FormatShapePane session={session} state={state()} />

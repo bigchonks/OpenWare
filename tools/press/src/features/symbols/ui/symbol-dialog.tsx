@@ -94,9 +94,7 @@ export function SymbolDialog(props: { session: HeadlessSession; state: CommandSt
 			isWide={true}
 			calls={dialogCalls()}
 			isOpen={symbolTab() !== null}
-			tabs={tabs()}
-			chosen={tab()}
-			onChoose={setSymbolTab}
+			tabs={{ tabs: tabs(), chosen: tab(), onChoose: setSymbolTab }}
 			onShow={focusCode}
 			onClose={() => setSymbolTab(null)}
 		>

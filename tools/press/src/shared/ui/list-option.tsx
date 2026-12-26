@@ -5,6 +5,8 @@ export function ListOption(props: {
 	id: string;
 	class: string;
 	isActive: boolean;
+	/** Whether it is the one in use, where that is not the active one. */
+	isSelected?: boolean;
 	style?: JSX.CSSProperties;
 	onChoose: () => void;
 	onPoint?: () => void;
@@ -25,7 +27,7 @@ export function ListOption(props: {
 			role="option"
 			tabIndex={-1}
 			class={props.class}
-			aria-selected={props.isActive}
+			aria-selected={props.isSelected ?? props.isActive}
 			style={props.style}
 			onPointerMove={() => props.onPoint?.()}
 			onMouseDown={onMouseDown}

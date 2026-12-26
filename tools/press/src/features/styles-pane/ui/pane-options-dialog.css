@@ -1,0 +1,14 @@
+.pane-options-dialog__section {
+	display: grid;
+	gap: var(--openware-space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.pane-options-dialog__section legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

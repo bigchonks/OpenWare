@@ -1,0 +1,5 @@
+.apply-styles-dialog__buttons {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--openware-space-2);
+}

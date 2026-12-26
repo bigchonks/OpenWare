@@ -11,6 +11,7 @@ import {
 import type { OfficePackage } from "../../model/package.ts";
 import { settledPackage } from "../../model/settled-package.ts";
 import { storedName } from "../../model/stored-names.ts";
+import { styleOptions } from "../../model/style-options.ts";
 import { isTracking } from "../../model/tracking.ts";
 import { view } from "../../model/view.ts";
 import { type XmlElement, xmlText } from "../../model/xml.ts";
@@ -45,7 +46,7 @@ let saving: Promise<void> = Promise.resolve();
 /** All that a change is saved for. */
 function documentNow(): readonly unknown[] {
 	const { pack } = currentDocument();
-	const shown = [isTracking(), view(), zoomChoice("print-layout")];
+	const shown = [isTracking(), view(), zoomChoice("print-layout"), styleOptions()];
 	return [pack, documentName(), documentFormat(), hasUnsavedChanges(), ...shown];
 }
 

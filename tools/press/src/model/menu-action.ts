@@ -24,7 +24,7 @@ export interface MenuAction {
 	readonly sizes?: readonly MenuAction[];
 	/** The drawing it shows as in a grid of drawings. */
 	readonly drawing?: LineDrawing;
-	/** What a right-click on it offers instead, for one in a grid of drawings. */
+	/** What a right-click on it offers instead. */
 	readonly others?: readonly MenuAction[];
 	/** The actions of the grid of drawings it only names. */
 	readonly drawn?: readonly MenuAction[];

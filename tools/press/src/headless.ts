@@ -54,6 +54,11 @@ import {
 	startSpelling,
 } from "./features/spelling/state.ts";
 import { styleBox, commands as styling } from "./features/styles/state.ts";
+import {
+	startStylesPane,
+	stylesPane,
+	commands as stylingPane,
+} from "./features/styles-pane/state.ts";
 import { recentSymbols, startSymbols, commands as symbols } from "./features/symbols/state.ts";
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
@@ -87,6 +92,7 @@ import { highlighter } from "./model/highlighter.ts";
 import { loadNewDocumentDefaults } from "./model/new-document-defaults.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
+import { sidePaneName } from "./model/side-pane.ts";
 import { currentLayout, documentState } from "./model/state.ts";
 import { t } from "./text.ts";
 
@@ -117,6 +123,10 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly highlighter: string | null;
 	/** The symbols used last, the newest first. */
 	readonly recentSymbols: readonly string[];
+	/** The name of the task pane that is open, or null. */
+	readonly taskPane: string | null;
+	/** What the Styles pane lists while it is open, or null. */
+	readonly stylesPane: readonly string[] | null;
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -142,6 +152,7 @@ const COMMANDS = new Map<string, Command>(
 		...boxingIn,
 		...sorting,
 		...styling,
+		...stylingPane,
 		...bulleting,
 		...numbering,
 		...valuingLists,
@@ -246,6 +257,8 @@ function state(): PressSessionState {
 		painter: painter(),
 		highlighter: highlighter(),
 		recentSymbols: recentSymbols(),
+		taskPane: sidePaneName(),
+		stylesPane: stylesPane(),
 	};
 }
 
@@ -323,6 +336,7 @@ export async function createSession(
 	startComments();
 	resetShapes();
 	startAlign();
+	startStylesPane();
 	startGroups();
 	await restoreSession(platform);
 	await settleLayout();

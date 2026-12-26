@@ -1,0 +1,34 @@
+@media (min-width: 1024px) {
+	.styles-pane {
+		inline-size: 18rem;
+	}
+}
+
+.styles-pane__switches,
+.styles-pane__buttons {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1) var(--openware-space-4);
+}
+
+.styles-pane__buttons {
+	gap: var(--openware-space-2);
+}
+
+/* Beside the workspace there is room for one in a line, which shows its name whole. */
+@media (min-width: 1024px) {
+	.styles-pane__switches,
+	.styles-pane__buttons {
+		flex-direction: column;
+	}
+
+	.styles-pane__buttons {
+		gap: var(--openware-space-1);
+	}
+}
+
+.styles-pane__buttons > button {
+	block-size: var(--openware-control-height-small);
+	min-block-size: 0;
+}
