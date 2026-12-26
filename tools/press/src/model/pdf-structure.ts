@@ -81,7 +81,7 @@ export class PdfStructure {
 		return tag;
 	}
 
-	/** The element of an object, which is added where its paragraph has got to when it is first asked for. Undefined for one that only decorates its text. */
+	/** The element of an object, which is added where its paragraph has got to when it is first asked for. Undefined for one that only decorates its text or the page. */
 	ofObject(anchored: AnchoredDrawing): Tag | undefined {
 		const known = this.objects.has(anchored);
 		const tag = known ? this.objects.get(anchored) : this.addObject(anchored);
@@ -91,11 +91,13 @@ export class PdfStructure {
 
 	private addObject({ drawing, paragraph, stories }: AnchoredDrawing): Tag | undefined {
 		const around = this.paragraphs.get(paragraph);
-		if (around === undefined) return undefined;
-		for (const story of [...stories.values()].reverse()) {
+		if (around === undefined || drawing.isDecorative) return undefined;
+		const told = toldObjects(drawing);
+		const texts = told.flatMap(({ name }) => stories.get(name) ?? []);
+		for (const story of texts.reverse()) {
 			this.addStory(story, around.holder.addAfter(around.text, "Div"));
 		}
-		const alt = altTexts(drawing).join(", ");
+		const alt = altTextOf(told);
 		if (alt === "" && stories.size > 0) return undefined;
 		return around.text.add("Figure", { alt: alt || drawing.name });
 	}
@@ -167,7 +169,13 @@ function openLists(
 	return [...around, { tag, list, level, item: tag.add("LI") }];
 }
 
-/** The alternative texts of an object and of those inside it. */
-function altTexts({ altText, children }: Drawing): string[] {
-	return [altText, ...children.flatMap(altTexts)].filter((text) => text.trim() !== "");
+/** An object and those inside it, but the decorative ones with all that they hold. */
+function toldObjects(drawing: Drawing): Drawing[] {
+	return drawing.isDecorative ? [] : [drawing, ...drawing.children.flatMap(toldObjects)];
+}
+
+/** The alternative texts of some objects as one. */
+function altTextOf(objects: readonly Drawing[]): string {
+	const texts = objects.map(({ altText }) => altText);
+	return texts.filter((text) => text.trim() !== "").join(", ");
 }

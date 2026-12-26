@@ -5,6 +5,7 @@ import { createMemo, onCleanup, onMount, Show } from "solid-js";
 import { changeActions } from "../features/accept-reject/index.ts";
 import { alignMenu } from "../features/align/index.ts";
 import { alignmentActions } from "../features/alignment/index.ts";
+import { AltTextPane, altTextActions, isAltTextPaneOpen } from "../features/alt-text/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
 import { boxActions, isFraming } from "../features/borders-shading/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
@@ -262,6 +263,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const order = createMemo(() => orderActions(session, state()));
 	const align = createMemo(() => alignMenu(session, state()));
 	const group = createMemo(() => groupActions(session, state()));
+	const altText = createMemo(() => altTextActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const symbols = createMemo(() => symbolActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
@@ -295,6 +297,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			order,
 			align,
 			group,
+			altText,
 			links,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
@@ -333,15 +336,16 @@ function keyActions(actions: FrameActions): MenuAction[] {
 /** What a right-click on the pages offers after Paste. */
 function contextActions(actions: FrameActions): MenuAction[] {
 	const { links, comments, changes, tracking, footnotes, tables, pictures } = actions;
-	const [order, wrap, size] = [
+	const [order, wrap, altText, size] = [
 		[...actions.group().context(), ...actions.order().context()],
 		actions.wrap().context(),
+		actions.altText().context(),
 		actions.layout().context(),
 	];
 	const reviewing = [...comments().context(), ...changes().context(tracking().button)];
 	if (isPictureSelected()) {
 		const link = [links().insert, ...links().context()];
-		const own = pictures().context({ order, link, wrap, size });
+		const own = pictures().context({ order, link, wrap, altText, size });
 		return [...own, ...reviewing, comments().start];
 	}
 	const text = selection().kind === "objects" ? [] : actions.format().context;
@@ -349,7 +353,7 @@ function contextActions(actions: FrameActions): MenuAction[] {
 		...text,
 		...actions.textBoxes().context(),
 		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],
-		...[...order, ...wrap, ...size, comments().start],
+		...[...order, ...wrap, ...altText, ...size, comments().start],
 	];
 }
 
@@ -383,7 +387,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group, textBoxes, symbols } = props.actions;
+	const { group, altText, textBoxes, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -405,7 +409,10 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton label={t("menu.format")} actions={format().menu} />
 			<MenuButton
 				label={t("menu.arrange")}
-				actions={[wrap().menu, ...order().menu, align(), group().menu, rotate()]}
+				actions={[
+					...[wrap().menu, ...order().menu, align(), group().menu, rotate()],
+					altText().menu,
+				]}
 			/>
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
@@ -521,6 +528,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						</Show>
 						<Show when={isShapePaneOpen()}>
 							<FormatShapePane session={session} state={state()} />
+						</Show>
+						<Show when={isAltTextPaneOpen()}>
+							<AltTextPane session={session} state={state()} />
 						</Show>
 					</div>
 				}

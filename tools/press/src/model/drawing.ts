@@ -1,5 +1,6 @@
 import type { PressObject, PressObjectKind, PressWrapping } from "@openware/tool-sdk/headless";
 import { turnAngle } from "../shared/turn-angle.ts";
+import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { keepsRatio } from "./aspect-lock.ts";
 import { colourInside, type DrawingContext, type DrawnColour } from "./drawing-colour.ts";
 import {
@@ -74,6 +75,8 @@ export interface Drawing
 	readonly relativeWidth: RelativeSize | undefined;
 	readonly relativeHeight: RelativeSize | undefined;
 	readonly altText: string;
+	/** Whether it is marked as one that nothing is told of to people who cannot see it. */
+	readonly isDecorative: boolean;
 	readonly hidden: boolean;
 	readonly text: ObjectText | undefined;
 	/** How text sits in it. */
@@ -228,7 +231,8 @@ function readNames(names: XmlElement | undefined, context: DrawingContext) {
 		names,
 		link: readLink(names, context),
 		name: names?.attributes.name ?? "",
-		altText: names?.attributes.descr ?? "",
+		altText: alternativeText(names),
+		isDecorative: isDecorative(names),
 		hidden: booleanAttribute(names, "hidden") ?? false,
 	};
 }

@@ -7,6 +7,7 @@ import {
 } from "./features/advanced-find/state.ts";
 import { commands as aligningObjects, startAlign } from "./features/align/state.ts";
 import { commands as aligning } from "./features/alignment/state.ts";
+import { commands as describingObjects, startAltText } from "./features/alt-text/state.ts";
 import { commands as ordering } from "./features/arrange/state.ts";
 import { commands as boxingIn, startBoxChoices } from "./features/borders-shading/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
@@ -172,6 +173,7 @@ const COMMANDS = new Map<string, Command>(
 		...ordering,
 		...aligningObjects,
 		...grouping,
+		...describingObjects,
 		...selectingCells,
 		...changingTables,
 		...linking,
@@ -338,6 +340,7 @@ export async function createSession(
 	startAlign();
 	startStylesPane();
 	startGroups();
+	startAltText();
 	await restoreSession(platform);
 	await settleLayout();
 	await settleSpelling();

@@ -1,4 +1,5 @@
 import type { PressRange } from "@openware/tool-sdk/headless";
+import { changeNames } from "./change-names.ts";
 import { changeParagraphs, type ParagraphChange } from "./change-paragraphs.ts";
 import {
 	formatStretch,
@@ -135,17 +136,6 @@ function withObjectLink(link: XmlElement | undefined): ParagraphChange {
 	};
 }
 
-function changeNames(
-	document: OpenDocument,
-	objects: readonly FoundObject[],
-	change: ParagraphChange,
-): OfficePackage {
-	const changes = objects.flatMap(({ drawing: { names }, paragraph: { story } }) =>
-		names === undefined ? [] : [[{ element: names, story }, change] as const],
-	);
-	return changeParagraphs(document, new Map(changes));
-}
-
 /** The document's package with a link on each of some objects. */
 export function linkObjects(
 	document: OpenDocument,
@@ -161,7 +151,7 @@ export function linkObjects(
 			"r:id": related.id,
 			tooltip: target.screenTip ?? undefined,
 		});
-		return changeNames({ ...document, pack: related.pack }, [object], withObjectLink(link));
+		return changeNames(related, [object], withObjectLink(link));
 	}, document.pack);
 }
 

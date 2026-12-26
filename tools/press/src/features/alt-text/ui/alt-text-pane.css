@@ -1,0 +1,26 @@
+.alt-text-pane__hint {
+	margin-block: 0;
+	color: var(--openware-text-muted);
+}
+
+.alt-text-pane__description {
+	display: grid;
+	flex: none;
+	gap: var(--openware-space-1);
+}
+
+.alt-text-pane__description > textarea {
+	box-sizing: border-box;
+	inline-size: 100%;
+	resize: vertical;
+}
+
+.alt-text-pane__decorative > label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.alt-text-pane__decorative [type="checkbox"] {
+	margin: 0;
+}

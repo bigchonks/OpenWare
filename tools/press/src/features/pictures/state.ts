@@ -183,6 +183,7 @@ interface OtherActions {
 	readonly order: readonly MenuAction[];
 	readonly link: readonly MenuAction[];
 	readonly wrap: readonly MenuAction[];
+	readonly altText: readonly MenuAction[];
 	readonly size: readonly MenuAction[];
 }
 
@@ -212,11 +213,10 @@ export function pictureActions(host: PictureHost, state: CommandState) {
 		...[t("pictures.layout"), t("pictures.crop")].map(unavailable),
 		...[size, format],
 	];
-	const context = ({ order, link, wrap, size }: OtherActions): MenuAction[] => [
+	const context = ({ order, link, wrap, altText, size }: OtherActions): MenuAction[] => [
 		...[changeImage, unavailable(t("pictures.group")), ...order, ...link],
 		...[unavailable(t("pictures.caption")), ...wrap],
-		...[unavailable(t("pictures.borders")), unavailable(t("pictures.alt-text"))],
-		...[...size, format],
+		...[unavailable(t("pictures.borders")), ...altText, ...size, format],
 	];
 	return {
 		insert: choosing(INSERT, t("pictures.menu"), true),

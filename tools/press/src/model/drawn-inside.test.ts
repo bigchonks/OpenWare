@@ -12,6 +12,7 @@ function drawing(own: Frame): Drawing {
 		...{ name: "", kind: "group", wrapping: "in-front", element: undefined, names: undefined },
 		...{ link: null, geometry: "rect", adjustments: {}, image: null, text: undefined },
 		...{ uncropped: { across: 1, down: 1 }, keepsRatio: false, altText: "", hidden: false },
+		isDecorative: false,
 		...{ relativeWidth: undefined, relativeHeight: undefined, order: 0 },
 		...{ horizontal: axis, vertical: axis, children: [], ...turn, ...own },
 	} as unknown as Drawing;
