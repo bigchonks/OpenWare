@@ -97,6 +97,7 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["picture.reset-size", "picture.reset-size"],
 	["table.insert", "table.insert"],
 	["table.next-cell", "undo.insert-row"],
+	["shape.style", "shape-styles.title"],
 	["shape.fill", "fill.shape"],
 	["shape.no-fill", "fill.shape"],
 	["shape.fill-eyedropper", "fill.shape"],

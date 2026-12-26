@@ -32,6 +32,7 @@ import { commands as save, savePresentation, writePresentation } from "./feature
 import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
+import { commands as shapeStyles } from "./features/shape-styles/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
 import {
@@ -129,6 +130,7 @@ const COMMANDS = new Map<string, Command>(
 		...symbols,
 		...paragraph,
 		...bullets,
+		...shapeStyles,
 		...fill,
 		...outline,
 		...formatPane,

@@ -145,19 +145,22 @@ function readGeometry(followed: readonly XmlElement[]): Geometry {
 	return RECTANGLE;
 }
 
-function readFill(followed: readonly XmlElement[], sheet: Sheet): DrawnFill {
-	for (const shape of followed) {
-		const fill = shapeFill(shape, propertiesOf(shape), sheet.context);
-		if (fill !== undefined) return fill;
-	}
-	const reference = findChild(followed[0], "p:style/a:fillRef");
-	return reference === undefined ? NO_FILL : referencedFill(reference, sheet.context);
+/** The fill of an object: its own, that of its style, or that of a placeholder it follows. */
+function readFill([shape, ...inherited]: readonly XmlElement[], sheet: Sheet): DrawnFill {
+	const given = (each: XmlElement) => shapeFill(each, propertiesOf(each), sheet.context);
+	const own = shape && given(shape);
+	if (own !== undefined) return own;
+	const reference = findChild(shape, "p:style/a:fillRef");
+	if (reference !== undefined) return referencedFill(reference, sheet.context);
+	return inherited.map(given).find((fill) => fill !== undefined) ?? NO_FILL;
 }
 
+/** The outline of an object: its own over that of its style, or that of a placeholder it follows. */
 function lineOf(followed: readonly XmlElement[], sheet: Sheet): DrawnLine {
-	const lines = followed.map((shape) => findChild(propertiesOf(shape), "a:ln"));
-	const own = lines.find((line) => line !== undefined);
-	return readLine(own, findChild(followed[0], "p:style/a:lnRef"), sheet.context);
+	const [own, ...inherited] = followed.map((shape) => findChild(propertiesOf(shape), "a:ln"));
+	const reference = findChild(followed[0], "p:style/a:lnRef");
+	const usual = reference === undefined ? inherited.find((line) => line !== undefined) : undefined;
+	return readLine(own ?? usual, reference, sheet.context);
 }
 
 /** The master's text style for an object: the title's, the body's or other text's. */

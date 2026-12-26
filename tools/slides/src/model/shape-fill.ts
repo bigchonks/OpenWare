@@ -7,19 +7,21 @@ import {
 	type XmlElement,
 } from "./xml.ts";
 
-/** What p:spPr may hold, in the order Office Open XML wants it. */
-const ORDER = [
-	"a:xfrm",
-	"a:custGeom",
-	"a:prstGeom",
+/** The elements of a p:spPr that say how an object looks: its fill, outline and effects. */
+const LOOK_ELEMENTS = [
 	...FILL_ELEMENTS,
 	"a:ln",
 	"a:effectLst",
 	"a:effectDag",
 	"a:scene3d",
 	"a:sp3d",
-	"a:extLst",
 ];
+
+/** What p:spPr may hold, in the order Office Open XML wants it. */
+const ORDER = ["a:xfrm", "a:custGeom", "a:prstGeom", ...LOOK_ELEMENTS, "a:extLst"];
+
+/** What p:sp may hold, in that order. */
+const SHAPE_ORDER = ["p:nvSpPr", "p:spPr", "p:style", "p:txBody", "p:extLst"];
 
 /** An object's element with elements of its p:spPr put in place of others there. */
 function withProperties(
@@ -32,10 +34,14 @@ function withProperties(
 	return withChildren(object, children);
 }
 
-/** A shape's p:sp with `fills` as the fill elements of its p:spPr, and no longer filled with the slide's background. */
-function withOwnFills(shape: XmlElement, fills: readonly XmlElement[]): XmlElement {
+/** A shape's p:sp with `fills` in place of the elements of its p:spPr named in `replaced`, and no longer filled with the slide's background. */
+function withOwnFills(
+	shape: XmlElement,
+	fills: readonly XmlElement[],
+	replaced: readonly string[] = FILL_ELEMENTS,
+): XmlElement {
 	const { useBgFill: _, ...attributes } = shape.attributes;
-	return withProperties({ ...shape, attributes }, { replaced: FILL_ELEMENTS, added: fills });
+	return withProperties({ ...shape, attributes }, { replaced, added: fills });
 }
 
 /** A shape's p:sp filled with a fill element, such as a:solidFill or a:noFill. */
@@ -52,4 +58,10 @@ export function withBackgroundFill(shape: XmlElement): XmlElement {
 /** An object's element with an a:ln as its outline. */
 export function withOutline(object: XmlElement, line: XmlElement): XmlElement {
 	return withProperties(object, { replaced: ["a:ln"], added: [line] });
+}
+
+/** A shape's p:sp that looks as the p:style given says, without a fill, outline or effects of its own. */
+export function withStyle(shape: XmlElement, style: XmlElement): XmlElement {
+	const plain = withOwnFills(shape, [], LOOK_ELEMENTS);
+	return withElements(plain, { order: SHAPE_ORDER, replaced: ["p:style"], added: [style] });
 }

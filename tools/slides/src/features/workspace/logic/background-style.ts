@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import { cssColour } from "./css-colour.ts";
+import { cssColour } from "../../../shared/css-colour.ts";
 import { cssGradient } from "./css-gradient.ts";
 
 interface Background {

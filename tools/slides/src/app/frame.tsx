@@ -42,6 +42,12 @@ import { openPrint, PrintDialog } from "../features/print/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
+import {
+	type ShapeStyle,
+	StylePicture,
+	shownStyle,
+	styleGroups,
+} from "../features/shape-styles/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
 import { isShowing, SlideShow } from "../features/show/index.ts";
 import {
@@ -81,11 +87,17 @@ import {
 	selectedPictures,
 	selectedTables,
 } from "../model/object-selection.ts";
-import { type PaletteColour, standardPalette, themePalette } from "../model/palette.ts";
+import {
+	type PaletteColour,
+	shownColour,
+	standardPalette,
+	themePalette,
+} from "../model/palette.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { type View, view } from "../model/view.ts";
+import type { Swatch } from "../shared/ui/swatch-grid.tsx";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
 import type { ClipboardActions, OrderActions } from "./editor-pane.tsx";
@@ -816,20 +828,43 @@ function paragraphMenus(
 	];
 }
 
+/** The gallery of Format > Shape Styles, each style drawn on the theme's background colour. */
+function shapeStyleMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	const shown = shownStyle();
+	const slide = currentSlide();
+	const hex = slide === undefined ? "" : shownColour("Background 1", slide.colours);
+	const swatch = (style: ShapeStyle): Swatch => ({
+		label: t("shape-styles.name", { style: t(style.kind), colour: t(style.colour) }),
+		hex,
+		checked: style.name === shown,
+		picture: () => <StylePicture style={style} />,
+		run: () => runCommand(session, "shape.style", { style: style.name }),
+	});
+	return {
+		label: t("shape-styles.title"),
+		disabled: isDisabled("shape.style"),
+		items: styleGroups.map(({ label, rows }) => ({
+			label: t(label),
+			rows: rows.map((row) => row.map(swatch)),
+		})),
+	};
+}
+
 /** What the Format menu offers for shapes, last in it. */
 function shapeFormats(
-	{ session }: Host,
+	host: Host,
 	{ fills, outlines }: PaintMenus,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [
+		shapeStyleMenu(host, isDisabled),
 		// Never disabled itself, so that its colours can be seen while nothing takes a fill.
 		{ label: t("fill.shape"), items: fills },
 		{ label: t("outline.shape"), disabled: isDisabled("shape.outline"), items: outlines },
 		{
 			label: t("format-shape.title"),
 			disabled: isDisabled("format.shape-pane"),
-			run: () => runCommand(session, "format.shape-pane"),
+			run: () => runCommand(host.session, "format.shape-pane"),
 		},
 	];
 }

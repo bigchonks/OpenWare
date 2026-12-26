@@ -1,5 +1,5 @@
+import { cssColour } from "../../../shared/css-colour.ts";
 import { fontFamily } from "../../../shared/font-family.ts";
-import { cssColour } from "./css-colour.ts";
 
 interface Colour {
 	readonly hex: string;

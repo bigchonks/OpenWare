@@ -24,6 +24,22 @@
 	forced-color-adjust: none;
 }
 
+/* The outline shows which swatch is chosen, so it keeps no room for a menu's mark. */
+.swatch-grid .swatch-grid__swatch::before {
+	content: none;
+}
+
+.swatch-grid .swatch-grid__swatch--pictured {
+	inline-size: auto;
+	block-size: auto;
+}
+
+.swatch-grid .swatch-grid__swatch[aria-checked="true"] {
+	position: relative;
+	outline: 2px solid var(--openware-accent);
+	outline-offset: 0;
+}
+
 .swatch-grid .swatch-grid__swatch:disabled {
 	opacity: 0.4;
 }

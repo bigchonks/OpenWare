@@ -1,4 +1,4 @@
-import { createSignal, For } from "solid-js";
+import { createSignal, For, type JSX } from "solid-js";
 import { cellAfter } from "../cell-after.ts";
 import "./swatch-grid.css";
 
@@ -8,7 +8,17 @@ export interface Swatch {
 	/** As #RRGGBB. */
 	readonly hex: string;
 	readonly disabled?: boolean;
+	/** For a swatch of a menu that shows which one is chosen, whether it is this one. */
+	readonly checked?: boolean;
+	/** Draws what lies on the colour, such as a shape in a style. */
+	picture?(): JSX.Element;
 	run(): void;
+}
+
+/** What a menu's swatch is to assistive technologies: one of several choices also tells whether it is chosen. */
+function menuRole({ checked }: Swatch) {
+	if (checked === undefined) return { role: "menuitem" } as const;
+	return { role: "menuitemradio", "aria-checked": checked } as const;
 }
 
 /**
@@ -43,8 +53,9 @@ export function SwatchGrid(props: {
 							{(swatch, column) => (
 								<button
 									type="button"
-									role={props.isMenu ? "menuitem" : undefined}
+									{...(props.isMenu ? menuRole(swatch) : {})}
 									class="swatch-grid__swatch"
+									classList={{ "swatch-grid__swatch--pictured": swatch.picture !== undefined }}
 									style={{ "background-color": swatch.hex }}
 									aria-label={swatch.label}
 									title={swatch.label}
@@ -52,7 +63,9 @@ export function SwatchGrid(props: {
 									tabindex={isCurrent(rowIndex(), column()) ? 0 : -1}
 									onFocus={() => setCurrent({ row: rowIndex(), column: column() })}
 									onClick={() => props.onChoose(swatch)}
-								/>
+								>
+									{swatch.picture?.()}
+								</button>
 							)}
 						</For>
 					</div>

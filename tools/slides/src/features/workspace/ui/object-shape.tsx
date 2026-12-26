@@ -1,49 +1,17 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
 import { arrowsOf, type LineArrowEnd } from "../../../model/arrow-heads.ts";
-import type { Gradient } from "../../../model/fill.ts";
 import type { DrawnLine } from "../../../model/line.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { isOpenPath, pathData } from "../../../model/outline-path.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
 import type { OutlinePart } from "../../../model/shape-outline.ts";
+import { svgPaint } from "../../../shared/svg-paint.ts";
+import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
 import { LineEnd } from "../../../shared/ui/line-end.tsx";
-import { cssColour } from "../logic/css-colour.ts";
 import { strokeStyle } from "../logic/stroke-style.ts";
 import { CraftedStroke } from "./crafted-stroke.tsx";
 import { ObjectImage } from "./object-image.tsx";
 import "./object-shape.css";
-
-/** A gradient that fills and lines name by `id`. */
-function GradientPaint(props: { id: string; gradient: Gradient }) {
-	const stops = () => (
-		<For each={props.gradient.stops}>
-			{(stop) => <stop offset={stop.position} style={{ "stop-color": cssColour(stop.colour) }} />}
-		</For>
-	);
-	return (
-		<Show
-			when={props.gradient.angle !== null}
-			fallback={
-				<radialGradient id={props.id} r="0.71">
-					{stops()}
-				</radialGradient>
-			}
-		>
-			<linearGradient id={props.id} gradientTransform={`rotate(${props.gradient.angle} 0.5 0.5)`}>
-				{stops()}
-			</linearGradient>
-		</Show>
-	);
-}
-
-/** What paints a fill or line: its gradient, its colour or nothing. */
-function paint(
-	{ gradient, colour }: Pick<DrawnObject["fill"], "gradient" | "colour">,
-	id: string,
-): string {
-	if (gradient !== null) return `url(#${id})`;
-	return colour === null ? "none" : cssColour(colour);
-}
 
 /** Mirrors a flipped object about its middle, which for one of no width or height is its edge. */
 function mirrored({ flipH, flipV, width, height }: DrawnObject): JSX.CSSProperties {
@@ -63,8 +31,8 @@ function isCrafted(line: DrawnLine): boolean {
 export function ObjectShape(props: { object: DrawnObject }) {
 	const id = createUniqueId();
 	const image = () => props.object.image ?? props.object.fill.image;
-	const linePaint = () => paint(props.object.line, `${id}-line`);
-	const fillPaint = () => paint(props.object.fill, `${id}-fill`);
+	const linePaint = () => svgPaint(props.object.line, `${id}-line`);
+	const fillPaint = () => svgPaint(props.object.fill, `${id}-fill`);
 	const parts = () => presetOutline({ ...props.object.geometry, ...props.object });
 	const partStyle = ({ isFilled, isStroked, brightness }: OutlinePart): JSX.CSSProperties => ({
 		// An image has the fill behind it.

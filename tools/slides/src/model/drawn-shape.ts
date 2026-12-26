@@ -1,6 +1,7 @@
 import type { NewIdentity } from "./add-object.ts";
 import { type Frame, frameElements } from "./object-frame.ts";
 import type { GalleryShape } from "./shape-gallery.ts";
+import { filledStyle, schemeColour, shapeStyle } from "./shape-style.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** Where a shape is drawn, and which ways a line in it runs back. */
@@ -18,29 +19,15 @@ interface NewShape {
 /** The theme's colour that new shapes are drawn in. */
 const COLOUR = "accent1";
 
-function schemeColour(name: string, ...changes: readonly XmlElement[]): XmlElement {
-	return element("a:schemeClr", { val: name }, changes);
-}
-
-/** A p:style: the theme's line, and fill if any, in Accent 1, and its body font in the colour `text`. */
-function shapeStyle(line: XmlElement, fill: number, text: string): XmlElement {
-	return element("p:style", {}, [
-		line,
-		element("a:fillRef", { idx: fill }, [schemeColour(COLOUR)]),
-		element("a:effectRef", { idx: 0 }, [schemeColour(COLOUR)]),
-		element("a:fontRef", { idx: "minor" }, [schemeColour(text)]),
-	]);
-}
-
-/** A solid shape: filled, with a thin darker outline and light text. */
-function solidStyle(): XmlElement {
-	const darker = schemeColour(COLOUR, element("a:shade", { val: 50_000 }));
-	return shapeStyle(element("a:lnRef", { idx: 2 }, [darker]), 1, "lt1");
-}
-
 /** A line, or a shape that is lines: no fill, and text in the slide's own colour. */
 function lineStyle(): XmlElement {
-	return shapeStyle(element("a:lnRef", { idx: 1 }, [schemeColour(COLOUR)]), 0, "tx1");
+	const colour = schemeColour(COLOUR);
+	return shapeStyle({
+		line: { index: 1, colour },
+		fill: { index: 0, colour },
+		effect: { index: 0, colour },
+		text: schemeColour("tx1"),
+	});
 }
 
 /** What p:spPr holds: the frame, the preset geometry, and `more`. */
@@ -74,7 +61,7 @@ export function shapeElement(shape: NewShape): XmlElement {
 	return element("p:sp", {}, [
 		identityElement("p:nvSpPr", shape, element("p:cNvSpPr")),
 		properties(shape),
-		shape.shape.isOpen ? lineStyle() : solidStyle(),
+		shape.shape.isOpen ? lineStyle() : filledStyle(COLOUR),
 		emptyText(element("a:bodyPr", { rtlCol: 0, anchor: "ctr" }), "ctr"),
 	]);
 }

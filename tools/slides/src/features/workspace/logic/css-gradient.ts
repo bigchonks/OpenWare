@@ -1,4 +1,4 @@
-import { cssColour } from "./css-colour.ts";
+import { cssColour } from "../../../shared/css-colour.ts";
 
 interface Gradient {
 	readonly stops: readonly {
