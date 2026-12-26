@@ -11,6 +11,7 @@ import {
 	makeTone,
 	openEditor,
 	openFiles,
+	problemAfter,
 	random,
 	TOLERANCE,
 	waveTrack,
@@ -33,6 +34,11 @@ test("audio.mixing.gain", async () => {
 	await tool.run("track.gain", { track: 0, gain: -6 });
 	expect(waveTrack(tool).gain, "the Gain slider reads -6.0 dB").toBe(-6);
 	expectNear(peakDb(await exported(tool)), db(tone.amplitude) - 6, TOLERANCE.level, "peak");
+	// The gain is from -36 to 36 dB, whether a value beyond is refused or brought back into range.
+	await problemAfter(tool, () => tool.run("track.gain", { track: 0, gain: 50 }));
+	expect(waveTrack(tool).gain, "the gain after 50 dB").toBeLessThanOrEqual(36);
+	await problemAfter(tool, () => tool.run("track.gain", { track: 0, gain: -50 }));
+	expect(waveTrack(tool).gain, "the gain after -50 dB").toBeGreaterThanOrEqual(-36);
 });
 
 test("audio.mixing.mute", async () => {

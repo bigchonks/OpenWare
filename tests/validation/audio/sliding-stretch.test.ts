@@ -6,8 +6,10 @@ import {
 	makeShortTone,
 	openFiles,
 	random,
+	select,
 	selectAll,
 	TOLERANCE,
+	waveTrack,
 } from "./support.ts";
 
 test("audio.sliding-stretch.pitch", async () => {
@@ -20,6 +22,16 @@ test("audio.sliding-stretch.pitch", async () => {
 	const frequency = zeroCrossingFrequency(audio, "middle half");
 	const octave = 2 * tone.frequency;
 	expectNear(frequency, octave, octave * TOLERANCE.aboutFrequency, "middle-half frequency");
+	// A short selection is slid as well as a long one.
+	await select(tool, 0.3, 0.4);
+	await tool.run("effect.sliding-stretch", { initialPitchShift: 12, finalPitchShift: 12 });
+	const end = Math.max(0, ...waveTrack(tool).clips.map((clip) => clip.end));
+	expectNear(
+		end,
+		lengthSeconds(audio),
+		TOLERANCE.aboutLength,
+		"the track's end after a short slide",
+	);
 });
 
 test("audio.sliding-stretch.tempo", async () => {

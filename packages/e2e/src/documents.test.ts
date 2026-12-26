@@ -4,6 +4,7 @@ import { pdfSummary } from "./documents.ts";
 
 interface FormSource {
 	content: string;
+	matrix?: number[];
 	/** The name under which the form's own resources hold the form itself. */
 	drawsItself?: string;
 }
@@ -20,6 +21,7 @@ async function pdfWithForm(page: string, form: FormSource): Promise<Uint8Array> 
 			Type: "XObject",
 			Subtype: "Form",
 			BBox: [0, 0, 10, 10],
+			...(form.matrix && { Matrix: form.matrix }),
 			Resources: own,
 		}),
 	);
@@ -39,6 +41,24 @@ describe("pdfSummary", () => {
 		expect(page?.text).toBe(["Page", ...new Array(draws).fill("Stamp")].join(" "));
 		expect(page?.marks).toBe(1 + draws * 3);
 		expect([page?.width, page?.height, page?.rotation]).toEqual([200, 100, 0]);
+	});
+
+	it("says where each text starts, in the page and in the forms it draws", async () => {
+		const lines = "BT 10 90 Td (a) Tj 5 -12 TD (b) Tj T* (c) Tj 14 TL (d) ' ET";
+		const flipped = "q 1 0 0 -1 0 100 cm BT 1 0 0 1 20 30 Tm (e) Tj ET Q";
+		const page = `${lines} ${flipped} q 0.5 0 0 0.5 100 0 cm /F0 Do Q BT 1 2 Td (g) Tj ET`;
+		const form = { content: "BT 8 4 Td (f) Tj ET", matrix: [2, 0, 0, 2, 10, 0] };
+		const [summary] = (await pdfSummary(await pdfWithForm(page, form))).pages;
+		expect(summary?.text).toBe("a b c d e f g");
+		expect(summary?.textStarts).toEqual([
+			[10, 90],
+			[15, 78],
+			[15, 66],
+			[15, 52],
+			[20, 70],
+			[113, 4],
+			[1, 2],
+		]);
 	});
 
 	it("stops reading forms that draw themselves without end", async () => {

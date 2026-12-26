@@ -40,9 +40,9 @@ def run_validation(
     owner: str = "",
     seed: str | None = None,
 ) -> CodeResult:
-    """Runs `files`, validation tests of `project`, against the tool in `tree`, in a fresh
-    container. The spec's settings go into the tree, where the settings tests read them. The tests
-    take their public seed, or `seed` for the winner check's rerun."""
+    """Runs `files`, validation tests of `project` or its damaged-file tests, against the tool in
+    `tree`, in a fresh container. The spec's settings go into the tree, where the settings tests
+    read them. The tests take their public seed, or `seed` for the winner check's rerun."""
     if not files:
         return CodeResult({}, {}, ran=False)
     settings = tree.source / SETTINGS

@@ -70,6 +70,16 @@ test("slides.tables.saved", async () => {
 	expect([isOn(properties.firstRow), isOn(properties.bandRow)]).toEqual([true, true]);
 	const cells = savedRows(table)[0] ?? [];
 	expect(cells.slice(0, 2).map((cell) => savedCellText(cell).join("\n"))).toEqual([first, second]);
+	// Typing in another cell is a change of its own, even with the cursor at the same offset there.
+	await tool.run("text.edit", { object: "Table 1", cell: [1, 1], at: 1 });
+	await tool.run("text.type", { text: "a" });
+	await tool.run("text.edit", { object: "Table 1", cell: [1, 2], at: 2 });
+	await tool.run("text.type", { text: "b" });
+	await tool.run("edit.undo");
+	expect([1, 2].map((column) => cellText(cellAt(tableOf(tool), 1, column)))).toEqual([
+		`${first.slice(0, 1)}a${first.slice(1)}`,
+		second,
+	]);
 });
 
 test("slides.tables.dialog", async () => {

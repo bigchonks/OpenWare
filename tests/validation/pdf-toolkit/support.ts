@@ -75,13 +75,13 @@ function pdfFile(objects: string[]): Uint8Array {
 }
 
 /** The objects of a document's pages: for page i, its page at 5 + 3i, its content after it and its bookmark after that. */
-function pageObjects(document: Omit<Document, "file">): string[] {
+function pageObjects(document: Omit<Document, "file">, indent: number): string[] {
 	const objects: string[] = [];
 	const count = document.pages;
 	for (let index = 0; index < count; index++) {
 		const [width, height] = document.sizes[index] ?? [612, 792];
 		const page = 5 + 3 * index;
-		const content = `BT /F1 36 Tf 72 ${height - 112} Td ${literal(`${document.word} page ${index + 1}`)} Tj ET`;
+		const content = `BT /F1 36 Tf ${indent} ${height - 112} Td ${literal(`${document.word} page ${index + 1}`)} Tj ET`;
 		const links = [
 			index > 0 ? `/Prev ${page - 1} 0 R` : "",
 			index < count - 1 ? `/Next ${page + 5} 0 R` : "",
@@ -101,11 +101,16 @@ function pageObjects(document: Omit<Document, "file">): string[] {
 /**
  * A document drawn from `values`: `pages` pages (by default three to six), each a portrait page of
  * its own size unless `size` gives every page one, with the title and author drawn too. Its word
- * is unlike those of `taken`.
+ * is unlike those of `taken`. Each page's line starts `indent` points from the left edge.
  */
 export function makeDocument(
 	values: Random,
-	options: { pages?: number; taken?: readonly string[]; size?: [number, number] } = {},
+	options: {
+		pages?: number;
+		taken?: readonly string[];
+		size?: [number, number];
+		indent?: number;
+	} = {},
 ): Document {
 	const made = word(values, options.taken);
 	const pages = options.pages ?? values.int(3, 6);
@@ -127,7 +132,7 @@ export function makeDocument(
 		`<< /Title ${literal(document.title)} /Author ${literal(document.author)} /Producer (Openware validation) >>`,
 		`<< /Type /Pages /Count ${pages} /Kids [${sizes.map((_, index) => `${5 + 3 * index} 0 R`).join(" ")}] >>`,
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-		...pageObjects(document),
+		...pageObjects(document, options.indent ?? 72),
 	];
 	return { ...document, file: { name, bytes: pdfFile(objects) } };
 }
@@ -200,6 +205,40 @@ export function pngImage(
 		chunk("IEND", new Uint8Array()),
 	];
 	return { name, bytes: new Uint8Array(parts.flatMap((part) => [...part])) };
+}
+
+/** A mid-grey JPEG image, `width` by `height` pixels: every block is the same, so it is all zeros. */
+export function jpegImage(name: string, [width, height]: [number, number]): HeadlessFile {
+	const segment = (marker: number, ...data: number[]) => {
+		const length = data.length + 2;
+		return [0xff, marker, length >> 8, length & 255, ...data];
+	};
+	// A Huffman table with one code, 0, for the one symbol 0.
+	const table = (id: number) => segment(0xc4, id, 1, ...new Array(15).fill(0), 0);
+	const blocks = Math.ceil(width / 8) * Math.ceil(height / 8);
+	const scan = new Array(Math.ceil(blocks / 4)).fill(0);
+	if (blocks % 4 > 0) scan[scan.length - 1] = 0xff >> (2 * (blocks % 4));
+	const bytes = [
+		...[0xff, 0xd8],
+		...segment(0xe0, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0),
+		...segment(0xdb, 0, ...new Array(64).fill(1)),
+		...segment(0xc0, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 0x11, 0),
+		...table(0x00),
+		...table(0x10),
+		...segment(0xda, 1, 1, 0, 0, 63, 0),
+		...scan,
+		...[0xff, 0xd9],
+	];
+	return { name, bytes: new Uint8Array(bytes) };
+}
+
+/** The texts of a PDF that start beside their page, where nobody sees them, such as "page 2 at 640, 700". */
+export function textOffPage(document: PdfSummary): string[] {
+	return document.pages.flatMap(({ width, height, textStarts }, index) =>
+		textStarts
+			.filter(([x, y]) => x < 0 || x > width || y < 0 || y > height)
+			.map((start) => `page ${index + 1} at ${start.map(Math.round).join(", ")}`),
+	);
 }
 
 /** The names of the pages, in order, as the Pages list shows them. */

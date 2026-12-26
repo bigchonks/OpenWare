@@ -73,6 +73,9 @@ test("audio.edit-behaviours.type-label", async () => {
 	const end = hundredths(values, start + 0.1, tone.seconds - 0.1);
 	const text = word(values);
 	const tool = await openFiles(tone.file);
+	await select(tool, start, end);
+	await tool.run("label.type", { text });
+	expect(trackNames(tool), "typing while the preference is off").toEqual(["tone"]);
 	await tool.run("preferences.set", { typeToCreateALabel: true });
 	await select(tool, start, end);
 	await tool.run("label.type", { text });

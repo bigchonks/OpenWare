@@ -35,4 +35,11 @@ test("pdf.blank.insert", async () => {
 	expect(blank?.marks).toBe(0);
 	const [width, height] = document.sizes[selected - 1] ?? [];
 	expect([blank?.width, blank?.height]).toEqual([width, height]);
+
+	await tool.run("pages.select", { position: document.pages + 1 });
+	await tool.run("pages.insert-blank");
+	expect(pageNames(tool).filter((name) => name.startsWith("Blank"))).toEqual([
+		"Blank page 1",
+		"Blank page 2",
+	]);
 });

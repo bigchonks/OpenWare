@@ -112,12 +112,15 @@ test("press.tables.typing", async () => {
 	await tool.run("text.type", { text: one });
 	await tool.run("text.type", { text: "\n" });
 	await tool.run("text.type", { text: two });
+	expect(tool.state().disabled).not.toContain("table.type-tab");
 	await tool.run("table.type-tab");
 	await tool.run("text.type", { text: last });
 	expect(textsIn(tool, cell(1, 1))).toEqual([one, `${two}\t${last}`]);
 	expect(shownCell(tool, cell(1, 2)).blocks.map((block) => block.kind)).toEqual(["paragraph"]);
 	expect(textsOf(tool)).toEqual([[`${one}\n${two}\t${last}`, ""]]);
 	expect(textsIn(tool)).toEqual([""]);
+	await place(tool, 1);
+	expect(tool.state().disabled).toContain("table.type-tab");
 });
 
 test("press.tables.settings", async () => {

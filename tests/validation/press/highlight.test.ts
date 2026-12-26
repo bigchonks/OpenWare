@@ -62,10 +62,12 @@ test("press.highlight.remove", async () => {
 	const tool = await openFile(variant(line, { 1: { text } }));
 	await selectWord(tool, brown);
 	await tool.run("text.highlight", { colour: "No Colour" });
-	expect(wordsWhere(await saved(tool), hasValue("w:highlight", "yellow"))).toEqual([
-		quick.text,
-		fox.text,
-	]);
+	const paragraph = await saved(tool);
+	expect(wordsWhere(paragraph, hasValue("w:highlight", "yellow"))).toEqual([quick.text, fox.text]);
+	for (const { properties } of savedRuns(paragraph, brown)) {
+		const mark = properties["w:highlight"];
+		expect(mark === undefined || mark.attributes["w:val"] === "none", "no highlight").toBe(true);
+	}
 });
 
 test("press.highlight.clear", async () => {

@@ -1,10 +1,22 @@
 import { expect, test } from "vitest";
-import { componentChanges, makeChord, openFiles, random, selectAll } from "./support.ts";
+import {
+	componentChanges,
+	effectSettings,
+	makeChord,
+	openFiles,
+	random,
+	selectAll,
+} from "./support.ts";
 
 test("audio.bass-treble.bass", async () => {
 	const chord = makeChord(random("audio.bass-treble.bass"));
 	const tool = await openFiles(chord.file);
 	await selectAll(tool);
+	// While linked, Volume follows the tone controls to keep the level: more bass, less volume.
+	const linked = await effectSettings(tool, "effect.bass-treble", {
+		settings: { linkVolumeControlToToneControls: true, bass: 12 },
+	});
+	expect(linked.volume, "linked Volume").toBeLessThan(0);
 	await tool.run("effect.bass-treble", { bass: 6 });
 	const change = await componentChanges(tool, chord.file);
 	expect(change(100), "100 Hz change").toBeGreaterThanOrEqual(4.5);

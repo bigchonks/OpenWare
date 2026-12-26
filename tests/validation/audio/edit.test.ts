@@ -65,6 +65,8 @@ test("audio.edit.paste-middle", async () => {
 	await setCursor(tool, at);
 	await tool.run("edit.paste");
 	expect(clipSpans(tool)).toEqual([spanName("tone", 0, 2 * tone.seconds)]);
+	const { start, end } = tool.state().selection;
+	expect(end, "the selection ends no earlier than it starts").toBeGreaterThanOrEqual(start);
 	const audio = await exported(tool);
 	expectNear(lengthSeconds(audio), 2 * tone.seconds, TOLERANCE.length, "length");
 	const { frequency } = tone;

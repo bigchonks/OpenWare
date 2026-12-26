@@ -49,4 +49,9 @@ test("audio.cut-lines.remove", async () => {
 	expect(cutLines(tool), "the cut lines left").toEqual([]);
 	const length = tone.seconds - (end - start);
 	expectNear(lengthSeconds(await exported(tool)), length, TOLERANCE.length, "length");
+	// Removing the line is a step of its own: undo brings back the line and not the audio.
+	await tool.run("history.undo");
+	expect(cutLines(tool), "the cut line after undo").toEqual([start.toFixed(3)]);
+	const last = Math.max(0, ...waveTrack(tool).clips.map((clip) => clip.end));
+	expectNear(last, length, TOLERANCE.time, "the track's end after undo");
 });

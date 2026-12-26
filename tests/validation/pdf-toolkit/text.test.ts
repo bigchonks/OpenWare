@@ -11,12 +11,14 @@ import {
 	word,
 } from "./support.ts";
 
-/** A plain text file drawn for `id`: a line of made-up words. */
-function notes(id: string): HeadlessFile {
+/** A plain text file drawn for `id`: twelve short lines of made-up words, each ended by `ending`. */
+function notes(id: string, ending: string): HeadlessFile {
 	const values = random(id);
-	const words = Array.from({ length: values.int(4, 7) }, () => word(values).toLowerCase());
+	const line = () =>
+		Array.from({ length: values.int(5, 7) }, () => word(values).toLowerCase()).join(" ");
 	const name = `${word(values).toLowerCase()}.txt`;
-	return { name, bytes: new TextEncoder().encode(`${words.join(" ")}.\n`) };
+	const lines = Array.from({ length: 12 }, () => `${line()}.${ending}`);
+	return { name, bytes: new TextEncoder().encode(lines.join("")) };
 }
 
 /** Adds `file` and checks the saved PDF holds its text on one page. */
@@ -29,7 +31,7 @@ async function addNotes(tool: Pdf, file: HeadlessFile): Promise<void> {
 }
 
 test("pdf.text.convert", async () => {
-	await addNotes(await emptyToolkit(), notes("pdf.text.convert"));
+	await addNotes(await emptyToolkit(), notes("pdf.text.convert", "\r\n"));
 });
 
 test("pdf.text.invalid", async () => {
@@ -43,5 +45,5 @@ test("pdf.text.invalid", async () => {
 	const problem = await problemAfter(tool, () => tool.run("file.add-text", { file }));
 	expect(problem).toContain(file.name);
 	expect(tool.state().pages).toEqual([]);
-	await addNotes(tool, notes("pdf.text.invalid"));
+	await addNotes(tool, notes("pdf.text.invalid", "\n"));
 });

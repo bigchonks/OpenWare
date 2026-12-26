@@ -1,19 +1,31 @@
 import { expect, test } from "vitest";
 import type { Random } from "../../harness/seed.ts";
-import { type Editor, hundredths, makeGap, openFiles, random, select, wait } from "./support.ts";
+import {
+	type Editor,
+	expectNear,
+	hundredths,
+	makeGap,
+	openFiles,
+	random,
+	select,
+	TOLERANCE,
+	wait,
+} from "./support.ts";
 
-/** Expects playback to be running with the play head between two times. */
+/** Expects playback to be running in a loop from `start` to `end`, with the play head inside it. */
 function expectLoopingWithin(tool: Editor, start: number, end: number): void {
 	const { transport } = tool.state();
 	expect(transport.looping, "Enable Looping reads as pressed").toBe(true);
+	expectNear(transport.loop?.start ?? Number.NaN, start, TOLERANCE.time, "the loop's start");
+	expectNear(transport.loop?.end ?? Number.NaN, end, TOLERANCE.time, "the loop's end");
 	expect(transport.state).toBe("playing");
 	expect(transport.position, "audio position").toBeGreaterThanOrEqual(start - 0.001);
 	expect(transport.position, "audio position").toBeLessThanOrEqual(end + 0.001);
 }
 
-/** A loop drawn from `values` inside the first two seconds, 0.3 to 0.6 s long. */
+/** A loop drawn from `values` that starts in the first second and is 0.3 to 0.6 s long. */
 function loop(values: Random): [number, number] {
-	const start = hundredths(values, 0.3, 1.4);
+	const start = hundredths(values, 0.3, 0.9);
 	return [start, Math.round((start + hundredths(values, 0.3, 0.6)) * 100) / 100];
 }
 

@@ -108,6 +108,8 @@ It prints each gate, then what the validation tests say, then the value and the 
 
 `--json` prints the full report, with every test's outcome and the end of each failure message.
 
+Before a round's winner merges, the owner also gives the tool damaged copies of files, such as one cut short. A file that newly stops the tool keeps the winner from merging. The check does not run these tests, but you can: [Damaged-file tests](../validation.md#damaged-file-tests) has the command.
+
 When the check shows what you expect, submit:
 
 <!-- test: miner-submit -->

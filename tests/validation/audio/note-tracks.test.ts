@@ -87,6 +87,9 @@ function noteSpans(tool: Editor, index: number): string[] {
 test("audio.note-tracks.import", async () => {
 	const { tool, note } = await withMelody("audio.note-tracks.import");
 	expect(noteSpans(tool, 0)).toEqual([noteName(note)]);
+	// Every change to the project is a step of the history.
+	await tool.run("history.undo");
+	expect(trackNames(tool), "the tracks once the import is undone").toEqual([]);
 });
 
 test("audio.note-tracks.export", async () => {
@@ -99,4 +102,6 @@ test("audio.note-tracks.export", async () => {
 	expect(saved[0]?.note).toBe(raised.pitch);
 	expectNear(saved[0]?.start ?? Number.NaN, note.start, TOLERANCE.length, "note start");
 	expectNear(saved[0]?.end ?? Number.NaN, note.end, TOLERANCE.length, "note end");
+	await tool.run("history.undo");
+	expect(noteSpans(tool, 0), "the notes once Up Octave is undone").toEqual([noteName(note)]);
 });

@@ -13,15 +13,24 @@ import {
 } from "./support.ts";
 import { expectDisabled } from "./support-pages.ts";
 
+/** The status bar's buttons of the views that a document is edited in. */
+const LAYOUTS = ["Print Layout", "Web Layout"];
+
 test("press.views.switch", async () => {
 	const values = random("press.views.switch");
 	const tool = await openFile(makeDocument(values).file);
 	const offset = values.int(1, 20);
 	await place(tool, 5, offset);
 	expect(tool.state().view).toBe("print-layout");
-	for (const view of ["web-layout", "draft", "print-layout"]) {
+	for (const [view, button] of [
+		["web-layout", ["Web Layout"]],
+		["draft", []],
+		["print-layout", ["Print Layout"]],
+	] as const) {
 		await tool.run(`view.${view}`);
 		expect(tool.state().view).toBe(view);
+		const pressed = LAYOUTS.filter((name) => tool.state().pressed.includes(name));
+		expect(pressed, `the view buttons pressed in ${view}`).toEqual(button);
 		expectCursor(tool, 5, offset);
 	}
 	expect(tool.state().undo).toEqual([]);

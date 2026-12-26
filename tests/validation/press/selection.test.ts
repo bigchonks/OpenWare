@@ -46,6 +46,12 @@ test("press.selection.text", async () => {
 	expect(tool.state().selection.text).toBe(`${first.text} `);
 	await tool.run("select.unit", { unit: "paragraph", paragraph: 3, offset: first.start });
 	expectSelected(tool, { paragraph: 3, start: 0, to: 4, end: 0 });
+	// The paragraph before the table and the last one end after their last character, without a mark.
+	for (const number of [10, 11]) {
+		await tool.run("select.unit", { unit: "paragraph", paragraph: number, offset: 1 });
+		const end = report.paragraph(number).text.length;
+		expectSelected(tool, { paragraph: number, start: 0, end });
+	}
 });
 
 test("press.selection.problems", async () => {

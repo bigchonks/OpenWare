@@ -1,0 +1,18 @@
+# Lists the small bugs the mutation tester can put into a native tool. It uses the crates in vendor/,
+# which the owner updates with scripts/update-crates.sh, so it names no exact version of its own.
+[package]
+name = "rust-bugs"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+
+[dependencies]
+proc-macro2 = { version = "1", features = ["span-locations"] }
+quote = "1"
+syn = { version = "3", features = ["full", "visit"] }
+
+[lints.rust]
+unsafe_code = "forbid"

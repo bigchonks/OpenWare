@@ -28,6 +28,8 @@ test("audio.clip-move.drag", async () => {
 	const audio = await exported(tool);
 	expectNear(lengthSeconds(audio), by + tone.seconds, TOLERANCE.length, "length");
 	expect(isSilent(audio, { start: 0, end: by }), "the time before the clip is silent").toBe(true);
+	await tool.run("history.undo");
+	expect(clipSpans(tool), "after undo").toEqual([spanName("tone", 0, tone.seconds)]);
 });
 
 test("audio.clip-move.no-overlap", async () => {

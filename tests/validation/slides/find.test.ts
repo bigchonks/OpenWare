@@ -51,17 +51,16 @@ test("slides.find.next", async () => {
 	];
 	const tool = await openFile(deckFile(word(values), { ...texts, points }));
 	const first = (a ?? "").length;
-	await expectFound(
-		tool,
-		{ findWhat: part },
-		{ slide: 2, object: CONTENT, start: first, end: first + part.length },
-	);
+	const earliest = { slide: 2, object: CONTENT, start: first, end: first + part.length };
+	await expectFound(tool, { findWhat: part }, earliest);
 	const second = `${points[0]}\n${points[1]}\n`.length + (c ?? "").length;
 	await expectFound(
 		tool,
 		{ findWhat: part },
 		{ slide: 2, object: CONTENT, start: second, end: second + part.length },
 	);
+	// There are only these two, so the search goes on past the last slide to the first of them.
+	await expectFound(tool, { findWhat: part }, earliest);
 });
 
 test("slides.find.match-case", async () => {

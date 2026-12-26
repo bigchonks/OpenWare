@@ -12,6 +12,7 @@ import {
 	runsBetween,
 	saveDocx,
 	select,
+	selectText,
 	textAt,
 	word,
 } from "./support.ts";
@@ -70,7 +71,8 @@ test("press.accept-reject.kinds", async () => {
 });
 
 test("press.accept-reject.next", async () => {
-	const { file, very, fox, lazy, all } = makeReview(random("press.accept-reject.next"));
+	const values = random("press.accept-reject.next");
+	const { file, very, fox, lazy, all } = makeReview(values);
 	const tool = await openFile(file);
 	await place(tool, 1);
 	await tool.run("tracking.previous");
@@ -83,6 +85,18 @@ test("press.accept-reject.next", async () => {
 	expectSelected(tool, { paragraph: 1, start: fox.start, end: fox.end });
 	expect(changesOf(tool).map(([kind]) => kind)).toEqual(["Formatted", "Deleted"]);
 	expect(textAt(tool, 1)).toBe(all);
+	// Typing over a word leaves two changes side by side, and each is the next one in its turn.
+	const line = makeLine(values);
+	const { text: old, start, end } = line.word(1, values.int(2, 6));
+	const typed = word(values).toLowerCase();
+	const replaced = await openTracked(line.file);
+	await selectText(replaced, 1, old);
+	await replaced.run("text.type", { text: typed });
+	await place(replaced, 1);
+	await replaced.run("tracking.next");
+	expectSelected(replaced, { paragraph: 1, start, end });
+	await replaced.run("tracking.next");
+	expectSelected(replaced, { paragraph: 1, start: end, end: end + typed.length });
 });
 
 test("press.accept-reject.partial", async () => {

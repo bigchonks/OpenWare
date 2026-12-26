@@ -118,6 +118,13 @@ test("press.move-resize.handles", async () => {
 	const saved = objectNamed(await saveDocx(tool), "Rectangle 1");
 	expect(saved.flipH, "saved with flipH").toBe(true);
 	expectFrame(saved, { width: flipped.width, height: flipped.height });
+	// The corner opposite a corner handle stays.
+	const oval = drawing.frame("Oval 2");
+	const [left, top] = [oval.left + values.int(5, 15), oval.top - values.int(5, 15)];
+	await selectObjects(tool, "Oval 2");
+	await tool.run("object.resize", { handle: "top-left", toX: left, toY: top });
+	const kept = { width: right(oval) - left, height: bottom(oval) - top };
+	expectFrame(objectNamed(tool, "Oval 2"), { left, top, ...kept });
 });
 
 test("press.move-resize.handle-modifiers", async () => {

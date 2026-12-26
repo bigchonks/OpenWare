@@ -49,6 +49,9 @@ test("pdf.workspace.select", async () => {
 	await tool.run("pages.select", { position: toggled, mode: "toggle" });
 	const range = numbers(document.pages).filter((page) => page >= first && page <= last);
 	expect(tool.state().selected).toEqual(range.filter((page) => page !== toggled));
+	await tool.run("pages.select", { position: last });
+	await tool.run("pages.select", { position: first, mode: "range" });
+	expect(tool.state().selected).toEqual(range);
 });
 
 test("pdf.workspace.select-all", async () => {

@@ -150,14 +150,19 @@ test("slides.outline.none", async () => {
 	const accent = values.int(1, 6);
 	const transparency = values.int(5, 95);
 	await tool.run("shape.outline", { colour: `Accent ${accent}` });
-	await tool.run("shape.outline", { colour: `Accent ${accent}`, transparency });
+	await tool.run("shape.outline", { transparency });
 	const first = (await savedShape(tool, 3, box)).line;
+	expect(first?.fill?.colour?.value).toBe(`accent${accent}`);
 	expect(first?.fill?.colour?.mods.alpha).toBe((100 - transparency) * 1000);
 	const fill = objectNamed(tool, box, 3).fill;
 	await tool.run("shape.no-outline");
 	const last = (await savedShape(tool, 3, box)).line;
 	expect(last?.fill?.kind).toBe("none");
 	expect(objectNamed(tool, box, 3).fill).toEqual(fill);
+	await tool.run("select.none");
+	expect(tool.state().disabled).toEqual(
+		expect.arrayContaining(["shape.outline", "shape.no-outline"]),
+	);
 });
 
 /** shape.line's settings with the defaults the spec lists, and the other values each allows. */

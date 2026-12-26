@@ -37,7 +37,8 @@ test("press.formatting-marks.hidden-text", async () => {
 	const [first = "", second = "", hidden = "", last = ""] = words;
 	const text = [`${first} ${second} `, { text: hidden, hidden: true }, ` ${last}.`];
 	const tool = await openFile({ name: "hidden.docx", bytes: writeDocx({ blocks: [{ text }] }) });
-	for (const on of [undefined, true, false]) {
+	// Each is set twice: a given value is what the marks are then, whatever they were.
+	for (const on of [undefined, true, true, false, false]) {
 		if (on !== undefined) await tool.run(MARKS, { on });
 		const page = tool.state().pages[0]?.text ?? "";
 		expect(page).toContain(last);

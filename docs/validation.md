@@ -20,7 +20,7 @@ Every tool exposes its document, its commands and its output to code, through th
 
 A browser tool exports `createSession` from `tools/<tool>/src/headless.ts`. That module and everything it imports run in Node, without a DOM. A native tool builds a `headless` binary from `src/bin/headless.rs`, which answers the same calls as lines of JSON (`NativeRequest` in the same file). The test support in [`tests/harness/validation.ts`](../tests/harness/validation.ts) gives both the same shape, so one test serves a browser tool and a native tool with the same criteria. Each native session starts the binary with a new, empty home folder (`HOME` and the `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` folders inside it) and removes it when the session closes, so settings and recovery files that a tool keeps on disk never reach another session. Windows does not take its folders from these variables, so there a session uses the user's own. The binary's standard output carries its answers and nothing else: any other line fails the request it is answering, with the line in the message. The support asks the binary for its state after each open, run and save, even when the call failed, and `state()` returns that answer.
 
-A browser tool's code never runs in the test's own process either. `session()` and `opened()` start one Node process per test file that runs [`tests/harness/headless-child.ts`](../tests/harness/headless-child.ts) under Node's permission model: it reads only the repository and its own temporary folder, writes only that folder, and can start no program or worker, load no addon and reach no network. It gets none of the validator's environment apart from the time zone and language, and an empty `NODE_OPTIONS`, so nothing can loosen those limits. So a tool cannot change the test runner, its results or the report. Each `session()` is an independent fresh session in that process, ended with its test; a test that ends with a command still running hands the next test a new process. The bad-input tests' `ownSession()` gets a process of its own each time, under the same limits. Values travel as JSON lines with a small tagged encoding ([`tests/harness/headless-protocol.ts`](../tests/harness/headless-protocol.ts)), so `undefined`, `NaN`, infinities, `-0`, bigints, dates, maps, sets and binary data arrive exactly as the tool returned them. Files go to the process by path and saves come back through a path in its folder.
+A browser tool's code never runs in the test's own process either. `session()` and `opened()` start one Node process per test file that runs [`tests/harness/headless-child.ts`](../tests/harness/headless-child.ts) under Node's permission model: it reads only the repository, its installed packages and its own temporary folder, writes only that folder, and can start no program or worker, load no addon and reach no network. It gets none of the validator's environment apart from the time zone and language, and an empty `NODE_OPTIONS`, so nothing can loosen those limits. So a tool cannot change the test runner, its results or the report. Each `session()` is an independent fresh session in that process, ended with its test; a test that ends with a command still running hands the next test a new process. The bad-input tests' `ownSession()` gets a process of its own each time, under the same limits. Values travel as JSON lines with a small tagged encoding ([`tests/harness/headless-protocol.ts`](../tests/harness/headless-protocol.ts)), so `undefined`, `NaN`, infinities, `-0`, bigints, dates, maps, sets and binary data arrive exactly as the tool returned them. Files go to the process by path and saves come back through a path in its folder.
 
 A browser tool's `createSession` takes the part of the bridge a session may use (`HeadlessPlatform` in the same file): the state of the Openware session the tool runs in (`session.state`) and the tool's scratch storage. The interface passes the `Openware` that `connect()` gave it. The test support gives each session the SDK's in-memory shell, which grants what the tool's `tool.yaml` declares of the two: `session(env, platform)` starts a session with a saved state and scratch files, `platformOf(tool)` gives the state the session saved, every save with its title, and its scratch files, and `reopen(tool)` starts a session as the sessions sidebar reopens one, with the state the tool saved last and, as on the same device, its scratch files. A session restores what the platform gives before `createSession` resolves. A native tool's session has no bridge.
 
@@ -106,9 +106,68 @@ A test that passes on the base may not fail on a change, as for every validation
 
 A browser tool's session runs in a Node process for these tests (`tests/harness/headless-child.ts`), which speaks as a native tool's headless binary does, so a command that never returns stops that process and not the test run.
 
+### Damaged-file tests
+
+People open broken files. A tool answers one with a result or a problem and keeps working. The damaged-file tests ([D77](decisions/0077-damaged-files-in-the-winner-check.md)) see to that, and they are no validation tests: validation never runs them, and they are kept in `tests/damaged/<project>.test.ts`, outside the validation folders. Each project's file lists the ways a file gets into the tool, which are `open` and the commands that read a file in a way of their own, and the fixtures for each. A new kind of file, or a command that reads one, gets a line there.
+
+Each pair of a fixture and a way in is one test, titled such as `tone.flac damaged takes no harm`. It gives the tool 14 copies of the fixture with damage drawn from the run's [seed](#seeds) ([`tests/harness/damage.ts`](../tests/harness/damage.ts)): an empty file, another type's content, a file cut short, bytes changed, zeroed, repeated or removed, and what fits the format. In a WAV, AIFF, MIDI, FLAC, Ogg, MP4, PNG or JPEG file that is a length, a count or a size set to an extreme value, with the checksums put right so that the reader believes it. In a PDF it is a number, a reference that makes a loop, or a missing object. In a Word or PowerPoint file most of the damage is inside the parts: XML cut short or nested 10,000 deep, attributes that are huge, negative or no number, a missing part, a relationship to nowhere or to itself.
+
+The tool runs in a process of its own ([`tests/harness/damaged.ts`](../tests/harness/damaged.ts)), as in the bad-input tests, that can take 1.5 GB of memory, so a small file that claims to be enormous cannot fill the computer. The limit works on Linux only. A copy the tool takes is also saved.
+
+| Outcome | When |
+|---|---|
+| passed | The tool answered every copy within 20 seconds and still works |
+| failed | A copy got no answer within 60 seconds, or ended the tool's process. Or the tool refused a copy and the open document changed all the same, or the tool no longer takes the undamaged file. The message names the fixture, the damage and the seed |
+| skipped | A copy took between 20 and 60 seconds to answer; the test gives no more copies after it. Or the test could say nothing about damaged files: the tool does not start with a good file open, as one nobody has built yet does not, or the computer ended its process because its memory was in use |
+
+To run a project's tests by hand, a miner in the sim uses `agent-miner check --files tests/damaged/<project>.test.ts`. The files that failed are kept in the `damaged-files` folder of the run, which the message names. Anyone else, on Linux or macOS, from the repository root:
+
+```sh
+OPENWARE_PROJECT=press OPENWARE_TOOL=press OPENWARE_FILES=tests/damaged/press.test.ts \
+OPENWARE_REPORT=/tmp/damaged/report.json OPENWARE_DAMAGED_FILES=/tmp/damaged/files \
+node node_modules/vitest/vitest.mjs run -c tests/harness/vitest.validation.config.ts
+```
+
+`OPENWARE_SEED=<seed>` tries other damage, or makes the files of an earlier run again, and `OPENWARE_DAMAGED_FILES` is where each file that fails a test is written. A native tool also needs `OPENWARE_HEADLESS`, as its validation tests do.
+
+A tool's fault that these tests find becomes a bug in the spec, whose validation test hands `takesDamagedFiles` the damage that shows it: a copy of the fixture with a few bytes changed, or with one part changed by `withPart`.
+
 ### Seeds
 
 A test whose criterion has an exact result a tool could prepare in advance builds its input from the run's seed instead of reading a fixture ([`tests/harness/seed.ts`](../tests/harness/seed.ts)). `random("<test id>")` gives the test values of its own. From them it makes its documents, tones, label files and settings, each as its fixture is made (`makeDocument`, `makeTone`, `makeGap` and the like in the folder's support file), and works out what it expects. The seed is `OPENWARE_SEED`, or the public default `openware` when it is not set. Validation never sets it, so a miner's check runs exactly the inputs a validator's does; the [winner check](#the-winner-check) runs the newly passing tests again with a seed nobody knows in advance. Tests whose results do not depend on their inputs, and those that need files the tests cannot make, such as MP3, Ogg Vorbis and Opus, keep their fixtures.
+
+### How good the tests are
+
+`tests/mutation/run.ts` measures the validation tests themselves ([D76](decisions/0076-mutation-testing-the-validation-tests.md)). It takes a working tool, puts one small bug at a time into it, such as `<` in place of `<=` or a call left out, and sees whether a test that passed before now fails. A bug that no test notices, a survivor, marks behaviour a miner could break and still be paid for. The owner runs it on demand on the server; it never runs on submissions and is no part of their check.
+
+```sh
+node tests/mutation/run.ts --project press --tools /root/.openware-dev/testnet-gateway/repo.git --ref staging --work /root/mutation/press --sample 100
+```
+
+`--tools` is the git repository that has the tool, and `--ref` the branch or commit of it. The tests, the spec and the platform's packages are the working tree's. `--work` is a new folder outside the repository, on the same disk, and nothing is written anywhere else. The run then:
+
+1. copies the repository into the folder with that tool, and runs the project's tests on it. Tests that fail already are left out from here on, and so are the bad-input tests unless `--bad-input` is given;
+2. puts every bug it can think of into the code behind the tool's headless session, each behind a switch that is off, and runs the tests again. They must all pass as before. This also shows which bugs each test file reaches;
+3. picks `--sample` of the bugs a test reaches, spread evenly over the spec's features, and turns them on one at a time. Each runs only the test files that reach it, one of its own feature first and alone, then the others together, and stops at the first failure that comes twice in a file that runs alone.
+
+| Outcome | What it means |
+|---|---|
+| caught | A test failed, or the tool's process ended, and again when the file ran once more, as a validator runs a failed test again |
+| time limit | A test took too long, twice in a row, as when a bug makes a loop endless: 20 seconds as in validation, or four times what its whole file takes without a bug when that is longer. It counts as caught, and the report also gives it apart, because a busy server can be slow for other reasons |
+| survived | Every test that ran the changed code still passed |
+| reached by no test | No passing test runs that code. These are never tried. Often it is interface code beside a feature's logic, sometimes a gap in the tests |
+
+`report.md` and `report.json` in the folder give the share caught for each feature and, for each survivor, its file and line, the code before and after, and the test files that ran without noticing. Read a survivor as a question: some changes make no difference anyone could see, the others need a stricter test.
+
+Results are kept as they come. `--resume` goes on in the same folder after a stop, or with a larger `--sample`, which holds the smaller one. `--shard 1/3` tries only that part of the sample; start the other parts with `--resume` once the first has made its copy, and the reports cover all of them. After a change to the tests or the tool, use a new folder.
+
+What a tool's language needs is one interface, `Backend` in [`tests/mutation/backend.ts`](../tests/mutation/backend.ts): make the tool ready to run, make the copy with every bug behind its switch, and name the environment for its tests. Browser tools have one, and so do native tools.
+
+A native tool's headless binary is built twice, as its author wrote it and with every bug behind its switch, and then only run. `tests/mutation/rust` lists the bugs; those that do not fit the types around them are taken out until the copy compiles, and the run says how many that were. The window's code, constants and the insides of macros other than `vec!` get none. The crates it uses come from `target/native-vendor`, which `scripts/native-vendor.sh` fills, and are compiled in the work folder, which takes about 15 minutes and 1.5 GB. No other checkout's build folder is used.
+
+```sh
+RUSTUP_HOME=/opt/openware-toolchains/rustup node tests/mutation/run.ts --project audio-editor-native --tools /root/.suite-dev/sim/repo.git --ref staging --work /root/mutation/audio-editor-native --sample 100
+```
 
 ### Controls the winner check can use
 
@@ -128,14 +187,15 @@ When a round closes, its submissions are validated and ranked. The best one goes
 2. In Chromium, Firefox and WebKit, or in the native session: the interface check (each control and shortcut above, for every command the build implements) and, for a browser tool, the accessibility spec. A failure runs once more before it counts. Tests a miner wrote for its own tool are not run: nothing a miner writes decides anything on our side.
 3. The same run on the staging commit it builds on, kept for every winner on that commit, says what is new. A merged winner's own run is kept as staging's on the commit it became, and a kept run stands for later commits until something the check reads changes, as a project's results do, so staging's run is seldom made twice.
 4. Once everything above passed, the winner's newly passing validation tests run again with a seed drawn as the check runs ([Seeds](#seeds)): the tests that pass on the winner and not on main or staging, apart from the bad-input tests, whose inputs come from the spec and whose outcomes depend on timing. For a native tool the sim first builds the headless binary in the checked tree. A test that fails, and fails again when its file runs once more, is a medium issue, unpredictable values, naming the test and the seed: it passed with the public inputs because the tool returned results prepared for them. A rerun that reaches the validation time limit is the same issue; one that leaves no result means the check could not run. There is no rerun with scripted evidence.
-5. Once everything above passed, the AI model reviews the winner's change against [`product/audit-rubric.md`](../product/audit-rubric.md) ([subnet.md](subnet.md#security-reviews)). Its high and critical findings are issues; its medium and low findings are shown to the owner and block nothing. Without an AI model set, this step is skipped. A model that cannot be reached is a check that cannot run.
+5. Once everything above passed, the project's [damaged-file tests](#damaged-file-tests) run on the winner with the public seed, so a miner can run beforehand exactly what runs here. When one fails, the same tests run on staging, and those it does not pass are kept with the commit. A test that staging passes, and that fails again when the tests run once more on the winner, is a medium issue, damaged files, naming the file and the damage. That holds for a kind of file the winner is the first to open too: staging refuses it, which passes. A run that leaves no result means the check could not run: the tool runs in processes of its own, so the fault is the server's.
+6. Once everything above passed, the AI model reviews the winner's change against [`product/audit-rubric.md`](../product/audit-rubric.md) ([subnet.md](subnet.md#security-reviews)). Its high and critical findings are issues; its medium and low findings are shown to the owner and block nothing. Without an AI model set, this step is skipped. A model that cannot be reached is a check that cannot run.
 
 Each new problem is an issue:
 
 | Severity | Issue |
 |---|---|
 | high | A security issue: a request to an origin outside the platform, a content policy violation, a native tool's connection attempt or program start, or a high or critical finding of the AI security review |
-| medium | A test that passed with the public seed fails with a fresh one ([Seeds](#seeds)), or something stopped working or does not work: the build, an interface check, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
+| medium | A test that passed with the public seed fails with a fresh one ([Seeds](#seeds)), a damaged file that staging handles stops the tool ([Damaged-file tests](#damaged-file-tests)), or something stopped working or does not work: the build, an interface check, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
 | low | A lesser fault: a new serious accessibility violation |
 
 A native tool's winner check watches what the tool does. The native session ([`tests/harness/native-session.sh`](../tests/harness/native-session.sh)) starts the tool's app and its headless binary under strace, which records each connection they and every process they start attempt, and each program they start. Each is a finding in the run's security record, as a browser tool's requests are, and each one that staging's run does not have is a high issue: a connection names its address and port, such as `203.0.113.7 port 443` or `127.0.0.53 port 53, a name lookup`, or its socket; a program names its path and arguments. A connection counts whether or not it succeeded, except to the session's own sockets (its display, its D-Bus and accessibility buses and its sound server), to the C library's name service cache socket, which it tries on every user lookup, and to a loopback port one of the tool's own processes listens on, as the platform's crate does to hand files to an open window or to let an agent in. The tool's own program is no finding, nor is anything the session itself starts. A trace that cannot be read or was changed, and a record line that is no finding, are high issues too. Before any test the session checks with a probe that a connection and a program start are recorded; a session that cannot watch the tool, such as one without strace, runs no test, and the check counts as one that could not run.
@@ -150,6 +210,7 @@ The coordinator's merge queue runs the same check on each project's best submiss
 |---|---|---|
 | Where the check runs | On the sim's server, without containers | On the coordinator's server, in sandbox containers without network |
 | What the winner is compared with | Staging's run on the commit the winner builds on | Main's run on the commit the winner was rebased onto |
+| Damaged-file tests | On the winner's tree and staging's built base | On the winner and main, each in a container of its own |
 | The build | Part of the check: a build the compiler or bundler refused is an issue | A gate before the check: a submission that does not build fails with `MINER_BUILD` and never reaches it |
 | Tools | Browser and native tools | Browser tools. The subnet's pipeline does not evaluate native projects yet |
 | Where the penalty goes | Off the submission's score in the sim | Into the round's ledger record, and off the miner's result for that round ([incentives.md](incentives.md#miner-score)) |

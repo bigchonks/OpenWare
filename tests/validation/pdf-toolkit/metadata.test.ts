@@ -17,5 +17,10 @@ test("pdf.metadata.edit", async () => {
 	await tool.run("metadata.set", { title });
 	const saved = await savePdf(tool);
 	expect(saved.title).toBe(title);
+	expect(saved.author, "the author, which was left out").toBe(document.author);
 	expect(saved.pages).toHaveLength(document.pages);
+	const author = `${word(values)} ${word(values, [document.word])}`;
+	await tool.run("metadata.set", { author });
+	const again = await savePdf(tool);
+	expect([again.title, again.author]).toEqual([title, author]);
 });

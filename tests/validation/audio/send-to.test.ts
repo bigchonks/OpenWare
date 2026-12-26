@@ -11,7 +11,9 @@ import {
 	problemAfter,
 	random,
 	select,
+	selectedTracks,
 	setCursor,
+	waveTrack,
 } from "./support.ts";
 
 // File > Send To hands audio to another app (docs/platform.md, Files between apps). The native
@@ -73,12 +75,16 @@ test("audio.send-to.track", async () => {
 	const tool = await editorWith(tone.file, gap.file);
 	await select(tool, start, end, [0]);
 	await tool.run("track.mute", { track: 1, on: true });
+	await tool.run("track.solo", { track: 0, on: true });
 	const sent = (await tool.run("file.send-to", { app: APP, track: 1 })) as AudioSent;
 	expect(sent.app, "the app the file went to").toBe(APP);
 	const files = sent.files.map((file) => [file.name, Math.round(file.seconds * 1000) / 1000]);
 	expect(files, "the track alone and whole, though muted and not selected").toEqual([
 		["gap.wav", gap.seconds],
 	]);
+	expect(selectedTracks(tool), "the selected tracks are as they were").toEqual([0]);
+	expect(waveTrack(tool, 1).mute, "Mute is as it was").toBe(true);
+	expect(waveTrack(tool, 0).solo, "Solo is as it was").toBe(true);
 	const selection = Math.round((end - start) * 1000) / 1000;
 	expect(await send(tool, "selection"), "the selection is as it was").toEqual([
 		["tone.wav", selection],

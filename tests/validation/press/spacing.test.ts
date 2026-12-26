@@ -32,8 +32,10 @@ function expectSpace(tool: Press, number: number, side: "before" | "after", poin
 test("press.spacing.double", async () => {
 	const tool = await openFile(makeLine(random("press.spacing.double")).file);
 	await place(tool, 1);
-	await tool.run("paragraph.line-spacing", { lines: 2 });
-	expectLines(tool, 1, 2);
+	for (const lines of [1.15, 2.5, 3, 2]) {
+		await tool.run("paragraph.line-spacing", { lines });
+		expectLines(tool, 1, lines);
+	}
 	expectSpace(tool, 1, "after", 8);
 	const saved = find(paragraphAt(await saveDocx(tool), 1).xml, "w:pPr/w:spacing");
 	expect(numberAt(saved, "w:line")).toBe(480);

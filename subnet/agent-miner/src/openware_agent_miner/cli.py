@@ -341,7 +341,8 @@ def _parser() -> argparse.ArgumentParser:
         "--files",
         nargs="+",
         metavar="PATH",
-        help="Only run these test files, validation tests or the tool's browser tests; quicker, and decides nothing",
+        help="Only run these test files: validation tests, tests/damaged/<project>.test.ts or the tool's "
+        "browser tests; quicker, and decides nothing",
     )
     see = commands.add_parser(
         "look", help="Open the tool as it is in the working tree and save pictures of its window"

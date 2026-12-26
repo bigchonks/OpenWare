@@ -24,6 +24,9 @@ test("press.arrange.front", async () => {
 	await tool.run("arrange.bring-to-front");
 	expect(objectNames(tool)).toEqual([middle, front, back]);
 	expect(savedOrder(await saveDocx(tool))).toEqual([middle, front, back]);
+	await selectObjects(tool, front);
+	await tool.run("arrange.bring-forward");
+	expect(objectNames(tool)).toEqual([middle, back, front]);
 });
 
 test("press.arrange.back", async () => {

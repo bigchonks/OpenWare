@@ -8,6 +8,7 @@ import {
 	makeStereo,
 	makeTone,
 	openFiles,
+	problemAfter,
 	random,
 	selectAll,
 	spanName,
@@ -52,7 +53,8 @@ test("audio.track-format.split", async () => {
 });
 
 test("audio.track-format.join", async () => {
-	const tone = makeTone(random("audio.track-format.join"));
+	const values = random("audio.track-format.join");
+	const tone = makeTone(values);
 	const tool = await openFiles(tone.file, tone.file);
 	await tool.run("track.make-stereo", { track: 0 });
 	expect(tool.state().tracks).toHaveLength(1);
@@ -61,6 +63,12 @@ test("audio.track-format.join", async () => {
 	expect(audio.channels).toHaveLength(2);
 	expectNear(peakDb(audio, "whole", 0), db(tone.amplitude), TOLERANCE.level, "left peak");
 	expectNear(peakDb(audio, "whole", 1), db(tone.amplitude), TOLERANCE.level, "right peak");
+
+	// A stereo track below is not one to join, so nothing changes.
+	const unlike = await openFiles(tone.file, makeStereo(values).file);
+	await problemAfter(unlike, () => unlike.run("track.make-stereo", { track: 0 }));
+	expect(trackNames(unlike)).toEqual(["tone", "stereo"]);
+	expect(waveTrack(unlike).channels, "the mono track stays mono").toBe(1);
 });
 
 test("audio.track-format.rate", async () => {

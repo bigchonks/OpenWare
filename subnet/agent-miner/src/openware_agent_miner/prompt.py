@@ -113,7 +113,11 @@ input`: it sends the command arguments no careful caller would, such as a number
 nothing, or the wrong kind of value, and fails when the tool stops answering or its process
 ends. Every command you add or change answers such input with a problem and changes nothing;
 bound what a number can make the tool allocate or loop over. A bad-input test that failed
-before your change is not yours to fix. The value is then scaled by quality: few of the functions you add or change above
+before your change is not yours to fix. A file is input too, and people open broken ones: a file
+cut short, changed, of another type or claiming to be enormous opens as far as it makes sense, or
+gets a problem and changes nothing. Check each length, count and reference a file gives before you
+allocate, loop or follow it. `tests/damaged/{f.project}.test.ts` gives the tool such files, and the
+owner runs it on a round's winner before merging. The value is then scaled by quality: few of the functions you add or change above
 cognitive complexity {f.devsim.complexity_limit:g}. Tests you write for your own code decide
 nothing: write them where they help you. The validation tests are fixed; meet each criterion as
 written, not just its test. Write code a maintainer can read: one statement on a line, plain names, a function for

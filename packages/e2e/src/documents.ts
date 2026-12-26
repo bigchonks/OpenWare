@@ -8,6 +8,7 @@ import {
 	PDFDocument,
 	PDFHexString,
 	PDFName,
+	PDFNumber,
 	type PDFObject,
 	type PDFPage,
 	PDFRawStream,
@@ -25,6 +26,8 @@ export interface PdfPageSummary {
 	rotation: number;
 	width: number;
 	height: number;
+	/** Where each text starts, in points from the page's lower left corner before its rotation. */
+	textStarts: [x: number, y: number][];
 	/** How many drawing operations the page has: text, paths, shadings, images and forms. */
 	marks: number;
 }
@@ -75,9 +78,10 @@ export async function pdfSummary(bytes: Uint8Array): Promise<PdfSummary> {
 }
 
 function summarizePage(page: PDFPage, reading: Reading): PdfPageSummary {
-	const { width, height } = page.getSize();
-	const drawn: Drawn = { pieces: [], marks: 0 };
-	const text: TextState = { font: null, saved: [] };
+	const { x, y, width, height } = page.getMediaBox();
+	const drawn: Drawn = { pieces: [], starts: [], marks: 0 };
+	const toPage: Matrix = [1, 0, 0, 1, -x, -y];
+	const text: TextState = { font: null, toPage, leading: 0, line: UNMOVED, saved: [] };
 	const scope: Scope = { resources: page.node.Resources(), drawn, text, depth: 0, reading };
 	readContent(streamText(page.node.Contents()), scope);
 	return {
@@ -85,6 +89,7 @@ function summarizePage(page: PDFPage, reading: Reading): PdfPageSummary {
 		rotation: ((page.getRotation().angle % 360) + 360) % 360,
 		width,
 		height,
+		textStarts: drawn.starts,
 		marks: drawn.marks,
 	};
 }
@@ -99,12 +104,26 @@ function streamText(contents: PDFObject | undefined): string {
 	return Buffer.from(decodePDFRawStream(contents).decode()).toString("latin1");
 }
 
-// Content stream reading: just enough of the PDF operator syntax to collect shown text and count
-// drawing operations, following forms drawn with Do and the font Tf selects, which q and Q save
-// and restore.
+// Content stream reading: just enough of the PDF operator syntax to collect shown text, where it
+// starts and how many drawing operations there are, following forms drawn with Do and what q and Q
+// save and restore: the font Tf selects and the matrix cm changes.
+
+/** A PDF matrix: a point (x, y) goes to (ax + cy + e, bx + dy + f). */
+type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
+
+const UNMOVED: Matrix = [1, 0, 0, 1, 0, 0];
+
+/** The matrix that does `first` and then `second`. */
+function then(first: Matrix, second: Matrix): Matrix {
+	const [a, b, c, d, e, f] = first;
+	const [A, B, C, D, E, F] = second;
+	const [x, y] = [e * A + f * C + E, e * B + f * D + F];
+	return [a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, x, y];
+}
 
 interface Drawn {
 	pieces: string[];
+	starts: [x: number, y: number][];
 	marks: number;
 }
 
@@ -118,17 +137,27 @@ interface Reading {
 	fonts: Map<PDFDict, ToUnicode | null>;
 }
 
-/** The text state the reading follows: the current font's ToUnicode CMap, and those q saved. */
-interface TextState {
+/** The part of the graphics state the reading follows. */
+interface Graphics {
 	/** Null for no font selected, or a font without a ToUnicode CMap, whose text stays as it is. */
 	font: ToUnicode | null;
-	saved: (ToUnicode | null)[];
+	/** From the content's own space to the page's. */
+	toPage: Matrix;
+	/** How far down the next line of text starts. */
+	leading: number;
+}
+
+/** That state with the matrix of the current line of text, and what q saved. */
+interface TextState extends Graphics {
+	line: Matrix;
+	saved: Graphics[];
 }
 
 type Token =
 	| { type: "string"; value: string }
 	| { type: "name"; value: string }
 	| { type: "op"; value: string }
+	| { type: "number"; value: number }
 	| { type: "[" | "]" | "other" };
 
 /** An operand: a token, or an array's strings, such as the text TJ shows. */
@@ -140,8 +169,8 @@ const MAX_FORM_DEPTH = 8;
 // Forms can draw forms, so a file of a few hundred bytes can ask for billions of reads. The limit
 // is far above a real document's: one laid out many pages to a sheet reads one form for each page.
 const MAX_FORMS_READ = 100_000;
-/** The operands kept before an operator: Tf, the one that needs most, reads the last two. */
-const OPERANDS_KEPT = 2;
+/** The operands kept before an operator: cm and Tm, which need most, read six. */
+const OPERANDS_KEPT = 6;
 
 function readContent(source: string, scope: Scope): void {
 	const operands: Operand[] = [];
@@ -170,16 +199,36 @@ interface Scope {
 
 function apply(operator: string, operands: readonly Operand[], scope: Scope): void {
 	const last = operands.at(-1);
+	const { text } = scope;
+	place(operator, operands, text);
 	if (SHOWS_TEXT.has(operator)) showText(last, scope);
 	else if (PAINTS.has(operator)) scope.drawn.marks++;
 	else if (operator === "Do" && last?.type === "name") {
 		scope.drawn.marks++;
 		drawForm(last.value, scope);
 	} else if (operator === "Tf") selectFont(operands.at(-2), scope);
-	else if (operator === "q") scope.text.saved.push(scope.text.font);
-	else if (operator === "Q" && scope.text.saved.length > 0) {
-		scope.text.font = scope.text.saved.pop() ?? null;
-	}
+	else if (operator === "q") {
+		text.saved.push({ font: text.font, toPage: text.toPage, leading: text.leading });
+	} else if (operator === "Q") Object.assign(text, text.saved.pop());
+}
+
+/** What the operators that move the drawing or the text do; the others leave both where they are. */
+function place(operator: string, operands: readonly Operand[], text: TextState): void {
+	const numbers = operands.map((each) => (each.type === "number" ? each.value : 0));
+	const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = numbers;
+	const [x = 0, y = 0] = numbers.slice(-2);
+	const move = (right: number, up: number) => {
+		text.line = then([1, 0, 0, 1, right, up], text.line);
+	};
+	if (operator === "cm") text.toPage = then([a, b, c, d, e, f], text.toPage);
+	else if (operator === "BT") text.line = UNMOVED;
+	else if (operator === "Tm") text.line = [a, b, c, d, e, f];
+	else if (operator === "TL") text.leading = numbers.at(-1) ?? 0;
+	else if (operator === "Td") move(x, y);
+	else if (operator === "TD") {
+		text.leading = -y;
+		move(x, y);
+	} else if (["T*", "'", '"'].includes(operator)) move(0, -text.leading);
 }
 
 /** Text shown by Tj, ', " or TJ, each string mapped through the current font's ToUnicode CMap. */
@@ -187,7 +236,9 @@ function showText(operand: Operand | undefined, scope: Scope): void {
 	const strings =
 		operand?.type === "string" ? [operand.value] : operand?.type === "array" ? operand.value : null;
 	if (strings === null) return;
-	const { font } = scope.text;
+	const { font, line, toPage } = scope.text;
+	const [, , , , x, y] = then(line, toPage);
+	scope.drawn.starts.push([x, y]);
 	scope.drawn.pieces.push(strings.map((each) => (font ? unicodeOf(each, font) : each)).join(""));
 	scope.drawn.marks++;
 }
@@ -222,13 +273,21 @@ function drawForm(name: string, scope: Scope): void {
 	if (reading.formsLeft <= 0) return;
 	reading.formsLeft--;
 	const own = form.dict.lookup(PDFName.of("Resources"));
+	const matrix = form.dict.lookup(PDFName.of("Matrix"));
+	const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] =
+		matrix instanceof PDFArray ? matrix.asArray().map((_, at) => numberOf(matrix.lookup(at))) : [];
+	const toPage = then([a, b, c, d, e, f], scope.text.toPage);
 	// A form starts with the text state it is drawn in, and what it changes ends with it.
 	readContent(formText(form, reading), {
 		...scope,
 		resources: own instanceof PDFDict ? own : resources,
-		text: { font: scope.text.font, saved: [] },
+		text: { ...scope.text, toPage, saved: [] },
 		depth: depth + 1,
 	});
+}
+
+function numberOf(value: PDFObject | undefined): number {
+	return value instanceof PDFNumber ? value.asNumber() : 0;
 }
 
 function formText(form: PDFRawStream, reading: Reading): string {
@@ -285,8 +344,8 @@ function readWord(cursor: Cursor): Token {
 	const word = match?.[0] || cursor.source.charAt(cursor.at);
 	cursor.at += word.length;
 	if (word.startsWith("/")) return { type: "name", value: word.slice(1) };
-	if (/^[+\-.\d]/.test(word) || (word.length === 1 && "{})>".includes(word)))
-		return { type: "other" };
+	if (/^[+\-.\d]/.test(word)) return { type: "number", value: Number(word) || 0 };
+	if (word.length === 1 && "{})>".includes(word)) return { type: "other" };
 	if (word === "ID") skipInlineImage(cursor);
 	return { type: "op", value: word === "ID" ? "EI" : word };
 }

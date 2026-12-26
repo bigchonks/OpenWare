@@ -1,6 +1,6 @@
-import { type Audio, componentDb, lengthSeconds, spectrum } from "@openware/e2e/audio";
+import { type Audio, componentDb, lengthSeconds, peakDb, spectrum } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
-import { emptyEditor, expectNear, exported, hundredths, random, TOLERANCE } from "./support.ts";
+import { db, emptyEditor, expectNear, exported, hundredths, random, TOLERANCE } from "./support.ts";
 
 /** The frequencies of the `count` strongest peaks in the middle half's spectrum, at least 50 Hz apart. */
 function strongestComponents(audio: Audio, count: number): number[] {
@@ -38,4 +38,18 @@ test("audio.dtmf.digit", async () => {
 	expectNear(high, highHz, highHz * TOLERANCE.frequency, "higher component (Hz)");
 	const gap = Math.abs(componentDb(audio, lowHz) - componentDb(audio, highHz));
 	expect(gap, "level gap").toBeLessThan(3);
+	expectNear(peakDb(audio), db(0.8), TOLERANCE.aboutLevel, "peak at the default Amplitude");
+
+	// Half of each digit's time is tone. These spans hold whether or not a silence follows the last.
+	const two = await emptyEditor();
+	await two.run("generate.dtmf-tones", { dtmfSequence: "19", dutyCycle: 50, duration: 2 });
+	const dialled = await exported(two);
+	const [one, between, nine] = [
+		{ start: 0.1, end: 0.4 },
+		{ start: 0.8, end: 0.95 },
+		{ start: 1.36, end: 1.48 },
+	];
+	expect(componentDb(dialled, 697, one), "697 Hz of the 1").toBeGreaterThan(-20);
+	expect(peakDb(dialled, between), "peak between the digits").toBeLessThan(-60);
+	expect(componentDb(dialled, 852, nine), "852 Hz of the 9").toBeGreaterThan(-20);
 });

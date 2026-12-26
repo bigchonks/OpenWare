@@ -87,6 +87,12 @@ test("press.text-case.cycle", async () => {
 		expect(stretches(paragraphAt(tool, 1), (run) => run.bold)).toEqual([[on.start, on.end]]);
 		expectSelected(tool, { paragraph: 1, ...on });
 	}
+	// A capital on the second word alone is none of the cases in turn, so it goes to small letters.
+	await selectWord(tool, last);
+	await tool.run("text.change-case", { case: "capitalise" });
+	await selectWord(tool, first, 1, last);
+	await tool.run("text.cycle-case");
+	expect(textAt(tool, 1)).toBe(text);
 });
 
 test("press.text-case.sentence-cycle", async () => {

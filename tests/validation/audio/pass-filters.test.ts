@@ -35,6 +35,13 @@ test("audio.pass-filters.low", async () => {
 	expect(fall, "fall of the 5,000 Hz component").toBeGreaterThanOrEqual(20);
 	const change = Math.abs(componentDb(audio, 100) - componentDb(original, 100));
 	expect(change, "change of the 100 Hz component").toBeLessThan(1);
+
+	// 5,000 Hz is 2.3 octaves above the cutoff, so 24 dB an octave takes about 56 dB there.
+	const steep = await openFiles(chord.file);
+	await selectAll(steep);
+	await steep.run("effect.low-pass", { frequency: 1000, rollOff: 24 });
+	const steepFall = componentDb(original, 5000) - componentDb(await exported(steep), 5000);
+	expect(steepFall, "fall of the 5,000 Hz component at 24 dB an octave").toBeGreaterThanOrEqual(50);
 });
 
 test("audio.pass-filters.default", async () => {

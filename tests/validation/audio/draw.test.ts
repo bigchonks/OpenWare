@@ -49,4 +49,21 @@ test("audio.draw.sample", async () => {
 		(sample) => sample >= 32767 / 32768,
 	);
 	expectNear(drawn, (start + 0.0005) * RATE, 1, "the sample at full scale");
+
+	// The same on a clip that starts later, at a time inside it and on its last sample.
+	const by = hundredths(values, 0.2, 0.5);
+	const moved = await openFiles(tone.file);
+	await moved.run("clip.move", { track: 0, clip: 0, by });
+	await moved.run("tool.draw");
+	const inside = Math.round((by + 0.1) * RATE);
+	const last = Math.round((by + tone.seconds) * RATE) - 1;
+	for (const frame of [inside, last]) {
+		await select(moved, (frame - 20) / RATE, (frame + 1) / RATE);
+		await moved.run("view.zoom-selection");
+		// A quarter of a sample past it, so that rounding cannot make it the one before.
+		await moved.run("track.draw", { track: 0, time: (frame + 0.25) / RATE, value: -1 });
+	}
+	const samples = [...((await exported(moved)).channels[0] ?? [])];
+	const low = samples.flatMap((sample, at) => (sample <= -0.999 ? [at] : []));
+	expect(low, "the samples drawn").toEqual([inside, last]);
 });

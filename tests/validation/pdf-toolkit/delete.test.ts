@@ -21,6 +21,9 @@ test("pdf.delete.selected", async () => {
 	await tool.run("pages.delete");
 	const kept = numbers(document.pages).filter((page) => page !== deleted);
 	expect(pageNames(tool)).toEqual(tilesOf(document, ...kept));
+	// A tool may select another page now; the page actions are disabled only when it selects none.
+	const { selected, disabled } = tool.state();
+	expect(disabled.includes("pages.delete")).toBe(selected.length === 0);
 	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...kept));
 });
 

@@ -1,12 +1,14 @@
 import { expect, test } from "vitest";
 import {
 	expectFrame,
+	expectNear,
 	objectNamed,
 	objectNames,
 	openFixture,
 	random,
 	shapeNamed,
 	slideAt,
+	TOLERANCE,
 	textOf,
 	word,
 } from "./support.ts";
@@ -171,4 +173,6 @@ test("slides.shapes.names", async () => {
 	expect(objectNames(slideAt(tool, 1))).toEqual(
 		order.map((shape, index) => `${NAMED[shape]} ${index + 1}`),
 	);
+	const line = objectNamed(tool, `Straight Connector ${order.indexOf("Line") + 1}`, 1);
+	expectNear(Math.hypot(line.width, line.height), 72, TOLERANCE.length, "the line's length");
 });

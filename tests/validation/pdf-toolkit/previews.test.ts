@@ -40,11 +40,25 @@ test("pdf.previews.rotate", async () => {
 	expect(tool.state().pages[turned - 1]?.rotation).toBe(90);
 	const { width, height } = picture(tool, turned);
 	expect(width, `page ${turned}'s picture is turned`).toBeGreaterThan(height);
+	await tool.run("pages.select", { position: turned });
+	await tool.run("pages.rotate-right");
+	const upsideDown = picture(tool, turned);
+	expect(upsideDown.height, "the picture upside down is portrait").toBeGreaterThan(
+		upsideDown.width,
+	);
 });
 
 test("pdf.previews.size", async () => {
 	const tool = await openPdf();
 	const before = picture(tool, 1).width;
-	await tool.run("previews.size", { size: tool.state().thumbnailSize.max });
-	expect(picture(tool, 1).width).toBeGreaterThan(before);
+	const { min, max } = tool.state().thumbnailSize;
+	await tool.run("previews.size", { size: max });
+	const largest = picture(tool, 1).width;
+	expect(largest).toBeGreaterThan(before);
+	// Whether a size the slider does not allow is refused or limited, the pictures stay within its range.
+	await tool.run("previews.size", { size: 2 * max }).catch(() => undefined);
+	expect(tool.state().thumbnailSize.value).toBeLessThanOrEqual(max);
+	expect(picture(tool, 1).width).toBeLessThanOrEqual(largest);
+	await tool.run("previews.size", { size: min / 2 }).catch(() => undefined);
+	expect(tool.state().thumbnailSize.value).toBeGreaterThanOrEqual(min);
 });

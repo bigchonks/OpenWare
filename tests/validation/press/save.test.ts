@@ -97,6 +97,9 @@ test("press.save.types", async () => {
 	expect(readDocx(document).mainType).toBe(`${MAIN}.document.main+xml`);
 	expect(textsIn(readDocx(document))).toEqual(texts);
 	expect(tool.state().document.name).toBe(`${name}.docx`);
+	const again = await (await openFile(template)).save();
+	expect(again.name).toBe(template.name);
+	expect(readDocx(again).mainType).toBe(`${MAIN}.template.main+xml`);
 });
 
 test("press.save.name", async () => {

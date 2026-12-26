@@ -48,6 +48,9 @@ test("slides.zoom.fit", async () => {
 	await tool.run("view.fit");
 	expect(tool.state().zoom).toMatchObject({ percent: opened.percent, fit: true });
 	expect((await dialogSettings(tool, "view.zoom")).fit).toBe(true);
+	await tool.run("view.zoom", { percent });
+	await tool.run("view.zoom", { fit: true });
+	expect(tool.state().zoom).toMatchObject({ percent: opened.percent, fit: true });
 });
 
 test("slides.zoom.settings", async () => {

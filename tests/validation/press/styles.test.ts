@@ -53,8 +53,10 @@ test("press.styles.keys", async () => {
 	const withTenth = (style: string) => styles.map((each, index) => (index === 9 ? style : each));
 	const tool = await openFile(report.file);
 	await place(tool, 10, values.int(0, report.paragraph(10).text.length));
-	await tool.run("style.heading", { level: 2 });
-	expect(stylesIn(tool)).toEqual(withTenth("Heading 2"));
+	for (const level of [1, 3, 2]) {
+		await tool.run("style.heading", { level });
+		expect(stylesIn(tool)).toEqual(withTenth(`Heading ${level}`));
+	}
 	await tool.run("style.list-bullet");
 	expect(stylesIn(tool)).toEqual(withTenth("List Bullet"));
 	expect(paragraphAt(tool, 10).list?.label).toBe("•");

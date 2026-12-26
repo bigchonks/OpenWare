@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { withPart } from "../../harness/damage.ts";
 import {
 	makeDeck,
 	numbers,
@@ -9,6 +10,7 @@ import {
 	random,
 	selectObjects,
 	word,
+	writePptx,
 } from "./support.ts";
 
 test("slides.selection.slides", async () => {
@@ -101,6 +103,17 @@ test("slides.selection.area", async () => {
 	await tool.run("slide.select", { slide: 3 });
 	await tool.run("select.area", { left, top, width: right - left, height: bottom - top });
 	expect(tool.state().selection.objects).toEqual([inside.name]);
+	// Turned a quarter, it fills 450,150 to 550,350 pt, inside the rectangle as its unturned frame is.
+	const turned = { name: inside.name, left: 400, top: 200, width: 200, height: 100 };
+	const bytes = withPart(
+		writePptx({ slides: [{ layout: "Blank", shapes: [turned] }] }),
+		"ppt/slides/slide1.xml",
+		(part) =>
+			Buffer.from(part).toString().replace("<p:spPr><a:xfrm>", '<p:spPr><a:xfrm rot="5400000">'),
+	);
+	await tool.open([{ name: deck.file.name, bytes }]);
+	await tool.run("select.area", { left: 380, top: 130, width: 240, height: 240 });
+	expect(tool.state().selection.objects).toEqual([turned.name]);
 });
 
 test("slides.selection.text", async () => {

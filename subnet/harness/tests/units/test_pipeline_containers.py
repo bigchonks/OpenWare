@@ -19,7 +19,7 @@ from openware_harness.config import HarnessConfig
 from openware_harness.gates import validation
 from openware_harness.gates.build import BuildOutput, Step
 from openware_harness.local.validation import CODE, CodeResult
-from openware_harness.local.winner import Issue, Verdict
+from openware_harness.local.winner import Issue, Verdict, kept_damaged
 from openware_harness.patch import Patch
 from openware_harness.pipeline import Evaluation, Submission, evaluate
 from openware_harness.sandbox.base import BaseWorkspace
@@ -345,3 +345,36 @@ def test_a_winner_that_failed_its_interface_check_runs_no_test_again(
     with pytest.raises(HarnessError, match="stopped working"):
         winner_checked(run, monkeypatch, broken, made)
     assert made == [], "the check already failed"
+
+
+def test_a_winner_that_a_damaged_file_stops_fails_the_winner_check_unless_main_does_too(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    file = "tests/damaged/pdf-toolkit.test.ts"
+    key = (file, "alpha.pdf damaged takes no harm", CODE)
+    (run.root / "tests/damaged").mkdir(parents=True)
+    (run.root / file).write_text("")
+    run.code = CodeResult({}, {})
+    made: list[str] = []
+    outcomes = {"main": "passed", "winner": "failed"}
+
+    def ran(tree: Path, *args: Any) -> CodeResult:
+        assert args[4] == [file] and len(args) == 6, "with the tests' public seed"
+        made.append(tree.name)
+        return CodeResult({key: outcomes[tree.name]}, {key: "Error: alpha.pdf empty: no answer"})
+
+    monkeypatch.setattr(pipeline, "_interface_verdict", lambda _run: Verdict("passed"))
+    monkeypatch.setattr(pipeline, "_built_candidate", lambda *_: Path("winner"))
+    monkeypatch.setattr(pipeline, "copy_tree", lambda *_: Path("main"))
+    monkeypatch.setattr(pipeline, "_tree", lambda _run, _name, source: source)
+    monkeypatch.setattr(pipeline, "run_validation", ran)
+    with pytest.raises(HarnessError, match=r"damaged files: alpha\.pdf damaged") as error:
+        pipeline._winner_check(run)
+    assert error.value.code is ErrorCode.MINER_WINNER_CHECK
+    assert made == ["winner", "main", "winner"]
+
+    made.clear()
+    outcomes["main"] = "failed"
+    kept_damaged(run.config.cache, run.need()[4].commit, "pdf-toolkit").unlink()
+    pipeline._winner_check(run)
+    assert made == ["winner", "main"] and run.report["winner_check"]["status"] == "passed"

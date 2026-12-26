@@ -107,4 +107,10 @@ test("slides.font-dialog.spacing", async () => {
 		expect(run.properties.spc, `spc of ${run.text}`).toBe(String(-by * 100));
 		expect(run.properties.kern, `kern of ${run.text}`).toBe(String(kerningFrom * 100));
 	}
+	// Kerning for fonts is left out, so it stays on.
+	await tool.run("format.font", { kerningFrom: kerningFrom + 1 });
+	for (const run of runsOf(await savedShape(tool, 1, "Title 1"))) {
+		expect(run.properties.spc, `spc of ${run.text}`).toBe(String(-by * 100));
+		expect(run.properties.kern, `kern of ${run.text}`).toBe(String((kerningFrom + 1) * 100));
+	}
 });

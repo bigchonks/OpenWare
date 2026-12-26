@@ -61,6 +61,16 @@ test("press.zoom.limits", async () => {
 		"The number must be between 10 and 500.",
 	);
 	expect(percent(tool)).toBe(10);
+	const most = { across: 8, down: 4 };
+	await tool.run("view.zoom", { fit: "many-pages", ...most });
+	expect(tool.state().zoom).toMatchObject(most);
+	for (const more of [{ across: 9 }, { down: 5 }]) {
+		const args = { fit: "many-pages", ...most, ...more };
+		await tool.run("view.zoom", args).catch(() => undefined);
+		const { across, down } = tool.state().zoom;
+		expect(across, "pages beside each other").toBeLessThanOrEqual(most.across);
+		expect(down, "rows of pages").toBeLessThanOrEqual(most.down);
+	}
 });
 
 test("press.zoom.fit", async () => {

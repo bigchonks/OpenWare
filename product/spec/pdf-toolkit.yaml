@@ -540,6 +540,27 @@ bugs:
     given: alpha.pdf is open, page 1 has been rotated right twice and one rotation undone, and page 1 is selected
     when: the user points at each of Undo, Redo, Rotate left, Rotate right, Delete pages, Duplicate pages and Insert blank page
     then: each shows an icon and no text, and a tooltip with its name appears
+  - id: pdf.bookmarks.bug-endless-bookmarks
+    feature: pdf.bookmarks
+    severity: high
+    summary: A PDF with a bookmark that follows itself stops the toolkit for good
+    given: alpha.pdf is open
+    when: the user opens alpha.pdf changed so that its first bookmark names itself as the next one
+    then: the toolkit answers at once with a result or a problem and keeps working; each bookmark is read once at most
+  - id: pdf.merge.bug-same-name-files
+    feature: pdf.merge
+    severity: high
+    summary: Adding a second PDF with the same file name replaces the first one's pages in the saved PDF
+    given: a PDF named report.pdf is open
+    when: the user adds another PDF that is also named report.pdf and saves the PDF
+    then: the downloaded PDF has the pages of the first file, then those of the second, each with its own text; files are told apart by more than their name
+  - id: pdf.images.bug-cut-png
+    feature: pdf.images
+    severity: high
+    summary: A PNG file that ends early stops the toolkit for good
+    given: alpha.pdf is open
+    when: the user adds photo.png cut to its first 60 bytes
+    then: the toolkit answers at once with a problem that names the file, the open document stays as it was, and the toolkit keeps working
 # Selecting a bookmark and every page, then rotating twice and undoing once, enables Undo, Redo, the page
 # actions and both bookmark buttons.
 ui_check:

@@ -26,4 +26,9 @@ test("audio.scrub.ruler", async () => {
 	await wait(tool, 0.5);
 	const { start, end } = tool.state().view;
 	expectNear(tool.state().transport.position, 2, (end - start) / 100, "the audio position");
+	// Stop ends scrubbing, and the play head follows the pointer again the next time.
+	await tool.run("transport.stop");
+	await tool.run("transport.scrub-to", { time: 1 });
+	await wait(tool, 0.5);
+	expectNear(tool.state().transport.position, 1, (end - start) / 100, "the audio position");
 });

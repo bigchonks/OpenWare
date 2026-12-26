@@ -1,4 +1,10 @@
-import { type Audio, correlation, lengthSeconds, windowLevelsDb } from "@openware/e2e/audio";
+import {
+	type Audio,
+	correlation,
+	lengthSeconds,
+	strongestFrequency,
+	windowLevelsDb,
+} from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import {
 	decoded,
@@ -38,6 +44,10 @@ test("audio.modulation.phaser", async () => {
 	const [audio, original] = await Promise.all([exported(tool), decoded(tone.file)]);
 	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expect(correlation(samples(audio), samples(original)), "correlation").toBeLessThan(0.95);
+	// It is still the tone, not the noise a filter that has run away makes.
+	const { frequency } = tone;
+	const tolerance = frequency * TOLERANCE.aboutFrequency;
+	expectNear(strongestFrequency(audio), frequency, tolerance, "strongest frequency");
 });
 
 test("audio.modulation.tremolo", async () => {
@@ -51,6 +61,13 @@ test("audio.modulation.tremolo", async () => {
 	const levels = windowLevelsDb(audio, 0.01);
 	expectNear(risesPerSecond(levels, 0.01), 4, 4 * TOLERANCE.aboutFrequency, "rises a second");
 	expect(range(levels), "level range (dB)").toBeGreaterThanOrEqual(3);
+
+	// A square wave at another Frequency makes the level rise once a cycle as well.
+	const square = await openFiles(tone.file);
+	await selectAll(square);
+	await square.run("effect.tremolo", { waveformType: "square", frequency: 5 });
+	const steps = windowLevelsDb(await exported(square), 0.01);
+	expectNear(risesPerSecond(steps, 0.01), 5, 5 * TOLERANCE.aboutFrequency, "rises a second");
 });
 
 test("audio.modulation.wahwah", async () => {

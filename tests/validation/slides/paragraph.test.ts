@@ -6,6 +6,7 @@ import {
 	editAt,
 	inBody,
 	inParagraph,
+	isOn,
 	nth,
 	openMade,
 	paragraphsIn,
@@ -104,14 +105,23 @@ test("slides.paragraph.dialog", async () => {
 	}
 });
 
+/** Positions of Align Text, a:bodyPr's anchor for each and whether it centres the text across too (anchorCtr). */
+const POSITIONS = [
+	["top", "t", false],
+	["middle-centred", "ctr", true],
+	["middle", "ctr", false],
+	["bottom", "b", false],
+] as const;
+
 test("slides.paragraph.align-text", async () => {
 	const { deck, tool } = await openMade("slides.paragraph.align-text");
 	const box = boxOf(deck);
 	await selectObjects(tool, 3, box.name);
-	await tool.run("text.align-text", { position: "top" });
-	expect(inBody(await savedShape(tool, 3, box.name))?.attributes.anchor).toBe("t");
-	await tool.run("text.align-text", { position: "bottom" });
-	expect(inBody(await savedShape(tool, 3, box.name))?.attributes.anchor).toBe("b");
+	for (const [position, anchor, isCentred] of POSITIONS) {
+		await tool.run("text.align-text", { position });
+		const body = inBody(await savedShape(tool, 3, box.name))?.attributes;
+		expect([body?.anchor, isOn(body?.anchorCtr)], position).toEqual([anchor, isCentred]);
+	}
 });
 
 test("slides.paragraph.limits", async () => {

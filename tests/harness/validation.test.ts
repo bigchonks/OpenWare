@@ -1,8 +1,17 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platformOf, ROOT, reopen, scratchReferences, session } from "./validation.ts";
+import { platformOf, ROOT, readable, reopen, scratchReferences, session } from "./validation.ts";
 
 // A stand-in for a native tool's headless binary. FAKE_HEADLESS picks how it misbehaves on save.
 const HEADLESS = `
@@ -203,6 +212,21 @@ interface ProbeState {
 	pid: number;
 	values: typeof VALUES;
 }
+
+describe.skipIf(process.platform === "win32")("what a browser tool's process may read", () => {
+	it("holds the packages of a tree that links to another's, as a change checked in the sim does", () => {
+		const base = realpathSync(mkdtempSync(join(tmpdir(), "openware-readable-")));
+		try {
+			const tree = join(base, "tree");
+			mkdirSync(join(base, "node_modules/.pnpm"), { recursive: true });
+			mkdirSync(join(tree, "node_modules"), { recursive: true });
+			symlinkSync(join(base, "node_modules/.pnpm"), join(tree, "node_modules/.pnpm"));
+			expect(readable(tree)).toEqual([tree, join(base, "node_modules/.pnpm")]);
+		} finally {
+			rmSync(base, { recursive: true, force: true });
+		}
+	});
+});
 
 describe("a browser tool's session", () => {
 	const settings = { tool: process.env.OPENWARE_TOOL, headless: process.env.OPENWARE_HEADLESS };

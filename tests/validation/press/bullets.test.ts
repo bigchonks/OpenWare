@@ -109,6 +109,11 @@ test("press.bullets.backspace", async () => {
 	expect(textsIn(tool).slice(6, 8)).toEqual([`${north}${south}`, west]);
 	expect(labelsOf(tool, 7, 8)).toEqual(["•", "•"]);
 	expect(paragraphsIn(tool)).toHaveLength(10);
+	// Anywhere else in an item the key only deletes the character before the cursor.
+	await placeAtEnd(tool, 8);
+	await back();
+	expect(textAt(tool, 8)).toBe(west?.slice(0, -1));
+	expect(labelsOf(tool, 8)).toEqual(["•"]);
 });
 
 /** The width and height of a PNG picture, from its header; throws for other bytes. */

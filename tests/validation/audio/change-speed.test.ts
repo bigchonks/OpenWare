@@ -1,11 +1,13 @@
 import { lengthSeconds, zeroCrossingFrequency } from "@openware/e2e/audio";
 import { test } from "vitest";
 import {
+	effectSettings,
 	expectNear,
 	exported,
 	makeShortTone,
 	openFiles,
 	random,
+	select,
 	selectAll,
 	TOLERANCE,
 } from "./support.ts";
@@ -13,6 +15,15 @@ import {
 test("audio.change-speed.double", async () => {
 	const tone = makeShortTone(random("audio.change-speed.double"));
 	const tool = await openFiles(tone.file);
+	// New Length is of what is selected, wherever it starts, and follows the speed as it sets it.
+	await select(tool, 0.2, 0.6);
+	const typed = (settings: Record<string, unknown>) =>
+		effectSettings(tool, "effect.change-speed", { settings });
+	const halved = await typed({ newLength: 0.2 });
+	expectNear(Number(halved.speedMultiplier), 2, 0.02, "speed that halves the length");
+	const { newLength } = await typed({ speedMultiplier: 2 });
+	const again = await typed({ newLength });
+	expectNear(Number(again.speedMultiplier), 2, 0.02, "speed that gives the length shown for 2");
 	await selectAll(tool);
 	await tool.run("effect.change-speed", { speedMultiplier: 2 });
 	const audio = await exported(tool);

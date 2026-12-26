@@ -16,6 +16,9 @@ that ended before any test ran), low for a new accessibility violation. A winner
 not merged, and its score loses the penalty for its worst issue's severity. Staging's own run
 stopped at the limit, or without a test, is no baseline: the check then counts as one that could
 not run. So does a build this machine stopped or could not start, on staging or on the winner.
+
+A winner without an issue then runs its newly passing validation tests again with a seed of its own
+(`seed_issues`), and the damaged-file tests (`damaged_issues`).
 """
 
 import json
@@ -554,3 +557,80 @@ def seed_issues(
         Issue("medium", UNPREDICTABLE, _seed_detail(key, seed, found.errors.get(key, "")))
         for key in failing
     ]
+
+
+DAMAGED = "damaged files"
+"""The kind of the issue of a damaged-file test (tests/harness/damaged.ts) that the winner fails and
+staging passes."""
+
+
+def kept_damaged(cache: Path, commit: str, project: str) -> Path:
+    """Where the damaged-file tests of a project that a staging commit does not pass are kept."""
+    return cache / "bases" / commit / "damaged" / f"{project}.json"
+
+
+def _damaged_run(run: Callable[[], CodeResult], where: str) -> CodeResult:
+    """One run of the damaged-file tests. One that left no result raises HarnessError: the tool runs
+    in processes of its own, where nothing it does ends the run, so it was this machine."""
+    found = run()
+    if not found.ran or not found.outcomes:
+        raise HarnessError(
+            ErrorCode.VALIDATOR_INTERNAL,
+            f"The damaged-file tests did not run on {where}:\n{found.log}",
+        )
+    return found
+
+
+def _failing(found: CodeResult) -> set[TestKey]:
+    return {key for key, outcome in found.outcomes.items() if outcome == "failed"}
+
+
+def damaged_on_base(path: Path, run: Callable[[], CodeResult]) -> set[TestKey]:
+    """The damaged-file tests a staging commit does not pass itself, kept at `path` once they have
+    run. One it answers only slowly is among them: a winner as slow may run over the time limit."""
+    try:
+        return {(f, t, k) for f, t, k in json.loads(path.read_text(encoding="utf-8"))}
+    except (OSError, ValueError, TypeError):
+        pass
+    found = _damaged_run(run, "staging")
+    unpassed = {key for key, outcome in found.outcomes.items() if outcome != "passed"}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}")
+    temporary.write_text(json.dumps(sorted(unpassed)), encoding="utf-8")
+    temporary.replace(path)
+    return unpassed
+
+
+def _twice(
+    first: CodeResult, excused: set[TestKey], run: Callable[[], CodeResult], where: str
+) -> list[str]:
+    """What fails in `first`, is not in `excused` and fails again when the tests run once more, each
+    with the start of its message, which names the file and the damage."""
+    failing = _failing(first) - excused
+    if failing:
+        failing &= _failing(_damaged_run(run, where))
+    details = []
+    for key in sorted(failing):
+        lines = first.errors.get(key, "").strip().splitlines()
+        details.append(key[1] + (f": {lines[0].removeprefix('Error: ')[:400]}" if lines else ""))
+    return details
+
+
+def damaged_issues(
+    run: Callable[[], CodeResult], on_base: Callable[[], set[TestKey]]
+) -> list[Issue]:
+    """The winner check's damaged-file tests, which `run` runs on the winner with the public seed.
+    One that fails, that staging passes (`on_base` gives those it does not, asked only then), and
+    that fails again when the tests run once more, is a medium issue: a broken file now stops the
+    tool. A run that left no result raises HarnessError: the check could not run."""
+    first = _damaged_run(run, "the winner")
+    excused = on_base() if _failing(first) else set()
+    return [
+        Issue("medium", DAMAGED, detail) for detail in _twice(first, excused, run, "the winner")
+    ]
+
+
+def damaged_failures(run: Callable[[], CodeResult]) -> list[str]:
+    """For the sim's full test: every damaged-file test that fails twice, with nothing to compare
+    against."""
+    return _twice(_damaged_run(run, "staging"), set(), run, "staging")

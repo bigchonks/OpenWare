@@ -6850,3 +6850,11 @@ features:
         given: the tool's files
         when: the test reads tools/slides/locales and the source of the interface
         then: "every text the interface shows comes from the catalog through src/text.ts, and each of Openware's languages has a catalog with every key of en.json, translated, as the test's lines say"
+bugs:
+  - id: slides.workspace.bug-refused-file-replaces-deck
+    feature: slides.workspace
+    severity: high
+    summary: A presentation Slides refuses to open still replaces the open one, and unsaved work is lost
+    given: deck.pptx is open
+    when: the user opens chart.pptx with its ppt/viewProps.xml empty or cut short
+    then: "Slides opens it with its usual view, or answers with a problem and leaves the open presentation as it was; the whole file is read before the open presentation is put away"

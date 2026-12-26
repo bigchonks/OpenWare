@@ -62,6 +62,8 @@ test("audio.select-commands.zero", async () => {
 	const tool = await openFiles(tone.file);
 	await select(tool, start, end);
 	await tool.run("select.zero-crossings");
+	// The tone crosses zero every 1.3 ms or less.
+	expectSelection(tool, start, end, 0.01);
 	const samples = (await exported(tool, { range: "selection" })).channels[0] ?? new Float32Array();
 	expect(samples.length, "samples exported").toBeGreaterThan(0);
 	expect(Math.abs(samples[0] ?? 1), "the first sample").toBeLessThanOrEqual(0.02);

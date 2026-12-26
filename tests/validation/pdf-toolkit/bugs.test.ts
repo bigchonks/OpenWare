@@ -1,5 +1,14 @@
 import { expect, test } from "vitest";
-import { openPdf } from "./support.ts";
+import {
+	linesOf,
+	makeDocument,
+	numbers,
+	openDocument,
+	openPdf,
+	random,
+	savePdf,
+	texts,
+} from "./support.ts";
 
 // The commands of Undo, Redo and the page actions, which the bug's toolbar buttons run.
 const ICON_ACTIONS = [
@@ -26,4 +35,15 @@ test("pdf.workspace.bug-text-buttons", async () => {
 		expect(tool.commands(), `${command} is implemented`).toContain(command);
 		expect(tool.state().disabled, `${command} is enabled`).not.toContain(command);
 	}
+});
+
+test("pdf.merge.bug-same-name-files", async () => {
+	const values = random("pdf.merge.bug-same-name-files");
+	const first = makeDocument(values);
+	const second = makeDocument(values, { taken: [first.word] });
+	const tool = await openDocument(first);
+	await tool.run("file.add-pdfs", { files: [{ ...second.file, name: first.file.name }] });
+	expect(texts(await savePdf(tool))).toEqual(
+		[first, second].flatMap((document) => linesOf(document, ...numbers(document.pages))),
+	);
 });

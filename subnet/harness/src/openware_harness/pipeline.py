@@ -33,6 +33,7 @@ from openware_harness.local.score import Evidence, changed_functions, newly_pass
 from openware_harness.local.validation import (
     CodeResult,
     confirm_kept,
+    damaged_file_tests,
     kept_failure,
     test_rows,
     validation_files,
@@ -41,8 +42,11 @@ from openware_harness.local.winner import (
     InterfaceRun,
     Issue,
     Verdict,
+    damaged_issues,
+    damaged_on_base,
     fresh_seed,
     is_baseline,
+    kept_damaged,
     kept_run,
     load_run,
     newly_passing_tests,
@@ -369,22 +373,26 @@ def _built_candidate(run: Evaluation, name: str, *, cargo: bool = False) -> Path
     return source
 
 
+def _on_main(run: Evaluation, files: list[str]) -> CodeResult:
+    """Test files of the project run on main, in a container of their own."""
+    assert run.project and run.scoring and run.spec and run.base
+    source = copy_tree(
+        run.base.repo, run.config.work / "trees/validation-base", frozenset({"vendor"})
+    )
+    tree = _tree(run, "repo", source)
+    limits = run.scoring.limits
+    return run_validation(tree, run.image, limits, run.project, run.spec, files, run.owner)
+
+
 def _main_tests(run: Evaluation, files: list[str]) -> dict[TestKey, str]:
     """Main's own outcomes for the project's validation tests, kept per commit: run in a
     container of their own when none are kept."""
-    assert run.project and run.scoring and run.spec and run.base
-    project, limits, spec, base = run.project, run.scoring.limits, run.spec, run.base
-
-    def on_main() -> CodeResult:
-        source = copy_tree(
-            base.repo, run.config.work / "trees/validation-base", frozenset({"vendor"})
-        )
-        tree = _tree(run, "repo", source)
-        return run_validation(tree, run.image, limits, project, spec, files, run.owner)
-
+    assert run.project and run.scoring and run.base
+    project, limits, base = run.project, run.scoring.limits, run.base
     return base_outcomes(
-        base.directory, project.id, run.image, files, limits.step_seconds["validation"], on_main
-    )
+        base.directory, project.id, run.image, files, limits.step_seconds["validation"],
+        lambda: _on_main(run, files),
+    )  # fmt: skip
 
 
 def _validation(run: Evaluation) -> None:
@@ -714,6 +722,23 @@ def _seed_rerun(run: Evaluation) -> list[Issue]:
     return seed_issues(tests, seed, again, limits.step_seconds["validation"])
 
 
+def _damaged_files(run: Evaluation) -> list[Issue]:
+    """The damaged-file tests on the winner, in a container of their own, and on main when the winner
+    fails one, whose outcomes are kept per commit: one that only the winner fails, twice, is an issue
+    (`damaged_issues`)."""
+    _, project, scoring, spec, base, _, _ = run.need()
+    files = damaged_file_tests(base.repo, project)
+    if not files:
+        return []
+
+    def on_winner() -> CodeResult:
+        tree = _tree(run, "repo", _built_candidate(run, "damaged"))
+        return run_validation(tree, run.image, scoring.limits, project, spec, files, run.owner)
+
+    kept = kept_damaged(run.config.cache, base.commit, project.id)
+    return damaged_issues(on_winner, lambda: damaged_on_base(kept, lambda: _on_main(run, files)))
+
+
 def _winner_check(run: Evaluation) -> None:
     """The owner's check of a round's winner before it merges. A winner with an issue fails with
     MINER_WINNER_CHECK and the report says what its worst issue costs; a check that could not run
@@ -727,6 +752,8 @@ def _winner_check(run: Evaluation) -> None:
         result = _interface_verdict(run)
         if result.status == "passed":
             result = verdict(_seed_rerun(run), scoring)
+        if result.status == "passed":
+            result = verdict(_damaged_files(run), scoring)
     if result.status == "passed":
         result = verdict(_security_review(run), scoring)
     run.report["winner_check"] = result.to_dict()

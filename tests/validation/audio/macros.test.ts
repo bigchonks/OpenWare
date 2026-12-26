@@ -7,10 +7,13 @@ import {
 	emptyEditor,
 	expectNear,
 	exported,
+	hundredths,
 	makeGap,
 	makeTone,
 	openFiles,
+	RATE,
 	random,
+	select,
 	TOLERANCE,
 	trackNames,
 	word,
@@ -52,6 +55,14 @@ test("audio.macros.new", async () => {
 	const original = await decoded(tone.file);
 	const negative = (original.channels[0] ?? new Float32Array()).map((sample) => -sample);
 	expect(sameSamples(audio.channels[0] ?? new Float32Array(), negative), "negated").toBe(true);
+
+	// With some audio selected, the step acts on that alone: applied again, it turns it back.
+	const cut = hundredths(values, 0.3, tone.seconds - 0.3);
+	await select(tool, 0, cut);
+	await tool.run("tools.apply-macro", { macro: macro(tool, name) });
+	const again = (await exported(tool)).channels[0] ?? new Float32Array();
+	const expected = negative.map((sample, i) => (i < Math.round(cut * RATE) ? -sample : sample));
+	expect(sameSamples(again, expected), "only the selection negated").toBe(true);
 });
 
 test("audio.macros.files", async () => {

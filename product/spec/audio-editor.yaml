@@ -4430,6 +4430,27 @@ bugs:
     given: tone.wav is imported with 0.25 to 0.75 s selected
     when: Resample, High-Pass Filter, Low-Pass Filter, Classic Filters or Delay is given a number far too large, such as a rate, a roll-off or an order of 1,000,000,000, or another value of its bad-input test
     then: the command rejects at once with a problem that names the value and changes nothing, and the tool keeps working; a number is checked against its range before any work that grows with it
+  - id: audio.project.bug-refused-file-closes-project
+    feature: audio.project
+    severity: high
+    summary: Opening a file the editor cannot read closes the open project, and its unsaved work is lost
+    given: tone.wav is open
+    when: the user opens a tone.wav that is empty, or one cut to its first 20 bytes
+    then: the problem says the file cannot be read, and the open project stays as it was; the file is read before anything open is put away
+  - id: audio.import-formats.bug-cut-flac
+    feature: audio.import-formats
+    severity: high
+    summary: A FLAC file that ends inside its header stops the editor for good
+    given: tone.wav is open
+    when: the user imports tone.flac cut to its first 20 bytes, or to its first 6
+    then: the editor answers at once with a problem, the open project stays as it was, and the editor keeps working; every loop over the file ends where the file does
+  - id: audio.reverse.bug-lost-in-gap
+    feature: audio.reverse
+    severity: high
+    summary: Reversing a selection with a gap between two clips loses the audio that lands in the gap
+    given: gap.wav is imported and split into two clips at its silence, and the time from 0.1 s before the silence to 0.3 s after it is selected
+    when: the user chooses Reverse and exports
+    then: the file matches gap.wav with the selected time reversed sample for sample; the clips reach as far as the audio in them
 ui_check:
   open: [tone.wav]
   focus: {role: region, name: "Track area"}

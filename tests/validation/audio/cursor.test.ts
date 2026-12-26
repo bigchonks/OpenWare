@@ -21,6 +21,9 @@ test("audio.cursor.jumps", async () => {
 	expectSelection(tool, from + 2, from + 2);
 	await tool.run("cursor.seek-back");
 	expectSelection(tool, from + 1, from + 1);
+	await setCursor(tool, 1.5);
+	await tool.run("cursor.seek-back");
+	expectSelection(tool, 0.5, 0.5);
 });
 
 test("audio.cursor.track-ends", async () => {

@@ -54,19 +54,24 @@ test("audio.zoom.wheel", async () => {
 	const gap = makeGap(values);
 	const time = hundredths(values, 0.5, gap.seconds - 0.5);
 	const tool = await openFiles(gap.file);
-	const before = tool.state().view;
-	const share = (time - before.start) / (before.end - before.start);
-	await tool.run("view.zoom-about", { time, steps: 1 });
-	const { start, end } = tool.state().view;
-	expect(end - start, "seconds shown").toBeLessThan(gap.seconds);
-	expect(start).toBeLessThanOrEqual(time);
-	expect(end).toBeGreaterThanOrEqual(time);
-	expectNear(
-		(time - start) / (end - start),
-		share,
-		0.01,
-		`position of ${time} s across the track area`,
-	);
+	// The second notch starts from a view that no longer begins at 0 s.
+	for (const notch of [1, 2]) {
+		const before = tool.state().view;
+		const share = (time - before.start) / (before.end - before.start);
+		await tool.run("view.zoom-about", { time, steps: 1 });
+		const { start, end } = tool.state().view;
+		expect(end - start, `seconds shown after notch ${notch}`).toBeLessThan(
+			before.end - before.start,
+		);
+		expect(start).toBeLessThanOrEqual(time);
+		expect(end).toBeGreaterThanOrEqual(time);
+		expectNear(
+			(time - start) / (end - start),
+			share,
+			0.01,
+			`position of ${time} s across the track area after notch ${notch}`,
+		);
+	}
 });
 
 test("audio.zoom.collapse", async () => {

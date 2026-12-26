@@ -29,6 +29,8 @@ A Bittensor subnet where miners build a suite of browser tools and the owner run
 | `tests/shell/`, `tests/accounts/`, `tests/accessibility/` | Browser tests for the shell's pages, files and handoffs between apps, for accounts and every way to sign in, and an accessibility scan of the shell | Owner |
 | `tests/harness/` | What the harness runs in its sandbox: the Vitest config and support of the validation tests, the Playwright config, the interface check and accessibility scan of the winner check, and the server script | Owner |
 | `tests/validation/` | Validation tests: one Vitest test per spec criterion and bug, run against a tool's headless session. They decide which criteria a change meets, on the subnet and in the development sim ([guide](docs/validation.md)) | Owner |
+| `tests/damaged/` | Damaged-file tests, one file per project: the tool gets broken copies of its fixtures and has to keep working. The winner check and the full test run them ([guide](docs/validation.md#damaged-file-tests)) | Owner |
+| `tests/mutation/` | Measures the validation tests: puts one small bug at a time into a working tool and reports those no test notices. The owner runs it on demand ([guide](docs/validation.md#how-good-the-tests-are)) | Owner |
 | `tests/acceptance/` | The interface tests, one per criterion, that [D50](docs/decisions/0050-validation-runs-code.md) replaced with `tests/validation/`. No check runs them. | Owner |
 | `tests/subnet-site/`, `tests/lighthouse/` | Browser tests of the built subnet site against fixed service answers, and the Lighthouse audit that `pnpm lighthouse` runs | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and function limit | Owner |

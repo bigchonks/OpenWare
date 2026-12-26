@@ -55,7 +55,8 @@ test("press.word-count.selection", async () => {
 	const texts = [...report.paragraphs.map((paragraph) => paragraph.text), ...report.table.flat()];
 	const total = texts.join(" ").split(" ").length;
 	const chosen = values.int(1, 3);
-	const first = values.int(1, 5);
+	// Not the first word, so that the selection starts inside its line.
+	const first = values.int(2, 5);
 	const [from, to] = [report.word(3, first), report.word(3, first + chosen - 1)];
 	const tool = await openFile(report.file);
 	await select(tool, { paragraph: 3, start: from.start, end: to.end });
@@ -65,6 +66,7 @@ test("press.word-count.selection", async () => {
 		characters: to.end - from.start - (chosen - 1),
 		charactersWithSpaces: to.end - from.start,
 		paragraphs: 1,
+		lines: 1,
 	});
 	expect(tool.state().wordCount).toBe(`${chosen} of ${wordsText(total)}`);
 });

@@ -2,6 +2,7 @@ import { type Audio, componentDb } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { HeadlessFile } from "../../../packages/tool-sdk/src/headless/index.ts";
 import {
+	db,
 	decoded,
 	type Editor,
 	expectSameAudio,
@@ -51,6 +52,29 @@ test("audio.spectral-edit.eq", async () => {
 	expect(low, "the 100 Hz component's change").toBeGreaterThanOrEqual(-15);
 	const high = await componentChange(audio, file, 5000);
 	expect(Math.abs(high), "the 5,000 Hz component's change").toBeLessThan(1);
+
+	// A band over both components, well inside its edges, lowers both.
+	const wide = await chordBand("audio.spectral-edit.eq", 30, 16000);
+	await wide.tool.run("effect.spectral-parametric-eq", { gain: -12 });
+	const lowered = await exported(wide.tool);
+	for (const hz of [100, 5000]) {
+		const change = await componentChange(lowered, wide.file, hz);
+		expect(change, `the ${hz} Hz component's change in a wide band`).toBeLessThanOrEqual(-3);
+	}
+
+	// Shelves on a track at 16,000 Hz, which has nothing above the band: only what is below it falls.
+	const chord = makeChord(random("audio.spectral-edit.eq"));
+	const slow = await openFiles(chord.file);
+	await slow.run("track.rate", { track: 0, rate: 16000 });
+	await selectAll(slow);
+	await slow.run("select.frequencies", { low: 400, high: 12000 });
+	await slow.run("effect.spectral-shelves", { gain: -12 });
+	const shelved = await exported(slow);
+	const [below, within] = [(100 * 16000) / 44100, (5000 * 16000) / 44100];
+	const fall = componentDb(shelved, below) - db(chord.low);
+	expect(fall, "the change below the band").toBeLessThanOrEqual(-9);
+	const kept = componentDb(shelved, within) - db(chord.high);
+	expect(Math.abs(kept), "the change in the band").toBeLessThan(3);
 });
 
 test("audio.spectral-edit.none", async () => {

@@ -34,10 +34,16 @@ test("audio.spectrogram.view", async () => {
 	expectScale(drawn, 0, 20000);
 	expect(drawn.channels).toHaveLength(1);
 	expect(drawn.channels[0]?.length ?? 0, "rows drawn").toBeGreaterThan(0);
+
+	const two = await openEditor("tone.wav", "gap.wav");
+	await two.run("track.view", { track: 1, view: "spectrogram" });
+	const views = [waveTrack(two, 0).view, waveTrack(two, 1).view];
+	expect(views, "only the track named changes").toEqual(["waveform", "spectrogram"]);
 });
 
 test("audio.spectrogram.linear", async () => {
-	const tone = makeTone(random("audio.spectrogram.linear"));
+	const values = random("audio.spectrogram.linear");
+	const tone = makeTone(values);
 	const tool = await openFiles(tone.file);
 	await tool.run("track.view", { track: 0, view: "spectrogram" });
 	await tool.run("track.spectrogram-settings", {
@@ -55,6 +61,14 @@ test("audio.spectrogram.linear", async () => {
 	expectScale(drawn, 0, 8000);
 	const row = brightestRow(drawn.channels[0] ?? []);
 	expectNear(row, tone.frequency / 8000, 0.02, "the brightest row's height from the bottom");
+
+	// A clip shorter than the window, which reads the time beside the clip as silence.
+	const short = makeTone(values, { seconds: 0.03, frequency: values.int(2000, 5000) });
+	const brief = await openFiles(short.file);
+	await brief.run("track.view", { track: 0, view: "spectrogram" });
+	await brief.run("track.spectrogram-settings", { track: 0, scale: "linear", maxFrequency: 8000 });
+	const bright = brightestRow((await spectrogram(brief)).channels[0] ?? []);
+	expectNear(bright, short.frequency / 8000, 0.02, "the brightest row of a short clip");
 });
 
 test("audio.spectrogram.multi", async () => {

@@ -81,6 +81,10 @@ test("press.margins.size", async () => {
 		expect(sectionAt(tool, 1).orientation).toBe("landscape");
 		expectMargins(sectionAt(tool, 1).margins, [72, 72, 72, 72], size);
 	}
+	await tool.run("layout.orientation", { orientation: "portrait" });
+	await tool.run("layout.size", { size: "A3" });
+	expectSize(pageAt(tool, 1), 841.9, 1190.6, "A3 upright");
+	expect(sectionAt(tool, 1).orientation).toBe("portrait");
 });
 
 test("press.margins.section", async () => {

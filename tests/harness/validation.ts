@@ -131,22 +131,32 @@ export function scratchReferences(record: PlatformRecord, file: HeadlessFile): s
 }
 
 /** A session that runs in a process of its own, which the test that started it ends. */
-export type OwnSession<State> = HeadlessSession<State> & { close(): void };
+export type OwnSession<State> = HeadlessSession<State> & {
+	close(): void;
+	/** Why the session's process has ended, once it has. */
+	readonly ended: string | undefined;
+};
 
 /** The module that hosts a browser tool's sessions in a Node process, speaking as a headless binary does. */
 const CHILD = fileURLToPath(new URL("./headless-child.ts", import.meta.url));
 
+/** Where the repository at `root` and its installed packages are. The paths are real ones, as Node's
+ * permission model checks those: a change checked in the sim has its packages in the base's tree,
+ * which its own node_modules links to (local/tree.py). */
+export function readable(root: string): string[] {
+	return [root, join(root, "node_modules/.pnpm")].map((path) => realpathSync(path));
+}
+
 /**
  * Node running headless-child.ts for the browser tool under test, under Node's permission model:
- * it reads the repository and its own folder, writes only that folder, and starts no process or
- * worker, loads no addon and reaches no network. The paths are real ones, as the model checks
- * those.
+ * it reads the repository with its dependencies and its own folder, writes only that folder, and
+ * starts no process or worker, loads no addon and reaches no network.
  */
-function browserProcess(): HeadlessProcess {
+function browserProcess(memory?: number): HeadlessProcess {
 	const folder = sessionFolder();
 	const flags = [
 		"--permission",
-		`--allow-fs-read=${realpathSync(ROOT)}`,
+		...readable(ROOT).map((path) => `--allow-fs-read=${path}`),
 		`--allow-fs-read=${folder}`,
 		`--allow-fs-write=${folder}`,
 	];
@@ -163,24 +173,29 @@ function browserProcess(): HeadlessProcess {
 		OPENWARE_TOOL: setting("OPENWARE_TOOL"),
 		NODE_OPTIONS: "",
 	};
-	const launch = { program, args, env, codec: TAGGED, inherit: false, bridge: true };
+	const launch = { program, args, env, codec: TAGGED, inherit: false, bridge: true, memory };
 	return new HeadlessProcess(launch, folder);
 }
 
 /** A native tool's headless binary, with `env` added to its environment. */
-function nativeProcess(binary: string, env: Readonly<Record<string, string>>): HeadlessProcess {
-	const launch = { program: binary, args: [], env, codec: PLAIN, inherit: true, bridge: false };
-	return new HeadlessProcess(launch);
+function nativeProcess(
+	binary: string,
+	env: Readonly<Record<string, string>>,
+	memory?: number,
+): HeadlessProcess {
+	const shape = { args: [], codec: PLAIN, inherit: true, bridge: false };
+	return new HeadlessProcess({ ...shape, program: binary, env, memory });
 }
 
 /**
  * A new session in a process of its own: a native tool's headless binary, or Node running a
  * browser tool's session (headless-child.ts). A command that never returns stops that process
- * and not the test's, so the bad-input tests use it. The caller ends it with `close`.
+ * and not the test's, so the bad-input tests use it. With `memory`, the process can take that many
+ * megabytes and no more, on Linux; elsewhere it has no limit. The caller ends it with `close`.
  */
-export async function ownSession<State>(): Promise<OwnSession<State>> {
+export async function ownSession<State>(memory?: number): Promise<OwnSession<State>> {
 	const binary = process.env.OPENWARE_HEADLESS;
-	const host = binary ? nativeProcess(binary, {}) : browserProcess();
+	const host = binary ? nativeProcess(binary, {}, memory) : browserProcess(memory);
 	const own = new NativeSession<State>(host);
 	await own.load();
 	return own;
@@ -246,6 +261,19 @@ interface Launch {
 	inherit: boolean;
 	/** Whether its sessions have a platform with the bridge's session state and scratch storage, as a browser tool's do. */
 	bridge: boolean;
+	/** The most memory it can take, in megabytes. */
+	memory?: number | undefined;
+}
+
+/**
+ * `program` and `args` started with at most `memory` megabytes of memory of its own, which a shell
+ * sets before it becomes the program. An allocation past the limit fails, as on a computer with no
+ * more to give. Node reserves far more than it uses, so the limit is on writable memory (-d) and not
+ * on addresses (-v). Only Linux counts it so.
+ */
+function limited(program: string, args: readonly string[], memory?: number): [string, string[]] {
+	if (memory === undefined || process.platform !== "linux") return [program, [...args]];
+	return ["/bin/sh", ["-c", `ulimit -d ${memory * 1024}; exec "$0" "$@"`, program, ...args]];
 }
 
 /**
@@ -264,12 +292,14 @@ class HeadlessProcess {
 	readonly bridge: boolean;
 	exited: string | undefined;
 
-	constructor({ program, args, env, codec, inherit, bridge }: Launch, folder = sessionFolder()) {
+	constructor(launch: Launch, folder = sessionFolder()) {
+		const { env, codec, inherit, bridge } = launch;
 		this.codec = codec;
 		this.folder = folder;
 		this.bridge = bridge;
 		const home = join(folder, "home");
 		mkdirSync(home);
+		const [program, args] = limited(launch.program, launch.args, launch.memory);
 		this.child = spawn(program, args, {
 			stdio: "pipe",
 			// A session answers in English, whatever language the machine is in.
@@ -288,8 +318,8 @@ class HeadlessProcess {
 			this.exited = `the headless binary did not start: ${error.message}`;
 			this.failWaiting(this.exited);
 		});
-		this.child.on("exit", (code) => {
-			this.exited = `the headless binary exited with ${code}: ${stderr}`;
+		this.child.on("exit", (code, signal) => {
+			this.exited = `the headless binary exited with ${code ?? signal}: ${stderr}`;
 			this.failWaiting(this.exited);
 		});
 		// A write to a binary that is ending, or that never started, fails here, sometimes before
@@ -377,6 +407,10 @@ class NativeSession<State> implements HeadlessSession<State> {
 	/** Whether a request of this session has no answer yet. */
 	get busy(): boolean {
 		return this.unanswered > 0;
+	}
+
+	get ended(): string | undefined {
+		return this.host.exited;
 	}
 
 	private async refresh(): Promise<void> {

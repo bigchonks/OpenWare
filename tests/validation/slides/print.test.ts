@@ -109,6 +109,9 @@ test("slides.print.hidden", async () => {
 	const current = await printed(tool, { range: "current" });
 	expect(current.pdf.pages).toHaveLength(1);
 	expectPage(current.pdf, 0, [second]);
+	const spec = changedSpec(made, (slide) => ({ ...slide, hidden: true }));
+	await tool.open([remade(made, spec).file]);
+	expect(await problemAfter(tool, () => printed(tool))).toBe("There are no slides to print.");
 });
 
 test("slides.print.layouts", async () => {

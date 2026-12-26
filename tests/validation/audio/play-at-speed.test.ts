@@ -5,6 +5,7 @@ import {
 	exported,
 	makeTone,
 	openFiles,
+	problemAfter,
 	random,
 	wait,
 } from "./support.ts";
@@ -12,6 +13,13 @@ import {
 test("audio.play-at-speed.double", async () => {
 	const tone = makeTone(random("audio.play-at-speed.double"));
 	const tool = await openFiles(tone.file);
+	// Playback speed is from 0.01 to 3; a speed beyond is refused or brought back into range.
+	for (const speed of [0.01, 3]) {
+		await tool.run("transport.playback-speed", { speed });
+		expect(tool.state().transport.speed, "Playback speed").toBeCloseTo(speed, 3);
+	}
+	await problemAfter(tool, () => tool.run("transport.playback-speed", { speed: 4 }));
+	expect(tool.state().transport.speed, "Playback speed after 4").toBeLessThanOrEqual(3);
 	await tool.run("transport.playback-speed", { speed: 2 });
 	expect(tool.state().transport.speed, "Playback speed reads 2.00").toBe(2);
 	await tool.run("transport.play-at-speed");

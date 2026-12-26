@@ -21,16 +21,19 @@ from openware_harness.local.base import BaseTree
 from openware_harness.local.check import CheckInputs, CheckReport, failure_report, run_check
 from openware_harness.local.run import command_env, run_command
 from openware_harness.local.tree import candidate_tree
-from openware_harness.local.validation import CodeResult, run_validation
+from openware_harness.local.validation import CodeResult, damaged_file_tests, run_validation
 from openware_harness.local.winner import (
     InterfaceInputs,
     InterfaceRun,
     Verdict,
     cached_run,
     check_tree,
+    damaged_issues,
+    damaged_on_base,
     fresh_seed,
     interface_plan,
     is_baseline,
+    kept_damaged,
     kept_run,
     load_run,
     newly_passing_tests,
@@ -177,8 +180,9 @@ class Evaluator:
     def winner(self, submission: dict[str, Any], work: str, head: str) -> tuple[Verdict, str]:
         """The owner's winner check of a submission whose candidate in `work` builds on staging's
         `head`: the interface check, the tool's browser tests and the accessibility spec, on the
-        candidate and on staging, whose run is kept for every winner on that commit; then, once
-        those passed, the AI security review of the change."""
+        candidate and on staging, whose run is kept for every winner on that commit; then, each once
+        everything before it passed, the rerun with a new seed, the damaged-file tests and the AI
+        security review of the change."""
         name = submission["project"]
         base: BaseTree = self.base(head, name)
         config = config_at(self.settings.repo, head, self.settings.cache)
@@ -210,8 +214,7 @@ class Evaluator:
             )
             return replace(found, ran=False) if self.stopping() else found
 
-        kept = kept_run(self.settings.cache, head, name)
-        had_run = load_run(kept) is not None
+        kept_before = self._kept_runs(head, name)
         staging = self._staging_run(head, name, on_base)
         met = self._met(submission)
         # Staging first: without its run there is nothing to compare, and the winner's own run,
@@ -247,15 +250,18 @@ class Evaluator:
                 result = Verdict("error", message=f"The check did not run:\n{found.log}")
             else:
                 issues = winner_issues(staging, found, needs_session=bool(met), limit=timeout)
-                result = self._seed_rerun(
-                    verdict(issues, scoring), submission, tree, project, scoring, folder / "seed"
-                )
+                result = self._damaged_files(
+                    self._seed_rerun(
+                        verdict(issues, scoring), submission, tree, project, scoring, folder / "seed"
+                    ),
+                    base, tree, project, scoring, folder / "damaged",
+                )  # fmt: skip
         result, review = self._security_review(result, candidate, head, scoring)
         if self.stopping():
-            # The stop can end staging's commands before this process is told of it, so its run
-            # may have been kept as a whole one. One made during this check goes again.
-            if not had_run:
-                kept.unlink(missing_ok=True)
+            # The stop can end staging's commands before this process is told of it, so its runs
+            # may have been kept as whole ones. One made during this check goes again.
+            for made in self._kept_runs(head, name) - kept_before:
+                made.unlink()
             shutil.rmtree(tree, ignore_errors=True)
             return Verdict("error", message="The sim was stopped during the winner check"), ""
         if result.status == "passed" and is_baseline(found) and found.build_error is None:
@@ -305,6 +311,39 @@ class Evaluator:
         except HarnessError as error:
             message = f"The validation tests could not run again with a new seed: {error.message}"
             return Verdict("error", message=message)
+        return verdict(issues, scoring)
+
+    def _damaged_files(
+        self,
+        result: Verdict,
+        base: BaseTree,
+        tree: Path,
+        project: Project,
+        scoring: Scoring,
+        out: Path,
+    ) -> Verdict:
+        """Once everything before gave `result` and it passed: the damaged-file tests on the winner's
+        `tree`, with the public seed, and on staging's `base` when the winner fails one
+        (`damaged_issues`). Tests that cannot run mean the check could not run."""
+        files = damaged_file_tests(tree, project)
+        if result.status != "passed" or not files or self.stopping():
+            return result
+        timeout = scoring.limits.step_seconds.get("validation", 600)
+
+        def run(at: Path, name: str) -> CodeResult:
+            return run_validation(
+                at, project, files, out / name, timeout=timeout, workers=self.settings.jobs
+            )
+
+        kept = kept_damaged(self.settings.cache, base.commit, project.id)
+        try:
+            self._headless(tree, project, out)
+            issues = damaged_issues(
+                lambda: run(tree, "winner"),
+                lambda: damaged_on_base(kept, lambda: run(base.repo, "staging")),
+            )
+        except HarnessError as error:
+            return Verdict("error", message=error.message)
         return verdict(issues, scoring)
 
     @staticmethod
@@ -367,6 +406,15 @@ class Evaluator:
             return check_tree(inputs, scoring, build=build)
         except HarnessError as error:
             return InterfaceRun({}, {}, [], [], ran=False, log=error.message[-4000:])
+
+    def _kept_runs(self, head: str, project: str) -> set[Path]:
+        """The files that keep staging's runs on `head` for the winner check: the interface run and
+        the damaged-file tests it does not pass, those of the two that are there."""
+        run = kept_run(self.settings.cache, head, project)
+        damaged = kept_damaged(self.settings.cache, head, project)
+        return ({run} if load_run(run) is not None else set()) | (
+            {damaged} if damaged.is_file() else set()
+        )
 
     def _staging_run(
         self, head: str, project: str, produce: Callable[[], InterfaceRun]

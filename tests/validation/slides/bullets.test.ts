@@ -15,6 +15,7 @@ import {
 	CONTENT,
 	colourIn,
 	editAt,
+	FONTS,
 	inParagraph,
 	labelsOf,
 	levelsOf,
@@ -136,6 +137,12 @@ test("slides.bullets.dialog", async () => {
 	}
 	const letters = [0, 1, 2].map((index) => `${String.fromCharCode(64 + startAt + index)}.`);
 	expect(labelsOf(objectNamed(tool, CONTENT, 2))).toEqual(letters);
+	const font = values.pick(FONTS);
+	await tool.run("format.bullets-numbering", { character: "2756", font });
+	for (const paragraph of paragraphsIn(await savedShape(tool, 2, CONTENT))) {
+		expect(inParagraph(paragraph, "a:buChar")?.attributes.char, paragraph.text).toBe("\u2756");
+		expect(inParagraph(paragraph, "a:buFont")?.attributes.typeface, paragraph.text).toBe(font);
+	}
 });
 
 test("slides.bullets.limits", async () => {

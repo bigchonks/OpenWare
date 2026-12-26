@@ -31,12 +31,19 @@ from openware_harness.local.score import (
 from openware_harness.local.validation import (
     CodeResult,
     confirm_kept,
+    damaged_file_tests,
     kept_failure,
     run_validation,
     test_rows,
     validation_files,
 )
-from openware_harness.local.winner import InterfaceInputs, absolute_failures, check_tree
+from openware_harness.local.winner import (
+    InterfaceInputs,
+    absolute_failures,
+    check_tree,
+    damaged_failures,
+    fresh_seed,
+)
 from openware_harness.patch import Patch, check_safety, parse_patch
 from openware_harness.report import error_block, now
 from openware_shared.devsim import DevsimSettings
@@ -282,6 +289,28 @@ def _interface(run: _Run) -> None:
         )
 
 
+def _damaged_files(run: _Run) -> None:
+    """The full test's damaged-file tests on staging itself, with a seed of their own, so that each
+    full test tries damage no earlier one did. The seed makes the same files again."""
+    inputs = run.inputs
+    files = damaged_file_tests(inputs.tree, inputs.project)
+    if not files:
+        return
+    seed = fresh_seed()
+    limit = inputs.scoring.limits.step_seconds.get("validation", 600)
+    failures = damaged_failures(
+        lambda: run_validation(
+            inputs.tree, inputs.project, files, inputs.work / "damaged", timeout=limit,
+            workers=inputs.jobs, seed=seed,
+        )
+    )  # fmt: skip
+    if failures:
+        raise HarnessError(
+            ErrorCode.MINER_TESTS,
+            f"Damaged files stop the tool on staging, with seed {seed}:\n" + "\n".join(failures),
+        )
+
+
 def _score(run: _Run) -> None:
     inputs = run.inputs
     assert run.code is not None
@@ -323,6 +352,7 @@ def _gates(run: _Run) -> None:
         _score(run)
     else:
         run.gates.run("interface", lambda: _interface(run))
+        run.gates.run("damaged-files", lambda: _damaged_files(run))
 
 
 def _test_rows(run: _Run) -> list[dict[str, Any]]:
@@ -372,7 +402,7 @@ def _report(run: _Run, error: HarnessError | None, started_at: str, seconds: flo
 def run_check(inputs: CheckInputs) -> CheckReport:
     """Gates, then the validation tests, then the score. Both sides call this with the same
     commands."""
-    for name in ("logs", "validation", "validation-again", "interface", "vitest-cache"):
+    for name in ("logs", "validation", "validation-again", "interface", "damaged", "vitest-cache"):
         shutil.rmtree(inputs.work / name, ignore_errors=True)
     (inputs.work / "logs").mkdir(parents=True, exist_ok=True)
     run = _Run(inputs)

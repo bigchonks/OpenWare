@@ -88,4 +88,6 @@ test("slides.slide-size.settings", async () => {
 		slidesFor: "On-screen Show (4:3)",
 	});
 	expect([chosen.width, chosen.height]).toEqual([720, 540]);
+	const typed = await dialogSettings(tool, "design.slide-size", { width: 1000 });
+	expect(typed.slidesFor).toBe("Custom");
 });

@@ -79,4 +79,9 @@ test("slides.order.frontmost", async () => {
 	await tool.run("arrange.bring-forward");
 	await tool.run("arrange.bring-to-front");
 	expect(objectNames(slideAt(tool, 3))).toEqual(names);
+	await tool.run("select.none");
+	const commands = ["bring-to-front", "bring-forward", "send-to-back", "send-backward"];
+	expect(tool.state().disabled).toEqual(
+		expect.arrayContaining(commands.map((command) => `arrange.${command}`)),
+	);
 });

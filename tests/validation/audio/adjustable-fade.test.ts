@@ -33,6 +33,13 @@ test("audio.adjustable-fade.partial", async () => {
 		TOLERANCE.aboutLevel,
 		"last 10 ms peak",
 	);
+	await selectAll(tool);
+	await tool.run("effect.adjustable-fade", { fadeType: "fade-down" });
+	const down = await exported(tool);
+	const opening = peakDb(down, { start: 0, end: 0.01 });
+	expectNear(opening, first, TOLERANCE.aboutLevel, "first 10 ms peak after Fade Down");
+	const closing = peakDb(down, { start: end - 0.01 });
+	expect(closing, "last 10 ms peak after Fade Down").toBeLessThan(db(tone.amplitude) - 20);
 });
 
 test("audio.adjustable-fade.preset", async () => {

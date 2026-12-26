@@ -4741,6 +4741,20 @@ bugs:
     given: tone.wav is imported with 0.25 to 0.75 s selected
     when: Tone, Noise, Silence, Chirp, DTMF Tones, Pluck, Rhythm Track, Change Speed or Regular Interval Labels is given a number far too large, such as a duration of 1,000,000,000 s, or another value of its bad-input test
     then: the command rejects at once with a problem that names the value and changes nothing, and the tool keeps working; a length or a count is checked against a limit before anything is allocated or looped over
+  - id: audio.import-formats.bug-damaged-ogg
+    feature: audio.import-formats
+    severity: high
+    summary: An Ogg Vorbis file with a wrong number in its header ends the editor
+    given: tone.wav is open
+    when: the user opens tone.ogg with the length of its first comment set to 1 or to 4294967295, or with a sample rate of 2147483648, and saves what opens
+    then: the editor answers each at once with a result or a problem and keeps working; a length is checked against the bytes the file has before anything is allocated, and a sample rate no audio has is refused
+  - id: audio.note-tracks.bug-damaged-midi
+    feature: audio.note-tracks
+    severity: medium
+    summary: A MIDI file with a wrong time division ends the editor
+    given: tone.wav is open
+    when: the user imports melody.mid with its division set to 0x8000, which stands for no frames a second
+    then: the editor answers at once with a result or a problem and keeps working
 ui_check:
   open: [tone.wav]
   focus: {role: region, name: "Track area"}

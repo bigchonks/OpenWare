@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Random } from "../../harness/seed.ts";
-import { expectSelection, openEditor, random } from "./support.ts";
+import { expectSelection, openEditor, random, selectedTracks } from "./support.ts";
 
 /** Two whole seconds drawn from `values` within gap.wav's first 2.5 s, the second after the first. */
 function lines(values: Random): [number, number] {
@@ -24,6 +24,7 @@ test("audio.snapping.seconds", async () => {
 	const [start, end] = [at(first, off(first)), at(last, off(last))];
 	await tool.run("select.drag", { start, end, tracks: [0] });
 	expectSelection(tool, first, last);
+	expect(selectedTracks(tool), "the track dragged across").toEqual([0]);
 });
 
 test("audio.snapping.prior", async () => {

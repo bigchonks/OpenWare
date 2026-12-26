@@ -32,6 +32,13 @@ test("press.track-changes.typing", async () => {
 	const docx = await saveDocx(tool);
 	expect(isOn(setting(docx, "w:trackRevisions"))).toBe(true);
 	expect(docx.changes).toMatchObject([{ kind: "inserted", author: "Guest", text: typed }]);
+	await tool.run("tracking.track-changes");
+	expect(tracking(tool)).toBe(false);
+	// Each is set twice: a given value is what Track Changes is then, whatever it was.
+	for (const on of [true, true, false, false]) {
+		await tool.run("tracking.track-changes", { on });
+		expect(tracking(tool)).toBe(on);
+	}
 });
 
 test("press.track-changes.replace", async () => {

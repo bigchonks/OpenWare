@@ -29,9 +29,16 @@ async function withDeletedPage(
 
 test("pdf.history.undo", async () => {
 	const { tool, document } = await withDeletedPage("pdf.history.undo");
+	expect(tool.state().disabled).not.toContain("history.undo");
 	await tool.run("history.undo");
 	expect(pageNames(tool)).toEqual(tilesOf(document, ...numbers(document.pages)));
 	expect(texts(await savePdf(tool))).toEqual(linesOf(document, ...numbers(document.pages)));
+
+	// Deleting with no page selected changes nothing, so it leaves nothing to undo.
+	const untouched = await openDocument(document);
+	await untouched.run("pages.delete").catch(() => undefined);
+	expect(pageNames(untouched)).toEqual(tilesOf(document, ...numbers(document.pages)));
+	expect(untouched.state().disabled).toContain("history.undo");
 });
 
 test("pdf.history.redo", async () => {

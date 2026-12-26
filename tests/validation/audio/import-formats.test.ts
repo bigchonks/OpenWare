@@ -9,6 +9,7 @@ import {
 	expectNear,
 	expectSameAudio,
 	exported,
+	fixture,
 	importAudio,
 	importFiles,
 	makeTone,
@@ -95,6 +96,16 @@ function flacFile(name: string, samples: Int16Array): HeadlessFile {
 	return { name, bytes: new Uint8Array(bytes) };
 }
 
+/** `file`, an MP3, with an ID3v2.3 tag of a title and 500 bytes of padding in front, as most MP3s have. */
+function tagged(file: HeadlessFile): HeadlessFile {
+	const title = new TextEncoder().encode("\0A title");
+	const frame = [...new TextEncoder().encode("TIT2"), 0, 0, 0, title.length, 0, 0, ...title];
+	const size = frame.length + 500;
+	const header = [...new TextEncoder().encode("ID3"), 3, 0, 0, 0, 0, size >> 7, size & 0x7f];
+	const padding = new Array(500).fill(0);
+	return { ...file, bytes: new Uint8Array([...header, ...frame, ...padding, ...file.bytes]) };
+}
+
 test("audio.import-formats.lossless", async () => {
 	const tone = makeTone(random("audio.import-formats.lossless"));
 	const samples = pcm16(tone.file);
@@ -111,8 +122,9 @@ test("audio.import-formats.lossless", async () => {
 test("audio.import-formats.lossy", async () => {
 	const tool = await emptyEditor();
 	await importAudio(tool, "tone.mp3", "tone.ogg", "tone.opus");
-	expect(trackNames(tool)).toEqual(["tone", "tone", "tone"]);
-	for (const index of [0, 1, 2]) {
+	await importFiles(tool, tagged(fixture("tone.mp3")));
+	expect(trackNames(tool)).toEqual(["tone", "tone", "tone", "tone"]);
+	for (const index of [0, 1, 2, 3]) {
 		const clips = waveTrack(tool, index).clips;
 		expect(clips).toHaveLength(1);
 		const length = (clips[0]?.end ?? 0) - (clips[0]?.start ?? 0);

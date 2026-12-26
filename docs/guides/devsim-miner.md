@@ -190,6 +190,8 @@ This is the validator's check: the same code, the same commands and the same ord
 
 To look at a few tests quickly, `agent-miner check --files tests/validation/pdf-toolkit/merge.test.ts` runs only the given test files, validation tests or the tool's own browser tests, with each test's result and first error. It decides nothing; the full check does.
 
+`agent-miner check --files tests/damaged/<project>.test.ts` runs the project's [damaged-file tests](../validation.md#damaged-file-tests), which give the tool broken files. The full check does not run them. The owner's winner check does, with the same files, and a file that newly stops the tool keeps a winner from merging.
+
 The base's results come from the server. When it has none, the check runs the base's validation tests here first.
 
 Checks take turns. While the miner runs its own check of the same project, the command waits for it to finish; it never stops the miner. The other way round, a check command that is still running when the next check of that project starts is stopped, so that one an agent left behind at its deadline does not hold the project up.

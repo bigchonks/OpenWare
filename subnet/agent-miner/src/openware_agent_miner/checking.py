@@ -33,7 +33,7 @@ from openware_harness.local.check import CheckInputs, CheckReport, run_check
 from openware_harness.local.commands import build_command, install_command
 from openware_harness.local.run import command_env, command_of, run_command, stop_process
 from openware_harness.local.validation import (
-    is_validation,
+    damaged_file_tests,
     run_validation,
     test_files,
     validation_files,
@@ -298,27 +298,27 @@ def _outcome_lines(outcomes: dict[tuple[str, str, str], str], errors: dict[Any, 
 
 
 def run_files(config: Config, tree: WorkTree, tool_dir: str, files: list[str]) -> str:
-    """Runs only `files`: validation tests against the tool's headless session, or the tool's own
-    browser tests against its build. A quick look while working; it decides nothing, the full
-    check does."""
+    """Runs only `files`: validation tests or the damaged-file tests against the tool's headless
+    session, or the tool's own browser tests against its build. A quick look while working; it
+    decides nothing, the full check does."""
     repo = tree.path
     project = next(p for p in load_projects(repo).values() if p.tool_dir == tool_dir)
-    validation = set(validation_files(repo, project))
+    code = {*validation_files(repo, project), *damaged_file_tests(repo, project)}
     browser = {
         p.relative_to(repo).as_posix() for p in (repo / tool_dir / "tests/e2e").rglob("*.spec.ts")
     }
-    unknown = [f for f in files if f not in validation | browser]
+    unknown = [f for f in files if f not in code | browser]
     if unknown:
         raise HarnessError(
             ErrorCode.VALIDATOR_CONFIG,
             f"Not a test of {project.id}: {', '.join(unknown)}. Give validation test files in "
-            f"{' or '.join(project.validation)} or browser tests under {tool_dir}/tests/e2e/, as "
-            "repository paths.",
+            f"{' or '.join(project.validation)}, tests/damaged/{project.id}.test.ts or browser "
+            f"tests under {tool_dir}/tests/e2e/, as repository paths.",
         )
     scoring = load_scoring(repo)
     work = config.cache / "work" / f"{project.id}-files"
     parts = []
-    picked = [f for f in files if is_validation(f, project)]
+    picked = [f for f in files if f in code]
     if picked:
         parts.append(
             _run_validation_files(repo, project, picked, work, scoring.limits.step_seconds)
@@ -346,10 +346,10 @@ def _run_validation_files(
         repo, project, files, work / "validation", timeout=seconds.get("validation", 600)
     )
     if not result.ran:
-        return f"The validation tests did not run:\n{result.log}"
+        return f"The tests did not run:\n{result.log}"
     passed = sum(o == "passed" for o in result.outcomes.values())
     lines = _outcome_lines(result.outcomes, result.errors)
-    return f"{passed} of {len(result.outcomes)} validation tests passed.\n" + "\n".join(lines)
+    return f"{passed} of {len(result.outcomes)} tests passed.\n" + "\n".join(lines)
 
 
 def _run_browser_files(

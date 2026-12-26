@@ -14,7 +14,7 @@ import pytest
 
 from devsim.tests.sim_fixture import git
 from devsim.tests.test_publish import FakeReleases
-from openware_devsim import evaluate, merge, worker
+from openware_devsim import config, evaluate, merge, worker
 from openware_devsim.evaluate import WINNER_RUN, Evaluator
 from openware_devsim.merge import Merger
 from openware_devsim.rounds import CheckDidNotRunError, Outcome
@@ -37,6 +37,7 @@ from openware_harness.local.winner import (
     InterfaceRun,
     Issue,
     Verdict,
+    kept_damaged,
     kept_run,
     load_run,
     save_run,
@@ -967,6 +968,11 @@ def packaging(
     sim: tuple[Operations, Store, Staging], settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> Packaging:
     ops, _store, staging = sim
+    # Only the projects these tests name, whatever else the sim runs.
+    read = config.load_devsim
+    monkeypatch.setattr(
+        config, "load_devsim", lambda root: replace(read(root), projects=(PDF, AUDIO, NATIVE))
+    )
     found = Packaging(ops, staging, settings.cache)
     monkeypatch.setattr(worker, "build_runtime", found.build)
     monkeypatch.setattr(worker, "package_window", found.package)
@@ -1188,3 +1194,52 @@ def test_a_winners_new_tests_run_again_with_a_seed_drawn_for_the_check(
 
     result, _ = check(CodeResult({}, {}, ran=False, log="Cannot find module vitest"))
     assert result.status == "error" and "Cannot find module vitest" in result.message
+
+
+def test_a_winner_that_a_damaged_file_stops_is_not_merged(
+    sim: tuple[Operations, Store, Staging],
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ops, store, staging = sim
+    row = _submission(ops, store, settings, staging, tmp_path)
+    _interface_runs(monkeypatch, tmp_path, {"staging": WHOLE, "candidate": WHOLE})
+    evaluator = _evaluator(ops, settings, tmp_path)
+    file = "tests/damaged/pdf-toolkit.test.ts"
+    key = (file, "alpha.pdf damaged takes no harm", CODE)
+    answers = {
+        "tree": CodeResult({key: "failed"}, {key: "Error: alpha.pdf empty: no answer"}),
+        "base": CodeResult({key: "passed"}, {}),
+    }
+    made: list[str] = []
+
+    def run_validation(tree: Path, _project: Any, files: list[str], *_: Any, **kw: Any) -> Any:
+        assert files == [file] and "seed" not in kw, "with the tests' public seed"
+        made.append(tree.name)
+        return answers[tree.name]
+
+    def check() -> Verdict:
+        (tmp_path / "tree/tests/damaged").mkdir(parents=True)
+        (tmp_path / "tree" / file).write_text("")
+        return evaluator.winner(row, str(Path(row["work_path"])), ops.staging_head())[0]
+
+    monkeypatch.setattr(evaluate, "run_validation", run_validation)
+    result = check()
+    assert (result.status, result.severity) == ("failed", "medium")
+    assert [issue.kind for issue in result.issues] == ["damaged files"]
+    assert made == ["tree", "base", "tree"], "staging says what is new, then once more"
+    assert kept_damaged(settings.cache, ops.staging_head(), PDF).is_file()
+
+    failed = answers["tree"]
+    answers["tree"] = CodeResult({}, {}, ran=False, log="Killed")
+    result = check()
+    assert result.status == "error" and "Killed" in result.message, "nobody's fault"
+
+    answers["tree"] = failed
+    kept_damaged(settings.cache, ops.staging_head(), PDF).unlink()
+    monkeypatch.setattr(evaluator, "stopping", lambda: "base" in made[-2:])
+    made.clear()
+    assert check().status == "error" and "base" in made
+    kept = kept_damaged(settings.cache, ops.staging_head(), PDF)
+    assert not kept.exists(), "a run the sim's stop may have cut short goes again"

@@ -1,15 +1,18 @@
-import { isSilent, lengthSeconds } from "@openware/e2e/audio";
+import { isSilent, lengthSeconds, sameSamples } from "@openware/e2e/audio";
 import { expect, test } from "vitest";
 import type { Random } from "../../harness/seed.ts";
 import {
 	clipSpans,
+	decoded,
 	expectNear,
 	exported,
 	hundredths,
 	makeTone,
 	openFiles,
+	RATE,
 	random,
 	select,
+	setCursor,
 	spanName,
 	TOLERANCE,
 } from "./support.ts";
@@ -45,6 +48,19 @@ test("audio.remove-special.cut-gap", async () => {
 	const audio = await exported(tool);
 	expectNear(lengthSeconds(audio), tone.seconds, TOLERANCE.length, "length");
 	expect(isSilent(audio, { start: 0, end: cut }), `the first ${cut} s is silent`).toBe(true);
+	// The audio cut is on the clipboard: pasted at the end, it is there as it was.
+	await setCursor(tool, tone.seconds);
+	await tool.run("edit.paste");
+	const [pasted, original] = [await exported(tool), await decoded(tone.file)].map(
+		({ channels }) => channels[0] ?? new Float32Array(),
+	);
+	expect(
+		sameSamples(
+			pasted?.subarray(Math.round(tone.seconds * RATE)) ?? new Float32Array(),
+			original?.subarray(0, Math.round(cut * RATE)) ?? new Float32Array(),
+		),
+		"the audio pasted is the audio cut",
+	).toBe(true);
 });
 
 test("audio.remove-special.silence", async () => {

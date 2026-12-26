@@ -129,6 +129,14 @@ def test_files(tree: Path, project: Project) -> dict[str, str]:
     return found
 
 
+def damaged_file_tests(tree: Path, project: Project) -> list[str]:
+    """The project's damaged-file tests (tests/harness/damaged.ts), in one file; none for a project
+    without them. `run_validation` runs them as it runs validation tests, but they are none: they
+    decide nothing in validation, only in the winner check."""
+    file = f"tests/damaged/{project.id}.test.ts"
+    return [file] if (tree / file).is_file() else []
+
+
 def is_validation(file: str, project: Project) -> bool:
     return any(file.startswith(f"{folder}/") for folder in project.validation)
 
@@ -176,8 +184,9 @@ def run_validation(
     workers: int = 2,
     seed: str | None = None,
 ) -> CodeResult:
-    """Runs `files`, validation tests of `project`, against the tool built in `tree`, with the
-    tests' public seed, or with `seed` for the winner check's rerun."""
+    """Runs `files`, validation tests of `project` or its damaged-file tests, against the tool built
+    in `tree`, with the tests' public seed, or with `seed` for the winner check's rerun and the full
+    test's damaged files."""
     if not files:
         return CodeResult({}, {}, ran=False)
     out.mkdir(parents=True, exist_ok=True)
@@ -193,6 +202,8 @@ def run_validation(
         "OPENWARE_PROJECT": project.id,
         "OPENWARE_TOOL": project.tool_dir.removeprefix("tools/"),
         "OPENWARE_WORKERS": str(workers),
+        # Where a damaged-file test keeps the file that failed it.
+        "OPENWARE_DAMAGED_FILES": str(out / "damaged-files"),
     }
     if binary is not None:
         env["OPENWARE_HEADLESS"] = str(binary)
