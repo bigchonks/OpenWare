@@ -1,0 +1,30 @@
+.special-list__label {
+	margin-block: 0 var(--openware-space-1);
+}
+
+.special-list__items {
+	max-block-size: 20rem;
+	padding: var(--openware-space-1);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.special-list__item {
+	display: flex;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-1) var(--openware-space-2);
+}
+
+.special-list__character {
+	flex: none;
+	inline-size: var(--openware-space-4);
+	text-align: center;
+}
+
+.special-list__key {
+	margin-inline-start: auto;
+	color: var(--openware-text-muted);
+	white-space: nowrap;
+}

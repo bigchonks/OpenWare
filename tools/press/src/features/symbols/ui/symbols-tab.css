@@ -1,0 +1,21 @@
+.symbols-tab__label {
+	margin-block-end: var(--openware-space-1);
+}
+
+.symbols-tab__all .symbol-grid {
+	block-size: 9rem;
+}
+
+.symbols-tab__row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-2);
+}
+
+/* Kept clear of the dialog's footer as the focus scrolls it into view. */
+.symbols-tab__row :is(input, select) {
+	scroll-margin-block-end: 8rem;
+	box-sizing: border-box;
+	inline-size: 100%;
+}

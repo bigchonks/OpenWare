@@ -1,4 +1,4 @@
-.bullet-symbol-dialog__grid {
+.symbol-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(var(--openware-space-8), 1fr));
 	block-size: 14rem;
@@ -9,13 +9,22 @@
 	background: var(--openware-surface-sunken);
 }
 
-.bullet-symbol-dialog__symbol {
+.symbol-grid__symbol {
 	display: grid;
 	place-items: center;
 	block-size: var(--openware-space-8);
 	font-size: var(--openware-font-size-lg);
 }
 
-.bullet-symbol-dialog__symbol:focus-visible {
+.symbol-grid__symbol:focus-visible {
 	outline-offset: -2px;
+}
+
+.symbol-grid--short {
+	block-size: auto;
+}
+
+/* A symbol that goes by a name shows as decoration, as the name does not hold it. */
+.symbol-grid__symbol--named::before {
+	content: attr(data-symbol);
 }

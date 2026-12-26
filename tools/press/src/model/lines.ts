@@ -140,6 +140,8 @@ const SMALL_CAPITAL_SIZE = 0.8;
 const LEAST_TAB = 1;
 
 const OPTIONAL_HYPHEN = "\u00AD";
+/** The characters that take no room: they only tell where a line may end, or how those beside them join. */
+const TAKES_NO_ROOM = /^\p{Default_Ignorable_Code_Point}$/u;
 /** What an optional hyphen shows as among formatting marks. */
 const HYPHEN_MARK = "¬";
 /** The tabs, breaks and objects, each a part of its own. */
@@ -153,9 +155,9 @@ function partsPattern(alone: string): RegExp {
 const PARTS = partsPattern(LONE_CHARACTERS);
 /** The parts of a text whose optional hyphens stand alone too, as each takes the room of its mark. */
 const MARKED_PARTS = partsPattern(LONE_CHARACTERS + OPTIONAL_HYPHEN);
-/** Where a line may end inside text without spaces: after hyphens and dashes, and between East Asian characters. */
+/** Where a line may end inside text without spaces: after hyphens, dashes, spaces of a set width and breaks without width, and between East Asian characters. */
 const BREAKS =
-	"-\u2010\u2012-\u2014\u00AD\u3000-\u303F\uFF00-\uFFEF\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}\\p{sc=Hang}\\p{sc=Bopo}";
+	"-\u2002-\u2006\u2008-\u200B\u2010\u2012-\u2014\u00AD\u3000-\u303F\uFF00-\uFFEF\\p{sc=Han}\\p{sc=Hira}\\p{sc=Kana}\\p{sc=Hang}\\p{sc=Bopo}";
 const WORD_PARTS = new RegExp(`[^${BREAKS}]*[${BREAKS}]|[^${BREAKS}]+`, "gu");
 const BREAKING_END = new RegExp(`[${BREAKS}]$`, "u");
 const CASED = /\p{Ll}+|\P{Ll}+/gu;
@@ -168,7 +170,7 @@ function capital(text: string): string {
 
 function advancesOf(text: string, face: FontFace, size: number, spacing: number): number[] {
 	return [...text].flatMap((character) => {
-		const width = character === OPTIONAL_HYPHEN ? 0 : advanceIn(face, character) * size + spacing;
+		const width = TAKES_NO_ROOM.test(character) ? 0 : advanceIn(face, character) * size + spacing;
 		return character.length === 1 ? [width] : [width, 0];
 	});
 }

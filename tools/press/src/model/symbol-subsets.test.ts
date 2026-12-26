@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { symbolSubsets } from "./symbol-subsets.ts";
+import { characterName, symbolSubsets } from "./symbol-subsets.ts";
 
 function subsetsOf(characters: string) {
 	const held = new Set([...characters].map((each) => each.codePointAt(0)));
@@ -15,4 +15,10 @@ test("The characters that a font holds are listed by subset, symbols before lett
 
 test("Characters that draw nothing are left out", () => {
 	expect(subsetsOf("\u00AD\u2028\u202F")).toEqual([]);
+});
+
+test("Characters go by their Unicode names", () => {
+	expect(characterName("€")).toBe("Euro Sign");
+	expect(characterName("Æ")).toBe("Latin Capital Letter AE");
+	expect(characterName("一")).toBeUndefined();
 });

@@ -44,6 +44,7 @@ import {
 	startSpelling,
 } from "./features/spelling/state.ts";
 import { styleBox, commands as styling } from "./features/styles/state.ts";
+import { recentSymbols, startSymbols, commands as symbols } from "./features/symbols/state.ts";
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { isInTable, startTableChoices, commands as tables } from "./features/tables/state.ts";
@@ -99,6 +100,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly painter: PainterMode;
 	/** The colour of the highlighter pen while it is on, or null. */
 	readonly highlighter: string | null;
+	/** The symbols used last, the newest first. */
+	readonly recentSymbols: readonly string[];
 };
 
 /** Every command this build implements, by id: each feature's state.ts exports its own. */
@@ -109,6 +112,7 @@ const COMMANDS = new Map<string, Command>(
 		...sending,
 		...selecting,
 		...text,
+		...symbols,
 		...clipping,
 		...formatting,
 		...highlighting,
@@ -220,6 +224,7 @@ function state(): PressSessionState {
 		misspellings: misspellings(),
 		painter: painter(),
 		highlighter: highlighter(),
+		recentSymbols: recentSymbols(),
 	};
 }
 
@@ -286,6 +291,7 @@ export async function createSession(
 	startTableChoices();
 	startBrowsing();
 	startSearch();
+	startSymbols();
 	startWordCount();
 	startSpelling();
 	startViews();

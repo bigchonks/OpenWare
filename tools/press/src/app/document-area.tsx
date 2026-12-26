@@ -3,11 +3,12 @@ import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts"
 import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
+import { SymbolDialog } from "../features/symbols/index.ts";
 import type { PressSessionState } from "../headless.ts";
 import { Workspace } from "./workspace.tsx";
 import "./document-area.css";
 
-/** The document under its ruler, between the Navigation pane and the dialog that stays open beside it. */
+/** The document under its ruler, between the Navigation pane and the dialogs that stay open beside it. */
 export function DocumentArea(
 	props: ComponentProps<typeof Workspace> & { state: PressSessionState },
 ) {
@@ -37,6 +38,7 @@ export function DocumentArea(
 				state={props.state}
 				goTo={(parts) => <GoToPanel session={props.session} {...parts} />}
 			/>
+			<SymbolDialog session={props.session} state={props.state} />
 		</div>
 	);
 }

@@ -1,11 +1,10 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createEffect, createSignal, createUniqueId, type JSX, on, Show } from "solid-js";
+import { createSignal, type JSX, Show } from "solid-js";
 import { Question } from "../../../model/command.ts";
 import type { CommandState } from "../../../model/command-actions.ts";
 import { problem } from "../../../model/document.ts";
 import { plainSearch } from "../../../model/search-pattern.ts";
-import { focusDocument } from "../../../shared/focus-document.ts";
-import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
+import { SideDialog } from "../../../shared/ui/side-dialog.tsx";
 import { SuggestBox } from "../../../shared/ui/suggest-box.tsx";
 import { t } from "../../../text.ts";
 import { dialogCalls, type FindTab, findTab, selectedWords, setFindTab } from "../state.ts";
@@ -168,33 +167,20 @@ export function FindDialog(props: {
 	state: CommandState;
 	goTo: (parts: GoToParts) => JSX.Element;
 }) {
-	const id = createUniqueId();
 	const finding = createFinding(() => props.session);
-	let dialog: HTMLDialogElement | undefined;
 	let firstBox: HTMLInputElement | undefined;
 	const tab = () => findTab() ?? "find";
-	const show = () => {
+	const fill = () => {
 		const words = selectedWords();
 		if (words !== "") finding.setFindWhat(plainSearch(words));
 		finding.setReplaced(null);
-		dialog?.show();
 		firstBox?.focus();
 		firstBox?.select();
 	};
-	createEffect(on(dialogCalls, show, { defer: true }));
 	const takeBox = (input: HTMLInputElement) => {
 		firstBox = input;
 	};
-	const close = () => {
-		setFindTab(null);
-		dialog?.close();
-		focusDocument();
-	};
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || event.defaultPrevented) return;
-		event.preventDefault();
-		close();
-	};
+	const close = () => setFindTab(null);
 	const tabs = () =>
 		[
 			{ key: "find", label: t("find.find") },
@@ -203,41 +189,29 @@ export function FindDialog(props: {
 		] as const;
 	return (
 		<>
-			<dialog
-				ref={dialog}
-				class="find-dialog"
-				aria-modal="false"
-				aria-labelledby={`${id}-title`}
-				onKeyDown={onKeyDown}
+			<SideDialog
+				title={t("find.dialog")}
+				calls={dialogCalls()}
+				isOpen={findTab() !== null}
+				tabs={tabs()}
+				chosen={tab()}
+				onChoose={setFindTab}
+				onShow={fill}
+				onClose={close}
 			>
-				<h2 id={`${id}-title`}>{t("find.dialog")}</h2>
-				<DialogTabs
-					id={id}
-					labelledBy={`${id}-title`}
-					tabs={tabs()}
-					chosen={tab()}
-					onChoose={setFindTab}
-				/>
-				<div
-					id={`${id}-panel`}
-					class="find-dialog__panel"
-					role="tabpanel"
-					aria-labelledby={`${id}-${tab()}`}
+				<Show
+					when={tab() !== "go-to"}
+					fallback={props.goTo({
+						notice: <Outcome finding={finding} />,
+						onReady: takeBox,
+						onClose: close,
+					})}
 				>
-					<Show
-						when={tab() !== "go-to"}
-						fallback={props.goTo({
-							notice: <Outcome finding={finding} />,
-							onReady: takeBox,
-							onClose: close,
-						})}
-					>
-						<FindBoxes finding={finding} tab={tab()} onReady={takeBox} />
-						<Outcome finding={finding} />
-						<FindButtons finding={finding} tab={tab()} state={props.state} onClose={close} />
-					</Show>
-				</div>
-			</dialog>
+					<FindBoxes finding={finding} tab={tab()} onReady={takeBox} />
+					<Outcome finding={finding} />
+					<FindButtons finding={finding} tab={tab()} state={props.state} onClose={close} />
+				</Show>
+			</SideDialog>
 			<RestDialog
 				open={finding.asking()}
 				onAnswer={(rest) => void finding.replaceAll(rest)}

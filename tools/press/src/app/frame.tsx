@@ -42,6 +42,7 @@ import {
 	spellingActions,
 } from "../features/spelling/index.ts";
 import { StylesToolbar, styleActions } from "../features/styles/index.ts";
+import { symbolActions, symbolTab } from "../features/symbols/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
@@ -183,7 +184,8 @@ function isAsking(): boolean {
 	const isDefining = definingBullet() || definingNumber();
 	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
 	const isWriting = savingAs() || printing() || exporting();
-	return isWriting || isSizing || isChanging || isDefining || findTab() !== null;
+	const isBeside = findTab() !== null || symbolTab() !== null;
+	return isWriting || isSizing || isChanging || isDefining || isBeside;
 }
 
 /** The actions of every feature, as the session's state has them now. */
@@ -208,6 +210,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const align = createMemo(() => alignMenu(session, state()));
 	const group = createMemo(() => groupActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
+	const symbols = createMemo(() => symbolActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
 	const headers = createMemo(() => headerMenus(session, state()));
@@ -242,7 +245,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			links,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
-		...{ comments, views, zoom },
+		...{ comments, views, zoom, symbols },
 	};
 }
 
@@ -262,6 +265,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		...actions.format().keys,
 		actions.breaks().keys,
 		actions.links().keys,
+		actions.symbols().keys,
 		actions.contents().keys,
 		actions.footnotes().keys,
 		actions.headers().keys,
@@ -324,7 +328,7 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group, textBoxes } = props.actions;
+	const { group, textBoxes, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
@@ -340,6 +344,7 @@ function MenuBar(props: { actions: FrameActions }) {
 				actions={[
 					...[breaks().insert, tables().insert, pictures().insert, shapes()],
 					...[textBoxes().insert, links().insert, comments().insert, ...headers().insert],
+					symbols().menu,
 				]}
 			/>
 			<MenuButton label={t("menu.format")} actions={format().menu} />

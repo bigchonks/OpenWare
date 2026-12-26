@@ -1,0 +1,31 @@
+/* Beside the pages and not over them, so that it never hides what it changes in them. */
+.side-dialog {
+	position: static;
+	flex: none;
+	box-sizing: border-box;
+	inline-size: min(20rem, 45%);
+	max-block-size: calc(100% - 2 * var(--openware-space-3));
+	margin: var(--openware-space-3);
+	padding: var(--openware-space-4);
+	overflow-y: auto;
+}
+
+.side-dialog--wide {
+	inline-size: min(24rem, 45%);
+}
+
+.side-dialog :is(h2, p) {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.side-dialog .dialog-tabs,
+.side-dialog__panel {
+	margin-block-start: var(--openware-space-3);
+}
+
+.side-dialog__panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--openware-space-3);
+}

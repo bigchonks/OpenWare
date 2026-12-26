@@ -294,7 +294,10 @@ export const PAGE_BREAK = "\f";
 export const COLUMN_BREAK = "\u000E";
 export const WRAPPING_BREAK = "\u000F";
 
-const BREAKS: Readonly<Record<string, XmlElement>> = {
+/** The characters that a run holds as elements of their own. */
+const OWN_ELEMENTS: Readonly<Record<string, XmlElement>> = {
+	"\u2011": element("w:noBreakHyphen"),
+	"\u00AD": element("w:softHyphen"),
 	"\t": element("w:tab"),
 	"\v": element("w:br"),
 	[PAGE_BREAK]: element("w:br", { "w:type": "page" }),
@@ -302,14 +305,14 @@ const BREAKS: Readonly<Record<string, XmlElement>> = {
 	[WRAPPING_BREAK]: element("w:br", { "w:type": "textWrapping", "w:clear": "all" }),
 };
 
-/** Finds each code of BREAKS as a part of its own. */
-const BREAK_CODES = new RegExp(`([${Object.keys(BREAKS).join("")}])`);
+/** Finds each character of OWN_ELEMENTS as a part of its own. */
+const OWN_CHARACTERS = new RegExp(`([${Object.keys(OWN_ELEMENTS).join("")}])`);
 
 /** A run of one line of text with the formatting `properties`, or none for no text. */
 export function textRuns(text: string, properties: XmlElement | undefined): XmlElement[] {
-	const parts = text.split(BREAK_CODES).filter((part) => part !== "");
+	const parts = text.split(OWN_CHARACTERS).filter((part) => part !== "");
 	if (parts.length === 0) return [];
-	const content = parts.map((part) => BREAKS[part] ?? textElement(part));
+	const content = parts.map((part) => OWN_ELEMENTS[part] ?? textElement(part));
 	const own = properties === undefined ? [] : [properties];
 	return [element("w:r", {}, [...own, ...content])];
 }
