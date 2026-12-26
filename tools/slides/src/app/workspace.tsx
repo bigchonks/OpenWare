@@ -32,9 +32,10 @@ export function Workspace(props: {
 	/** What the menu of text being edited offers for bullets and numbering. */
 	lists: readonly MenuEntry[];
 	order: OrderActions;
-	/** What a right-click on a picture offers. */
+	/** What a right-click on a picture offers, and on any other object. */
 	picture: readonly MenuEntry[];
-	/** What a right-click on text or an object offers for its link. */
+	object: readonly MenuEntry[];
+	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
 	clipboard: ClipboardActions;
@@ -91,8 +92,8 @@ export function Workspace(props: {
 							session={props.session}
 							clipboard={props.clipboard}
 							lists={props.lists}
-							order={props.order}
 							picture={props.picture}
+							object={props.object}
 							links={props.links}
 						/>
 						<Show when={hasNotesPane()}>
@@ -108,6 +109,7 @@ export function Workspace(props: {
 					session={props.session}
 					fillColours={props.paints.fillColours}
 					lineColours={props.paints.lineColours}
+					isDisabled={props.isDisabled}
 				/>
 				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />
 			</Show>

@@ -137,6 +137,12 @@ export function selectedPictures(): DrawnObject[] {
 	return selectedObjects().filter(({ kind }) => kind === "picture");
 }
 
+/** Whether pictures are selected, and nothing else. */
+export function isPictureSelection(): boolean {
+	const count = selectedPictures().length;
+	return count > 0 && count === selectedObjects().length;
+}
+
 /** The selected tables, or the one being edited. */
 export function selectedTables(): DrawnObject[] {
 	return selectedObjects().filter(({ kind }) => kind === "table");

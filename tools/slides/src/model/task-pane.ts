@@ -3,26 +3,121 @@ import { batch, createSignal } from "solid-js";
 /** The task panes the side panel can hold. */
 type TaskPane = "format-shape" | "selection-pane";
 
-/** The sections the Format Shape pane has so far. */
-export const PANE_SECTIONS = ["fill", "line", "size"] as const;
+/** The sections that the Format Shape pane can be opened at. */
+export const PANE_SECTIONS = [
+	"fill",
+	"line",
+	"shadow",
+	"reflection",
+	"glow",
+	"soft-edges",
+	"3-d-format",
+	"3-d-rotation",
+	"size",
+	"position",
+	"text-box",
+	"alt-text",
+] as const;
 
-type PaneSection = (typeof PANE_SECTIONS)[number];
+export type PaneSectionName = (typeof PANE_SECTIONS)[number];
+
+/** The pages of sections that the Format Shape pane has, each with an icon tab, by the tab that holds them. */
+export const PANE_PAGES = {
+	"shape-options": ["fill-line", "effects", "size-properties"],
+	"text-options": ["text-fill-outline", "text-effects", "text-box"],
+} as const;
+
+export type PaneTab = keyof typeof PANE_PAGES;
+export type PanePage = (typeof PANE_PAGES)[PaneTab][number];
+
+/** The page where the pane opens at each section. */
+const PAGE_OF: Readonly<Record<PaneSectionName, PanePage>> = {
+	fill: "fill-line",
+	line: "fill-line",
+	shadow: "effects",
+	reflection: "effects",
+	glow: "effects",
+	"soft-edges": "effects",
+	"3-d-format": "effects",
+	"3-d-rotation": "effects",
+	size: "size-properties",
+	position: "size-properties",
+	"alt-text": "size-properties",
+	"text-box": "text-box",
+};
+
+/** The sections that are open until a person closes them: the first that each page has. */
+const FIRST_OPEN: readonly PaneSectionName[] = ["fill", "size", "text-box"];
 
 /** The task pane open in the side panel, or null while none is. */
 const [taskPane, setTaskPane] = createSignal<TaskPane | null>(null);
-/** The section the pane was opened at last. It tells of each opening, also at the same section. */
-const [paneSection, setPaneSection] = createSignal<PaneSection>("fill", { equals: false });
+/** The section opened last, where the pane opens when no other is asked for. */
+const [paneSection, setPaneSection] = createSignal<PaneSectionName>("fill");
+/** The section the pane was opened at, which then takes the focus, or null once a person chose a page. It tells of each opening, also at the same section. */
+const [askedSection, setAskedSection] = createSignal<PaneSectionName | null>(null, {
+	equals: false,
+});
+const [panePage, setPanePage] = createSignal<PanePage>("fill-line");
+const [openSections, setOpenSections] = createSignal<ReadonlySet<PaneSectionName>>(
+	new Set(FIRST_OPEN),
+);
 
-export { paneSection, taskPane };
+export { askedSection, panePage, paneSection, taskPane };
+
+/** The tab of the Format Shape pane that holds a page. */
+export function tabOfPage(page: PanePage): PaneTab {
+	const pages: readonly PanePage[] = PANE_PAGES["shape-options"];
+	return pages.includes(page) ? "shape-options" : "text-options";
+}
+
+export function isSectionOpen(section: PaneSectionName): boolean {
+	return openSections().has(section);
+}
+
+/** Opens a section of the Format Shape pane that is closed, or closes it. */
+export function toggleSection(section: PaneSectionName): void {
+	const open = new Set(openSections());
+	if (!open.delete(section)) {
+		open.add(section);
+		setPaneSection(section);
+	}
+	setOpenSections(open);
+}
+
+/** Shows a page of the Format Shape pane, as a click on its tab does. */
+export function choosePage(page: PanePage): void {
+	batch(() => {
+		setAskedSection(null);
+		setPanePage(page);
+		const first = FIRST_OPEN.find((section) => PAGE_OF[section] === page);
+		if (first !== undefined) setPaneSection(first);
+	});
+}
 
 /** Opens a task pane in the side panel, in place of the pane open there. One with sections opens at `section`. */
-export function openTaskPane(pane: TaskPane, section?: PaneSection): void {
+export function openTaskPane(pane: TaskPane, section?: PaneSectionName): void {
 	batch(() => {
-		if (section !== undefined) setPaneSection(section);
+		if (section !== undefined) {
+			setPaneSection(section);
+			setPanePage(PAGE_OF[section]);
+			setOpenSections((open) => new Set([...open, section]));
+			setAskedSection(section);
+		}
 		setTaskPane(pane);
 	});
 }
 
 export function closeTaskPane(): void {
 	setTaskPane(null);
+}
+
+/** Closes the task pane, and has the Format Shape pane open as it does at first. */
+export function resetTaskPane(): void {
+	batch(() => {
+		closeTaskPane();
+		setAskedSection(null);
+		setPaneSection("fill");
+		setPanePage("fill-line");
+		setOpenSections(new Set(FIRST_OPEN));
+	});
 }

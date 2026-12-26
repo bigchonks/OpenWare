@@ -4,7 +4,7 @@ import "./number-field.css";
 
 /** What a field's number counts. */
 interface Unit {
-	readonly name: "cm" | "in" | "pt" | "percent";
+	readonly name: "cm" | "in" | "pt" | "percent" | "degrees";
 	/** How many of what the field holds it is, such as points for a length. */
 	readonly points: number;
 	/** What one press of a field's arrows adds, in the unit. */
@@ -33,6 +33,8 @@ export function NumberField(props: {
 	/** How many decimals the number shows at most, or 2. */
 	decimals?: number;
 	disabled?: boolean;
+	/** Takes the focus each time that this turns true, or tells so again. */
+	isAskedFor?: boolean;
 	onChange?: (value: number | undefined) => void;
 	onCommit?: (value: number | undefined) => void;
 }) {
@@ -43,6 +45,9 @@ export function NumberField(props: {
 		const text = written(props.value === null ? null : props.value / size(), props.decimals);
 		if (!isTyping() && input !== undefined) input.value = text;
 	});
+	createEffect(() => {
+		if (props.isAskedFor) input?.focus();
+	});
 	const held = (shown: number) => {
 		// Rounded, as a length turned into points is off by the smallest fraction.
 		const value = Math.round(shown * size() * 1000) / 1000;
@@ -51,6 +56,12 @@ export function NumberField(props: {
 	const type = (shown: number) => {
 		setTyping(true);
 		props.onChange?.(held(shown));
+	};
+	const commit = (shown: number) => {
+		if (props.onCommit === undefined) return;
+		props.onCommit(held(shown));
+		// The number that the command made of it shows at once, such as 315 for -45 degrees.
+		setTyping(false);
 	};
 	return (
 		<label class="field number-field">
@@ -64,7 +75,7 @@ export function NumberField(props: {
 					step={props.unit?.step ?? props.step ?? 0.1}
 					disabled={props.disabled}
 					onInput={(event) => type(event.currentTarget.valueAsNumber)}
-					onChange={(event) => props.onCommit?.(held(event.currentTarget.valueAsNumber))}
+					onChange={(event) => commit(event.currentTarget.valueAsNumber)}
 					onBlur={() => setTyping(false)}
 				/>
 				<span class="number-field__unit" aria-hidden="true">

@@ -112,6 +112,7 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["object.resize", "undo.resize"],
 	["object.resize-key", "undo.resize"],
 	["object.size", "undo.resize"],
+	["object.position", "undo.move"],
 	["object.rotate-drag", "arrange.rotate"],
 	["object.rotate-step", "arrange.rotate"],
 	["arrange.rotate-right", "arrange.rotate-right"],

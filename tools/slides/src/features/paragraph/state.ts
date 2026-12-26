@@ -65,7 +65,8 @@ const POSITIONS = {
 
 type Position = keyof typeof POSITIONS;
 
-const POSITION_NAMES = Object.keys(POSITIONS) as Position[];
+/** The places of text in its object that text.align-text takes, in the order that lists show them. */
+export const POSITION_NAMES = Object.keys(POSITIONS) as Position[];
 
 /** The multiples of single spacing that the line spacings with a name of their own are. */
 const NAMED_LINES: Partial<Readonly<Record<LineSpacing, number>>> = {

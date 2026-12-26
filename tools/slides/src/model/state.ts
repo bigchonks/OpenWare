@@ -17,7 +17,6 @@ import type {
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
-import { t } from "../text.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
 import {
 	currentPosition,
@@ -45,7 +44,7 @@ import { promptOf } from "./prompt.ts";
 import type { Section } from "./sections.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
-import { taskPane } from "./task-pane.ts";
+import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
 import type { DrawnText } from "./text.ts";
 import { view } from "./view.ts";
 
@@ -250,12 +249,6 @@ function rangeState({ start, end }: TextRange): TextRange {
 	return { start, end };
 }
 
-/** The name of the open task pane, or null while none is. */
-function taskPaneName(): string | null {
-	const pane = taskPane();
-	return pane === null ? null : t(`${pane}.title`);
-}
-
 /** The state of the open presentation as plain data. `status` is what the status bar reads. */
 export function documentState(status: string): DocumentState {
 	const open = presentation();
@@ -283,7 +276,7 @@ export function documentState(status: string): DocumentState {
 		view: view(),
 		problem: problem(),
 		taskPane: taskPaneName(),
-		taskPaneTab: null,
+		taskPaneTab: taskPaneTab(),
 		status,
 	};
 }

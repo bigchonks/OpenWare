@@ -11,7 +11,7 @@ import { ShapeDrawing } from "../features/shapes/index.ts";
 import { CellKeys, CellSelecting } from "../features/tables/index.ts";
 import { focusText, TextEditing } from "../features/text/index.ts";
 import { SlideEditor } from "../features/workspace/index.ts";
-import { selectedObjects, selectedPictures } from "../model/object-selection.ts";
+import { isPictureSelection, selectedObjects } from "../model/object-selection.ts";
 import { runCommand, type Session } from "../model/session.ts";
 import { objectNamesAt } from "../shared/object-names-at.ts";
 import { t } from "../text.ts";
@@ -28,12 +28,6 @@ export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAct
 
 /** What a right-click in the slide editor falls on. */
 type Place = "text" | "object" | "slide";
-
-/** Whether pictures are selected, and nothing else. */
-function isPictureSelection(): boolean {
-	const count = selectedPictures().length;
-	return count > 0 && count === selectedObjects().length;
-}
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
@@ -57,20 +51,6 @@ function textActions(
 	];
 }
 
-/** What a right-click on an object offers. */
-function objectActions(
-	clipboard: ClipboardActions,
-	{ toFront, forward, toBack, backward }: OrderActions,
-	links: readonly MenuEntry[],
-): MenuEntry[] {
-	return [
-		...Object.values(clipboard),
-		{ label: toFront.label, items: [toFront, forward] },
-		{ label: toBack.label, items: [toBack, backward] },
-		...links,
-	];
-}
-
 /** Selects the object a right-click falls on, or the group around it, unless it is selected. Gives whether it falls on one. */
 function pickObject(session: Session, target: Element): boolean {
 	const under = objectNamesAt(target);
@@ -85,16 +65,16 @@ function pickObject(session: Session, target: Element): boolean {
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
- * and numbering, `order` what an object's does for the drawing order, `links` what both do for links, and `picture` what a picture's holds.
+ * and numbering and `links` for links, `picture` what a picture's menu holds, and `object` what any other object's does.
  */
 export function EditorPane(props: {
 	openware: Openware;
 	session: Session;
 	clipboard: ClipboardActions;
 	lists: readonly MenuEntry[];
-	order: OrderActions;
 	links: readonly MenuEntry[];
 	picture: readonly MenuEntry[];
+	object: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
@@ -115,8 +95,7 @@ export function EditorPane(props: {
 	const entries = (): readonly MenuEntry[] => {
 		if (place() === "text") return textActions(props.clipboard, props.lists, props.links);
 		if (place() === "slide") return [props.clipboard.paste];
-		if (isPictureSelection()) return props.picture;
-		return objectActions(props.clipboard, props.order, props.links);
+		return isPictureSelection() ? props.picture : props.object;
 	};
 	return (
 		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>

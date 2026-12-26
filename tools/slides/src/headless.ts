@@ -70,7 +70,7 @@ import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
-import { closeTaskPane } from "./model/task-pane.ts";
+import { resetTaskPane } from "./model/task-pane.ts";
 import { setNotesShown } from "./model/view.ts";
 import { currentZoom } from "./model/zoom.ts";
 import { t } from "./text.ts";
@@ -290,7 +290,7 @@ export function createSession(
 	resetNumbering();
 	resetColours();
 	resetSymbols();
-	closeTaskPane();
+	resetTaskPane();
 	resetShapes();
 	resetAlignTo();
 	resetClipboard();

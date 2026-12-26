@@ -1,5 +1,8 @@
+import { batch } from "solid-js";
+import { changeObjects } from "./change-objects.ts";
 import { changeTransforms } from "./change-transforms.ts";
 import { moveInside } from "./move-objects.ts";
+import { findObject } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type Place, placeOnSlide } from "./place-on-slide.ts";
 import { canTurn } from "./turn-objects.ts";
@@ -11,10 +14,14 @@ import {
 	element,
 	findChild,
 	numberAttribute,
+	replaceElement,
 	withAttribute,
 	withChildren,
 	type XmlElement,
 } from "./xml.ts";
+
+/** The longest side that a resize gives an object, in points, far beyond any slide. */
+export const LONGEST_SIDE = 100_000;
 
 /** Where an object lies on the slide once it is resized, and which ways it is flipped doing so. */
 export interface ResizedPlace extends Place {
@@ -87,4 +94,27 @@ export function resizeObjects(places: ReadonlyMap<DrawnObject, ResizedPlace>): v
 		[...changes.keys()],
 		(object) => changes.get(object) ?? ((transform) => transform),
 	);
+}
+
+/** Has the lines of the text boxes named wrap from now on. One that was as wide as its text keeps the width it is given so. */
+function wrapText(names: readonly string[]): void {
+	const boxes = names.flatMap((name) => {
+		const object = findObject(name);
+		const body = findChild(object?.source, "p:txBody/a:bodyPr");
+		return object?.kind === "text-box" && body?.attributes.wrap === "none"
+			? [{ object, body }]
+			: [];
+	});
+	changeObjects(boxes, (source, { body }) =>
+		replaceElement(source, body, withAttribute(body, "wrap", "square")),
+	);
+}
+
+/** Gives each of the objects of the current slide its place, as one change. The text of boxes that get another width wraps in it. */
+export function resizeAndWrap(places: ReadonlyMap<DrawnObject, ResizedPlace>): void {
+	const widened = [...places].filter(([object, { width }]) => emuOf(width) !== emuOf(object.width));
+	batch(() => {
+		resizeObjects(places);
+		wrapText(widened.map(([{ name }]) => name));
+	});
 }

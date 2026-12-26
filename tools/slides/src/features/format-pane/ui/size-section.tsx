@@ -1,46 +1,65 @@
-import { createEffect } from "solid-js";
 import { runCommand, type Session } from "../../../model/session.ts";
-import { paneSection } from "../../../model/task-pane.ts";
-import { turningObjects } from "../../../model/turn-objects.ts";
-import { commonValue } from "../../../shared/common-value.ts";
+import { askedSection } from "../../../model/task-pane.ts";
+import { lengthUnit } from "../../../shared/length-unit.ts";
+import { CheckField } from "../../../shared/ui/check-field.tsx";
+import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { PaneSection } from "../../../shared/ui/pane-section.tsx";
 import { t } from "../../../text.ts";
-import "./size-section.css";
+import { FULL_SCALE, LONGEST_SIDE, MOST_SCALE, sizeShown } from "../state.ts";
 
-/** The rotation the selected objects share, with two decimals at most, or blank where they differ. */
-function rotationShown(): string {
-	const rotation = commonValue(turningObjects().map((object) => object.rotation));
-	return rotation === undefined ? "" : String(Math.round(rotation * 100) / 100);
-}
+const PERCENT = { name: "percent", points: 1, step: 1 } as const;
+const DEGREES = { name: "degrees", points: 1, step: 1 } as const;
+/** The turns that the arrows of Rotation go to. Any other that is typed is taken too. */
+const TURNS = { least: -360, most: 720 } as const;
 
-/** The Format Shape pane's Size section: how far the selected objects are turned. */
-export function SizeSection(props: { session: Session }) {
-	let input: HTMLInputElement | undefined;
-	const showRotation = () => {
-		if (input !== undefined) input.value = rotationShown();
+/** The Format Shape pane's Size section: how large the selected objects are, and how far they are turned. */
+export function SizeSection(props: { session: Session; disabled: boolean }) {
+	const set = (name: string) => (value: number | undefined) => {
+		if (value !== undefined) runCommand(props.session, "object.size", { [name]: value });
 	};
-	const commit = (degrees: number) => {
-		if (Number.isNaN(degrees)) showRotation();
-		else runCommand(props.session, "object.size", { rotation: degrees });
-	};
-	// Anew after every change to the objects, as -45 typed for 315 is to read 315 again.
-	createEffect(showRotation);
-	createEffect(() => {
-		if (paneSection() === "size") input?.focus();
-	});
+	const side = (name: "height" | "width") => (
+		<NumberField
+			label={t(`format-shape.${name}`)}
+			value={sizeShown()[name]}
+			most={LONGEST_SIDE}
+			unit={lengthUnit(navigator.language)}
+			disabled={props.disabled}
+			onCommit={set(name)}
+		/>
+	);
+	const scale = (name: "scaleHeight" | "scaleWidth", label: string) => (
+		<NumberField
+			label={label}
+			value={props.disabled ? null : FULL_SCALE}
+			most={MOST_SCALE}
+			unit={PERCENT}
+			disabled={props.disabled}
+			onCommit={set(name)}
+		/>
+	);
 	return (
 		<PaneSection name="size" title={t("format-shape.size")}>
-			<label class="size-section__field">
-				{t("format-shape.rotation")}
-				<input
-					ref={input}
-					type="number"
-					step="1"
-					disabled={turningObjects().length === 0}
-					onChange={(event) => commit(event.currentTarget.valueAsNumber)}
-				/>
-				<span aria-hidden="true">°</span>
-			</label>
+			{side("height")}
+			{side("width")}
+			<NumberField
+				label={t("format-shape.rotation")}
+				value={sizeShown().rotation}
+				{...TURNS}
+				unit={DEGREES}
+				disabled={props.disabled || sizeShown().rotation === null}
+				isAskedFor={askedSection() === "size"}
+				onCommit={set("rotation")}
+			/>
+			{scale("scaleHeight", t("format-shape.scale-height"))}
+			{scale("scaleWidth", t("format-shape.scale-width"))}
+			<CheckField
+				label={t("format-shape.lock-aspect")}
+				checked={props.disabled ? false : sizeShown().lockAspectRatio}
+				disabled={props.disabled}
+				onChange={(lockAspectRatio) =>
+					runCommand(props.session, "object.size", { lockAspectRatio })
+				}
+			/>
 		</PaneSection>
 	);
 }

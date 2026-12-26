@@ -812,11 +812,9 @@ function paragraphMenus(
 		direction(t("paragraph.left-to-right"), false),
 		direction(t("paragraph.right-to-left"), true),
 	];
-	// The Format Shape pane has no Text Box section yet, which More Options opens.
 	const moreOptions = {
 		label: t("paragraph.more-options"),
-		disabled: true,
-		run: () => undefined,
+		run: () => runCommand(session, "format.shape-pane", { section: "text-box" }),
 	};
 	return [
 		{ label: t("format.paragraph"), disabled, run: paragraphDialog.open },
@@ -859,6 +857,22 @@ function shapeStyleMenu({ session }: Host, isDisabled: (command: string) => bool
 	};
 }
 
+/** The actions that open the Format Shape pane, by name, as the Format menu and an object's menu show them. */
+function paneActions({ session }: Host, isDisabled: (command: string) => boolean) {
+	const disabled = isDisabled("format.shape-pane");
+	const size: MenuAction = {
+		label: t("object.size-position"),
+		disabled,
+		run: () => runCommand(session, "format.shape-pane", { section: "size" }),
+	};
+	const format: MenuAction = {
+		label: t("format-shape.title"),
+		disabled,
+		run: () => runCommand(session, "format.shape-pane"),
+	};
+	return { size, format };
+}
+
 /** What the Format menu offers for shapes, last in it. */
 function shapeFormats(
 	host: Host,
@@ -870,11 +884,12 @@ function shapeFormats(
 		// Never disabled itself, so that its colours can be seen while nothing takes a fill.
 		{ label: t("fill.shape"), items: fills },
 		{ label: t("outline.shape"), disabled: isDisabled("shape.outline"), items: outlines },
-		{
-			label: t("format-shape.title"),
-			disabled: isDisabled("format.shape-pane"),
-			run: () => runCommand(host.session, "format.shape-pane"),
-		},
+		unavailable(t("shape.effects")),
+		unavailable(t("shape.change")),
+		unavailable(t("shape.edit-points")),
+		unavailable(t("shape.reroute")),
+		unavailable(t("shape.merge")),
+		...Object.values(paneActions(host, isDisabled)),
 	];
 }
 
@@ -1216,30 +1231,52 @@ function pictureMenu({ change, reset }: ReturnType<typeof pictureActions>): Menu
 	];
 }
 
+/** What a right-click on an object offers for its group and its place in the drawing order. */
+function placingMenus({ order, groups }: ReturnType<typeof arrangeActions>): MenuEntry[] {
+	const grouping = Object.values(groups);
+	return [
+		{
+			label: groups.group.label,
+			disabled: grouping.every(({ disabled }) => disabled),
+			items: grouping,
+		},
+		{ label: order.toFront.label, items: [order.toFront, order.forward] },
+		{ label: order.toBack.label, items: [order.toBack, order.backward] },
+	];
+}
+
+/** What a right-click on an object that is no picture offers. */
+function objectContextMenu(
+	host: Host,
+	actions: Pick<ReturnType<typeof frameActions>, "edits" | "arranging" | "links">,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	return [
+		...Object.values(actions.edits().clipboard),
+		unavailable(t("shape.edit-points")),
+		...placingMenus(actions.arranging()),
+		...actions.links().context,
+		unavailable(t("shape.set-default")),
+		...Object.values(paneActions(host, isDisabled)),
+	];
+}
+
 /** What a right-click on a picture offers. */
 function pictureContextMenu(
-	{ session }: Host,
+	host: Host,
 	actions: Pick<ReturnType<typeof frameActions>, "edits" | "arranging" | "links" | "picture">,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
-	const { order, groups } = actions.arranging();
-	const sizeAndPosition: MenuAction = {
-		label: t("object.size-position"),
-		disabled: isDisabled("format.shape-pane"),
-		run: () => runCommand(session, "format.shape-pane", { section: "size" }),
-	};
 	return [
 		...Object.values(actions.edits().clipboard),
 		actions.picture().change,
 		unavailable(t("picture.crop")),
 		unavailable(t("picture.border")),
-		{ label: groups.group.label, items: Object.values(groups) },
-		{ label: order.toFront.label, items: [order.toFront, order.forward] },
-		{ label: order.toBack.label, items: [order.toBack, order.backward] },
+		...placingMenus(actions.arranging()),
 		...actions.links().context,
 		unavailable(t("picture.save-as")),
 		unavailable(t("object.alt-text")),
-		sizeAndPosition,
+		paneActions(host, isDisabled).size,
 		unavailable(t("picture.format")),
 		unavailable(t("review.new-comment")),
 	];
@@ -1904,6 +1941,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						order={arranging().order}
 						links={links().context}
 						picture={pictureContextMenu(host, actions, isDisabled)}
+						object={objectContextMenu(host, actions, isDisabled)}
 						clipboard={edits().clipboard}
 						paints={paints()}
 						isDisabled={isDisabled}

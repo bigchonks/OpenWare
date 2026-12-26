@@ -1,7 +1,6 @@
 import { batch } from "solid-js";
 import { givenChoice, optionalFlag, slideCoordinate } from "../../model/arguments.ts";
 import { boundsAround } from "../../model/bounds-around.ts";
-import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { copyObjects } from "../../model/copy-objects.ts";
 import { currentSlide, presentation } from "../../model/document.ts";
@@ -10,12 +9,11 @@ import { objectsAt } from "../../model/object-at.ts";
 import { findObject, selectedObjects, selectObjects } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
-import { type ResizedPlace, resizeObjects } from "../../model/resize-objects.ts";
+import { LONGEST_SIDE, type ResizedPlace, resizeAndWrap } from "../../model/resize-objects.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { centreOf, type Point, turnPoint } from "../../model/turn-point.ts";
-import { emuOf } from "../../model/units.ts";
-import { findChild, replaceElement, withAttribute } from "../../model/xml.ts";
 import { boundsOf } from "../../shared/bounds-of.ts";
+import { inProportion } from "../../shared/in-proportion.ts";
 import { evenSize } from "./logic/even-size.ts";
 import { type Handle, handleSides, type Sides } from "./logic/handle-sides.ts";
 import { sidePlace } from "./logic/side-place.ts";
@@ -37,8 +35,6 @@ const HANDLES: readonly Handle[] = [
 /** How far an arrow key moves an object, or changes its sides, in points: as it is, and with Ctrl held. */
 const KEY_STEP = 6;
 const FINE_STEP = 1;
-/** The longest side a resize gives an object, in points, far beyond any slide. */
-const LONGEST_SIDE = 100_000;
 
 const STILL: Point = { x: 0, y: 0 };
 
@@ -221,11 +217,6 @@ function resizedPlace(place: Place, sides: Sides, size: Size, fromCentre: boolea
 	};
 }
 
-/** A side as long beside `before` as a side of another object is beside its own. */
-function inProportion(before: number, other: { size: number; before: number }): number {
-	return other.before === 0 ? before : (before * other.size) / other.before;
-}
-
 /** A size that changes as another object's does. */
 function sizeLike(place: Place, size: Size, before: Size): Size {
 	return {
@@ -289,29 +280,6 @@ export function backmostDrop(name: string, drop: HandleDrop): HandleDrop {
 	return { ...drop, to: handleAt(to, drop, sizeLike(to, sizeAt(from, drop), from)) };
 }
 
-/** Has the lines of the text boxes named wrap from now on. One that was as wide as its text keeps the width it is given so. */
-function wrapText(names: readonly string[]): void {
-	const boxes = names.flatMap((name) => {
-		const object = findObject(name);
-		const body = findChild(object?.source, "p:txBody/a:bodyPr");
-		return object?.kind === "text-box" && body?.attributes.wrap === "none"
-			? [{ object, body }]
-			: [];
-	});
-	changeObjects(boxes, (source, { body }) =>
-		replaceElement(source, body, withAttribute(body, "wrap", "square")),
-	);
-}
-
-/** Resizes objects to the places given, as one change. */
-function resizeTo(places: ReadonlyMap<DrawnObject, ResizedPlace>): void {
-	const widened = [...places].filter(([object, { width }]) => emuOf(width) !== emuOf(object.width));
-	batch(() => {
-		resizeObjects(places);
-		wrapText(widened.map(([{ name }]) => name));
-	});
-}
-
 function resizeByKey(args: Arguments): void {
 	const step = keyStep(args);
 	const places = movingObjects().map((object) => {
@@ -323,7 +291,7 @@ function resizeByKey(args: Arguments): void {
 		};
 		return [object, resizedPlace(place, handleSides("bottom-right"), size, false)] as const;
 	});
-	resizeTo(new Map(places));
+	resizeAndWrap(new Map(places));
 }
 
 function dropHandle(args: Arguments): void {
@@ -333,7 +301,7 @@ function dropHandle(args: Arguments): void {
 		shift: optionalFlag(args, "shift") ?? false,
 		ctrl: optionalFlag(args, "ctrl") ?? false,
 	};
-	resizeTo(resizedPlaces(drop));
+	resizeAndWrap(resizedPlaces(drop));
 }
 
 /** A command that acts on the selected objects that move, and so is disabled while there are none. */

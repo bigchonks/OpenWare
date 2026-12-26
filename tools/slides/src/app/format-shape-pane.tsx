@@ -1,23 +1,79 @@
-import { Show } from "solid-js";
+import { Baseline, PaintBucket, Scaling, Sparkles, SquareText, WandSparkles } from "lucide-solid";
+import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
 import { FillSection } from "../features/fill/index.ts";
-import { SizeSection } from "../features/format-pane/index.ts";
+import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
+import { TextBoxSection } from "../features/paragraph/index.ts";
+import { isPictureSelection } from "../model/object-selection.ts";
 import type { Session } from "../model/session.ts";
-import { taskPane } from "../model/task-pane.ts";
+import {
+	choosePage,
+	PANE_PAGES,
+	type PanePage,
+	type PaneTab,
+	tabOfPage,
+	taskPane,
+} from "../model/task-pane.ts";
+import { shownPage, taskPaneName } from "../model/task-pane-name.ts";
+import { PaneSection } from "../shared/ui/pane-section.tsx";
+import { TabList } from "../shared/ui/tab-list.tsx";
 import { t } from "../text.ts";
 import { MenuButton } from "./menu-button.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
 import { TaskPane } from "./task-pane.tsx";
+import "./format-shape-pane.css";
 
-/** The Format Shape pane, while it is open: how the selected shapes look. `fillColours` and `lineColours` are what the Colour of a solid fill and of a solid line offers. */
-export function FormatShapePane(props: {
-	session: Session;
-	fillColours: readonly MenuEntry[];
-	lineColours: readonly MenuEntry[];
-}) {
+/** The ids of what the two rows of tabs show, which those of the tabs start with. */
+const TAB_PANEL = "format-shape-tab";
+const PAGE_PANEL = "format-shape-page";
+
+const PAGE_ICONS: Readonly<Record<PanePage, typeof Baseline>> = {
+	"fill-line": PaintBucket,
+	effects: Sparkles,
+	"size-properties": Scaling,
+	"text-fill-outline": Baseline,
+	"text-effects": WandSparkles,
+	"text-box": SquareText,
+};
+
+/** The sections of effects, by the pages that hold them. Slides does not have what they set yet. */
+const EFFECTS = [
+	"shadow",
+	"reflection",
+	"glow",
+	"soft-edges",
+	"3-d-format",
+	"3-d-rotation",
+] as const;
+const TEXT_EFFECTS = EFFECTS.filter((name) => name !== "soft-edges");
+
+interface PaneProps {
+	readonly session: Session;
+	readonly fillColours: readonly MenuEntry[];
+	readonly lineColours: readonly MenuEntry[];
+	readonly isDisabled: (command: string) => boolean;
+}
+
+/** Sections whose features Slides does not have yet, so they never open. */
+function LaterSections(props: { names: readonly ((typeof EFFECTS)[number] | "alt-text")[] }) {
 	return (
-		<Show when={taskPane() === "format-shape"}>
-			<TaskPane title={t("format-shape.title")}>
+		<For each={props.names}>
+			{(name) => <PaneSection name={name} title={t(`format-shape.${name}`)} disabled />}
+		</For>
+	);
+}
+
+/** Where the text sits in the selected objects. Both Size & Properties and Text Box hold it. */
+function TextBox(props: PaneProps) {
+	return <TextBoxSection session={props.session} disabled={props.isDisabled("text.align-text")} />;
+}
+
+/** The sections of the page that shows. */
+function PageSections(props: PaneProps) {
+	const isUnplaced = () => props.isDisabled("object.size");
+	return (
+		<Switch>
+			<Match when={shownPage() === "fill-line"}>
 				<FillSection
 					session={props.session}
 					colourMenu={<MenuButton label={t("fill.colour")} hasArrow entries={props.fillColours} />}
@@ -26,7 +82,106 @@ export function FormatShapePane(props: {
 					session={props.session}
 					colourMenu={<MenuButton label={t("fill.colour")} hasArrow entries={props.lineColours} />}
 				/>
-				<SizeSection session={props.session} />
+			</Match>
+			<Match when={shownPage() === "effects"}>
+				<LaterSections names={EFFECTS} />
+			</Match>
+			<Match when={shownPage() === "size-properties"}>
+				<SizeSection session={props.session} disabled={isUnplaced()} />
+				<PositionSection session={props.session} disabled={isUnplaced()} />
+				<TextBox {...props} />
+				<LaterSections names={["alt-text"]} />
+			</Match>
+			<Match when={shownPage() === "text-fill-outline"}>
+				<PaneSection name="fill" title={t("format-shape.text-fill")} disabled />
+				<PaneSection name="line" title={t("format-shape.text-outline")} disabled />
+			</Match>
+			<Match when={shownPage() === "text-effects"}>
+				<LaterSections names={TEXT_EFFECTS} />
+			</Match>
+			<Match when={shownPage() === "text-box"}>
+				<TextBox {...props} />
+			</Match>
+		</Switch>
+	);
+}
+
+/** The icon tabs of a tab's pages, and the sections of the one that shows. */
+function Pages(props: PaneProps) {
+	const tab = createMemo(() => tabOfPage(shownPage()));
+	// Made anew for another tab alone, so that a page's tab keeps the focus once it is chosen.
+	const tabs = createMemo(() => {
+		const pages: readonly PanePage[] = PANE_PAGES[tab()];
+		return pages.map((id) => ({ id, label: t(`format-shape.${id}`), icon: PAGE_ICONS[id] }));
+	});
+	return (
+		<>
+			<TabList
+				label={t("format-shape.pages")}
+				tabs={tabs()}
+				selected={shownPage()}
+				panel={PAGE_PANEL}
+				onSelect={choosePage}
+			/>
+			<div
+				id={PAGE_PANEL}
+				class="format-shape-pane__panel"
+				role="tabpanel"
+				aria-labelledby={`${PAGE_PANEL}-${shownPage()}`}
+			>
+				<PageSections {...props} />
+			</div>
+		</>
+	);
+}
+
+/** Shape Options beside Text Options, with the pages of the one chosen. */
+function OptionTabs(props: { children: JSX.Element }) {
+	const tab = () => tabOfPage(shownPage());
+	const tabs = (Object.keys(PANE_PAGES) as PaneTab[]).map((id) => ({
+		id,
+		label: t(`format-shape.${id}`),
+	}));
+	return (
+		<>
+			<TabList
+				label={t("format-shape.title")}
+				tabs={tabs}
+				selected={tab()}
+				panel={TAB_PANEL}
+				onSelect={(id) => choosePage(PANE_PAGES[id][0])}
+			/>
+			<div
+				id={TAB_PANEL}
+				class="format-shape-pane__panel"
+				role="tabpanel"
+				aria-labelledby={`${TAB_PANEL}-${tab()}`}
+			>
+				{props.children}
+			</div>
+		</>
+	);
+}
+
+/**
+ * The Format Shape pane, while it is open: how the selected objects look and where they lie. Pictures
+ * have no text, so for them it shows the pages of Shape Options alone. `fillColours` and
+ * `lineColours` are what the Colour of a solid fill and of a solid line offers.
+ */
+export function FormatShapePane(props: PaneProps) {
+	return (
+		<Show when={taskPane() === "format-shape"}>
+			<TaskPane title={taskPaneName() ?? ""}>
+				<Show
+					when={isPictureSelection()}
+					fallback={
+						<OptionTabs>
+							<Pages {...props} />
+						</OptionTabs>
+					}
+				>
+					<Pages {...props} />
+				</Show>
 			</TaskPane>
 		</Show>
 	);

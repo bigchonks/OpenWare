@@ -2,7 +2,7 @@ import { type JSX, Show } from "solid-js";
 import { LINE_CHOICES, type LineSettings } from "../../../model/line-settings.ts";
 import { outlinedObjects } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
-import { paneSection } from "../../../model/task-pane.ts";
+import { askedSection } from "../../../model/task-pane.ts";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { KindSection } from "../../../shared/ui/kind-section.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
@@ -118,7 +118,7 @@ export function OutlineSection(props: { session: Session; colourMenu: JSX.Elemen
 			kinds={KINDS}
 			shown={outlineShown().kind}
 			disabled={outlinedObjects().length === 0}
-			isAskedFor={paneSection() === "line"}
+			isAskedFor={askedSection() === "line"}
 			onChoose={choose}
 		>
 			<Show when={outlineShown().kind === "solid"}>

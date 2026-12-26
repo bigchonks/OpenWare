@@ -1,6 +1,0 @@
-.size-section__field {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 6rem 1em;
-	align-items: center;
-	gap: var(--openware-space-2);
-}
