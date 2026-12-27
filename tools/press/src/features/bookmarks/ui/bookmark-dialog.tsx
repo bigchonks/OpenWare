@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { isReadOnly } from "../../../model/document.ts";
 import { findNamed } from "../../../model/find-named.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
+import { NameList } from "../../../shared/ui/name-list.tsx";
 import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
@@ -16,7 +17,6 @@ import {
 	ORDERS,
 	visitBookmark,
 } from "../state.ts";
-import { BookmarkList } from "./bookmark-list.tsx";
 import "./bookmark-dialog.css";
 
 const OPENING: ListSettings = { sortBy: "Name", hidden: false };
@@ -121,7 +121,8 @@ export function BookmarkDialog(props: { session: HeadlessSession }) {
 					onInput={(event) => form.setName(event.currentTarget.value)}
 				/>
 			</label>
-			<BookmarkList
+			<NameList
+				label={t("bookmarks.list")}
 				names={form.names()}
 				at={form.chosen()}
 				onChoose={form.setName}

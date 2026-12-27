@@ -8,6 +8,7 @@ import {
 	openPackage,
 	setProblem,
 } from "../../model/document.ts";
+import { isSpellingHidden } from "../../model/hidden-spelling.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { settledPackage } from "../../model/settled-package.ts";
 import { storedName } from "../../model/stored-names.ts";
@@ -46,8 +47,8 @@ let saving: Promise<void> = Promise.resolve();
 /** All that a change is saved for. */
 function documentNow(): readonly unknown[] {
 	const { pack } = currentDocument();
-	const shown = [isTracking(), view(), zoomChoice("print-layout"), styleOptions()];
-	return [pack, documentName(), documentFormat(), hasUnsavedChanges(), ...shown];
+	const shown = [view(), zoomChoice("print-layout"), styleOptions(), isSpellingHidden()];
+	return [pack, documentName(), documentFormat(), hasUnsavedChanges(), isTracking(), ...shown];
 }
 
 /** The path in scratch storage for a file: the same for the same bytes, so that sessions share it. */

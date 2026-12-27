@@ -3,16 +3,13 @@ import { BookmarkDialog } from "../features/bookmarks/index.ts";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { ColumnsDialog } from "../features/columns/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
+import { CustomDictionaryDialog } from "../features/custom-dictionary/index.ts";
 import { DropCapDialog } from "../features/drop-cap/index.ts";
 import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { FontDialog } from "../features/font-dialog/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
-import {
-	AlignmentTabDialog,
-	HeaderPositionDialog,
-	LinkHeaderDialog,
-} from "../features/header-options/index.ts";
+import { AlignmentTabDialog, HeaderPositionDialog } from "../features/header-options/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { ListIndentsDialog, ListValueDialog } from "../features/list-values/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
@@ -32,6 +29,7 @@ import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 import { ZoomDialog } from "../features/zoom/index.ts";
 import { BordersDialog } from "./borders-dialog.tsx";
 import { LayoutDialog } from "./layout-dialog.tsx";
+import { QuestionDialog } from "./question-dialog.tsx";
 
 /** The dialogs that need only the session, in the order they are placed. */
 const SESSION_DIALOGS = [
@@ -41,7 +39,6 @@ const SESSION_DIALOGS = [
 	PageNumberFormatDialog,
 	HeaderPositionDialog,
 	AlignmentTabDialog,
-	LinkHeaderDialog,
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,
@@ -58,6 +55,7 @@ const SESSION_DIALOGS = [
 	UpdateContentsDialog,
 	ShowNotesDialog,
 	WordCountDialog,
+	CustomDictionaryDialog,
 	ZoomDialog,
 ];
 
@@ -74,6 +72,7 @@ export function Dialogs(props: { host: Host }) {
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
 			<WatermarkDialog openware={props.host.openware} session={props.host.session} />
 			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>
+			<QuestionDialog />
 			<ColoursDialog />
 		</>
 	);

@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { withHeaderAt } from "./blank-headers.ts";
 import { withoutEmptied } from "./bookmarks.ts";
 import { withDropCapsJoined } from "./drop-cap.ts";
+import { savedHiddenSpelling, setIsSpellingHidden } from "./hidden-spelling.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
@@ -135,6 +136,7 @@ export function openPackage(
 		showView(savedView(opened, main));
 		openZoom(opened, main);
 		setStyleOptions(savedStyleOptions(opened, main));
+		setIsSpellingHidden(savedHiddenSpelling(opened, main));
 		setName(file);
 		setFormat(type);
 		setPack(opened);

@@ -68,3 +68,10 @@ test("Close takes the pane away", () => {
 	button("Close").click();
 	expect(screen.queryByRole("region", { name: "Spelling" })).toBeNull();
 });
+
+test("Add to Dictionary stops flagging the word and goes on to the next error", async () => {
+	button("Add to Dictionary").click();
+	await shows(() => expect(changeTo().value).toBe("elephant"));
+	expect(session.state().misspellings.map(({ word }) => word)).toEqual(["elefant", "ran"]);
+	expect(text()).toContain("An alfabet");
+});

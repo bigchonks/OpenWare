@@ -39,7 +39,8 @@ function isUppercase(word: string): boolean {
 	return word === word.toUpperCase() && word !== word.toLowerCase();
 }
 
-function plainWord(written: string): string {
+/** A word as a dictionary holds it: with a straight apostrophe and no soft hyphens. */
+export function plainWord(written: string): string {
 	return written.replaceAll(SOFT_HYPHEN, "").replaceAll("’", "'");
 }
 

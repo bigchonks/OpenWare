@@ -1,13 +1,13 @@
-import type { HeadlessSession, PressPlace, PressSpellingError } from "@openware/tool-sdk/headless";
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
-import { anchorPlace } from "../../model/anchor-place.ts";
 import { optionalText } from "../../model/arguments.ts";
 import { sentenceAround } from "../../model/boundaries.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { lacksDictionary } from "../../model/dictionaries.ts";
-import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { cleanText } from "../../model/edit-inline.ts";
+import { isSpellingHidden } from "../../model/hidden-spelling.ts";
 import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
 import { areaInLine } from "../../model/lines.ts";
@@ -15,7 +15,14 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { placeArgument } from "../../model/places.ts";
 import { isProtected } from "../../model/protection.ts";
 import { replaceRanges } from "../../model/replace-ranges.ts";
-import { cursorAt, cursorPlace, endsOf, isEmpty } from "../../model/selection.ts";
+import {
+	describeError,
+	goOnChecking,
+	selectError,
+	selectedError,
+	selectionEnds,
+} from "../../model/selected-error.ts";
+import { cursorAt, cursorPlace } from "../../model/selection.ts";
 import { setSidePane, sidePane } from "../../model/side-pane.ts";
 import {
 	errorAt,
@@ -39,6 +46,7 @@ const CHANGE = "review.change-spelling";
 const CHANGE_ALL = "review.change-all-spelling";
 const IGNORE = "review.ignore-spelling";
 const IGNORE_ALL = "review.ignore-all-spelling";
+const ADD_TO_DICTIONARY = "review.add-to-dictionary";
 const DELETE_REPEATED = "review.delete-repeated-word";
 
 /** How often the user asked for the Spelling pane, which takes the focus each time. */
@@ -67,45 +75,6 @@ export function misspellings() {
 
 // Finding errors
 
-/** Where the selection starts and ends: both the cursor's place while nothing is selected. */
-function selectionEnds(): { start: PressPlace; end: PressPlace } {
-	const selected = selection();
-	if (selected.kind !== "text") {
-		const place = cursorPlace(selected) ?? anchorPlace(currentDocument(), selected);
-		return { start: place, end: place };
-	}
-	return endsOf(selected);
-}
-
-/** The error at the cursor, or the one that is selected with no more than spaces after it. */
-export function selectedError(): SpellingError | undefined {
-	const selected = selection();
-	if (selected.kind !== "text") return undefined;
-	const { start, end } = selectionEnds();
-	const error = errorAt(start);
-	if (error === undefined || isEmpty(selected)) return error;
-	const { text } = readInline(error.paragraph.element);
-	const isWithin = start.paragraph === end.paragraph && start.offset < error.end;
-	return isWithin && text.slice(error.end, end.offset).trim() === "" ? error : undefined;
-}
-
-function describe(error: SpellingError): PressSpellingError {
-	return { ...misspelling(error), suggestions: error.suggestions() };
-}
-
-/** Selects an error and describes it, or tells with null that none is left. */
-function selectError(error: SpellingError | undefined): PressSpellingError | null {
-	if (error === undefined) return null;
-	const { paragraph, start, end } = error;
-	select({
-		kind: "text",
-		in: paragraph.story.where,
-		anchor: { paragraph: paragraph.number, offset: start },
-		head: { paragraph: paragraph.number, offset: end },
-	});
-	return describe(error);
-}
-
 const check: Command = {
 	run: () =>
 		batch(() => {
@@ -132,16 +101,11 @@ const suggest: Command = {
 	run(args) {
 		const error = errorArgument(args);
 		if (error === undefined) throw new Error(t("problem.no-spelling-error"));
-		return describe(error);
+		return describeError(error);
 	},
 };
 
 // Changing and ignoring them
-
-/** Goes on to the next error while the Spelling pane is open. */
-function goOn(): void {
-	if (isPaneOpen()) selectError(errorFrom(selectionEnds().end, false));
-}
 
 /** The text that takes the place of an error: what the command is given, on one line, or else the first suggestion. */
 function replacementFor(error: SpellingError, args: Arguments): string {
@@ -185,7 +149,7 @@ function replaceErrors(
 			selection: cursorAfter(error, replaced, text.length),
 			repeat,
 		});
-		goOn();
+		goOnChecking();
 	});
 }
 
@@ -228,7 +192,7 @@ function ignoreError(ignore: (error: SpellingError) => void): void {
 	if (error === undefined) return;
 	batch(() => {
 		ignore(error);
-		goOn();
+		goOnChecking();
 	});
 }
 
@@ -291,6 +255,7 @@ export function errorActions(session: HeadlessSession, state: CommandState) {
 		changeAll: (to: string) => changeTo(CHANGE_ALL, t("spelling.change-all"), to),
 		ignore: plain(IGNORE, t("spelling.ignore")),
 		ignoreAll: plain(IGNORE_ALL, t("spelling.ignore-all")),
+		addToDictionary: plain(ADD_TO_DICTIONARY, t("spelling.add-to-dictionary")),
 		deleteRepeated: plain(DELETE_REPEATED, t("spelling.delete-repeated")),
 	};
 }
@@ -308,7 +273,13 @@ function proofingItems(
 	const suggestions = error.suggestions().map((word) => actions.change(word, word));
 	const none: MenuAction = { label: t("spelling.no-suggestions"), disabled: true };
 	const offered = suggestions.length === 0 ? [none] : suggestions;
-	return [...offered, actions.ignore, actions.ignoreAll, more];
+	return [...offered, actions.addToDictionary, actions.ignore, actions.ignoreAll, more];
+}
+
+/** What the tooltip of the status bar's button tells of the errors that the document shows. */
+function buttonTip(count: number): string {
+	if (lacksDictionary()) return t("spelling.unavailable");
+	return isSpellingHidden() ? t("spelling.hidden") : t("spelling.count", { count });
 }
 
 /** The Spelling item of the Review menu, its keys, the status bar's button, and what the menu of the text holds first. */
@@ -333,12 +304,10 @@ export function spellingActions(
 		...plain(NEXT, t("spelling.next"), "Alt+F7"),
 		run: () => void openNext(),
 	};
-	const menu: MenuAction = { label: t("spelling.title"), submenu: [checkAll, nextError] };
+	const menu = { label: t("spelling.title"), submenu: [checkAll, nextError] };
 	const button: MenuAction = {
 		...checkAll,
-		label: lacksDictionary()
-			? t("spelling.unavailable")
-			: t("spelling.count", { count: state.misspellings.length }),
+		label: buttonTip(state.misspellings.length),
 	};
 	const context = (): MenuAction[] => {
 		const more = { ...checkAll, label: t("spelling.see-more"), shortcuts: [] };

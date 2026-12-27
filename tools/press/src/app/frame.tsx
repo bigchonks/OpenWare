@@ -15,6 +15,7 @@ import { clipboardActions } from "../features/clipboard/index.ts";
 import { columnsAction, isSettingColumns } from "../features/columns/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
+import { customDictionaryActions, isEditingWords } from "../features/custom-dictionary/index.ts";
 import { dropCapActions, isDropping } from "../features/drop-cap/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
@@ -83,6 +84,7 @@ import {
 import { wrapActions } from "../features/wrap-text/index.ts";
 import { ZoomControls, zoomActions, zooming } from "../features/zoom/index.ts";
 import type { PressSessionState } from "../headless.ts";
+import { askedQuestion } from "../model/asked-question.ts";
 import { bordersTab } from "../model/borders-dialog.ts";
 import { documentName, selection } from "../model/document.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
@@ -234,6 +236,17 @@ function headerMenus(session: HeadlessSession, state: PressSessionState, picture
 	};
 }
 
+/** The actions that check the spelling, with those for the user's dictionary and the errors hidden or ignored. */
+function spellingMenus(session: HeadlessSession, state: PressSessionState) {
+	const spelling = spellingActions(session, state);
+	const { menu, hide } = customDictionaryActions(session, state);
+	return {
+		...spelling,
+		menu: { ...spelling.menu, submenu: [...spelling.menu.submenu, ...menu] },
+		buttonMenu: [hide],
+	};
+}
+
 /** The items of Layout that set pages up, and those of Design for what is drawn behind and round them. */
 function pageActions(session: HeadlessSession, state: PressSessionState) {
 	return {
@@ -257,8 +270,8 @@ function isAsking(): boolean {
 	const defining = [definingBullet(), definingNumber()];
 	const sizing = [insertingTable(), changingCells() !== null, zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
-	const listing = [listDialog() !== null, isSorting(), isSettingPane()];
-	const drawing = [bordersTab() !== null, isDropping(), isWatermarking()];
+	const listing = [listDialog() !== null, isSorting(), isSettingPane(), isEditingWords()];
+	const drawing = [bordersTab() !== null, isDropping(), isWatermarking(), askedQuestion() !== null];
 	const settingPages = [isSettingColumns(), isSettingHeaders(), isNumberingPages()];
 	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
 	const open = [
@@ -298,7 +311,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const footnotes = createMemo(() => footnoteActions(session, state()));
 	const headers = createMemo(() => headerMenus(session, state(), pictures().insert));
 	const wordCount = createMemo(() => wordCountAction(session, state()));
-	const spelling = createMemo(() => spellingActions(session, state()));
+	const spelling = createMemo(() => spellingMenus(session, state()));
 	const tracking = createMemo(() => trackingActions(session, state()));
 	const changes = createMemo(() => changeActions(session, state()));
 	const comments = createMemo(() => commentActions(session, state()));
@@ -577,7 +590,11 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 			</Show>
 			<StatusBar status={state().status}>
 				<WordCountButton text={state().wordCount} action={wordCount()} />
-				<SpellingButton action={spelling().button} hasErrors={state().misspellings.length > 0} />
+				<SpellingButton
+					action={spelling().button}
+					menu={spelling().buttonMenu}
+					hasErrors={state().misspellings.length > 0}
+				/>
 				<TrackingButton action={tracking().button} />
 				<ViewButtons actions={views()} />
 				<ZoomControls session={session} actions={zoom()} />

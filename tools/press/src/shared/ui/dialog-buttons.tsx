@@ -6,6 +6,8 @@ import "./dialog-buttons.css";
 export function DialogButtons(props: {
 	/** What the button that accepts the dialog reads in place of OK. */
 	acceptLabel?: string | undefined;
+	/** What the button that leaves the dialog reads in place of Cancel. */
+	cancelLabel?: string | undefined;
 	/** Whether the dialog lacks what OK needs. */
 	isIncomplete?: boolean | undefined;
 	/** The buttons between that one and Cancel, for a dialog that does more than one thing. */
@@ -25,7 +27,7 @@ export function DialogButtons(props: {
 			</button>
 			{props.others}
 			<button type="button" onClick={() => props.onCancel()}>
-				{t("button.cancel")}
+				{props.cancelLabel ?? t("button.cancel")}
 			</button>
 		</div>
 	);

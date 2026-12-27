@@ -2,6 +2,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createMemo, createSignal, Match, on, onMount, Show, Switch } from "solid-js";
 import type { CommandState } from "../../../model/command-actions.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
+import { selectedError } from "../../../model/selected-error.ts";
 import type { SpellingError } from "../../../model/spelling.ts";
 import { TaskPane } from "../../../shared/ui/task-pane.tsx";
 import { t } from "../../../text.ts";
@@ -11,7 +12,6 @@ import {
 	hasErrors,
 	lacksDictionary,
 	paneCalls,
-	selectedError,
 	sentenceOf,
 } from "../state.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
@@ -90,6 +90,7 @@ function Correction(props: { error: SpellingError; actions: Actions }) {
 				<ActionButton action={props.actions.changeAll(typed())} disabled={isUnchanged()} />
 				<ActionButton action={props.actions.ignore} />
 				<ActionButton action={props.actions.ignoreAll} />
+				<ActionButton action={props.actions.addToDictionary} />
 			</div>
 		</>
 	);

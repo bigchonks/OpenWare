@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, flag, numberWithin, optionalFlag, requiredChoice } from "../../model/arguments.ts";
+import { runAsking } from "../../model/asked-question.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
 import {
 	acceptDialog,
@@ -120,7 +121,7 @@ function hasContent(place: HeaderPlace): boolean {
 }
 
 /** What linking asks before it deletes the header or footer that is edited. */
-export function linkQuestion(): string {
+function linkQuestion(): string {
 	return editedHeader()?.side === "footer"
 		? t("header-options.link-footer-question")
 		: t("header-options.link-header-question");
@@ -304,7 +305,7 @@ export const commands: Commands = {
 
 // The interface
 
-type HeaderDialog = "position" | "tab" | "link";
+type HeaderDialog = "position" | "tab";
 
 /** The dialog that is open, or null while none is. */
 const [openDialog, setOpenDialog] = createSignal<HeaderDialog | null>(null);
@@ -335,18 +336,10 @@ export function acceptTab(session: HeadlessSession, settings: AlignmentTab): Pro
 	return acceptDialog(session, ALIGNMENT_TAB, { ...settings }, closeDialog);
 }
 
-/** Links the header or footer that is edited to the one before, in place of its own text. */
-export function acceptLink(session: HeadlessSession): Promise<void> {
-	return acceptDialog(session, LINK, { on: true, confirm: true }, closeDialog);
-}
-
 /** Links the header or footer that is edited or ends its link, and asks first where that deletes text. */
-async function switchLink(session: HeadlessSession): Promise<void> {
-	try {
-		await session.run(LINK);
-	} catch (error) {
-		if (error instanceof Question) setOpenDialog("link");
-	}
+function switchLink(session: HeadlessSession): Promise<void> {
+	const title = t("header-options.link");
+	return runAsking(session, LINK, { title, confirmed: { on: true, confirm: true } });
 }
 
 /** An item for what Press cannot do yet. */

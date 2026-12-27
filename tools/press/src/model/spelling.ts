@@ -1,8 +1,16 @@
 import type { PressMisspelling, PressPlace } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { carryPlaces, type TextParagraph, type TextPlace } from "./carry-places.ts";
-import { checkedLanguage, dictionaryOf, dictionaryVersion } from "./dictionaries.ts";
+import { closeWords } from "./close-words.ts";
+import { customDictionary, customWords, isCustomWord } from "./custom-dictionary.ts";
+import {
+	checkedLanguage,
+	type Dictionary,
+	dictionaryOf,
+	dictionaryVersion,
+} from "./dictionaries.ts";
 import { currentDocument, isJustChanged, openings, selection } from "./document.ts";
+import { isSpellingHidden } from "./hidden-spelling.ts";
 import { readInline } from "./inline.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -18,6 +26,8 @@ export interface SpellingError {
 	readonly kind: PressMisspelling["kind"];
 	/** The word as it stands in the text. */
 	readonly word: string;
+	/** The word as it was looked up. */
+	readonly checked: CheckedWord;
 	readonly paragraph: ParagraphBlock;
 	/** The place of its paragraph among the document's in reading order, from 0. */
 	readonly at: number;
@@ -49,6 +59,14 @@ function languageOf(pieces: readonly LookedPiece[], { start, end }: CheckedWord)
 	return tag === null || isSkipped ? undefined : checkedLanguage(tag);
 }
 
+const MOST_SUGGESTIONS = 5;
+
+/** What may take a misspelt word's place, the user's own words before those of its language. */
+function suggestionsFor(word: string, dictionary: Dictionary): string[] {
+	const own = closeWords(word, customWords());
+	return [...new Set([...own, ...dictionary.suggestions(word)])].slice(0, MOST_SUGGESTIONS);
+}
+
 /** What is wrong with a word, a misspelling before a repetition, or undefined while its dictionary is not open. */
 function errorsOfWord(data: ParagraphData, each: CheckedWord): Found[] | undefined {
 	const language = languageOf(data.pieces, each);
@@ -56,12 +74,12 @@ function errorsOfWord(data: ParagraphData, each: CheckedWord): Found[] | undefin
 	if (dictionary === undefined) return undefined;
 	if (dictionary === null) return [];
 	const { word, start, end } = each;
-	const place = { word: data.inline.text.slice(start, end), start, end };
+	const place = { word: data.inline.text.slice(start, end), start, end, checked: each };
 	const isCorrect = [word, ...each.within].some((written) => dictionary.isCorrect(written));
 	const misspelt: Found = {
 		...place,
 		kind: "misspelt",
-		suggestions: () => dictionary.suggestions(word),
+		suggestions: () => suggestionsFor(word, dictionary),
 	};
 	const repeated: Found = { ...place, kind: "repeated", suggestions: () => [] };
 	return [...(isCorrect ? [] : [misspelt]), ...(each.repeats ? [repeated] : [])];
@@ -151,6 +169,12 @@ export function ignoreEverywhere(error: SpellingError): void {
 	changeIgnored({ everywhere: new Set([...everywhere, errorKey(error)]) });
 }
 
+/** Flags again all that was ignored in the document. */
+export function forgetIgnored(): void {
+	const nothing = { everywhere: new Set<string>(), places: [] };
+	changeIgnored(nothing);
+}
+
 // The errors of the document
 
 /** The errors of the open document, worked out once for all that ask. */
@@ -170,12 +194,18 @@ function isIgnored(error: Found, here: readonly IgnoredPlace[], everywhere: Igno
 	return everywhere.has(errorKey(error)) || here.some(isPlace);
 }
 
+/** Whether an error is a word of the user's own dictionary, or a part of one. */
+function isAllowed({ kind, checked }: Found): boolean {
+	return kind === "misspelt" && [checked.word, ...checked.within].some(isCustomWord);
+}
+
 /** Every error that is not ignored, in reading order and one for each word. */
 function errorsLeft({ document, everywhere, places }: Ignored): SpellingError[] {
 	const placesIn = Map.groupBy(places, ({ at }) => at);
 	return paragraphsOf(document).flatMap((paragraph, at) => {
 		const here = placesIn.get(at) ?? [];
 		return errorsInParagraph(document.looks.paragraph(paragraph))
+			.filter((error) => !isAllowed(error))
 			.filter((error) => !isIgnored(error, here, everywhere))
 			.filter((error, index, left) => left[index - 1]?.start !== error.start)
 			.map((error) => ({ ...error, paragraph, at }));
@@ -184,7 +214,7 @@ function errorsLeft({ document, everywhere, places }: Ignored): SpellingError[] 
 
 function errors(): Errors {
 	const now = ignoredNow();
-	const from = [now.document, now.everywhere, now.places, dictionaryVersion()];
+	const from = [now.document, now.everywhere, now.places, dictionaryVersion(), customDictionary()];
 	if (lastErrors?.from.every((each, index) => each === from[index])) return lastErrors;
 	const all = errorsLeft(now);
 	const inParagraph = Map.groupBy(all, ({ paragraph }) => paragraph.element);
@@ -207,14 +237,19 @@ function isBeingTyped({ paragraph, start, end }: SpellingError): boolean {
 	return typedIn.element === paragraph.element;
 }
 
+/** Whether the document shows an error: not while its errors are hidden, or the word is being typed. */
+function isFlagged(error: SpellingError): boolean {
+	return !isSpellingHidden() && !isBeingTyped(error);
+}
+
 /** The errors that the document shows. */
 export function flaggedErrors(): SpellingError[] {
-	return errors().all.filter((error) => !isBeingTyped(error));
+	return errors().all.filter(isFlagged);
 }
 
 /** The errors that a paragraph shows. */
 export function flaggedIn({ element }: ParagraphBlock): SpellingError[] {
-	return (errors().inParagraph.get(element) ?? []).filter((error) => !isBeingTyped(error));
+	return (errors().inParagraph.get(element) ?? []).filter(isFlagged);
 }
 
 /** The first error that starts at a place or after it, or with `isInside` holds it, going on from the document's start after its end. */

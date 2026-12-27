@@ -10,6 +10,8 @@ export function DefineDialog(props: {
 	isWide?: boolean;
 	/** What the button that accepts it reads in place of OK. */
 	acceptLabel?: string;
+	/** What the button that leaves it reads in place of Cancel, for one whose changes apply at once. */
+	cancelLabel?: string;
 	/** Whether what it was accepted for is still going on. */
 	isBusy?: boolean;
 	/** Whether it lacks what accepting it needs. */
@@ -60,6 +62,7 @@ export function DefineDialog(props: {
 					{props.children}
 					<DialogButtons
 						acceptLabel={props.acceptLabel}
+						cancelLabel={props.cancelLabel}
 						isIncomplete={props.isBusy || props.isIncomplete}
 						others={props.others}
 						onAccept={() => props.onAccept()}

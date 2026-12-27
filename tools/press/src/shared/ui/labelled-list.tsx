@@ -22,7 +22,7 @@ export function LabelledList(props: {
 	at: number;
 	onMove: (index: number) => void;
 	/** Enter or a double-click took the active option. Without it, Enter is left to what is around the list. */
-	onAccept?: () => void;
+	onAccept?: (() => void) | undefined;
 	/** The options, given the id that each one needs by its index. */
 	children: (optionId: (index: number) => string) => JSX.Element;
 }) {

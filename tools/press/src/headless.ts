@@ -17,6 +17,7 @@ import { commands as clipping, startClipboard } from "./features/clipboard/state
 import { commands as settingColumns } from "./features/columns/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
+import { commands as keepingWords } from "./features/custom-dictionary/state.ts";
 import { commands as dropping } from "./features/drop-cap/state.ts";
 import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
@@ -91,6 +92,7 @@ import { optionalSettings } from "./model/arguments.ts";
 import { startBrowsing } from "./model/browsing.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
+import { loadCustomDictionary } from "./model/custom-dictionary.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
 import { isBodyShown } from "./model/edited-header.ts";
@@ -205,6 +207,7 @@ const COMMANDS = new Map<string, Command>(
 		...commenting,
 		...wordCounting,
 		...checkingSpelling,
+		...keepingWords,
 		...viewing,
 		...zooming,
 		"dialog.settings": { run: dialogSettings },
@@ -336,6 +339,7 @@ export async function createSession(
 	platform?: HeadlessPlatform,
 ): Promise<HeadlessSession<PressSessionState>> {
 	await loadNewDocumentDefaults(platform);
+	await loadCustomDictionary(platform);
 	startSession();
 	startClipboard();
 	startFontChoices();
