@@ -119,7 +119,7 @@ describe("the Openware app's window", { timeout: 20_000 }, () => {
 		expect(cards(root)).toHaveLength(3);
 		type(root, "audacity");
 		expect(cards(root)).toEqual(["Sound"]);
-		expect(root.querySelector(".store-app__tags")?.textContent).toBe("Similar to Audacity");
+		expect(root.querySelector(".store-app__tags")?.textContent).toBe("Audio");
 	});
 
 	it("installs, updates and opens an app from its card", async () => {

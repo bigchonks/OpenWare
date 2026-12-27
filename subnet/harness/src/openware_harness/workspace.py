@@ -2,7 +2,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from openware_harness.git import GitError, run_git
+from openware_harness.git import GitError, changed_files, run_git
+from openware_harness.patch import check_paths, check_text
 from openware_shared.errors import ErrorCode, HarnessError
 
 RECENT_BASES = 50
@@ -15,6 +16,8 @@ class Candidate:
     base_commit: str
     commit: str
     diff: str
+    changed: tuple[str, ...] = ()
+    """The files the commit changes, as git lists them."""
 
 
 def resolve_main(repo: Path, main_ref: str) -> str:
@@ -45,7 +48,9 @@ def _resolve_base(repo: Path, main_commit: str, base: str) -> str:
 def build_candidate(
     source: Path, target: Path, main_commit: str, base: str, patch: str
 ) -> Candidate:
-    """Applies the patch on its base commit, then rebases it onto main."""
+    """Applies the patch on its base commit, then rebases it onto main. Refuses a patch that could
+    grow when applied, and file names that a later stage could read as something else."""
+    check_text(patch)
     base_commit = _resolve_base(source, main_commit, base)
     repo = clone(source, target, base_commit)
     patch_file = target.parent / f"{target.name}.patch"
@@ -66,10 +71,7 @@ def build_candidate(
                 ErrorCode.MINER_REBASE_CONFLICT, f"The patch conflicts with main: {error.output}"
             ) from error
     commit = run_git(repo, "rev-parse", "HEAD").strip()
+    changed = changed_files(repo, main_commit, commit)
+    check_paths(changed)
     diff = run_git(repo, "diff", "--no-renames", "--full-index", main_commit, commit)
-    return Candidate(repo, main_commit, base_commit, commit, diff)
-
-
-def changed_files(repo: Path, from_commit: str, to_commit: str) -> list[str]:
-    output = run_git(repo, "diff", "--name-only", "--no-renames", from_commit, to_commit)
-    return [line for line in output.splitlines() if line]
+    return Candidate(repo, main_commit, base_commit, commit, diff, tuple(changed))

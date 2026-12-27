@@ -12,6 +12,7 @@ from openware_harness.review import (
     CONTEXT,
     DIFF_LIMIT,
     ISSUE_KIND,
+    LEFT_OUT,
     RUNS,
     NoValidReplyError,
     Review,
@@ -122,7 +123,9 @@ def test_the_tool_tests_are_left_out_and_each_file_comes_whole() -> None:
     )
     whole = {"tools/pdf/src/features/split/state.ts": "import x from 'y';\nexport const a = 1;\n"}
     text = prepared(diff, whole.get)
-    assert "state.test.ts" not in text and "split.spec.ts" not in text
+    assert "it('x'" not in text and "test('x'" not in text
+    names = "tools/pdf/src/features/split/state.test.ts, tools/pdf/tests/e2e/split/split.spec.ts"
+    assert text.endswith(f"{LEFT_OUT}{names}\n"), "the reviewer is told what it does not see"
     assert f"{CONTEXT}tools/pdf/src/features/split/state.ts\nimport x from 'y';" in text
     assert review_change(
         ScriptedChat(), changed("tools/pdf/tests/e2e/a.spec.ts", "x"), "", whole.get

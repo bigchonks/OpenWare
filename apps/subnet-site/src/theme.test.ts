@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+const at = (path: string) => new URL(path, import.meta.url);
+const read = (path: string) => readFileSync(at(path), "utf8");
 
 // Openware theme, as @openware/tool-sdk publishes it for surfaces that are not built with the SDK.
 const theme = JSON.parse(read("../../../packages/tool-sdk/styles/theme.json")) as Record<
@@ -9,7 +10,9 @@ const theme = JSON.parse(read("../../../packages/tool-sdk/styles/theme.json")) a
 	Record<string, string>
 >;
 const tokens = read("./tokens.css");
-const styles = read("./styles.css");
+const styles = readdirSync(at("./styles"))
+	.map((file) => read(`./styles/${file}`))
+	.join("\n");
 const DARK = "@media (prefers-color-scheme: dark) {";
 
 function declared(source: string): Record<string, string> {

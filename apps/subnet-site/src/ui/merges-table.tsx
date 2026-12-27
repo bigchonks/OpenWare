@@ -125,7 +125,6 @@ function MergeRow(props: MergeRowProps) {
 						<Show when={props.merge.status === "merged" || props.panel === "revert"}>
 							<button
 								type="button"
-								class="danger"
 								aria-expanded={props.panel === "revert"}
 								aria-controls={panelId()}
 								onClick={() => props.toggle("revert")}

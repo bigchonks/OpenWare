@@ -61,6 +61,12 @@ def without_credentials(text: str) -> str:
     return _URL_CREDENTIALS.sub("***@", text)
 
 
+def changed_files(repo: Path, start: str, end: str) -> list[str]:
+    """The files that differ between two commits, by their exact names."""
+    output = run_git(repo, "diff", "--name-only", "--no-renames", "-z", start, end)
+    return [path for path in output.split("\0") if path]
+
+
 class GitError(HarnessError):
     """A failed git command. Its message and `output` carry no URL credentials: errors are logged
     and reported, and remotes are often given with an access token."""

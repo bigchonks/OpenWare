@@ -9,8 +9,8 @@ export function RoundsPage() {
 	return (
 		<>
 			<h1>Rounds</h1>
-			<Updated polled={rounds} />
 			<Loaded polled={rounds}>{(loaded) => <RoundsTable rounds={loaded()} />}</Loaded>
+			<Updated polled={rounds} />
 		</>
 	);
 }

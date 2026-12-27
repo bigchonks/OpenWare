@@ -3,7 +3,12 @@
 	"extends": ["//"],
 	"tasks": {
 		"test": {
-			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/tool-sdk/styles/theme.json"]
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/apps/shell/src/app-tile.ts",
+				"$TURBO_ROOT$/apps/shell/src/tile-palette.ts",
+				"$TURBO_ROOT$/packages/tool-sdk/styles/theme.json"
+			]
 		}
 	}
 }

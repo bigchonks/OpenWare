@@ -4,16 +4,20 @@ import { signOut } from "../../services/sign-in.ts";
 import { dismissOn } from "../dismiss.ts";
 import { SignOutIcon, UserIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
-import { Avatar } from "./avatar.tsx";
+import { CreditsAvatar, creditsTitle } from "./credits-ring.tsx";
 
 /**
- * The signed-in user at the sidebar's foot: a row that opens the account's page and Sign out. It
- * closes on Escape, on a press or focus outside it, and when one of its links is followed.
+ * The signed-in user and their credits at the sidebar's foot: a row that opens the account's page
+ * and Sign out. It closes on Escape, on a press or focus outside it, and when one of its links is followed.
  */
 export function AccountMenu() {
 	const [open, setOpen] = createSignal(false);
 	const user = () => account.state().user;
 	const name = () => user()?.displayName ?? "";
+	const title = () => {
+		const credits = account.state().credits;
+		return credits === null ? "Account" : creditsTitle(credits);
+	};
 	let root: HTMLDivElement | undefined;
 	let toggle: HTMLButtonElement | undefined;
 
@@ -27,10 +31,10 @@ export function AccountMenu() {
 				class="account-menu__toggle"
 				aria-expanded={open()}
 				aria-controls="account-menu"
-				title="Account"
+				title={title()}
 				onClick={() => setOpen(!open())}
 			>
-				<Avatar name={name()} size="small" />
+				<CreditsAvatar name={name()} />
 				<span class="visually-hidden">Account: </span>
 				<span class="account-menu__who">
 					<span class="account-menu__name">{name()}</span>

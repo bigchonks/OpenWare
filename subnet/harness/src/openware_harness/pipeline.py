@@ -2,7 +2,7 @@ import json
 import re
 import shutil
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -25,7 +25,7 @@ from openware_harness.gates.playwright_report import TestKey
 from openware_harness.gates.ratchet import check_ratchet, tool_metrics
 from openware_harness.gates.record import GateLog
 from openware_harness.gates.scope import Scope, check_scope
-from openware_harness.gates.validation import base_outcomes, run_validation
+from openware_harness.gates.validation import base_outcomes, measure_again, run_validation
 from openware_harness.gates.verify import serving_tree
 from openware_harness.local.base import acceptance_outcomes
 from openware_harness.local.check import REPLACED_TESTS, refused_replacements, replaced_tests
@@ -69,6 +69,7 @@ from openware_harness.report import (
 )
 from openware_harness.review import REVIEW_FILE, RUBRIC, files_in, review_change, review_issues
 from openware_harness.sandbox.base import BaseWorkspace, ensure_built, ensure_clone
+from openware_harness.sandbox.budget import TimeBudget
 from openware_harness.sandbox.docker import Mount, owner_of, remove_owned
 from openware_harness.sandbox.image import ensure_image
 from openware_harness.sandbox.source import harness_source
@@ -82,6 +83,15 @@ from openware_harness.similarity.verdict import (
     multiplier,
     should_check,
 )
+from openware_harness.speed import (
+    CommandChange,
+    judged,
+    speed_test_file,
+    speedup_values,
+    still_suspected,
+    suspects,
+    telling_tests,
+)
 from openware_harness.workspace import Candidate, build_candidate, resolve_main
 from openware_shared.benchmark import Benchmark, load_benchmark
 from openware_shared.context import EvaluationContext
@@ -91,11 +101,15 @@ from openware_shared.projects import Project, load_project
 from openware_shared.schemas import load_validated
 from openware_shared.scoring import Scoring, load_scoring, parse_scoring
 from openware_shared.spec import Spec, load_spec
+from openware_shared.text import clean_json
 
 SKIPPED_WHEN_SCRIPTED = ("image", "base", "build", "ratchet")
 WINNER_RUN = "winner-run.json"
 """In an evaluation's work directory: the winner's own interface run, kept after a winner check
 that passed so that it can stand for main once the winner has merged."""
+ENOUGH_RUNS = 6
+"""The fewest runs on each side that can confirm a difference: with 5, not even runs that never
+overlap reach the p-value."""
 ERROR_KEPT = 800
 """How much of a failed validation test's message a score report keeps."""
 
@@ -128,7 +142,10 @@ class Evaluation:
     base_metrics: dict[str, float] = field(default_factory=dict)
     candidate_metrics: dict[str, float] = field(default_factory=dict)
     base_tests: dict[TestKey, str] = field(default_factory=dict)
+    base_code: CodeResult | None = None
     code: CodeResult | None = None
+    speed: list[CommandChange] = field(default_factory=list)
+    """The commands that were faster or slower than on main in one run, and what more runs said."""
     flaky: frozenset[TestKey] = frozenset()
     replaced: list[str] = field(default_factory=list)
     """Existing browser test files of the tool that the patch changes or deletes."""
@@ -136,6 +153,7 @@ class Evaluation:
     measured: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     """Each benchmark's rows, by the benchmark's path."""
     fingerprints: Fingerprints | None = None
+    budget: TimeBudget | None = None
 
     @property
     def tool(self) -> str:
@@ -201,7 +219,18 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
         error = failure
     except Exception as failure:
         error = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
-    return _finish(run, error, started)
+    try:
+        return cast(dict[str, Any], clean_json(_finish(run, error, started)))
+    except Exception as failure:
+        # Whatever a submission holds, its evaluation ends in a report.
+        broken = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
+        return {
+            "status": "error",
+            "error": error_block(broken),
+            "gates": [],
+            "value": 0.0,
+            "submission_score": 0.0,
+        }
 
 
 def _fresh_work(run: Evaluation) -> None:
@@ -240,7 +269,7 @@ def main_outcomes(config: HarnessConfig, project_id: str) -> dict[str, str]:
     _fresh_work(run)
     run.image = ensure_image(root)
     ensure_built(run.base, run.image, sandbox_limits(run.scoring.limits))
-    return acceptance_outcomes(_main_tests(run, validation_files(root, run.project)), project_id)
+    return acceptance_outcomes(_main_tests(run, _test_files(run)).outcomes, project_id)
 
 
 def _main(run: Evaluation) -> None:
@@ -255,6 +284,7 @@ def _main(run: Evaluation) -> None:
         if run.config.scoring_override
         else load_scoring(root)
     )
+    run.scoring = replace(run.scoring, limits=replace(run.scoring.limits, cores=run.config.cores))
 
 
 def _intake(run: Evaluation) -> None:
@@ -291,6 +321,10 @@ def _static_gates(run: Evaluation) -> None:
         )
         run.patch = parse_patch(run.candidate.diff)
         check_safety(run.patch)
+        if set(run.patch.touched_paths) != set(run.candidate.changed):
+            raise HarnessError(
+                ErrorCode.MINER_PATCH_UNSAFE, "The patch does not name the files it changes"
+            )
 
     run.gates.run("rebase", rebase)
     assert run.patch is not None
@@ -324,10 +358,14 @@ def _sandbox_gates(run: Evaluation, build_only: bool = False) -> None:
     steps = candidate_steps(run.tool, crates, crates_changed, DOCKER_PATHS, shell=False)
     if build_only:
         steps = [step for step in steps if step.code == ErrorCode.MINER_BUILD]
+    elif not (run.config.screen_only or run.config.unit_tests):
+        # The submission's own unit tests decide no score. The coordinator's screen has run them.
+        steps = [step for step in steps if step.code != ErrorCode.MINER_UNIT_TESTS]
+    run.budget = TimeBudget(scoring.limits.submission_seconds)
     tree = _tree(run, "repo", source)
     run.build = build_candidate_tree(
         tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts",
-        tool=run.tool, owner=run.owner,
+        tool=run.tool, owner=run.owner, budget=run.budget,
     )  # fmt: skip
     if run.config.screen_only or build_only:
         return
@@ -338,6 +376,8 @@ def _sandbox_gates(run: Evaluation, build_only: bool = False) -> None:
         lambda: check_ratchet(run.base_metrics, run.candidate_metrics, scoring.ratchet),
     )
     run.gates.run("tests", lambda: _validation(run))
+    if not run.config.merge_check:
+        run.gates.run("speed", lambda: _speed(run))
     _benchmarks(run)
 
 
@@ -384,9 +424,16 @@ def _on_main(run: Evaluation, files: list[str]) -> CodeResult:
     return run_validation(tree, run.image, limits, run.project, run.spec, files, run.owner)
 
 
-def _main_tests(run: Evaluation, files: list[str]) -> dict[TestKey, str]:
-    """Main's own outcomes for the project's validation tests, kept per commit: run in a
-    container of their own when none are kept."""
+def _test_files(run: Evaluation) -> list[str]:
+    """The project's validation tests, and its speed tests, which run and must pass with them."""
+    assert run.project and run.base
+    root = run.base.repo
+    return validation_files(root, run.project) + speed_test_file(root, run.project.id)
+
+
+def _main_tests(run: Evaluation, files: list[str]) -> CodeResult:
+    """Main's own result for the project's validation tests, kept per commit: run in a container
+    of their own when none is kept."""
     assert run.project and run.scoring and run.base
     project, limits, base = run.project, run.scoring.limits, run.base
     return base_outcomes(
@@ -398,19 +445,44 @@ def _main_tests(run: Evaluation, files: list[str]) -> dict[TestKey, str]:
 def _validation(run: Evaluation) -> None:
     """The project's validation tests on main and on the candidate, each in its own container.
     Main's outcomes are kept per commit, so most evaluations run only the candidate's."""
-    _, project, scoring, spec, base, _, _ = run.need()
+    _, project, scoring, spec, _, _, _ = run.need()
     limits = scoring.limits
-    files = validation_files(base.repo, project)
+    files = _test_files(run)
 
     def on_candidate(chosen: list[str], name: str) -> CodeResult:
         tree = _tree(run, "repo", _built_candidate(run, name))
-        return run_validation(tree, run.image, limits, project, spec, chosen, run.owner)
+        return run_validation(
+            tree, run.image, limits, project, spec, chosen, run.owner, budget=run.budget
+        )
 
-    run.base_tests = _main_tests(run, files)
+    run.base_code = _main_tests(run, files)
+    run.base_tests = run.base_code.outcomes
     found = on_candidate(files, "validation")
     if files and not found.ran:
         _did_not_run(found, limits.step_seconds["validation"])
     _judge(run, found, lambda again: on_candidate(again, "validation-again"))
+
+
+def _speed(run: Evaluation) -> None:
+    """Compares the processor time of the tool's commands with main's. What differs in the one run
+    each had is measured again, several times on both, and only that counts. A slower command is
+    reported and costs nothing: a complete feature or a safer one may have more to do."""
+    _, project, scoring, spec, base, _, _ = run.need()
+    assert run.base_code is not None and run.code is not None
+    settings, p_value = scoring.perf.commands, scoring.perf.max_p_value
+    before, after = run.base_code.speeds, run.code.speeds
+    commands = suspects(before, after, settings)
+    if not commands:
+        return
+    on_main = copy_tree(base.repo, run.config.work / "trees/speed-base", frozenset({"vendor"}))
+    trees = (_tree(run, "base", on_main), _tree(run, "cand", _built_candidate(run, "speed")))
+    tests = telling_tests(before, after, commands)
+
+    def worth(on_base: list[dict[str, float]], on_candidate: list[dict[str, float]]) -> bool:
+        return still_suspected(on_base, on_candidate, commands, settings)
+
+    runs = measure_again(trees, run.image, scoring, project, spec, tests, worth, run.owner)
+    run.speed = judged(*runs, commands, settings, p_value) if len(runs[0]) >= ENOUGH_RUNS else []
 
 
 def _did_not_run(found: CodeResult, limit: int) -> NoReturn:
@@ -481,8 +553,9 @@ def _benchmarks(run: Evaluation) -> None:
         trees = (base_tree, cand_tree)
         harness = harness_source(run.config.cache)
         with bench_session(
-            run.image, trees, run.tool, scoring, mounts, harness, owner=run.owner
-        ) as session:
+            run.image, trees, run.tool, scoring, mounts, harness,
+            owner=run.owner, budget=run.budget,
+        ) as session:  # fmt: skip
             for path, benchmark in benchmarks.items():
                 inputs, _ = _inputs_for(run, benchmark)
                 try:
@@ -591,7 +664,8 @@ def _value(run: Evaluation) -> None:
         patch.changed_lines,
         changed_functions(functions, patch),
     )
-    speedups, tidied = _speedups(run), _maintenance(run)
+    speedups = _speedups(run) + speedup_values(run.speed, spec, scoring)
+    tidied = _maintenance(run)
     extra = sum(item["value"] for item in speedups) + (tidied["value"] if tidied else 0.0)
     alone = score(spec, scoring, scoring.quality, evidence, extra_value=extra)
     added = {path: lines for path, lines in patch.added_by_file().items() if compared_source(path)}
@@ -775,6 +849,12 @@ def _test_rows(run: Evaluation) -> list[dict[str, Any]]:
     return rows
 
 
+def _speed_rows(run: Evaluation) -> list[dict[str, Any]]:
+    if not run.speed or run.scoring is None:
+        return []
+    return [change.row(run.scoring.perf.max_p_value) for change in run.speed]
+
+
 def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[str, Any]:
     manifest_data = run.submission.manifest
     report: dict[str, Any] = {
@@ -796,7 +876,7 @@ def _finish(run: Evaluation, error: HarnessError | None, started: str) -> dict[s
         "error": error_block(error),
         "gates": run.gates.entries,
         "tests": _test_rows(run),
-        "benchmarks": run.benchmarks,
+        "benchmarks": run.benchmarks + _speed_rows(run),
         "metrics": {"base": run.base_metrics, "candidate": run.candidate_metrics},
         "value": 0.0,
         "submission_score": 0.0,

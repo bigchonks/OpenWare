@@ -8,13 +8,15 @@ export function ScoresPage() {
 	const scores = createPolled(settings.coordinator, getScores);
 	return (
 		<>
-			<h1>Miner scores and weights</h1>
-			<p>
-				Replayed from the ledger exactly as validators compute them. Scores are per project; weights
-				combine them by each project's emission share.
-			</p>
-			<Updated polled={scores} />
+			<div class="intro">
+				<h1>Miner scores and weights</h1>
+				<p>
+					Replayed from the ledger exactly as validators compute them. Scores are per app; weights
+					combine them by each app's emission share.
+				</p>
+			</div>
 			<Loaded polled={scores}>{(loaded) => <ScoresSection scores={loaded()} />}</Loaded>
+			<Updated polled={scores} />
 		</>
 	);
 }

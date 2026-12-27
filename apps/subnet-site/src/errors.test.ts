@@ -38,9 +38,9 @@ describe("describeFailure", () => {
 		);
 	});
 
-	it("explains a rejected token", () => {
+	it("explains a rejected owner key", () => {
 		expect(describeFailure(new ApiError(401, "Admin token required"), url)).toContain(
-			"coordinator rejected the token",
+			"coordinator no longer accepts the owner key",
 		);
 	});
 

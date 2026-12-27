@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from corpus_repo import ADLER, fast_checksum, replace_in
+from corpus_repo import ADLER, fast_checksum, replace_in, saving
 
 TOOL = "tools/pdf-toolkit"
 ROTATE = f"{TOOL}/src/features/rotate"
@@ -119,6 +119,9 @@ def _renamed_constant(tree: Path) -> None:
     path.write_text(path.read_text().replace("MODULUS", "ADLER_MODULUS"))
 
 
+IN_UNIT_TESTS = ("bad-unit-tests", "hanging-test", "memory-hog")
+"""The cases whose defect is in the submission's own unit tests, which only the screen runs."""
+
 CASES = {
     "good": Case("rotate", features=("pdf.rotate",)),
     "partial": Case("split"),
@@ -136,4 +139,6 @@ CASES = {
     "bad-a11y": Case("rotate", _unnamed_button, features=("pdf.rotate",)),
     "crate-change": Case(None, _renamed_constant, project="example"),
     "faster": Case(None, fast_checksum, project="example"),
+    "quicker-save": Case(None, lambda tree: saving(tree, 3, 1)),
+    "slower-save": Case(None, lambda tree: saving(tree, 3, 9)),
 }

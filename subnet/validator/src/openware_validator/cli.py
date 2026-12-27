@@ -9,6 +9,7 @@ from openware_chain.coordinator_client import CoordinatorClient
 from openware_chain.keys import keys_from_env
 from openware_harness.cli import default_cache
 from openware_harness.local_env import load_local_env
+from openware_harness.sandbox.lanes import parallel_from_env
 from openware_validator.loop import Validator, ValidatorSettings
 
 
@@ -51,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
         evidence_script=_optional_path("OPENWARE_EVIDENCE_SCRIPT"),
         run_benchmarks=os.environ.get("OPENWARE_BENCHMARKS", "true") == "true",
         bench_inputs=_optional_path("OPENWARE_BENCH_INPUTS"),
+        parallel=parallel_from_env(),
     )
     validator = Validator(
         keys, Chain(args.chain, args.netuid), CoordinatorClient(args.coordinator, keys), settings

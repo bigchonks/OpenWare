@@ -64,6 +64,8 @@ export interface SpecCriterion {
 export interface SpecFeature {
 	id: string;
 	priority: number;
+	/** What completing it is worth; missing from a coordinator older than this site. */
+	value?: number;
 	depends_on: string[];
 	summary: string;
 	criteria: SpecCriterion[];
@@ -74,10 +76,16 @@ export interface SpecBug {
 	feature: string;
 	severity: "critical" | "high" | "medium" | "low";
 	summary: string;
+	given: string;
+	when: string;
+	then: string;
 	fixed: boolean;
 }
 
 export interface SpecProject {
+	/** The app's name and description; missing from a coordinator older than this site. */
+	name?: string;
+	description?: string;
 	emission_share: number;
 	paused: boolean;
 	features: SpecFeature[];
@@ -87,6 +95,55 @@ export interface SpecProject {
 export interface Spec {
 	main_commit: string;
 	projects: Record<string, SpecProject>;
+}
+
+export interface CriterionText {
+	id: string;
+	given: string;
+	when: string;
+	then: string;
+}
+
+export interface ControlText {
+	role: string;
+	name: string;
+	note?: string;
+	command?: string;
+	menu?: string[];
+	dialog?: string;
+	opens?: string;
+}
+
+export interface ArgText {
+	name: string;
+	about: string;
+	default?: string | number | boolean;
+	min?: number;
+	max?: number;
+	options?: string[];
+}
+
+export interface CommandText {
+	id: string;
+	summary: string;
+	args?: ArgText[];
+	presets?: string[];
+	result?: string;
+	shortcut?: string[];
+}
+
+export interface FeatureText {
+	criteria: CriterionText[];
+	controls: ControlText[];
+	commands: CommandText[];
+}
+
+/** The words of one project's spec, which change only when main does. */
+export interface SpecText {
+	main_commit: string;
+	project: string;
+	interface: string[];
+	features: Record<string, FeatureText>;
 }
 
 export interface MinerScore {
@@ -222,10 +279,17 @@ export const getLedger = (connection: Connection, after: number, limit: number) 
 
 export const getSpec = (connection: Connection) => request<Spec>(connection, "/v1/spec");
 
+export const getSpecText = (connection: Connection, project: string) =>
+	request<SpecText>(connection, `/v1/spec/${encodeURIComponent(project)}`);
+
 export const getScores = (connection: Connection) => request<Scores>(connection, "/v1/scores");
 
 export const getControls = (connection: Connection) =>
 	request<Controls>(connection, "/v1/controls");
+
+/** What signing in with the owner key gives; refused with 401 when the key is wrong. */
+export const getOwnerSession = (connection: Connection) =>
+	request<{ release_token: string | null }>(connection, "/v1/admin/session", { admin: true });
 
 export const getDashboard = (connection: Connection) =>
 	request<Dashboard>(connection, "/v1/dashboard", { admin: true });

@@ -1,11 +1,15 @@
-"""The screener's mode against the real sandbox: cheap gates only, the same failures as a full run."""
+"""The screener's mode against the real sandbox: cheap gates and the
+submission's own unit tests, which no other mode runs."""
 
 from dataclasses import replace
 
 import pytest
+from cases import CASES, IN_UNIT_TESTS
 from conftest import Corpus
 
 from openware_harness.pipeline import evaluate
+
+FAILS = ("bad-types", "bad-scope", *IN_UNIT_TESTS)
 
 
 def screen(corpus: Corpus, name: str) -> dict[str, object]:
@@ -25,10 +29,8 @@ def test_screen_passes_good_work_without_running_its_tests(corpus: Corpus) -> No
 
 
 @pytest.mark.docker
-@pytest.mark.parametrize(
-    ("name", "code"), [("bad-types", "MINER_TYPECHECK"), ("bad-scope", "MINER_SCOPE")]
-)
-def test_screen_fails_what_the_full_run_fails(corpus: Corpus, name: str, code: str) -> None:
+@pytest.mark.parametrize("name", FAILS)
+def test_screen_fails_bad_work(corpus: Corpus, name: str) -> None:
     report = screen(corpus, name)
     assert report["status"] == "failed"
-    assert report["error"]["code"] == code  # type: ignore[index]
+    assert report["error"]["code"] == CASES[name].code  # type: ignore[index]

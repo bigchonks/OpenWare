@@ -21,14 +21,15 @@ export function LedgerPage() {
 	};
 	return (
 		<>
-			<h1>Ledger</h1>
-			<p>
-				Every decision the coordinator makes, appended in order and signed with its hotkey. Each
-				record holds the hash of the one before it, so validators can check the whole chain against
-				the chain's reveals and their own score reports. The raw records are at{" "}
-				<code>{settings.coordinator().baseUrl}/v1/ledger</code>.
-			</p>
-			<Updated polled={ledger} />
+			<div class="intro">
+				<h1>Ledger</h1>
+				<p>
+					Every decision the coordinator makes, appended in order and signed with its hotkey. Each
+					record holds the hash of the one before it, so validators can check the whole chain
+					against the chain's reveals and their own score reports. The raw records are at{" "}
+					<code>{settings.coordinator().baseUrl}/v1/ledger</code>.
+				</p>
+			</div>
 			<Loaded polled={ledger}>
 				{(page) => (
 					<Show when={page().head >= 0} fallback={<p>The ledger is empty.</p>}>
@@ -52,6 +53,7 @@ export function LedgerPage() {
 					</Show>
 				)}
 			</Loaded>
+			<Updated polled={ledger} />
 		</>
 	);
 }

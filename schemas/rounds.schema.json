@@ -23,7 +23,8 @@
 				"length_seconds": { "$ref": "#/$defs/seconds", "minimum": 6 },
 				"max_length_seconds": { "$ref": "#/$defs/seconds" },
 				"reveal_grace_seconds": { "$ref": "#/$defs/seconds" },
-				"report_seconds": { "$ref": "#/$defs/seconds" }
+				"report_seconds": { "$ref": "#/$defs/seconds" },
+				"merge_seconds": { "$ref": "#/$defs/seconds" }
 			}
 		},
 		"carry_over": {

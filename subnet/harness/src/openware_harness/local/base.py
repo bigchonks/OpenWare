@@ -162,11 +162,12 @@ class BaseTree:
 
 
 def owned_paths(project: Project) -> tuple[str, ...]:
-    """The files that belong to one project: its tool, its validation tests, its damaged-file tests
-    and its spec."""
+    """The files that belong to one project: its tool, its validation tests, its speed tests, its
+    damaged-file tests and its spec."""
     return (
         f"{project.tool_dir}/",
         *(f"{folder}/" for folder in project.validation),
+        f"tests/speed/{project.id}.test.ts",
         f"tests/damaged/{project.id}.test.ts",
         f"product/spec/{project.id}.yaml",
     )

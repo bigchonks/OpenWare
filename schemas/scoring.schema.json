@@ -109,7 +109,20 @@
 					"description": "Largest allowed slowdown or size increase, as a fraction.",
 					"$ref": "#/$defs/unit"
 				},
-				"inputs_per_benchmark": { "type": "integer", "minimum": 1 }
+				"inputs_per_benchmark": { "type": "integer", "minimum": 1 },
+				"commands": {
+					"description": "How the speed of a tool's commands is compared with main's.",
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["min_ms", "min_speedup", "report_slowdown", "runs", "max_seconds"],
+					"properties": {
+						"min_ms": { "type": "number", "exclusiveMinimum": 0 },
+						"min_speedup": { "type": "number", "exclusiveMinimum": 1 },
+						"report_slowdown": { "type": "number", "exclusiveMinimum": 1 },
+						"runs": { "type": "integer", "minimum": 6 },
+						"max_seconds": { "type": "integer", "minimum": 1 }
+					}
+				}
 			}
 		},
 		"ratchet": {
@@ -148,6 +161,11 @@
 				},
 				"cpus": { "type": "number", "exclusiveMinimum": 0 },
 				"pids": { "type": "integer", "minimum": 16 },
+				"submission_seconds": {
+					"description": "The most time all steps on one submission may take together. Work on main is not counted.",
+					"type": "integer",
+					"minimum": 1
+				},
 				"step_seconds": {
 					"type": "object",
 					"additionalProperties": false,

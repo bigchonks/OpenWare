@@ -49,7 +49,6 @@ export function ControlsSection(props: {
 	controls: Controls;
 	/** The spec's project IDs; null until they have loaded. */
 	projects: string[] | null;
-	canEdit: boolean;
 	onDone: () => void;
 }) {
 	const options = (entry: Entry) => {
@@ -65,7 +64,6 @@ export function ControlsSection(props: {
 						kind={entry.kind}
 						active={entry.active(props.controls)}
 						options={options(entry)}
-						canEdit={props.canEdit}
 						onDone={props.onDone}
 					/>
 				)}

@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, Show, untrack } from "solid-js";
 import { type AuditModel, removeAuditModel, saveAuditModel } from "../api.ts";
 import { ApiError, describeFailure, TIMED_OUT } from "../errors.ts";
 import { settings } from "../settings.ts";
@@ -72,49 +72,52 @@ export function AuditModelSection(props: { saved: AuditModel; onDone: () => void
 	return (
 		<>
 			<p>{describeAuditModel(props.saved)}</p>
-			<form class="confirm-form" aria-label="AI model" onSubmit={(event) => void submit(event)}>
-				<fieldset class="confirm-form__fields" disabled={pending()}>
-					<ModelFields
-						id="model"
-						draft={draft()}
-						update={update}
-						keyHint={keyHint()}
-						settingsHint="The Anthropic style sends max_tokens 32000 and adaptive thinking unless a setting replaces them; a setting of null removes one."
+			<details class="model-form" open={!untrack(() => props.saved.configured)}>
+				<summary>{props.saved.configured ? "Change the model" : "Set a model"}</summary>
+				<form class="confirm-form" aria-label="AI model" onSubmit={(event) => void submit(event)}>
+					<fieldset class="confirm-form__fields" disabled={pending()}>
+						<ModelFields
+							id="model"
+							draft={draft()}
+							update={update}
+							keyHint={keyHint()}
+							settingsHint="The Anthropic style sends max_tokens 32000 and adaptive thinking unless a setting replaces them; a setting of null removes one."
+						/>
+					</fieldset>
+					<div class="confirm-form__actions">
+						<button type="submit" disabled={pending()}>
+							{pending() ? "Checking the model..." : "Check and save"}
+						</button>
+					</div>
+					<Show when={error()}>
+						<p class="message message--error" role="alert">
+							{error()}
+						</p>
+					</Show>
+					<Show when={done()}>
+						<p class="message message--ok" role="status">
+							{done()}
+						</p>
+					</Show>
+				</form>
+				<Show when={props.saved.configured}>
+					<ConfirmForm
+						id="remove-audit-model"
+						reviewLabel="Remove model"
+						confirmLabel="Remove AI model"
+						needsReason={false}
+						summary={() =>
+							"Winners will merge without a security review, and changed tools will wait for theirs before production, until a model is set again."
+						}
+						run={async () => {
+							await removeAuditModel(settings.coordinator());
+							return "The AI model is removed.";
+						}}
+						onDone={props.onDone}
+						connection={settings.coordinator}
 					/>
-				</fieldset>
-				<div class="confirm-form__actions">
-					<button type="submit" disabled={pending()}>
-						{pending() ? "Checking the model..." : "Check and save"}
-					</button>
-				</div>
-				<Show when={error()}>
-					<p class="message message--error" role="alert">
-						{error()}
-					</p>
 				</Show>
-				<Show when={done()}>
-					<p class="message message--ok" role="status">
-						{done()}
-					</p>
-				</Show>
-			</form>
-			<Show when={props.saved.configured}>
-				<ConfirmForm
-					id="remove-audit-model"
-					reviewLabel="Remove model"
-					confirmLabel="Remove AI model"
-					needsReason={false}
-					summary={() =>
-						"Winners will merge without a security review, and changed tools will wait for theirs before production, until a model is set again."
-					}
-					run={async () => {
-						await removeAuditModel(settings.coordinator());
-						return "The AI model is removed.";
-					}}
-					onDone={props.onDone}
-					connection={settings.coordinator}
-				/>
-			</Show>
+			</details>
 		</>
 	);
 }

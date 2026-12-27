@@ -9,10 +9,11 @@ import pytest
 from coordinator.tests.loop_fixture import Loop
 from openware_chain.auth import sign_request
 from openware_chain.keys import Keys
-from openware_coordinator import api, merging, service
+from openware_coordinator import api, merging, service, worker
 from openware_coordinator.ledger_store import append
 from openware_coordinator.models import Report, Submission
 from openware_harness.git import run_git
+from openware_harness.sandbox.lanes import Lane
 from openware_indexer.models import CommitmentRow
 from openware_shared.ledger import Record, digest, round_results
 from openware_shared.sealing import Bundle
@@ -284,6 +285,7 @@ def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_best_mer
     penalty = loop.coordinator.scoring().winner_check.penalty["high"]
     assert {k: v for k, v in refused.items() if k != "reason"} == {
         "submission_id": winner,
+        "code": "MINER_WINNER_CHECK",
         "severity": "high",
         "penalty": penalty,
         "project": "pdf-toolkit",
@@ -365,6 +367,137 @@ def test_an_unreadable_bundle_and_a_replaced_commitment_are_rejected(loop: Loop)
     assert invalid[bob]["code"] == "MINER_SEAL" and "replaced" in invalid[bob]["message"]
 
 
+class RawBundle(Bundle):
+    """Seals a patch as JSON escapes, which carry characters that UTF-8 or Postgres cannot."""
+
+    def encode(self) -> bytes:
+        body = {
+            "format": 1,
+            "project": self.project,
+            "manifest": self.manifest,
+            "patch": self.patch,
+        }
+        return json.dumps(body).encode()
+
+
+def finalized_beside(loop: Loop, bundle: Bundle) -> dict[str, dict[str, Any]]:
+    """Runs a round with Alice's `bundle` and honest work by Bob, and asserts that Bob's merges.
+    Gives the round's rejections."""
+    bob = loop.miner_keys["Bob"].hotkey_ss58
+    loop.submit("Alice", [bundle])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.close_round()
+    detail = round_detail(loop, number)
+    assert detail["status"] == "finalized"
+    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
+    return invalid_records(loop, number)
+
+
+@pytest.mark.parametrize("patch", ["\ud800", "diff --git \x00\n"])
+def test_a_bundle_that_is_not_text_is_rejected_and_the_round_goes_on(
+    loop: Loop, patch: str
+) -> None:
+    alice = loop.miner_keys["Alice"].hotkey_ss58
+    manifest = split_change(loop, "Alice").manifest
+    rejected = finalized_beside(loop, RawBundle("pdf-toolkit", manifest, patch))
+    assert rejected[alice]["code"] == "MINER_SEAL" and "not text" in rejected[alice]["message"]
+
+
+def test_a_failure_message_with_any_characters_is_stored(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failing unit test prints what it likes, and the screen stores the end of it."""
+    alice = loop.miner_keys["Alice"].hotkey_ss58
+    evaluate = worker.evaluate
+
+    def failing(config: Any, submission: Any) -> dict[str, Any]:
+        if alice in submission.context.submission_id:
+            error = {"code": "MINER_UNIT_TESTS", "message": "printed \x00 and \ud800"}
+            return {"status": "failed", "error": error}
+        return evaluate(config, submission)
+
+    monkeypatch.setattr(worker, "evaluate", failing)
+    finalized_beside(loop, merge_change(loop, "Alice"))
+    with loop.coordinator.sessions() as session:
+        [stored] = session.query(Submission).filter_by(hotkey=alice)
+        assert stored.message == "printed \ufffd and \ufffd"
+
+
+def test_a_refusal_with_any_characters_is_recorded(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice = loop.miner_keys["Alice"].hotkey_ss58
+    number = loop.current_round().number
+    check = merging._check
+
+    def failing(*args: Any) -> dict[str, Any]:
+        if args[1].hotkey == alice:
+            return {"status": "failed", "error": {"code": "MINER_TESTS", "message": "\ud800\x00"}}
+        return check(*args)
+
+    monkeypatch.setattr(merging, "_check", failing)
+    finalized_beside(loop, merge_change(loop, "Alice"))
+    record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)
+    assert record.body["refused_merges"][0]["reason"] == "MINER_TESTS: \ufffd\ufffd"
+
+
+def test_a_submission_whose_screen_keeps_raising_holds_its_round_for_minutes_only(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.reveal_round()
+    screen = loop.worker._screen
+
+    def raising(submission_id: str, *rest: Any) -> dict[str, Any]:
+        if alice in submission_id:
+            raise ConnectionError("the blob store is away")
+        return screen(submission_id, *rest)
+
+    monkeypatch.setattr(loop.worker, "_screen", raising)
+    with pytest.raises(ConnectionError):
+        loop.worker.tick()
+    assert round_detail(loop, number)["status"] == "closed", "a short outage fails nobody"
+    loop.clock.advance(worker.SCREEN_PATIENCE.total_seconds())
+    loop.worker.tick()
+    detail = round_detail(loop, number)
+    assert detail["status"] == "evaluating"
+    assert {e["submission_id"] for e in detail["evaluations"]} == {
+        f"{number}-pdf-toolkit-{hotkey}" for hotkey in (alice, bob)
+    }
+
+
+def test_a_ban_takes_a_submission_out_of_a_round_that_is_stuck_on_it(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice, bob = (loop.miner_keys[n] for n in ("Alice", "Bob"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.reveal_round()
+    screen = loop.worker._screen
+
+    def raising(submission_id: str, *rest: Any) -> dict[str, Any]:
+        if alice.hotkey_ss58 in submission_id:
+            raise ConnectionError("broken")
+        return screen(submission_id, *rest)
+
+    monkeypatch.setattr(loop.worker, "_screen", raising)
+    with pytest.raises(ConnectionError):
+        loop.worker.tick()
+    banned = loop.http.post(
+        "/v1/admin/controls/ban",
+        json={"target": alice.coldkey_ss58, "reason": "stuck"},
+        headers={"authorization": "Bearer secret"},
+    )
+    assert banned.status_code == 200
+    loop.worker.tick()
+    detail = round_detail(loop, number)
+    assert [e["submission_id"] for e in detail["evaluations"]] == [
+        f"{number}-pdf-toolkit-{bob.hotkey_ss58}"
+    ]
+
+
 def test_a_round_waits_for_the_indexer_to_pass_its_close(loop: Loop) -> None:
     loop.submit("Alice", [split_change(loop, "Alice")])
     row = loop.current_round()
@@ -395,11 +528,11 @@ def test_starting_evaluation_continues_after_it_stopped_while_screening(
     screen = loop.worker._screen
     screened: list[str] = []
 
-    def stopping_at_the_second(round_number: int, submission_id: str, *rest: Any) -> bool:
+    def stopping_at_the_second(submission_id: str, *rest: Any) -> dict[str, Any]:
         screened.append(submission_id)
         if len(screened) == 2:
             raise RuntimeError("stopped")
-        return screen(round_number, submission_id, *rest)
+        return screen(submission_id, *rest)
 
     monkeypatch.setattr(loop.worker, "_screen", stopping_at_the_second)
     with pytest.raises(RuntimeError, match="stopped"):
@@ -497,6 +630,125 @@ def test_a_merge_check_that_cannot_run_twice_stops_the_projects_merging(
     assert record.body["merged"] == {"pdf-toolkit": winner}, "a check that runs the second time"
 
 
+def test_a_submission_worth_nothing_is_not_evaluated_again(loop: Loop) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "merge", [])])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.close_round()
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("expired", 0.0, 0)
+    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
+    loop.close_round()
+    assert round_detail(loop, number + 1)["evaluations"] == []
+
+
+def refusing(code: str, refused: str, checked: list[str]) -> Any:
+    """The merge check, which fails with `code` for the submission `refused`."""
+    check = merging._check
+
+    def checking(*args: Any) -> dict[str, Any]:
+        checked.append(args[1].id)
+        if args[1].id == refused:
+            return {"status": "failed", "error": {"code": code, "message": "over the limit"}}
+        return check(*args)
+
+    return checking
+
+
+@pytest.mark.parametrize(
+    ("code", "after"), [("MINER_TIMEOUT", "failed"), ("MINER_TESTS", "active")]
+)
+def test_a_winner_that_runs_over_its_time_in_the_merge_check_is_not_tried_again(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch, code: str, after: str
+) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.current_round().number
+    winner, checked = f"{number}-pdf-toolkit-{alice}", list[str]()
+    monkeypatch.setattr(merging, "_check", refusing(code, winner, checked))
+    loop.close_round()
+    assert checked == [winner, f"{number}-pdf-toolkit-{bob}"], "each is checked once"
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == after
+    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
+
+
+def test_a_project_tries_no_further_submission_once_its_merge_time_is_used_up(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    loop.submit("Bob", [split_change(loop, "Bob")])
+    number = loop.current_round().number
+    winner, checked = f"{number}-pdf-toolkit-{alice}", list[str]()
+    monkeypatch.setattr(merging, "_check", refusing("MINER_TESTS", winner, checked))
+    rounds = loop.coordinator.rounds
+    monkeypatch.setattr(
+        loop.coordinator, "rounds", lambda commit=None: replace(rounds(commit), merge_seconds=0)
+    )
+    loop.close_round()
+    assert checked == [winner]
+    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "active", "it keeps its place"
+
+
+@pytest.mark.parametrize("pushed", [False, True])
+def test_a_merge_queue_that_breaks_holds_up_no_other_project(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch, pushed: bool
+) -> None:
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    loop.submit("Bob", [export_change(loop, "Bob")])
+    merge_project = worker.merge_project
+
+    def breaking(*args: Any) -> Any:
+        if args[2] != "pdf-toolkit":
+            return merge_project(*args)
+        if pushed:
+            merge_project(*args)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(worker, "merge_project", breaking)
+    number = loop.close_round()
+    detail = round_detail(loop, number)
+    assert detail["status"] == "finalized"
+    record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)
+    merged = {"example": f"{number}-example-{bob}"}
+    if pushed:
+        merged["pdf-toolkit"] = f"{number}-pdf-toolkit-{alice}"
+    assert record.body["merged"] == merged
+    expected = "merged" if pushed else "active"
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == expected
+
+
+def test_a_round_run_side_by_side_records_its_submissions_in_their_order(tmp_path: Path) -> None:
+    names = ["Alice", "Bob", "Carol", "Dave"]
+    results = []
+    for parallel in (1, 3):
+        loop = Loop(tmp_path / str(parallel), names)
+        loop.coordinator.settings = replace(loop.coordinator.settings, parallel=parallel)
+        for validator in loop.validators:
+            validator.settings.parallel = parallel
+        loop.worker.tick()
+        outside = Bundle(
+            "pdf-toolkit",
+            loop.bundle("Dave", "pdf-toolkit", "merge", []).manifest,
+            loop.bundle("Dave", "example", "merge", []).patch,
+        )
+        loop.submit("Alice", [merge_change(loop, "Alice"), export_change(loop, "Alice")])
+        loop.submit("Bob", [split_change(loop, "Bob"), export_change(loop, "Bob")])
+        loop.submit("Carol", [merge_change(loop, "Carol")])
+        loop.submit("Dave", [outside])
+        number = loop.close_round()
+        results.append(
+            [
+                (r.kind, r.body.get("submission_id"), r.body.get("code"), r.body.get("value"))
+                for r in ledger(loop)
+                if r.round == number and r.kind != "merge"
+            ]
+        )
+    assert results[0] == results[1]
+    assert [r[2] for r in results[0]].count("MINER_SCOPE") == 1 and len(results[0]) == 7
+
+
 def test_a_round_without_usable_reports_uses_up_a_carry_over_round(loop: Loop) -> None:
     alice = loop.miner_keys["Alice"].hotkey_ss58
     settings = loop.coordinator.rounds()
@@ -546,7 +798,7 @@ def test_a_report_is_stored_only_if_it_is_well_formed_and_filed_where_it_was_sig
     mine, other = f"{number}-pdf-toolkit-{alice}", f"{number}-example-{bob}"
     task = next(t for t in evaluations["tasks"] if t["submission_id"] == mine)
     validator._fetch_main(main)
-    genuine = validator.evaluate_task(Task.from_json(task), main)
+    genuine = validator.evaluate_task(Task.from_json(task), main, Lane(0, ""))
     assert genuine is not None and genuine["status"] == "scored"
 
     def posted(report: Any, submission_id: str = mine, by: Keys = keys) -> tuple[int, str]:
@@ -585,7 +837,7 @@ def test_a_round_finalizes_past_a_malformed_report_and_then_takes_no_more_report
     careless, honest = loop.validators
     evaluated: list[str] = []
 
-    def evaluate_badly(task: Task, main: str) -> dict[str, Any]:
+    def evaluate_badly(task: Task, main: str, _lane: Lane) -> dict[str, Any]:
         evaluated.append(task.submission_id)
         return malformed
 
@@ -713,3 +965,30 @@ def test_each_spec_is_parsed_once_per_main_commit(
     first = loop.http.get("/v1/spec").json()
     assert loop.http.get("/v1/spec").json() == first
     assert sorted(parsed) == sorted(first["projects"])
+
+
+def test_the_spec_names_each_app_and_gives_its_words_in_full(loop: Loop) -> None:
+    listed = loop.http.get("/v1/spec").json()
+    project = listed["projects"]["pdf-toolkit"]
+    assert project["name"] == "PDF toolkit"
+    assert project["description"].startswith("Merge, split")
+    assert {f["value"] for f in project["features"] if f["priority"] == 2} == {50.0}
+
+    text = loop.http.get("/v1/spec/pdf-toolkit").json()
+    assert text["main_commit"] == listed["main_commit"]
+    assert text["interface"]
+    assert set(text["features"]) == {f["id"] for f in project["features"]}
+    workspace = text["features"]["pdf.workspace"]
+    assert workspace["criteria"][0] == {
+        "id": "pdf.workspace.open",
+        "given": "the PDF toolkit is open with no document",
+        "when": "the user opens alpha.pdf from the File menu",
+        "then": workspace["criteria"][0]["then"],
+    }
+    alert = next(c for c in workspace["controls"] if c["role"] == "alert")
+    assert alert["name"] == ""
+    assert "command" not in alert
+    select = next(c for c in workspace["commands"] if c["id"] == "pages.select")
+    assert [arg["name"] for arg in select["args"]] == ["position", "mode"]
+
+    assert loop.http.get("/v1/spec/nothing").status_code == 404

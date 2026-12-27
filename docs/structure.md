@@ -401,7 +401,7 @@ Create a worker only from a relative path in the tool:
 const worker = new Worker(new URL("./render-worker.ts", import.meta.url), { type: "module" });
 ```
 
-The build bundles the file that `new URL("...", import.meta.url)` names, in a worker or anywhere else. The path is a relative string literal, not a template with `${...}`, and names a file of the tool that has a role in `structure.yaml`, with its extension. The build strips types before it looks for these URLs, so parentheses and type assertions such as `import.meta.url as string` or `new (URL)(...)` change nothing: the same rules apply.
+The build bundles the file that `new URL("...", import.meta.url)` names, in a worker or anywhere else. The path is a relative string literal, not a template with `${...}`, and names a file of the tool that has a role in `structure.yaml` and is no test or benchmark, with its extension. The build strips types before it looks for these URLs, so parentheses and type assertions such as `import.meta.url as string` or `new (URL)(...)` change nothing: the same rules apply.
 
 ```ts
 // Bad
@@ -415,7 +415,7 @@ Source must stay readable. These are not allowed: lines over 400 characters, str
 
 ### index.html `[security:inline-script]` `[security:external-source]` `[security:event-attribute]` `[security:javascript-url]` `[security:html-element]` `[security:malformed-html]` `[security:meta-refresh]`
 
-A tool's `index.html` loads its code with `<script type="module" src="/src/main.tsx"></script>`, with nothing between the two tags, not even a comment. Inline `<script>` code, `src` or `href` values that point to another origin (`http:`, `https:`, `//`), `on*` event attributes, `srcdoc` attributes and `javascript:` URLs are not allowed. A `<script src>` or a `<link href>` names a file of the tool that has a role, such as `/src/main.tsx` or `/src/main.css`.
+A tool's `index.html` loads its code with `<script type="module" src="/src/main.tsx"></script>`, with nothing between the two tags, not even a comment. Inline `<script>` code, `src` or `href` values that point to another origin (`http:`, `https:`, `//`), `on*` event attributes, `srcdoc` attributes and `javascript:` URLs are not allowed. The only `<script src>` is the entry, `/src/main.tsx`. A `<link href>` names a file of the tool that has a role and is no test, such as `/src/main.css`.
 
 The page holds only `<html>`, `<head>`, `<meta>`, `<title>`, `<link>`, `<style>`, `<body>`, `<div>`, `<script>` and `<a>`; everything the user sees is rendered by Solid components. `<meta http-equiv="refresh">` is not allowed.
 

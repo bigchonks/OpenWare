@@ -20,6 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from openware_chain.auth import AuthError, RequestVerifier, is_signed
 from openware_chain.keys import verify
+from openware_coordinator import spec_view
 from openware_coordinator.audit_model import load as load_model
 from openware_coordinator.audit_model import model_file
 from openware_coordinator.context import controls, fixed_bugs, met_criteria
@@ -510,42 +511,28 @@ def create_app(coordinator: Coordinator) -> FastAPI:
     def spec() -> dict[str, Any]:
         main = coordinator.main()
         with coordinator.sessions() as session:
-            met = set(met_criteria(session))
-            fixed = set(fixed_bugs(session))
+            done = {*met_criteria(session), *fixed_bugs(session)}
             paused = controls(session, "project_paused")
+        names = coordinator.app_names(main)
+        feature_base = coordinator.scoring(main).value.feature_base
         projects = {}
         for project in coordinator.projects(main).values():
             loaded = coordinator.spec(project.id, main)
             if loaded is None:
                 continue
-            projects[project.id] = {
-                "emission_share": project.emission_share,
-                "paused": project.id in paused,
-                "features": [
-                    {
-                        "id": f.id,
-                        "priority": f.priority,
-                        "depends_on": list(f.depends_on),
-                        "summary": f.summary,
-                        "criteria": [{"id": c.id, "met": c.id in met} for c in f.criteria],
-                    }
-                    for f in loaded.by_priority()
-                ],
-                "bugs": [
-                    {
-                        "id": b.id,
-                        "feature": b.feature,
-                        "severity": b.severity,
-                        "summary": b.summary,
-                        "given": b.given,
-                        "when": b.when,
-                        "then": b.then,
-                        "fixed": b.id in fixed,
-                    }
-                    for b in loaded.bugs
-                ],
-            }
+            projects[project.id] = spec_view.summary(
+                project, names[project.id], loaded, done, feature_base
+            ) | {"paused": project.id in paused}
         return {"main_commit": main, "projects": projects}
+
+    @app.get("/v1/spec/{project}")
+    def spec_text(project: str) -> dict[str, Any]:
+        main = coordinator.main()
+        known = project in coordinator.projects(main)
+        loaded = coordinator.spec(project, main) if known else None
+        if loaded is None:
+            raise HTTPException(404, "No such project")
+        return {"main_commit": main} | spec_view.text(loaded)
 
     @app.get("/v1/ledger/head")
     def ledger_head() -> dict[str, Any]:
@@ -604,6 +591,14 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 "paused_projects": sorted(controls(session, "project_paused")),
                 "banned_coldkeys": sorted(controls(session, "coldkey_banned")),
             }
+
+    @app.get("/v1/admin/session")
+    def owner_session(request: Request, response: Response) -> dict[str, Any]:
+        """Lets the owner page sign in with the admin token alone: the release service's token
+        comes from here, so the owner never enters it."""
+        admin(request)
+        response.headers["Cache-Control"] = "no-store"
+        return {"release_token": coordinator.settings.release_token or None}
 
     @app.get("/v1/dashboard")
     def dashboard(request: Request) -> dict[str, Any]:

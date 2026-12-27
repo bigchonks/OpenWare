@@ -25,6 +25,7 @@ test.beforeAll(async ({ request }) => {
 });
 
 const message = (page: Page) => page.getByLabel("Message to the assistant");
+const accountButton = (page: Page) => sidebarOf(page).getByRole("button", { name: /^Account: / });
 const panel = (page: Page) => page.getByRole("complementary", { name: "Assistant" });
 const note = (page: Page) =>
 	page
@@ -42,7 +43,8 @@ test("a question on Home is answered there, and a reload keeps it", async ({ pag
 	await ask(page, "What is a WAV file?");
 	const talk = page.getByRole("list", { name: "Conversation" });
 	await expect(talk).toContainText("You said: what is a wav file?");
-	await expect(page.getByRole("link", { name: "497 of 500 credits left" })).toBeVisible();
+	await expect(accountButton(page)).toHaveAttribute("title", /^497 of 500 credits left\n/);
+	await expect(page.getByText(/credits left/)).toHaveCount(0);
 	await expectAccessible(page);
 	await page.reload();
 	await expect(talk).toContainText("You said: what is a wav file?");
@@ -147,7 +149,8 @@ test("without credits, the field says when new ones come", async ({ page }) => {
 	await page.goto("/");
 	await expect(message(page)).toBeDisabled();
 	await expect(message(page)).toHaveAttribute("placeholder", /^You have no credits left until /);
-	await expect(page.getByRole("link", { name: "0 of 500 credits left" })).toBeVisible();
+	await expect(accountButton(page)).toHaveAttribute("title", /^0 of 500 credits left\n/);
+	await expect(accountButton(page).locator(".credits-ring")).toHaveAttribute("data-tone", "danger");
 	await expect(page.getByRole("list", { name: "Ideas" })).toHaveCount(0);
 	await expectAccessible(page);
 });

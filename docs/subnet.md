@@ -19,10 +19,12 @@ How submissions are sealed is in [formats.md](formats.md). How they are scored i
 1. The coordinator opens round N. It closes at the first drand round after `R` seconds.
 2. A miner burns alpha for upload credit, uploads one sealed blob per project with a signed request, then commits one timelocked commitment holding every project's keys.
 3. At the close, the chain decrypts each commitment. The indexer records the reveal.
-4. The coordinator waits until the indexer has recorded the chain up to the round's close. Then, once every commitment has revealed, or once the indexer has recorded `reveal_grace_seconds` of blocks after the close, it fixes main for the round and checks every seal ([formats.md](formats.md#checks-after-reveal)). Both waits are measured at the indexer's last block, so an indexer that is behind makes a round late and never costs a miner a submission. Valid submissions and still-eligible carry-overs go through the screener.
-5. The coordinator publishes the evaluation tasks. Each validator checks every task against the chain's reveal, evaluates it with the harness, and posts a signed report.
-6. Once every validator that reported in one of the last 10 rounds has reported, or after `report_seconds`, the coordinator writes the stake-weighted consensus to the ledger. Each project's merge queue runs the merge check on its best submission rebased onto current main: every gate, the validation tests, every benchmark and the winner check, which runs the interface check and the accessibility spec in three browsers in the sandbox ([harness.md](harness.md#modes)). The first submission that passes merges; one that fails passes the turn to the next. One that fails the winner check also loses a penalty, which the round record states ([scoring.md](scoring.md#winners-and-merging)). A check that cannot run (a `VALIDATOR_*` error) runs once more, and if it cannot run then either, that project merges nothing this round and the submission stays in carry-over.
+4. The coordinator waits until the indexer has recorded the chain up to the round's close. Then, once every commitment has revealed, or once the indexer has recorded `reveal_grace_seconds` of blocks after the close, it fixes main for the round and checks every seal ([formats.md](formats.md#checks-after-reveal)). Both waits are measured at the indexer's last block, so an indexer that is behind makes a round late and never costs a miner a submission. Valid submissions and still-eligible carry-overs go through the screener, several [side by side](#side-by-side).
+5. The coordinator publishes the evaluation tasks. Each validator checks every task against the chain's reveal, evaluates it with the harness, several side by side, and posts a signed report. The projects take turns, so many submissions to one app do not keep the others waiting.
+6. Once every validator that reported in one of the last 10 rounds has reported, or after `report_seconds`, the coordinator writes the stake-weighted consensus to the ledger. Each project's merge queue runs the merge check on its best submission rebased onto current main: every gate, the validation tests, every benchmark and the winner check, which runs the interface check and the accessibility spec in three browsers in the sandbox ([harness.md](harness.md#modes)). The first submission that passes merges; one that fails passes the turn to the next. One that fails the winner check also loses a penalty, which the round record states ([scoring.md](scoring.md#winners-and-merging)). A check that cannot run (a `VALIDATOR_*` error) runs once more, and if it cannot run then either, that project merges nothing this round and the submission stays in carry-over. A project that has merged for `merge_seconds` ([`product/rounds.yaml`](../product/rounds.yaml)) starts no further check: the submissions it has not reached keep their place. A queue that breaks merges nothing and holds up no other project.
 7. The coordinator writes the round record. Validators verify the new records, recompute each miner's score and set weights.
+
+One submission cannot stop a round. What a bundle holds is checked at intake, text from miners is made storable before it is recorded, and a submission whose screen keeps failing on the coordinator's side for 10 minutes, as in an outage of the blob store, goes on to the validators. A ban or a pause also takes a submission out of a round that is still being screened.
 
 Round N+1 collects submissions while round N is evaluated. A round is evaluated only after every earlier round is finalized, so each round's main includes every earlier merge.
 
@@ -51,6 +53,7 @@ uv run openware-coordinator migrate   # migrations only
 | `OPENWARE_MIN_VALIDATOR_STAKE` | Stake a permit holder needs to be expected to report. Default 1000. |
 | `OPENWARE_ROUNDS` | Round settings to use instead of main's `product/rounds.yaml` |
 | `OPENWARE_HARNESS_CACHE`, `OPENWARE_COORDINATOR_WORK` | Harness cache and scratch space |
+| `OPENWARE_PARALLEL` | How many submissions are screened, and how many projects merge, at once ([Side by side](#side-by-side)) |
 | `OPENWARE_BENCHMARKS`, `OPENWARE_BENCH_INPUTS` | `false` turns benchmarks off; a directory of hidden benchmark inputs ([harness.md](harness.md#commands)) |
 | `OPENWARE_EVIDENCE_SCRIPT` | Switches the harness to scripted evidence, for loop tests: validation outcomes come from markers in the trees and no sandbox stage runs ([harness.md](harness.md#scripted-evidence)). Never set in production. |
 | `OPENWARE_MODEL_FAKE` | A file with a scripted reply used in place of the [AI model](#the-ai-model), for tests. Never set in production: every security review would come from the script. |
@@ -73,13 +76,15 @@ Reads are public. Uploads and reports are signed with the sender's hotkey (btaut
 | `POST /v1/uploads?project=&bundle_sha256=&round=` | A sealed blob (signed request) |
 | `GET /v1/credit/{coldkey}` | Burned credit left and the upload price |
 | `GET /v1/blobs/{sha256}` | A stored blob |
-| `GET /v1/spec` | Every project's features and bugs, and which criteria are met and bugs fixed |
+| `GET /v1/spec` | Every project's app name, description, features with their value, and bugs, and which criteria are met and bugs fixed |
+| `GET /v1/spec/{project}` | One project's spec in full: its interface rules, and each feature's criteria, controls and commands. It changes only when main does |
 | `GET /v1/ledger?after=&limit=` | Ledger records in order |
 | `GET /v1/ledger/head` | The newest record's sequence number and hash |
 | `GET /v1/submissions?hotkey=&round=` | Submissions and their status |
 | `GET /v1/scores` | Miner scores and weights replayed from the ledger |
 | `GET /v1/controls` | Paused projects and banned coldkeys |
 | `GET /v1/image`, `GET /v1/images` | The newest owner-signed image release, which validators' updaters run; every release |
+| `GET /v1/admin/session` | Admin: `release_token`, the release service's token the coordinator holds, or null. It signs the owner page in with the admin token alone, so the admin token also opens the release controls |
 | `GET /v1/dashboard` | Admin: merges ranked by risk and impact, the security reviews of round winners, round results, the newest owner merges, and the [AI model](#the-ai-model) without its key |
 | `POST /v1/admin/audit-model` | Admin: `{api, url, model, api_key, settings}` sets the [AI model](#the-ai-model) once it answers one short request. A model that does not answer is answered with 409, and nothing is saved |
 | `POST /v1/admin/audit-model/remove` | Admin: removes the AI model; winners then merge without a security review, and no tool's new build is promoted on schedule |
@@ -109,7 +114,7 @@ A merge that was running when the coordinator stopped is queued again at the nex
 
 ### Security reviews
 
-The AI model reviews changes against [`product/audit-rubric.md`](../product/audit-rubric.md) at two points, so no change reaches users unreviewed. Each review sends the change to the model 3 times. Its severity is the median of each run's highest finding, and its findings are those of a run at that severity. A change longer than 120,000 characters is reviewed in parts, cut between files where they fit: the severity is then the highest of the parts, and a part the model gave no valid reply for fails the review as a whole. Only high and critical findings block anything; medium and low findings are shown on the owner page. The model reads each changed file's diff followed by the whole file after the change, so a change that connects code merged earlier to file content is judged with that code in view. The tool's own tests (`tools/<tool>/tests/` and `*.test.ts` files) are left out, since no user receives them and no shipped code may import them. When no run gives a valid reply, the model reviews a known clean change once: if it answers that one, the change itself kept the review from answering, which is a critical finding; if not, the model is at fault and the review could not run. Code: [`review.py`](../subnet/harness/src/openware_harness/review.py).
+The AI model reviews changes against [`product/audit-rubric.md`](../product/audit-rubric.md) at two points, so no change reaches users unreviewed. Each review sends the change to the model 3 times. Its severity is the median of each run's highest finding, and its findings are those of a run at that severity. A change longer than 120,000 characters is reviewed in parts, cut between files where they fit: the severity is then the highest of the parts, and a part the model gave no valid reply for fails the review as a whole. Only high and critical findings block anything; medium and low findings are shown on the owner page. The model reads each changed file's diff followed by the whole file after the change, so a change that connects code merged earlier to file content is judged with that code in view. The tool's own tests (`tools/<tool>/tests/` and `*.test.ts` files) are named but not shown, since no user receives them and no shipped code may import them. When no run gives a valid reply, the model reviews a known clean change once: if it answers that one, the change itself kept the review from answering, which is a critical finding; if not, the model is at fault and the review could not run. Code: [`review.py`](../subnet/harness/src/openware_harness/review.py).
 
 #### The winner check's review
 
@@ -117,7 +122,9 @@ The last step of the [winner check](validation.md#the-winner-check), run only on
 
 #### The staging review
 
-Before a tool's new build goes from staging to production. Every minute, a thread in the coordinator asks the release service which staging builds wait for a review: each tool whose staging build differs from production's. It reviews what changed in the project's paths between the commit production's build came from and the commit staging's came from, and stores the verdict with the release service: `held` for a high or critical finding, `passed` otherwise. A tool whose own files did not change passes without a model call, and the Openware app, the owner's own program, passes unreviewed. The release service's scheduled promotion takes a tool's new build only once its review passed; a held or waiting tool stays at the build production has, and every other tool is promoted as usual ([platform.md](platform.md#release-flow)). **Promote now** on the owner page sends staging to production as it is. A review that could not reach the model runs again 10 minutes later. Code: [`staging_review.py`](../subnet/coordinator/src/openware_coordinator/staging_review.py).
+Once before each scheduled promotion, so once a day on the default schedule, however often staging changes in between. In the hour before it, a thread in the coordinator takes each tool whose staging build differs from production's, reviews it and stores the verdict with the release service: `held` for a high or critical finding, `passed` otherwise. The promotion then takes the staging release that was reviewed, also when staging has moved on since; later builds wait for the next one.
+
+The model reads only what changed in the project's paths since the tool's last review, or since production without one. A file with a high or critical finding is read again with all its changes since production once anything in the tool changes, so a small edit cannot make an old problem look settled. When nothing changed, the last result stands and the model is not asked. What each review read up to is kept in `staging-reviews.json` in the coordinator's work folder; a lost file is made again from the reviews the release service still shows, or by reading everything since production. A tool whose own files did not change passes without a model call, and the Openware app, the owner's own program, passes unreviewed. The release service's scheduled promotion takes a tool's new build only once its review passed; a held or waiting tool stays at the build production has, and every other tool is promoted as usual ([platform.md](platform.md#release-flow)). **Promote now** on the owner page sends staging to production as it is. A review that could not reach the model runs again 10 minutes later. With the schedule off, nothing is reviewed. Code: [`staging_review.py`](../subnet/coordinator/src/openware_coordinator/staging_review.py).
 
 #### The AI model
 
@@ -160,8 +167,17 @@ Each pass first brings its copy of the ledger up to date and sets weights for ne
 |---|---|
 | `OPENWARE_HARNESS_CACHE` | Base builds and the staged harness source. Default `~/.cache/openware-harness`. |
 | `OPENWARE_VALIDATOR_WORK` | Scratch space for evaluations. Default: `validator-work` in the cache. Set it when several validators share one cache. |
+| `OPENWARE_PARALLEL` | How many submissions are evaluated at once ([Side by side](#side-by-side)) |
 | `OPENWARE_BENCHMARKS`, `OPENWARE_BENCH_INPUTS` | As for the coordinator |
 | `OPENWARE_EVIDENCE_SCRIPT` | As for the coordinator: a test switch. Never set in production. |
+
+### Side by side
+
+The validator evaluates several submissions at once, and the coordinator screens and merges several at once. `OPENWARE_PARALLEL` sets how many. Without it, the number is what the machine has room for: each evaluation may use `limits.cpus` cores and `limits.memory_mb` of memory ([`product/scoring.yaml`](../product/scoring.yaml)), so a server with 16 cores and 64 GB runs four.
+
+Each evaluation has its own work folder (`lane-0`, `lane-1` and so on) and its own processor cores, so benchmarks can run beside other evaluations. When the setting asks for more than the machine has cores for, the evaluations share all of them, and their timings get less exact. When the coordinator and a validator share a server, each counts the whole machine: set a lower number for both.
+
+A validator stops evaluating as soon as the round closes. It learns that from a refused report, or by asking every 30 seconds.
 
 ### Running in a container
 
@@ -215,6 +231,8 @@ uv run miner merge --project pdf-toolkit --reason "Foundation"   # the owner onl
 ## Which test to run
 
 Run the cheapest test that exercises a change. The full loop is for phase sign-off.
+
+The loop tests run on SQLite. Set `OPENWARE_TEST_DATABASE_URL` to a throwaway Postgres server, such as `postgresql+psycopg://postgres:test@127.0.0.1:5432/postgres`, to run them on the database production uses. Each test makes its own database there.
 
 | Change | Test, from `subnet/` | Time |
 |---|---|---|

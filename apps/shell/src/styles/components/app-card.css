@@ -1,15 +1,15 @@
 /*
- * App cards in the catalog: the app's tile, its name and the programs it
- * stands in for, its description, and its badges with a link to its details. The whole card opens
- * the app; AppCard sets --app-hue from the tile's colours, which the arrow takes.
+ * App cards in the catalog: the app's tile beside its name, a button to its details, and its
+ * description. The whole card opens the app; AppCard sets --app-hue
+ * from the tile's colours, which the border takes under the pointer.
  */
 .app-card {
 	position: relative;
-	gap: var(--openware-space-4);
+	gap: var(--openware-space-3);
 	min-block-size: 100%;
-	padding: var(--openware-space-6);
+	padding: var(--openware-space-4);
 	border-color: var(--hairline);
-	border-radius: var(--radius-panel);
+	border-radius: var(--openware-radius-large);
 	background: var(--openware-surface);
 	transition:
 		background-color var(--motion-fast) var(--openware-easing),
@@ -30,42 +30,22 @@
 
 .app-card__head {
 	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-}
-
-.app-card .app-tile {
-	--tile-size: 52px;
-	border-radius: 24%;
-	font-size: 18px;
-	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--tile-letters) 35%, transparent),
-		0 12px 28px -14px color-mix(in srgb, var(--tile-border) 85%, transparent);
-}
-
-.app-card__go {
-	color: var(--openware-text-subtle);
-	transition:
-		color var(--motion-fast) var(--openware-easing),
-		transform var(--motion-fast) var(--openware-easing);
-}
-
-.app-card:hover .app-card__go,
-.app-card:has(.app-card__name a:focus-visible) .app-card__go {
-	color: var(--app-hue);
-	transform: translateX(2px);
+	align-items: center;
+	gap: var(--openware-space-3);
 }
 
 .app-card__text {
 	display: grid;
+	flex: 1;
 	gap: 2px;
+	min-inline-size: 0;
 }
 
 .app-card__name {
 	margin: 0;
-	font-size: 18px;
-	font-weight: 650;
-	letter-spacing: -0.02em;
+	font-size: var(--openware-font-size-lg);
+	font-weight: 600;
+	letter-spacing: -0.01em;
 	line-height: var(--openware-line-height-tight);
 	overflow-wrap: anywhere;
 }
@@ -90,62 +70,19 @@
 	inset: 0;
 }
 
-.app-card__alternatives {
-	margin: 0;
-	color: var(--openware-text-subtle);
-	font-size: var(--openware-font-size-sm);
-}
-
-.app-card__note {
-	display: flex;
-	align-items: center;
-	gap: var(--openware-space-1);
-	margin: 0;
-	color: var(--openware-accent);
-	font-size: var(--openware-font-size-sm);
-	font-weight: var(--openware-font-weight-medium);
-}
-
 .app-card__description {
 	margin: 0;
 	color: var(--openware-text-muted);
 	display: -webkit-box;
 	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 3;
-	line-clamp: 3;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
 	overflow: hidden;
-}
-
-.app-card__footer {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--openware-space-2);
-	margin-block-start: auto;
-	padding-block-start: var(--openware-space-4);
-	border-block-start: 1px solid var(--hairline);
-}
-
-.app-card__badges {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--openware-space-1);
 }
 
 /* Above the link that covers the card. */
 .app-card__details {
 	position: relative;
-	display: inline-flex;
-	align-items: center;
-	min-block-size: var(--openware-control-height-small);
-	padding-inline: var(--openware-space-2);
-	margin-inline-end: calc(-1 * var(--openware-space-2));
-	border-radius: var(--openware-radius-small);
-	font-size: var(--openware-font-size-sm);
-}
-
-.app-card__details:hover {
-	background: var(--openware-surface-hover);
-	text-decoration: none;
+	align-self: start;
+	margin: -4px -4px 0 0;
 }

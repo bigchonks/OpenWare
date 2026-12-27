@@ -61,21 +61,14 @@ export function near(a: string, b: string, limit: number): boolean {
 interface Phrase {
 	topic: string;
 	words: string[];
-	/** The program's display name; absent for a topic's own terms. */
-	software?: string;
 }
 
-const PHRASES: Phrase[] = TOPICS.flatMap((topic) => [
-	...[...topic.terms, ...topic.hints].map((term) => ({ topic: topic.id, words: wordsOf(term) })),
-	...topic.software.flatMap((entry) => {
-		const [name = "", ...others] = entry.split("|");
-		return [name, ...others].map((spelling) => ({
-			topic: topic.id,
-			words: wordsOf(spelling),
-			software: name,
-		}));
-	}),
-]);
+/** The terms of each topic, and every spelling of the well-known programs for it. */
+const PHRASES: Phrase[] = TOPICS.flatMap((topic) =>
+	[...topic.terms, ...topic.hints, ...topic.software.flatMap((entry) => entry.split("|"))].map(
+		(phrase) => ({ topic: topic.id, words: wordsOf(phrase) }),
+	),
+);
 
 /** The topics an app's own text names: a term as a word, its plural, or the start of a longer word. */
 function topicsOf(text: string): Set<string> {
@@ -112,81 +105,39 @@ export function tagsIn(tools: readonly ShellTool[]): Tag[] {
 export const isTagged = (tool: ShellTool, tag: string | undefined): boolean =>
 	tag === undefined || tagsOf(tool).some(({ id }) => id === tag);
 
-interface Reading {
-	/** For each word of the search, the topics it points to. */
-	topics: Set<string>[];
-	/** The programs the search names in full, in the order typed. */
-	software: string[];
-}
-
 /**
- * How a phrase fits the search from the word at `start`: the number of words it takes and whether
- * it was typed in full. The last word of a search may still be being typed, so it also counts as
- * the start of a word, and a phrase may stop short after it.
+ * How many words of the search a phrase takes from the word at `start`; 0 when it does not fit. The
+ * last word of a search may still be being typed, so it also counts as the start of a word, and a
+ * phrase may stop short after it.
  */
-function fitPhrase(
-	words: string[],
-	start: number,
-	phrase: Phrase,
-): { taken: number; inFull: boolean } | undefined {
+function fitPhrase(words: string[], start: number, phrase: Phrase): number {
 	const taken = Math.min(phrase.words.length, words.length - start);
-	let inFull = taken === phrase.words.length;
 	for (let offset = 0; offset < taken; offset += 1) {
 		const typed = words[start + offset] ?? "";
 		const expected = phrase.words[offset] ?? "";
 		if (near(typed, expected, allowance(expected))) continue;
 		const last = start + offset === words.length - 1;
-		if (!last || typed.length < SHORTEST_PREFIX || !expected.startsWith(typed)) return undefined;
-		inFull = false;
+		if (!last || typed.length < SHORTEST_PREFIX || !expected.startsWith(typed)) return 0;
 	}
-	return { taken, inFull };
+	return taken;
 }
 
-/** A program a search names in full: where its name starts and how many words it takes. */
-interface Named {
-	at: number;
-	words: number;
-	software: string;
-}
-
-/** The named programs in the order typed, without those inside a longer name: "Adobe" in "Adobe Acrobat". */
-function programs(named: Named[]): string[] {
-	const within = (inner: Named, outer: Named) =>
-		outer.words > inner.words &&
-		outer.at <= inner.at &&
-		inner.at + inner.words <= outer.at + outer.words;
-	const kept = named.filter((each) => !named.some((other) => within(each, other)));
-	kept.sort((a, b) => a.at - b.at);
-	return [...new Set(kept.map((each) => each.software))];
-}
-
-/** Finds the topic terms and program names in a search. */
-function read(words: string[]): Reading {
+/** For each word of a search, the topics it points to, by a term or a program's name. */
+function topicsNamed(words: string[]): Set<string>[] {
 	const topics = words.map(() => new Set<string>());
-	const named: Named[] = [];
 	for (const phrase of PHRASES) {
 		for (const start of words.keys()) {
-			const fit = fitPhrase(words, start, phrase);
-			if (fit === undefined) continue;
-			for (let offset = 0; offset < fit.taken; offset += 1)
-				topics[start + offset]?.add(phrase.topic);
-			if (fit.inFull && phrase.software !== undefined)
-				named.push({ at: start, words: fit.taken, software: phrase.software });
+			const taken = fitPhrase(words, start, phrase);
+			for (let offset = 0; offset < taken; offset += 1) topics[start + offset]?.add(phrase.topic);
 		}
 	}
-	return { topics, software: programs(named) };
+	return topics;
 }
 
 export interface AppMatch {
 	tool: ShellTool;
 	/** True when the app matched through what it is about, not through its own text. */
 	similar: boolean;
-}
-
-export interface AppSearch {
-	matches: AppMatch[];
-	/** Well-known programs the search named, such as "Audacity". */
-	software: string[];
 }
 
 const NAME = 4;
@@ -222,19 +173,15 @@ function wordScore(word: string, topics: Set<string>, subject: Subject): number 
  * project, as a near miss of one of their words, or as a topic or a well-known program for what
  * the app is about. "audacity" finds the audio apps.
  */
-export function searchApps(tools: readonly ShellTool[], query: string): AppSearch {
+export function searchApps(tools: readonly ShellTool[], query: string): AppMatch[] {
 	const typed = wordsOf(query);
 	const meaningful = typed.filter((word) => !FILLER.has(word));
 	const words = meaningful.length > 0 ? meaningful : typed;
-	if (words.length === 0) {
-		return { matches: tools.map((tool) => ({ tool, similar: false })), software: [] };
-	}
-	const reading = read(words);
+	if (words.length === 0) return tools.map((tool) => ({ tool, similar: false }));
+	const topics = topicsNamed(words);
 	const scored = tools.flatMap((tool, order) => {
 		const subject = subjectOf(tool);
-		const scores = words.map((word, index) =>
-			wordScore(word, reading.topics[index] ?? new Set(), subject),
-		);
+		const scores = words.map((word, index) => wordScore(word, topics[index] ?? new Set(), subject));
 		if (scores.includes(0)) return [];
 		const score = scores.reduce((sum, each) => sum + each, 0);
 		return [{ tool, similar: scores.includes(TOPIC), score, order }];
@@ -242,30 +189,5 @@ export function searchApps(tools: readonly ShellTool[], query: string): AppSearc
 	scored.sort(
 		(a, b) => Number(a.similar) - Number(b.similar) || b.score - a.score || a.order - b.order,
 	);
-	return {
-		matches: scored.map(({ tool, similar }) => ({ tool, similar })),
-		software: reading.software,
-	};
-}
-
-/** A list in words: "Audacity", "Audacity and Reaper", "Audacity, Reaper and Cubase". */
-export function inWords(names: readonly string[]): string {
-	if (names.length < 2) return names.join("");
-	return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/** Why a similar app is in the results: the programs the search named, else the search itself. */
-export function similarityNote(search: AppSearch, query: string): string {
-	return search.software.length > 0
-		? `Similar to ${inWords(search.software.slice(0, 2))}`
-		: `Related to “${query.trim()}”`;
-}
-
-/** Well-known programs an app does the work of, such as "Audacity", for its card. */
-export function knownAlternatives(tool: ShellTool, limit: number): string[] {
-	const { topics } = subjectOf(tool);
-	return TOPICS.filter((topic) => topics.has(topic.id))
-		.flatMap((topic) => topic.software.map((name) => name.split("|")[0] ?? ""))
-		.filter((name) => name !== "")
-		.slice(0, limit);
+	return scored.map(({ tool, similar }) => ({ tool, similar }));
 }

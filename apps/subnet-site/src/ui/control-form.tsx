@@ -23,7 +23,6 @@ interface ControlFormProps {
 	active: string[];
 	/** The targets to choose from; null when the target is typed. */
 	options: string[] | null;
-	canEdit: boolean;
 	onDone: () => void;
 }
 
@@ -63,44 +62,37 @@ export function ControlForm(props: ControlFormProps) {
 		<section class="card" aria-labelledby={`${id()}-heading`}>
 			<h3 id={`${id()}-heading`}>{props.kind.title}</h3>
 			<ActiveList label={props.kind.activeLabel} items={props.active} />
-			<Show when={props.canEdit}>
-				<ConfirmForm
-					id={id()}
-					reviewLabel="Review change"
-					confirmLabel={`${verb()} ${props.kind.noun}`}
-					summary={() => `${verb()} ${props.kind.noun} ${target().trim()}.`}
-					run={run}
-					onDone={props.onDone}
-					connection={settings.coordinator}
-					validate={() => targetProblem(target().trim(), props.options, props.kind.noun)}
-				>
-					<TargetField
-						label={props.kind.targetLabel}
-						name={`${id()}-target`}
-						noun={props.kind.noun}
-						value={target()}
-						options={props.options}
-						typedHint={props.kind.typedHint}
-						onChange={setTarget}
-					/>
-					<fieldset class="choice">
-						<legend>Action</legend>
-						<label>
-							<input type="radio" name={`${id()}-on`} checked={on()} onChange={() => setOn(true)} />
-							{props.kind.onLabel}
-						</label>
-						<label>
-							<input
-								type="radio"
-								name={`${id()}-on`}
-								checked={!on()}
-								onChange={() => setOn(false)}
-							/>
-							{props.kind.offLabel}
-						</label>
-					</fieldset>
-				</ConfirmForm>
-			</Show>
+			<ConfirmForm
+				id={id()}
+				reviewLabel="Review change"
+				confirmLabel={`${verb()} ${props.kind.noun}`}
+				summary={() => `${verb()} ${props.kind.noun} ${target().trim()}.`}
+				run={run}
+				onDone={props.onDone}
+				connection={settings.coordinator}
+				validate={() => targetProblem(target().trim(), props.options, props.kind.noun)}
+			>
+				<TargetField
+					label={props.kind.targetLabel}
+					name={`${id()}-target`}
+					noun={props.kind.noun}
+					value={target()}
+					options={props.options}
+					typedHint={props.kind.typedHint}
+					onChange={setTarget}
+				/>
+				<fieldset class="choice">
+					<legend>Action</legend>
+					<label>
+						<input type="radio" name={`${id()}-on`} checked={on()} onChange={() => setOn(true)} />
+						{props.kind.onLabel}
+					</label>
+					<label>
+						<input type="radio" name={`${id()}-on`} checked={!on()} onChange={() => setOn(false)} />
+						{props.kind.offLabel}
+					</label>
+				</fieldset>
+			</ConfirmForm>
 		</section>
 	);
 }

@@ -1,17 +1,10 @@
 import { createMemo, Show } from "solid-js";
 import { getRound, type LedgerRecord, type RoundDetail } from "../api.ts";
-import {
-	formatDuration,
-	formatNumber,
-	formatUtc,
-	numeric,
-	shortCommit,
-	shortId,
-	text,
-} from "../format.ts";
+import { formatDuration, formatNumber, formatUtc, numeric, shortCommit, text } from "../format.ts";
 import { createPolled } from "../polled.ts";
 import { href } from "../router.ts";
 import { settings } from "../settings.ts";
+import { Hotkey } from "../ui/hotkey.tsx";
 import { Keyed } from "../ui/keyed.tsx";
 import { LedgerTable } from "../ui/ledger-table.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
@@ -47,7 +40,7 @@ function Results(props: { round: RoundDetail }) {
 										<tr>
 											<td>{text(record().body.project)}</td>
 											<td>
-												<code>{shortId(record().body.hotkey)}</code>
+												<Hotkey hotkey={text(record().body.hotkey)} />
 											</td>
 											<td>{text(record().body.status)}</td>
 											<td>{formatNumber(numeric(record().body.value), 2)}</td>
@@ -70,7 +63,7 @@ function Results(props: { round: RoundDetail }) {
 								<li>
 									{text(record().body.project)}: submission{" "}
 									<code>{text(record().body.submission_id)}</code> by{" "}
-									<code>{shortId(record().body.hotkey)}</code>, commit{" "}
+									<Hotkey hotkey={text(record().body.hotkey)} />, commit{" "}
 									<code>{shortCommit(text(record().body.commit))}</code>
 								</li>
 							)}
@@ -92,11 +85,10 @@ export function RoundPage(props: { number: number }) {
 	);
 	return (
 		<>
-			<h1>Round {props.number}</h1>
-			<p>
+			<div class="intro">
 				<a href={href("rounds")}>All rounds</a>
-			</p>
-			<Updated polled={round} />
+				<h1>Round {props.number}</h1>
+			</div>
 			<Loaded polled={round}>
 				{(loaded) => (
 					<>
@@ -135,6 +127,7 @@ export function RoundPage(props: { number: number }) {
 					</>
 				)}
 			</Loaded>
+			<Updated polled={round} />
 		</>
 	);
 }

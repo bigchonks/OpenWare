@@ -1,101 +1,48 @@
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { getSpec, type SpecProject } from "../api.ts";
-import { formatPercent, shortCommit } from "../format.ts";
+import { formatCount, formatShare, shortCommit } from "../format.ts";
+import { appName } from "../names.ts";
 import { createPolled } from "../polled.ts";
+import { appProgress } from "../progress.ts";
+import { appHref } from "../router.ts";
 import { settings } from "../settings.ts";
+import { AppTile } from "../ui/app-tile.tsx";
+import { Board } from "../ui/board.tsx";
 import { Keyed } from "../ui/keyed.tsx";
-import { Loaded, Section, Updated } from "../ui/loaded.tsx";
+import { Loaded, Updated } from "../ui/loaded.tsx";
 
-function TaskState(props: { done: boolean; doneLabel: string }) {
+function AppRow(props: { id: string; project: SpecProject }) {
+	const progress = createMemo(() => appProgress(props.project));
+	const name = () => appName(props.id, props.project);
 	return (
-		<span class={`badge badge--task-${props.done ? "done" : "open"}`}>
-			{props.done ? props.doneLabel : "open"}
-		</span>
-	);
-}
-
-function ProjectSpec(props: { id: string; project: SpecProject }) {
-	return (
-		<Section id={`project-${props.id}`} title={props.id}>
-			<p>
-				Emission share {formatPercent(props.project.emission_share)}.
-				{props.project.paused ? " Merges are paused." : ""}
-			</p>
-			<div class="table-scroll">
-				<table>
-					<caption>Features, by priority group (1 is the most important)</caption>
-					<thead>
-						<tr>
-							<th scope="col">Priority</th>
-							<th scope="col">Feature</th>
-							<th scope="col">Criteria</th>
-						</tr>
-					</thead>
-					<tbody>
-						<Keyed each={props.project.features} key={(feature) => feature.id}>
-							{(feature) => (
-								<tr>
-									<td>{feature().priority}</td>
-									<th scope="row">
-										<code>{feature().id}</code>
-										<div>{feature().summary}</div>
-										<Show when={feature().depends_on.length > 0}>
-											<div>Depends on {feature().depends_on.join(", ")}</div>
-										</Show>
-									</th>
-									<td>
-										<ul class="plain-list">
-											<Keyed each={feature().criteria} key={(criterion) => criterion.id}>
-												{(criterion) => (
-													<li>
-														<code>{criterion().id}</code>{" "}
-														<TaskState done={criterion().met} doneLabel="met" />
-													</li>
-												)}
-											</Keyed>
-										</ul>
-									</td>
-								</tr>
-							)}
-						</Keyed>
-					</tbody>
-				</table>
+		<li class="app-row">
+			<AppTile id={props.id} name={name()} size="large" />
+			<div class="app-row__about">
+				<h2>
+					<a href={appHref(props.id)}>{name()}</a>
+				</h2>
+				<p>{props.project.description}</p>
 			</div>
-			<Show when={props.project.bugs.length > 0} fallback={<p>No bugs listed.</p>}>
-				<div class="table-scroll">
-					<table>
-						<caption>Bugs</caption>
-						<thead>
-							<tr>
-								<th scope="col">Bug</th>
-								<th scope="col">Feature</th>
-								<th scope="col">Severity</th>
-								<th scope="col">State</th>
-							</tr>
-						</thead>
-						<tbody>
-							<Keyed each={props.project.bugs} key={(bug) => bug.id}>
-								{(bug) => (
-									<tr>
-										<th scope="row">
-											<code>{bug().id}</code>
-											<div>{bug().summary}</div>
-										</th>
-										<td>
-											<code>{bug().feature}</code>
-										</td>
-										<td>{bug().severity}</td>
-										<td>
-											<TaskState done={bug().fixed} doneLabel="fixed" />
-										</td>
-									</tr>
-								)}
-							</Keyed>
-						</tbody>
-					</table>
-				</div>
-			</Show>
-		</Section>
+			<p class="percent">
+				{progress().percent}%<span class="percent__label"> complete</span>
+			</p>
+			<Board app={props.id} features={progress().features} />
+			<ul class="app-row__facts">
+				<li>
+					{progress().complete} of {formatCount(progress().features.length, "feature")} complete
+				</li>
+				<li>
+					{progress().met} of {formatCount(progress().total, "criterion", "criteria")} met
+				</li>
+				<Show when={progress().openBugs > 0}>
+					<li>{formatCount(progress().openBugs, "open bug")}</li>
+				</Show>
+				<li>{formatShare(props.project.emission_share)}</li>
+				<Show when={props.project.paused}>
+					<li>Merges are paused</li>
+				</Show>
+			</ul>
+		</li>
 	);
 }
 
@@ -103,24 +50,28 @@ export function SpecPage() {
 	const spec = createPolled(settings.coordinator, getSpec);
 	return (
 		<>
-			<h1>Spec state</h1>
-			<p>
-				Open criteria and bugs are the tasks miners work on. A criterion is met, and a bug fixed,
-				once a merged submission verifies it.
-			</p>
-			<Updated polled={spec} />
+			<div class="intro">
+				<h1>Spec</h1>
+				<p>
+					What each app has to do, and how much of it is built. Every square is a feature: filled as
+					merged work meets its criteria, tinted when it is ready to build.
+				</p>
+			</div>
 			<Loaded polled={spec}>
 				{(loaded) => (
 					<>
-						<p>
+						<ul class="app-list">
+							<Keyed each={Object.entries(loaded().projects)} key={([id]) => id}>
+								{(entry) => <AppRow id={entry()[0]} project={entry()[1]} />}
+							</Keyed>
+						</ul>
+						<p class="hint">
 							As of main <code>{shortCommit(loaded().main_commit)}</code>.
 						</p>
-						<Keyed each={Object.entries(loaded().projects)} key={([id]) => id}>
-							{(entry) => <ProjectSpec id={entry()[0]} project={entry()[1]} />}
-						</Keyed>
 					</>
 				)}
 			</Loaded>
+			<Updated polled={spec} />
 		</>
 	);
 }

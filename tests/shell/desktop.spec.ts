@@ -77,7 +77,6 @@ test("a desktop app's card leads to its downloads, not to a workspace", async ({
 	await visitFrom(page, "Win32", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
 	await page.goto("/apps?q=desk");
 	const card = page.getByRole("article").filter({ hasText: "Desk editor" });
-	await expect(card.getByText("Desktop app")).toBeVisible();
 	await card.getByRole("link", { name: "Desk editor", exact: true }).click();
 	await expect(page).toHaveURL(/\/apps\/desk-editor$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Desk editor" })).toBeVisible();

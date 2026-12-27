@@ -86,6 +86,19 @@ def labels(call: list[str]) -> list[str]:
     return [call[index + 1] for index, arg in enumerate(call) if arg == "--label"]
 
 
+def test_a_container_runs_on_the_cores_set_aside_for_it(docker: Docker) -> None:
+    Container("image", Limits(512, 64, 2, 128, "4,5")).start()
+    box()
+    pinned, free = (call for call in docker.calls if call[0] == "run")
+    assert pinned[pinned.index("--cpuset-cpus") + 1] == "4,5" and "--cpuset-cpus" not in free
+
+
+def test_docker_keeps_nothing_of_what_a_container_prints(docker: Docker) -> None:
+    box()
+    [started] = (call for call in docker.calls if call[0] == "run")
+    assert started[started.index("--log-driver") + 1] == "none"
+
+
 def test_only_the_end_of_each_stream_is_kept() -> None:
     data = b"x" * (3 * TAIL_BYTES) + b"the end"
     tail = sandbox._Tail(io.BytesIO(data))

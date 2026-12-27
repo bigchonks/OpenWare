@@ -159,7 +159,7 @@ class Session:
 
 def benchmarks(run: Evaluation, session: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     @contextmanager
-    def bench_session(*_: object, owner: str) -> Iterator[Session]:
+    def bench_session(*_: object, owner: str, **__: object) -> Iterator[Session]:
         assert owner == owner_of(run.config.work)
         yield session
 
@@ -225,7 +225,9 @@ def test_an_evaluation_that_cannot_read_a_bare_repository_still_reports_why(
     assert report["submission"]["main_commit"] == "0000000"
 
 
-def test_only_a_run_of_mains_validation_tests_that_reached_its_end_is_kept(tmp_path: Path) -> None:
+def test_only_a_run_of_mains_validation_tests_that_reached_its_end_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     directory = tmp_path / ("c" * 40)
     directory.mkdir()
     cache = directory / "validation-pdf-toolkit.json"
@@ -234,12 +236,16 @@ def test_only_a_run_of_mains_validation_tests_that_reached_its_end_is_kept(tmp_p
     def outcomes(image: str = "image", files: list[str] = FILES) -> dict[Any, str]:
         return validation.base_outcomes(
             directory, "pdf-toolkit", image, files, 1200, lambda: answers.pop(0)
-        )
+        ).outcomes
 
     answers.append(CodeResult({}, {}, ran=False, timed_out=True))
     with pytest.raises(HarnessError, match="ran over 1200 seconds") as error:
         outcomes()
     assert error.value.code is ErrorCode.VALIDATOR_BASE_BROKEN and not cache.exists()
+    with pytest.raises(HarnessError, match="ran over 1200 seconds") as error:
+        outcomes()
+    assert error.value.code is ErrorCode.VALIDATOR_BASE_BROKEN and not answers, "not run again"
+    monkeypatch.setattr(validation, "BROKEN_SECONDS", 0)
 
     answers.append(CodeResult({}, {}, ran=False, log="Killed"))
     with pytest.raises(HarnessError, match="left no report") as error:
@@ -262,9 +268,10 @@ def test_only_a_run_of_mains_validation_tests_that_reached_its_end_is_kept(tmp_p
     assert outcomes(files=[]) == {}, "a project without validation tests has nothing to run"
 
 
-def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(
+def built_steps(
     run: Evaluation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+) -> dict[str, Step]:
+    """The steps a screen or a winner check of `run` builds its candidate with, by name."""
     built: list[list[Step]] = []
 
     def build_candidate_tree(_tree: object, _image: str, _limits: object, steps: list[Step],
@@ -275,10 +282,46 @@ def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(
     monkeypatch.setattr(pipeline, "ensure_image", lambda _root: "image")
     monkeypatch.setattr(pipeline, "ensure_built", lambda *_: None)
     monkeypatch.setattr(pipeline, "build_candidate_tree", build_candidate_tree)
-    run.config = replace(run.config, screen_only=True)
+    monkeypatch.setattr(pipeline, "check_ratchet", lambda *_: None)
+    monkeypatch.setattr(pipeline, "tool_metrics", lambda *_: {})
+    monkeypatch.setattr(BaseWorkspace, "metrics", lambda _self: {})
+    monkeypatch.setattr(pipeline, "_validation", lambda _run: None)
+    monkeypatch.setattr(pipeline, "_speed", lambda _run: None)
+    monkeypatch.setattr(pipeline, "_benchmarks", lambda _run: None)
     pipeline._sandbox_gates(run)
-    commands = next(step.commands for step in built[0] if step.name == "build")
-    assert commands == (("pnpm", "--filter", "@tools/pdf-toolkit", "build"),)
+    return {step.name: step for step in built[0]}
+
+
+def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(
+    run: Evaluation, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run.config = replace(run.config, screen_only=True)
+    build = built_steps(run, tmp_path, monkeypatch)["build"]
+    assert build.commands == (("pnpm", "--filter", "@tools/pdf-toolkit", "build"),)
+
+
+@pytest.mark.parametrize(
+    ("options", "runs"),
+    [
+        ({"screen_only": True}, True),
+        ({"unit_tests": True}, True),
+        ({}, False),
+        ({"merge_check": True}, False),
+    ],
+)
+def test_only_the_screen_and_a_miners_check_run_the_submissions_own_unit_tests(
+    run: Evaluation,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    options: dict[str, bool],
+    runs: bool,
+) -> None:
+    run.config = replace(run.config, **options)
+    steps = built_steps(run, tmp_path, monkeypatch)
+    assert ("unit-tests" in steps) is runs
+    assert {"lint", "security", "typecheck", "build", "unused-code"} <= set(steps)
+    assert run.budget is not None and run.scoring is not None
+    assert run.budget.seconds == run.scoring.limits.submission_seconds
 
 
 def test_only_the_winner_checks_rerun_gives_the_validation_tests_a_seed(
@@ -378,3 +421,52 @@ def test_a_winner_that_a_damaged_file_stops_fails_the_winner_check_unless_main_d
     kept_damaged(run.config.cache, run.need()[4].commit, "pdf-toolkit").unlink()
     pipeline._winner_check(run)
     assert made == ["winner", "main"] and run.report["winner_check"]["status"] == "passed"
+
+
+SPEEDS = {
+    "slow": {KEY: {"save": (1, 800.0, 800.0)}},
+    "quick": {KEY: {"save": (1, 200.0, 200.0)}},
+}
+
+
+def speed_checked(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch, before: str, after: str, count: int
+) -> list[Any]:
+    """The speed gate on a change whose save goes from `before` to `after`, confirmed by `count`
+    runs on each side. Gives the tests that were run again."""
+    asked: list[Any] = []
+
+    def again(*args: Any) -> Any:
+        asked.append(args[5])
+        took = [SPEEDS[side][KEY]["save"][1] for side in (before, after)]
+        return tuple([{"save": ms + n} for n in range(count)] for ms in took)
+
+    monkeypatch.setattr(pipeline, "measure_again", again)
+    monkeypatch.setattr(pipeline, "copy_tree", lambda _base, target, _without: target)
+    monkeypatch.setattr(pipeline, "_built_candidate", lambda _run, name: Path(name))
+    run.base_code = CodeResult({KEY: "passed"}, {}, speeds=SPEEDS[before])
+    run.code = CodeResult({KEY: "passed"}, {}, speeds=SPEEDS[after])
+    pipeline._speed(run)
+    return asked
+
+
+def test_a_command_that_looks_faster_is_measured_again_before_it_counts(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert speed_checked(run, monkeypatch, "slow", "quick", 8) == [[KEY]]
+    assert [(c.command, c.faster) for c in run.speed] == [("save", True)]
+    [row] = pipeline._speed_rows(run)
+    assert (row["benchmark"], row["significant"]) == ("save", True) and row["ratio"] > 3
+    assert speed_checked(run, monkeypatch, "slow", "quick", 5) == [[KEY]]
+    assert run.speed == [], "too few runs confirm nothing"
+    assert speed_checked(run, monkeypatch, "slow", "slow", 8) == [], "nothing to confirm"
+
+
+def test_a_command_that_got_much_slower_is_reported_and_fails_nothing(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert speed_checked(run, monkeypatch, "quick", "slow", 8) == [[KEY]]
+    [row] = pipeline._speed_rows(run)
+    assert row["benchmark"] == "save" and row["significant"] and row["ratio"] < 0.5
+    assert run.scoring is not None and run.spec is not None
+    assert pipeline.speedup_values(run.speed, run.spec, run.scoring) == []

@@ -2,6 +2,8 @@ import json
 import re
 from typing import Any
 
+from openware_shared.text import clean
+
 PASSING = {"expected", "skipped"}
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -78,7 +80,7 @@ def test_errors(report_text: str | None) -> dict[TestKey, str]:
                     continue
                 errors = [e for r in test.get("results", []) for e in r.get("errors", [])]
                 message = (errors[0].get("message", "") if errors else "did not pass").strip()
-                message = ANSI.sub("", message)
+                message = clean(ANSI.sub("", message))
                 key = (
                     str(spec.get("file", "")),
                     str(spec.get("title", "")),

@@ -3,7 +3,8 @@ the development sim."""
 
 from pathlib import Path
 
-from openware_harness.git import run_git
+from openware_harness.git import changed_files, run_git
+from openware_harness.patch import SAFE_PATH
 
 MINER_PATHS = "tools/"
 
@@ -16,19 +17,18 @@ def branch_commit(repo: Path, branch: str = "main") -> str:
     return run_git(repo, "rev-parse", f"refs/heads/{branch}").strip()
 
 
-def changed_files(repo: Path, start: str, end: str) -> list[str]:
-    output = run_git(repo, "diff", "--name-only", "--no-renames", start, end)
-    return [line for line in output.splitlines() if line]
-
-
 def push_merge(
     candidate: Path, bare: Path, head: str, message: str, author: str, branch: str = "main"
 ) -> str:
     """Rewrites the candidate commit's message and author, then fast-forwards `branch` to it.
 
-    Refuses any change outside tools/, independently of the scope gate.
+    Refuses any change outside tools/ and any unsafe file name, independently of the gates.
     """
-    outside = [p for p in changed_files(candidate, head, "HEAD") if not p.startswith(MINER_PATHS)]
+    changed = changed_files(candidate, head, "HEAD")
+    unsafe = [path for path in changed if not SAFE_PATH.fullmatch(path)]
+    if unsafe:
+        raise MergeRefusedError(f"Unsafe file names: {', '.join(map(repr, unsafe[:5]))}")
+    outside = [path for path in changed if not path.startswith(MINER_PATHS)]
     if outside:
         raise MergeRefusedError(f"Changes outside {MINER_PATHS}: {', '.join(outside[:5])}")
     if branch_commit(bare, branch) != head:

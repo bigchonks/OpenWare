@@ -63,6 +63,28 @@ def _row(spec_id: str | None, base: str, candidate: str) -> dict[str, Any]:
     }
 
 
+def test_summary_names_a_much_slower_command_without_a_cost() -> None:
+    row = {
+        "metric": "cpu ms",
+        "significant": True,
+        "base_median": 916.3,
+        "candidate_median": 2171.8,
+    }
+    report = {
+        "gates": [],
+        "benchmarks": [
+            row | {"benchmark": "save", "ratio": 0.4219},
+            row | {"benchmark": "open", "ratio": 0.9},
+        ],
+        "status": "scored",
+        "value": 100,
+        "submission_score": 0.8333,
+    }
+    text = summarise(report)
+    assert "save: 2.4x slower, 916 ms on main and 2172 ms now (costs nothing)" in text
+    assert "open" not in text
+
+
 def test_summary_says_what_the_validation_tests_found() -> None:
     incomplete = {
         "id": "pdf.split",

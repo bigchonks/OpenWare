@@ -158,13 +158,6 @@ export const SettingsIcon = icon(() => (
 
 export const MoreIcon = icon(() => <path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.25" />);
 
-export const SparkIcon = icon(() => (
-	<>
-		<path d="M8.5 3.25c.45 3.3 1.7 4.55 5 5-3.3.45-4.55 1.7-5 5-.45-3.3-1.7-4.55-5-5 3.3-.45 4.55-1.7 5-5z" />
-		<path d="M14.75 12.25c.2 1.45.8 2.05 2.25 2.25-1.45.2-2.05.8-2.25 2.25-.2-1.45-.8-2.05-2.25-2.25 1.45-.2 2.05-.8 2.25-2.25z" />
-	</>
-));
-
 export const LanguageIcon = icon(() => (
 	<>
 		<circle cx="10" cy="10" r="6.75" />

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -45,3 +46,17 @@ def test_the_owner_sets_checks_and_removes_the_ai_model(tmp_path: Path) -> None:
     removed = loop.http.post("/v1/admin/audit-model/remove", headers=ADMIN)
     assert removed.status_code == 200 and not shown()["configured"]
     assert not load(loop.coordinator.settings).configured
+
+
+@pytest.mark.loop
+def test_the_admin_token_alone_signs_the_owner_in(tmp_path: Path) -> None:
+    loop = Loop(tmp_path, ["Alice"])
+    assert loop.http.get("/v1/admin/session").status_code == 401
+    without = loop.http.get("/v1/admin/session", headers=ADMIN)
+    assert without.json() == {"release_token": None}
+    assert without.headers["cache-control"] == "no-store"
+
+    settings = loop.coordinator.settings
+    loop.coordinator.settings = replace(settings, release_token="release")
+    signed_in = loop.http.get("/v1/admin/session", headers=ADMIN)
+    assert signed_in.json() == {"release_token": "release"}

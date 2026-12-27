@@ -1,0 +1,105 @@
+/* The owner page: signing in, its sections and what needs attention. */
+
+.sign-in {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-3);
+	inline-size: 100%;
+	max-inline-size: 24rem;
+	margin: var(--openware-space-12) auto;
+	padding: var(--openware-space-6);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+}
+
+.owner-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.owner-header h1 {
+	margin: 0;
+}
+
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-1) var(--openware-space-5);
+	border-block-end: 1px solid var(--openware-border);
+}
+
+.tabs a {
+	margin-block-end: -1px;
+	padding-block: var(--openware-space-2);
+	border-block-end: 2px solid transparent;
+	color: var(--openware-text-muted);
+	font-weight: var(--openware-font-weight-medium);
+	text-decoration: none;
+}
+
+.tabs a:hover {
+	color: var(--openware-text);
+}
+
+.tabs a[aria-current="page"] {
+	border-color: var(--openware-accent);
+	color: var(--openware-text);
+}
+
+.tabs__count {
+	padding: 0 var(--openware-space-2);
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-danger-fill);
+	color: var(--openware-danger-fill-text);
+	font-size: var(--openware-font-size-sm);
+}
+
+.attention-dot {
+	inline-size: 10px;
+	block-size: 10px;
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-border-strong);
+}
+
+.attention-dot--urgent {
+	background: var(--openware-danger);
+}
+
+.glance {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+	gap: var(--openware-space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.glance h3,
+.glance p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.glance h3 a {
+	color: var(--openware-text-muted);
+	font-weight: var(--openware-font-weight-medium);
+	text-decoration: none;
+}
+
+.glance h3 a:hover {
+	text-decoration: underline;
+}
+
+.card h3 {
+	font-size: var(--openware-font-size-lg);
+}
+
+.model-form > summary {
+	font-weight: var(--openware-font-weight-medium);
+	cursor: pointer;
+}
+
+.model-form > .confirm-form {
+	margin-block-start: var(--openware-space-4);
+}

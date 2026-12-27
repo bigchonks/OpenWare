@@ -40,6 +40,21 @@ class QualitySettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CommandSpeed:
+    """How the speed of a tool's commands is compared with main's (docs/harness.md#speed)."""
+
+    min_ms: float = 100
+    """The processor time a command's longest run must reach to be compared."""
+    min_speedup: float = 1.25
+    report_slowdown: float = 2.0
+    """A command this much slower is named in the report. It costs the submission nothing."""
+    runs: int = 8
+    """How often main and the candidate each run again to confirm a difference."""
+    max_seconds: int = 300
+    """The most time those runs may take together. Without enough of them nothing is confirmed."""
+
+
+@dataclass(frozen=True, slots=True)
 class PerfSettings:
     min_speedup: float
     max_p_value: float
@@ -47,6 +62,7 @@ class PerfSettings:
     measured_runs: int
     regression_tolerance: float
     inputs_per_benchmark: int
+    commands: CommandSpeed = CommandSpeed()
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +77,10 @@ class Limits:
     cpus: float
     pids: int
     step_seconds: dict[str, int]
+    submission_seconds: int = 1200
+    """The most time all steps on one submission may take together."""
+    cores: str = ""
+    """The machine's cores to run on, set by the program and never by the file. Empty for any."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,7 +113,9 @@ def parse_scoring(data: Any) -> Scoring:
             weights=dict(data["quality"]["weights"]),
             complexity_limit=float(data["quality"].get("complexity_limit", 8)),
         ),
-        perf=PerfSettings(**data["perf"]),
+        perf=PerfSettings(
+            **data["perf"] | {"commands": CommandSpeed(**data["perf"].get("commands", {}))}
+        ),
         ratchet=RatchetSettings(gated=tuple(data["ratchet"]["gated"])),
         # A commit from before the line limit was removed still names it.
         limits=Limits(
@@ -102,6 +124,7 @@ def parse_scoring(data: Any) -> Scoring:
             cpus=data["limits"]["cpus"],
             pids=data["limits"]["pids"],
             step_seconds=data["limits"]["step_seconds"],
+            submission_seconds=data["limits"].get("submission_seconds", 1200),
         ),
         winner_check=WinnerCheckSettings(dict(data["winner_check"]["penalty"]))
         if "winner_check" in data

@@ -49,7 +49,7 @@ export function describeFailure(error: unknown, connection: Connection): string 
 	if (error.status === TIMED_OUT)
 		return `The ${connection.service} at ${connection.baseUrl} did not answer in time.`;
 	if (error.status === 401)
-		return `The ${connection.service} rejected the token (401). Check the token.`;
+		return `The ${connection.service} no longer accepts the owner key. Sign out, then sign in again.`;
 	return error.message;
 }
 

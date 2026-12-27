@@ -84,14 +84,6 @@
 	text-wrap: balance;
 }
 
-.composer-credits {
-	display: block;
-	inline-size: fit-content;
-	margin: 0 auto 2px;
-	color: var(--openware-text-muted);
-	font-weight: var(--openware-font-weight-medium);
-}
-
 .assistant-file {
 	display: inline-flex;
 	align-items: center;

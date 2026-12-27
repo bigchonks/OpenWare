@@ -234,6 +234,39 @@ describe("security reviews in a scheduled promotion", () => {
 		expect(await store.held()).toEqual(["alpha"]);
 	});
 
+	it("takes the release that was reviewed when staging has moved on since", async () => {
+		const reviewed = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1", beta: "v1" });
+		await stageTools("2026-11-05T08:20:00Z", { alpha: "v2", beta: "v1" });
+		await stageTools("2026-11-05T08:40:00Z", { alpha: "v3", beta: "v2" });
+		await review("alpha", "v1", "passed");
+		await review("beta", "v1", "held");
+
+		const outcome = await promote(store, nine(5), true);
+		expect(outcome).toMatchObject({ promoted: true, held: ["beta"] });
+		expect(outcome.release?.from).toBe(reviewed.id);
+		expect(await productionBuilds()).toEqual({ alpha: await buildOf("alpha", "v1") });
+		expect(await store.lastPromoted()).toBe(reviewed.id);
+
+		await review("alpha", "v3", "passed");
+		await review("beta", "v2", "passed");
+		expect(await scheduledPromotion(store, nine(6))).toBe(true);
+		expect(await productionBuilds()).toEqual({
+			alpha: await buildOf("alpha", "v3"),
+			beta: await buildOf("beta", "v2"),
+		});
+	});
+
+	it("never goes back to a release from before the last promotion", async () => {
+		const first = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1" });
+		await review("alpha", "v1", "passed");
+		await stageTools("2026-11-05T08:20:00Z", { alpha: "v2" });
+		await promote(store, new Date("2026-11-05T08:30:00Z"), false);
+		await stageTools("2026-11-05T08:40:00Z", { alpha: "v3" });
+		expect(await scheduledPromotion(store, nine(5))).toBe(false);
+		expect((await store.current("production"))?.from).not.toBe(first.id);
+		expect(await store.held()).toEqual(["alpha"]);
+	});
+
 	it("leaves the owner's promotion as it was: staging as it is, and nothing held", async () => {
 		const staging = await stageTools("2026-11-05T08:00:00Z", { alpha: "v1", beta: "v1" });
 		await review("alpha", "v1", "passed");

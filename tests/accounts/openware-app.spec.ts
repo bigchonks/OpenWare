@@ -159,7 +159,12 @@ test.describe("the Openware app", () => {
 			expect(await desktop.url()).toBe(`${SHELL_ORIGIN}/`);
 			await desktop.click("Sign in");
 			await approve(page, desktop, String(baseURL));
-			await shows("500 of 500 credits left");
+			await expect
+				.poll(
+					() => desktop?.run("return document.querySelector('.rail__account button')?.title ?? ''"),
+					{ timeout: SLOW },
+				)
+				.toContain("500 of 500 credits left");
 
 			await ask(desktop, "I need a document with a paragraph about snakes");
 			await shows("Install Notes?");

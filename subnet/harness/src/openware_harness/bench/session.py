@@ -4,6 +4,7 @@ from pathlib import Path
 
 from openware_harness.bench.runner import BenchSession
 from openware_harness.gates.build import sandbox_limits
+from openware_harness.sandbox.budget import TimeBudget
 from openware_harness.sandbox.docker import Container, Mount
 from openware_harness.sandbox.trees import Tree
 from openware_shared.errors import ErrorCode, HarnessError
@@ -25,6 +26,7 @@ def bench_session(
     inputs: list[Mount],
     harness: Path,
     owner: str = "",
+    budget: TimeBudget | None = None,
 ) -> Iterator[BenchSession]:
     """Both builds served side by side: base on ports 4173/4174, the candidate on 5173/5174.
     `harness` holds the harness's Python packages, for counting fuel."""
@@ -49,4 +51,5 @@ def bench_session(
             raise HarnessError(
                 ErrorCode.VALIDATOR_DOCKER, f"Cannot serve the builds: {started.output}"
             )
-        yield BenchSession(container, tool, scoring.perf, scoring.limits.step_seconds["benchmark"])
+        timeout = scoring.limits.step_seconds["benchmark"]
+        yield BenchSession(container, tool, scoring.perf, timeout, budget)

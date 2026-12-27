@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from openware_harness.gates.record import GateLog
+from openware_harness.sandbox.budget import TimeBudget, run_within
 from openware_harness.sandbox.docker import Container, Limits, StepResult, extract
 from openware_harness.sandbox.trees import Tree
 from openware_shared.errors import ErrorCode, HarnessError
@@ -57,7 +58,7 @@ DOCKER_PATHS = StepPaths(".harness/changed.txt", ".harness/metrics.json", "/tmp/
 
 
 def sandbox_limits(limits: ScoringLimits) -> Limits:
-    return Limits(limits.memory_mb, limits.disk_mb, limits.cpus, limits.pids)
+    return Limits(limits.memory_mb, limits.disk_mb, limits.cpus, limits.pids, limits.cores)
 
 
 def crate_names(tool_dir: Path) -> list[str]:
@@ -220,13 +221,18 @@ class BuildOutput:
 
 
 def run_steps(
-    container: Container, tree: Tree, steps: list[Step], timeouts: dict[str, int], gates: GateLog
+    container: Container,
+    tree: Tree,
+    steps: list[Step],
+    timeouts: dict[str, int],
+    gates: GateLog,
+    budget: TimeBudget | None = None,
 ) -> None:
     for step in steps:
 
         def check(step: Step = step) -> None:
             script = f"cd {tree.path}\n{step.script}"
-            result = container.run(script, timeout=timeouts[step.timeout])
+            result = run_within(budget, container, script, timeouts[step.timeout])
             if not result.ok:
                 raise step_failure(step, result)
 
@@ -279,6 +285,7 @@ def build_candidate_tree(
     artifacts: Path,
     tool: str | None = None,
     owner: str = "",
+    budget: TimeBudget | None = None,
 ) -> BuildOutput:
     """Runs `steps` on the tree in one container and takes the metrics and the build out of it.
 
@@ -301,8 +308,8 @@ def build_candidate_tree(
             raise HarnessError(
                 ErrorCode.VALIDATOR_DOCKER, f"Cannot copy the workspace: {copied.output}"
             )
-        run_steps(container, tree, first, limits.step_seconds, gates)
+        run_steps(container, tree, first, limits.step_seconds, gates, budget)
         metrics = _read_metrics(container, tree, first)
         _read_build(container, tree, artifacts, tool, shell)
-        run_steps(container, tree, last, limits.step_seconds, gates)
+        run_steps(container, tree, last, limits.step_seconds, gates, budget)
     return BuildOutput(artifacts / tree.name, metrics)

@@ -1,6 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
 import { releases } from "../../releases.ts";
-import { account } from "../../services/account.ts";
 import { conversation } from "../../services/assistant/conversation.ts";
 import { type LibraryApp, library, onComputer } from "../../services/library.ts";
 import { AppTile } from "../app-tile.tsx";
@@ -85,18 +84,6 @@ function QuickLaunch(props: { showApps: () => void }) {
 	);
 }
 
-function Credits() {
-	return (
-		<Show when={account.state().credits}>
-			{(credits) => (
-				<p class="composer-notice">
-					{credits().left} of {credits().limit} credits left this month
-				</p>
-			)}
-		</Show>
-	);
-}
-
 function Start() {
 	return (
 		<div class="launcher-start">
@@ -104,7 +91,6 @@ function Start() {
 				<h1>What do you want to make?</h1>
 				<Composer placeholder="Say what to make, and the right app opens and makes it" autofocus />
 				<Ideas />
-				<Credits />
 			</div>
 		</div>
 	);
@@ -126,7 +112,6 @@ function Talk() {
 			</header>
 			<TranscriptView />
 			<Composer placeholder="Reply" autofocus />
-			<Credits />
 		</div>
 	);
 }

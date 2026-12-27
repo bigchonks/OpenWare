@@ -7,6 +7,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -27,6 +28,7 @@ from openware_coordinator.models import (
 from openware_coordinator.service import Coordinator
 from openware_harness.pipeline import Submission as HarnessSubmission
 from openware_harness.pipeline import evaluate
+from openware_harness.sandbox.lanes import Lanes, clear_lanes
 from openware_indexer.follow import recorded_until
 from openware_shared.consensus import SignedReport, combine
 from openware_shared.context import EvaluationContext
@@ -34,10 +36,14 @@ from openware_shared.errors import ErrorCode
 from openware_shared.incentives import Contender, ranked
 from openware_shared.rounds import RoundSettings, next_length, schedule
 from openware_shared.sealing import SealError
+from openware_shared.text import clean
 
 log = logging.getLogger("openware.coordinator")
 
 INDEXER_WARNING_INTERVAL = timedelta(minutes=1)
+SCREEN_PATIENCE = timedelta(minutes=10)
+"""How long a submission whose screen raises holds up its round. An outage of the blob store ends
+within it as a rule; after it the round goes on and leaves the submission to the validators."""
 
 
 def _now() -> datetime:
@@ -82,12 +88,32 @@ class Result:
         )
 
 
+def _settle_unmerged(
+    submission: Submission, result: Result, dropped: str | None, carry_rounds: int
+) -> None:
+    """What becomes of a submission that did not merge. `dropped` is the error code of one that the
+    merge check refused for good."""
+    if result.status == "failed" or dropped is not None:
+        submission.status = "failed"
+        submission.code = result.code if result.status == "failed" else dropped
+        return
+    # A round without a usable report uses up a carry-over round like a scored one, so a
+    # submission validators cannot evaluate is not carried without end.
+    submission.carry_left = submission.carry_left - 1 if result.carry_over else carry_rounds
+    if result.status == "scored" and submission.score <= 0:
+        # Worth nothing: evaluating it again would only take time from the others.
+        submission.carry_left = 0
+    submission.status = "active" if submission.carry_left >= 1 else "expired"
+
+
 class RoundWorker:
     def __init__(self, coordinator: Coordinator, clock: Callable[[], datetime] = _now) -> None:
         self.coordinator = coordinator
         self.clock = clock
         self.stopping = threading.Event()
         self._indexer_warning_due: datetime | None = None
+        self._screen_failing: dict[str, datetime] = {}
+        """When the screen of a submission first raised, until one of them ends."""
 
     def run(self, poll_seconds: float = 1.0) -> None:
         """The clock runs on its own thread, so rounds open and close on time while a screen, an
@@ -233,9 +259,7 @@ class RoundWorker:
         coordinator = self.coordinator
         validators = coordinator.validators()
         main, candidates = self._take_in(number)
-        passed = [
-            (sid, carry) for sid, carry in candidates if self._screen(number, sid, carry, main)
-        ]
+        passed = self._screen_all(number, candidates, main)
         scoring = coordinator.scoring(main)
         with coordinator.sessions.begin() as session:
             row = session.get(Round, number)
@@ -279,13 +303,18 @@ class RoundWorker:
                 )
                 self._record_rejections(session, rejected)
             else:
-                accepted = list(
-                    session.scalars(
-                        select(Submission)
-                        .where(Submission.round == number, Submission.status == "pending")
-                        .order_by(Submission.commit_block, Submission.hotkey, Submission.id)
-                    )
-                )
+                accepted = []
+                for submission in session.scalars(
+                    select(Submission)
+                    .where(Submission.round == number, Submission.status == "pending")
+                    .order_by(Submission.commit_block, Submission.hotkey, Submission.id)
+                ):
+                    # The owner may have banned or paused it to get the round going again.
+                    if submission.coldkey in banned or submission.project in paused:
+                        submission.status = "invalid"
+                        submission.code = ErrorCode.MINER_NOT_ELIGIBLE.value
+                    else:
+                        accepted.append(submission)
             carried = session.scalars(
                 select(Submission).where(
                     Submission.status == "active",
@@ -299,8 +328,44 @@ class RoundWorker:
             ]
             return row.main_commit, candidates
 
-    def _screen(self, number: int, submission_id: str, carry: bool, main: str) -> bool:
-        """The owner's cheap gates. A failure is recorded in the ledger and ends the submission."""
+    def _screen_all(
+        self, number: int, candidates: list[tuple[str, bool]], main: str
+    ) -> list[tuple[str, bool]]:
+        """The candidates that pass the screen. They are screened side by side and recorded in
+        their order, each as soon as those before it are."""
+        if not candidates:
+            return []
+        lanes = self.coordinator.lanes(main)
+        clear_lanes(self.coordinator.settings.work / "screen")
+        with ThreadPoolExecutor(max_workers=lanes.count, thread_name_prefix="screen") as pool:
+            reports = pool.map(lambda item: self._screened(item[0], main, lanes), candidates)
+            try:
+                return [
+                    (sid, carry)
+                    for (sid, carry), report in zip(candidates, reports, strict=True)
+                    if self._record_screen(number, sid, carry, report)
+                ]
+            except BaseException:
+                pool.shutdown(cancel_futures=True)
+                raise
+
+    def _screened(self, submission_id: str, main: str, lanes: Lanes) -> dict[str, Any]:
+        """The submission's screen. One that keeps raising ends as an error after SCREEN_PATIENCE,
+        so no single submission can hold the round for good."""
+        try:
+            report = self._screen(submission_id, main, lanes)
+        except Exception as error:
+            now = self.clock()
+            if now - self._screen_failing.setdefault(submission_id, now) < SCREEN_PATIENCE:
+                raise
+            log.exception("the screen of %s keeps failing; the round goes on", submission_id)
+            failure = {"code": "VALIDATOR_INTERNAL", "message": f"{type(error).__name__}: {error}"}
+            report = {"status": "error", "error": failure}
+        self._screen_failing.pop(submission_id, None)
+        return report
+
+    def _screen(self, submission_id: str, main: str, lanes: Lanes) -> dict[str, Any]:
+        """The report of the owner's cheap gates on one submission."""
         coordinator = self.coordinator
         with coordinator.sessions() as session:
             submission = session.get(Submission, submission_id)
@@ -309,13 +374,18 @@ class RoundWorker:
             try:
                 bundle = bundle_of(coordinator.blobs, submission)
             except SealError as error:
-                report: dict[str, Any] = {
-                    "status": "failed",
-                    "error": {"code": "MINER_SEAL", "message": str(error)},
-                }
-            else:
-                config = coordinator.harness("screen", main, screen_only=True)
-                report = evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
+                failure = {"code": "MINER_SEAL", "message": str(error)}
+                return {"status": "failed", "error": failure}
+        with lanes.take() as lane:
+            name = str(lane.work(Path("screen")))
+            config = coordinator.harness(name, main, screen_only=True, cores=lane.cores)
+            return evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
+
+    def _record_screen(
+        self, number: int, submission_id: str, carry: bool, report: dict[str, Any]
+    ) -> bool:
+        """Whether the submission passed. A failure is recorded in the ledger and ends it."""
+        coordinator = self.coordinator
         if report["status"] == "scored":
             return True
         if report["status"] == "error":
@@ -326,7 +396,7 @@ class RoundWorker:
             assert submission is not None
             submission.status = "failed" if carry else "screened_out"
             submission.code = report["error"]["code"]
-            submission.message = report["error"]["message"][:2000]
+            submission.message = clean(report["error"]["message"])[:2000]
             append(
                 session,
                 coordinator.keys,
@@ -407,7 +477,7 @@ class RoundWorker:
         winners = {
             project: entries[0].id for project, entries in queues.items() if project not in paused
         }
-        outcomes = self._merge_all(number, queues, main_before, paused)
+        outcomes = self._merge_all(number, queues, main_before, paused, settings.merge_seconds)
         scored_with = {
             "half_life_hours": scoring.score.half_life_hours,
             "winner_boost": scoring.score.winner_boost,
@@ -468,8 +538,11 @@ class RoundWorker:
         queues: dict[str, list[Submission]],
         main_before: str,
         paused: set[str],
+        seconds: int,
     ) -> list[MergeOutcome]:
-        """Runs the merge queue of every project that is not paused, each on its own thread.
+        """Runs the merge queue of every project that is not paused, side by side, each for
+        `seconds` at most before its last candidate starts. A queue that raises merges nothing
+        this round and holds up no other project.
 
         A merge is on main before the database records it. A project whose merge an earlier run
         of this round pushed gets that merge as its outcome, with the refusals that run noted,
@@ -487,13 +560,32 @@ class RoundWorker:
             elif project not in paused:
                 waiting[project] = entries
         if waiting:
-            with ThreadPoolExecutor(max_workers=len(waiting)) as pool:
-                futures = [
-                    pool.submit(merge_project, self.coordinator, number, project, entries)
-                    for project, entries in waiting.items()
-                ]
-            outcomes += [f.result() for f in futures]
+            lanes = self.coordinator.lanes(main_before)
+
+            def merge(item: tuple[str, list[Submission]]) -> MergeOutcome:
+                project, entries = item
+                try:
+                    with lanes.take() as lane:
+                        return merge_project(
+                            self.coordinator, number, project, entries, lane.cores, seconds
+                        )
+                except Exception:
+                    log.exception("round %s: the merge queue of %s failed", number, project)
+                return self._after_failure(number, project, entries, main_before)
+
+            with ThreadPoolExecutor(max_workers=lanes.count) as pool:
+                outcomes += pool.map(merge, waiting.items())
         return sorted(outcomes, key=lambda outcome: outcome.project)
+
+    def _after_failure(
+        self, number: int, project: str, entries: list[Submission], main_before: str
+    ) -> MergeOutcome:
+        """What a merge queue that raised had done by then: its merge may be on main already."""
+        settings = self.coordinator.settings
+        pushed = pushed_merges(settings.repo, main_before)
+        merged = next((s.id for s in entries if s.id in pushed), None)
+        commit = pushed[merged] if merged is not None else None
+        return MergeOutcome(project, merged, commit, refusals(settings.work, number, project))
 
     def _record_outcome(
         self,
@@ -507,7 +599,9 @@ class RoundWorker:
     ) -> None:
         coordinator = self.coordinator
         merged = {o.merged for o in outcomes if o.merged}
-        penalised = {r["submission_id"] for o in outcomes for r in o.refused if r.get("penalty")}
+        dropped = {
+            r["submission_id"]: r["code"] for o in outcomes for r in o.refused if "code" in r
+        }
         with coordinator.sessions.begin() as session:
             for outcome in outcomes:
                 if outcome.merged is None:
@@ -557,21 +651,7 @@ class RoundWorker:
                     continue
                 submission = session.get(Submission, submission_id)
                 assert submission is not None
-                if result.status == "failed":
-                    submission.status, submission.code = "failed", result.code
-                    continue
-                if submission_id in penalised:
-                    # A winner that failed the owner's check is not tried again in later rounds.
-                    submission.status = "failed"
-                    submission.code = ErrorCode.MINER_WINNER_CHECK.value
-                    continue
-                # A round without a usable report uses up a carry-over round like a scored one,
-                # so a submission validators cannot evaluate is not carried without end.
-                if not result.carry_over:
-                    submission.carry_left = carry_rounds
-                else:
-                    submission.carry_left -= 1
-                submission.status = "active" if submission.carry_left >= 1 else "expired"
+                _settle_unmerged(submission, result, dropped.get(submission_id), carry_rounds)
             row = session.get(Round, number)
             assert row is not None
             row.status = "finalized"

@@ -21,7 +21,7 @@ The owner writes each app's description in [`product/projects.yaml`](../../produ
 | **Show in folder** | The card's **More** menu, or the icon's right-click menu | Opens the app's folder in the system's file manager |
 | **Uninstall** | The card's **More** menu, or the icon's right-click menu | Removes the app's folder and its application menu entry. The app's own settings stay |
 | **Preferences** | The foot of the rail | The channel (Stable follows production, Preview follows staging), the Openware app's own update, and whether installed apps get an application menu entry |
-| **Account** | The person's initials at the foot of the rail | Opens the account page in the browser, or signs out |
+| **Account** | The person's initials at the foot of the rail, in a ring that shows the credits left. The tooltip has the numbers | Opens the account page in the browser, or signs out |
 
 The app asks the platform when it opens and every 30 minutes while it is open. It installs only on request and runs only while its window is open. A second start shows the window that is open.
 

@@ -3,7 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { appHref, isDesktop } from "../downloads.ts";
 import { releases, type ShellTool } from "../releases.ts";
 import { router } from "../router.ts";
-import { fold, searchApps, similarityNote } from "../search.ts";
+import { fold, searchApps } from "../search.ts";
 import { recent } from "../services/recent.ts";
 import { AppTile } from "./app-tile.tsx";
 import {
@@ -47,9 +47,9 @@ function idleApps(): ShellTool[] {
 	return [...used, ...releases.tools().filter((tool) => !used.includes(tool))];
 }
 
-function appOption(tool: ShellTool, note?: string): Option {
-	const kind = isDesktop(tool) ? "Desktop app" : tool.description;
-	return { href: appHref(tool), label: tool.name, detail: note ?? kind, tool };
+function appOption(tool: ShellTool): Option {
+	const detail = isDesktop(tool) ? "Desktop app" : tool.description;
+	return { href: appHref(tool), label: tool.name, detail, tool };
 }
 
 function groupsFor(query: string): Group[] {
@@ -58,18 +58,14 @@ function groupsFor(query: string): Group[] {
 		return [
 			{
 				label: "Apps",
-				options: idleApps()
-					.slice(0, APP_LIMIT)
-					.map((tool) => appOption(tool)),
+				options: idleApps().slice(0, APP_LIMIT).map(appOption),
 			},
 			{ label: "Pages", options: PAGES },
 		].filter((group) => group.options.length > 0);
 	}
-	const search = searchApps(releases.tools(), words);
-	const note = similarityNote(search, words);
-	const apps = search.matches
+	const apps = searchApps(releases.tools(), words)
 		.slice(0, APP_LIMIT)
-		.map((match) => appOption(match.tool, match.similar ? note : undefined));
+		.map((match) => appOption(match.tool));
 	const pages = PAGES.filter((page) => fold(page.label).includes(fold(words)));
 	const catalog: Option = {
 		href: `/apps?q=${encodeURIComponent(words)}`,

@@ -16,7 +16,9 @@ from openware_coordinator.repo import main_commit
 from openware_coordinator.settings import Settings
 from openware_harness.config import HarnessConfig
 from openware_harness.sandbox.base import ensure_clone
+from openware_harness.sandbox.lanes import Lanes
 from openware_shared.projects import Project, load_projects
+from openware_shared.repo import read_yaml
 from openware_shared.rounds import RoundSettings, load_rounds
 from openware_shared.scoring import Scoring, load_scoring
 from openware_shared.spec import Spec, load_spec
@@ -73,6 +75,21 @@ class Coordinator:
     def projects(self, commit: str | None = None) -> dict[str, Project]:
         return self._loaded("projects", commit, load_projects)
 
+    def app_names(self, commit: str) -> dict[str, str]:
+        """Each project's app name, from its tool's manifest."""
+
+        def read(root: Path) -> dict[str, str]:
+            manifests = {
+                project.id: root / project.tool_dir / "tool.yaml"
+                for project in self.projects(commit).values()
+            }
+            return {
+                project: str(read_yaml(path)["name"]) if path.is_file() else project
+                for project, path in manifests.items()
+            }
+
+        return self._loaded("app_names", commit, read)
+
     def spec(self, project: str, commit: str) -> Spec | None:
         """The project's spec at `commit`, parsed once. None when the commit has no spec file
         for the project.
@@ -89,8 +106,16 @@ class Coordinator:
                 self._specs[project] = load_spec(root, project) if present else None
             return self._specs[project]
 
+    def lanes(self, main: str) -> Lanes:
+        return Lanes(self.scoring(main).limits, self.settings.parallel)
+
     def harness(
-        self, name: str, main: str, screen_only: bool = False, merge_check: bool = False
+        self,
+        name: str,
+        main: str,
+        screen_only: bool = False,
+        merge_check: bool = False,
+        cores: str = "",
     ) -> HarnessConfig:
         return HarnessConfig(
             repo=self.settings.repo,
@@ -102,6 +127,7 @@ class Coordinator:
             evidence_script=self.settings.evidence_script,
             screen_only=screen_only,
             merge_check=merge_check,
+            cores=cores,
             model=audit_model.load(self.settings) if merge_check else None,
         )
 

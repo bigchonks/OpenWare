@@ -165,6 +165,8 @@ class Limits:
     disk_mb: int
     cpus: float
     pids: int
+    cores: str = ""
+    """The cores the container runs on, such as `0,1`. Empty for any."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,6 +219,9 @@ class Container:
             "--cpus", str(self.limits.cpus), "--pids-limit", str(self.limits.pids),
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--ipc", "private", "--shm-size", "512m",
+            # Submitted code can write to the container's own output, which Docker would keep in a
+            # file on the host without limit. Nothing reads it: steps run with `docker exec`.
+            "--log-driver", "none",
             "--env", "HOME=/tmp/home", "--env", "CARGO_HOME=/tmp/cargo-home",
             "--env", "pnpm_config_update_notifier=false",
             "--env", "pnpm_config_verify_deps_before_run=false",
@@ -225,6 +230,8 @@ class Container:
             "--env", "pnpm_config_package_import_method=copy",
             "--label", "openware-harness=1",
         ]  # fmt: skip
+        if self.limits.cores:
+            args += ["--cpuset-cpus", self.limits.cores]
         if self.owner:
             args += ["--label", f"{OWNER_LABEL}={self.owner}"]
         if self.read_only:

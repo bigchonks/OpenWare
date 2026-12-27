@@ -15,6 +15,10 @@ class HarnessConfig:
     scoring_override: Path | None = None
     evidence_script: Path | None = None
     screen_only: bool = False
+    unit_tests: bool = False
+    """Run the submission's own unit tests outside the screen too, as a miner's check does."""
+    cores: str = ""
+    """The cores the sandbox runs on, when evaluations run side by side. Empty for any."""
     merge_check: bool = False
     model: ModelConfig | None = None
     """The owner's AI model, for the security review in the winner check. Without one the

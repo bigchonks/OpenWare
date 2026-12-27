@@ -2,7 +2,7 @@
 value:
   feature_base: 100          # feature_weight = feature_base / priority
   bug_severity: {critical: 30, high: 15, medium: 5, low: 2}
-  perf_rate: 100             # perf value = perf_rate x log2(speedup) x usage_weight
+  perf_rate: 40              # perf value = perf_rate x log2(speedup) x usage_weight
   maintenance_per_line: 0.05
   maintenance_per_baseline_fix: 1
   maintenance_cap: 10
@@ -27,6 +27,7 @@ perf:
   measured_runs: 10
   regression_tolerance: 0.05 # no benchmark more than 5% slower, no output more than 5% larger
   inputs_per_benchmark: 1
+  commands: {min_ms: 100, min_speedup: 1.25, report_slowdown: 2.0, runs: 6, max_seconds: 200}
 ratchet:
   # Metrics that grow with any new code (largest file, import chain depth, shared exports,
   # average complexity) would fail most feature work, so they are not gated.

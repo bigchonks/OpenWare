@@ -4,6 +4,19 @@ import { formatCounts, formatDuration, formatUtc, shortCommit } from "../format.
 import { href } from "../router.ts";
 import { Keyed } from "./keyed.tsx";
 
+/** Main when the round was evaluated and, when a merge moved it, after the round. */
+function MainChange(props: { before: string | null; after: string | null }) {
+	return (
+		<>
+			<code>{shortCommit(props.before)}</code>
+			<Show when={props.after !== null && props.after !== props.before}>
+				{" "}
+				to <code>{shortCommit(props.after)}</code>
+			</Show>
+		</>
+	);
+}
+
 function RoundRow(props: { round: RoundSummary }) {
 	return (
 		<tr>
@@ -15,13 +28,12 @@ function RoundRow(props: { round: RoundSummary }) {
 			</td>
 			<td>{formatUtc(props.round.opens_at)}</td>
 			<td>{formatUtc(props.round.closes_at)}</td>
-			<td>{formatDuration(props.round.length_seconds)}</td>
-			<td>{props.round.late ? "Yes" : "No"}</td>
 			<td>
-				<code>{shortCommit(props.round.main_commit)}</code>
+				{formatDuration(props.round.length_seconds)}
+				{props.round.late ? " (extended)" : ""}
 			</td>
 			<td>
-				<code>{shortCommit(props.round.main_commit_after)}</code>
+				<MainChange before={props.round.main_commit} after={props.round.main_commit_after} />
 			</td>
 			<td>{props.round.validators}</td>
 			<td>{formatCounts(props.round.submissions)}</td>
@@ -42,9 +54,7 @@ export function RoundsTable(props: { rounds: RoundSummary[] }) {
 							<th scope="col">Opens</th>
 							<th scope="col">Closes</th>
 							<th scope="col">Length</th>
-							<th scope="col">Late</th>
-							<th scope="col">Main before</th>
-							<th scope="col">Main after</th>
+							<th scope="col">Main</th>
 							<th scope="col">Validators</th>
 							<th scope="col">Submissions</th>
 						</tr>

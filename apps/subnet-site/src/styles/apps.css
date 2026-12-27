@@ -1,0 +1,171 @@
+/* An app's tile, its board of features and the marks of miners. Their colours come from
+ * tileStyle() in app-tile.ts, as the --tile-* properties. */
+
+.app-tile {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	inline-size: var(--openware-space-8);
+	block-size: var(--openware-space-8);
+	border-radius: var(--openware-radius);
+	background: linear-gradient(
+		145deg,
+		color-mix(in srgb, var(--tile-letters) 45%, var(--tile-border)),
+		var(--tile-border) 45%,
+		color-mix(in srgb, var(--tile-border), var(--tile-bg) 65%)
+	);
+	color: white;
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-bold);
+	line-height: 1;
+	user-select: none;
+}
+
+.app-tile--large {
+	inline-size: var(--openware-space-12);
+	block-size: var(--openware-space-12);
+	border-radius: var(--openware-radius-large);
+	font-size: var(--openware-font-size-xl);
+}
+
+.board,
+.cell,
+.mark,
+.meter,
+.round-clock {
+	--fill-colour: var(--tile-border);
+}
+
+.board {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.cell {
+	flex: none;
+	inline-size: 14px;
+	block-size: 14px;
+	border-radius: 4px;
+	background: linear-gradient(to top, var(--fill-colour) var(--fill), transparent var(--fill))
+		var(--openware-surface-active);
+}
+
+.cell--ready {
+	background-color: color-mix(in srgb, var(--fill-colour) 28%, var(--openware-surface-active));
+}
+
+.cell--complete {
+	background: var(--fill-colour);
+	animation: cell-complete 360ms cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+	animation-delay: calc(var(--index) * 5ms);
+}
+
+@keyframes cell-complete {
+	from {
+		transform: scale(0.3);
+		opacity: 0;
+	}
+}
+
+.board--map {
+	gap: 0;
+	margin: -3px;
+}
+
+/* The gap between squares belongs to them here, so the pointer never falls between two. */
+.board--map .cell {
+	inline-size: 24px;
+	block-size: 24px;
+	border: 3px solid transparent;
+	border-radius: 8px;
+	background-clip: padding-box;
+	background-origin: padding-box;
+}
+
+.board--map .cell:hover,
+.board--map .cell--current {
+	outline: 2px solid var(--openware-text);
+	outline-offset: -2px;
+}
+
+.board-map__caption {
+	margin: var(--openware-space-3) 0 0;
+	color: var(--openware-text-muted);
+}
+
+.board-map__caption strong {
+	color: var(--openware-text);
+}
+
+.percent {
+	margin: 0;
+	font-size: var(--openware-font-size-3xl);
+	font-weight: var(--openware-font-weight-bold);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.02em;
+	line-height: var(--openware-line-height-tight);
+	white-space: nowrap;
+}
+
+.percent__label {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-md);
+	font-weight: var(--openware-font-weight-regular);
+	letter-spacing: 0;
+}
+
+.meter {
+	display: block;
+	block-size: 6px;
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-surface-active);
+	overflow: hidden;
+}
+
+.meter span {
+	display: block;
+	block-size: 100%;
+	border-radius: inherit;
+	background: var(--fill-colour);
+}
+
+.hotkey {
+	display: inline-flex;
+	vertical-align: middle;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.mark {
+	display: grid;
+	grid-template-columns: repeat(3, 5px);
+	grid-auto-rows: 5px;
+	gap: 1px;
+	flex: none;
+}
+
+.mark span {
+	border-radius: 1px;
+	background: var(--openware-surface-active);
+}
+
+.mark .mark__cell--filled {
+	background: var(--fill-colour);
+}
+
+@media (prefers-color-scheme: dark) {
+	.board,
+	.cell,
+	.mark,
+	.meter {
+		--fill-colour: color-mix(in srgb, var(--tile-border), var(--tile-letters) 40%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cell--complete {
+		animation: none;
+	}
+}

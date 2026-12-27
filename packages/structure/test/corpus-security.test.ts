@@ -286,6 +286,11 @@ const CODE: MisplacedChange[] = [
 		'export const worker = new Worker(new URL("../../../../../apps/shell/src/main.tsx", import.meta.url), { type: "module" });',
 	),
 	rejects(
+		"a worker from a unit test",
+		"asset-url",
+		'export const worker = new Worker(new URL("./logic/checksum.test.ts", import.meta.url), { type: "module" });',
+	),
+	rejects(
 		"a URL to a file that is not in the tool",
 		"asset-url",
 		'export const worker = new Worker(new URL("./logic/worker.ts", import.meta.url), { type: "module" });',
@@ -589,10 +594,25 @@ const PAGE: MisplacedChange[] = [
 		name: "a script from a folder the checker does not read",
 		rule: "security:external-source",
 		file: HTML,
-		message: /`src="\/dist\/hidden\.js"` is not a file of this tool/,
+		message: /`src="\/dist\/hidden\.js"` is not the tool's entry/,
 		apply: (repo) => {
 			repo.write(tool("dist/hidden.js"), "window.x = 1;\n");
 			html((text) => text.replace('src="/src/main.tsx"', 'src="/dist/hidden.js"'))(repo);
+		},
+	},
+	{
+		name: "a unit test loaded as a script",
+		rule: "security:external-source",
+		file: HTML,
+		message: /`src="\/src\/main\.test\.tsx"` is not the tool's entry/,
+		apply: (repo) => {
+			repo.write(tool("src/main.test.tsx"), 'document.title = "loaded";\n');
+			html((text) =>
+				text.replace(
+					"<script",
+					'<script type="module" src="/src/main.test.tsx"></script>\n\t\t<script',
+				),
+			)(repo);
 		},
 	},
 	{

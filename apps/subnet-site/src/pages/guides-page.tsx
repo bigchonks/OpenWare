@@ -29,8 +29,10 @@ const link = (path: string) =>
 export function GuidesPage() {
 	return (
 		<>
-			<h1>Guides</h1>
-			<p>The guides live in the repository, next to the code they describe.</p>
+			<div class="intro">
+				<h1>Guides</h1>
+				<p>The guides live in the repository, next to the code they describe.</p>
+			</div>
 			<ul class="guide-list">
 				<For each={GUIDES}>
 					{(guide) => (

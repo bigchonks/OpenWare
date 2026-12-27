@@ -19,12 +19,7 @@ it("takes whole numbers of credits for both plans", () => {
 });
 
 it("saves the amounts to the release service", async () => {
-	settings.save({
-		coordinatorUrl: "",
-		adminToken: "",
-		releaseUrl: "https://releases.test",
-		releaseToken: "owner",
-	});
+	settings.start({ ownerKey: "key", releaseToken: "owner" });
 	const sent: { url: string; init: RequestInit }[] = [];
 	vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
 		sent.push({ url: String(url), init });
@@ -40,6 +35,6 @@ it("saves the amounts to the release service", async () => {
 	free.dispatchEvent(new InputEvent("input", { bubbles: true }));
 	document.querySelector("form")?.requestSubmit();
 	await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
-	expect(sent[0]?.url).toBe("https://releases.test/admin/credits");
+	expect(sent[0]?.url).toBe("http://127.0.0.1:4176/admin/credits");
 	expect(JSON.parse(String(sent[0]?.init.body))).toEqual({ free: 750, openware: 3000 });
 });

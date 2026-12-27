@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from cases import CASES, TOOL
+from cases import CASES, IN_UNIT_TESTS, TOOL
 from conftest import Corpus, an_hour_ago, change
 from corpus_repo import advance_main, build_repo, replace_in
 
@@ -14,7 +14,7 @@ from openware_harness.workspace import build_candidate
 from openware_shared.context import Comparison
 from openware_shared.errors import ErrorCode, HarnessError
 
-VERDICTS = sorted(name for name in CASES if name != "copy")
+VERDICTS = sorted(name for name in CASES if name not in ("copy", *IN_UNIT_TESTS))
 REPRODUCED = ["good", "partial", "bad-regression", "bad-scope", "faster"]
 TOOLBAR = f"{TOOL}/src/app/toolbar.tsx"
 
@@ -51,6 +51,24 @@ def test_a_measured_speedup_is_worth_value_without_being_claimed(corpus: Corpus)
     assert [item["benchmark"] for item in report["perf"]] == ["tools/example/bench/adler32.yaml"]
     assert report["perf"][0]["speedup"] > 1.05 and report["value"] > 0
     assert corpus.evaluate("crate-change", "a")["value"] == 0
+
+
+@pytest.mark.docker
+def test_a_faster_command_is_worth_value_and_a_feature_alone_counts_no_speed(
+    corpus: Corpus,
+) -> None:
+    report = corpus.evaluate("quicker-save", "a")
+    assert [item["benchmark"] for item in report["perf"]] == ["save"], report["benchmarks"]
+    assert 2 < report["perf"][0]["speedup"] < 4 and report["submission_score"] > 0.5
+    assert corpus.evaluate("good", "a")["perf"] == []
+
+
+@pytest.mark.docker
+def test_a_slower_command_is_reported_and_costs_nothing(corpus: Corpus) -> None:
+    report = corpus.evaluate("slower-save", "a")
+    assert (report["status"], report["perf"]) == ("scored", [])
+    [save] = [row for row in report["benchmarks"] if row["benchmark"] == "save"]
+    assert save["significant"] and save["ratio"] < 0.5
 
 
 @pytest.mark.docker

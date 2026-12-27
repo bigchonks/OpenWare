@@ -6,7 +6,7 @@ import { library } from "../../services/library.ts";
 import { modalState } from "../../services/modal.ts";
 import { openSignIn, signOut } from "../../services/sign-in.ts";
 import { openOutside } from "../../services/window-program.ts";
-import { Avatar } from "../account/avatar.tsx";
+import { CreditsAvatar, creditsTitle } from "../account/credits-ring.tsx";
 import { dismissOn } from "../dismiss.ts";
 import { UpdateNotice } from "../frame/workspace-frame.tsx";
 import { AppsIcon, HomeIcon, type IconProps, SettingsIcon, UserIcon } from "../icons.tsx";
@@ -39,11 +39,15 @@ function RailButton(props: {
 	);
 }
 
-/** The person's initials, which open what concerns their account. */
+/** The person's initials and credits, which open what concerns their account. */
 function AccountButton(props: { name: string }) {
 	const [open, setOpen] = createSignal(false);
 	let root: HTMLDivElement | undefined;
 	let toggle: HTMLButtonElement | undefined;
+	const title = () => {
+		const credits = account.state().credits;
+		return credits === null ? props.name : `${props.name}\n${creditsTitle(credits)}`;
+	};
 	dismissOn(open, () => setOpen(false), { root: () => root, toggle: () => toggle });
 	return (
 		<div ref={root} class="rail__account">
@@ -52,12 +56,12 @@ function AccountButton(props: { name: string }) {
 				type="button"
 				class="rail__button"
 				aria-label={`Account of ${props.name}`}
-				title={props.name}
+				title={title()}
 				aria-haspopup="menu"
 				aria-expanded={open()}
 				onClick={() => setOpen(!open())}
 			>
-				<Avatar name={props.name} size="small" />
+				<CreditsAvatar name={props.name} />
 			</button>
 			<Show when={open()}>
 				<Menu

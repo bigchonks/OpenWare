@@ -17,6 +17,7 @@ from typing import Any
 from openware_harness.git import GitError, run_git
 from openware_harness.local.winner import Issue
 from openware_harness.model.connect import Chat
+from openware_shared.text import clean
 
 RUBRIC = "product/audit-rubric.md"
 REVIEW_FILE = "security-review.json"
@@ -30,6 +31,7 @@ UNSHIPPED = re.compile(r"^tools/[^/]+/tests/|\.test\.tsx?$")
 """Files no user receives: a tool's own browser tests and unit tests, which no shipped code may
 import (structure.yaml), so the review leaves them out."""
 CONTEXT = "Whole file after the change, for context: "
+LEFT_OUT = "Changed tests, left out because no shipped code can load them: "
 BROKE_REVIEW = (
     "The change kept the AI security review from answering in the required form, while the "
     "same model answers for an ordinary change."
@@ -96,8 +98,8 @@ def parse_findings(text: str) -> list[dict[str, str]]:
         findings.append(
             {
                 "severity": severity,
-                "file": str(item["file"])[:300],
-                "summary": str(item["summary"])[:500],
+                "file": clean(str(item["file"]))[:300],
+                "summary": clean(str(item["summary"]))[:500],
             }
         )
     return findings
@@ -166,7 +168,7 @@ def _review_part(chat: Chat, part: str, rubric: str) -> Review:
         try:
             runs.append({"findings": parse_findings(reply.text)})
         except (ValueError, KeyError, TypeError) as error:
-            runs.append({"invalid": f"{error}: {reply.text[:300]}"})
+            runs.append({"invalid": clean(f"{error}: {reply.text[:300]}")})
     valid = [run["findings"] for run in runs if "findings" in run]
     if not valid:
         raise NoValidReplyError("The security review returned no valid JSON")
@@ -229,15 +231,19 @@ def files_at(repo: Path, commit: str) -> Callable[[str], str | None]:
 
 
 def prepared(diff: str, read: Callable[[str], str | None]) -> str:
-    """The change as the reviewer reads it: the tool's tests left out, and each other file's diff
+    """The change as the reviewer reads it: the tool's tests only named, and each other file's diff
     followed by the whole file after the change, which `read` gives by path (None leaves it out)."""
-    sections = []
+    sections: list[str] = []
+    tests: list[str] = []
     for section in _cut_at(_FILE_START, diff):
         path = _path(section)
         if path is not None and UNSHIPPED.search(path):
+            tests.append(path)
             continue
         whole = read(path) if path is not None else None
         sections.append(section if whole is None else f"{section}{CONTEXT}{path}\n{whole}\n")
+    if sections and tests:
+        sections.append(f"{LEFT_OUT}{', '.join(tests)}\n")
     return "".join(sections)
 
 

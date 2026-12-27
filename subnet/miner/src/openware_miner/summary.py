@@ -26,6 +26,12 @@ def _value(report: dict[str, Any]) -> list[str]:
         f"  {item['benchmark']}: {item['speedup']}x faster, value {item['value']}"
         for item in report.get("perf", [])
     ]
+    lines += [
+        f"  {row['benchmark']}: {1 / row['ratio']:.1f}x slower, {row['base_median']:.0f} ms on main "
+        f"and {row['candidate_median']:.0f} ms now (costs nothing)"
+        for row in report.get("benchmarks", [])
+        if row["metric"] == "cpu ms" and row["significant"] and 0 < row["ratio"] <= 0.5
+    ]
     tidied = report.get("maintenance")
     if tidied:
         lines.append(f"  maintenance: value {tidied['value']}")

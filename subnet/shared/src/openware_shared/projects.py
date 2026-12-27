@@ -15,6 +15,7 @@ class Project:
     allowed_packages: tuple[str, ...]
     kind: Literal["browser", "native"] = "browser"
     validation_dirs: tuple[str, ...] = ()
+    description: str = ""
 
     @property
     def validation(self) -> tuple[str, ...]:
@@ -42,6 +43,7 @@ def load_projects(root: Path) -> dict[str, Project]:
             allowed_packages=tuple(item["allowed_packages"]),
             kind=item.get("kind", "browser"),
             validation_dirs=tuple(item.get("validation", [])),
+            description=item.get("description", ""),
         )
         for item in data["projects"]
     }

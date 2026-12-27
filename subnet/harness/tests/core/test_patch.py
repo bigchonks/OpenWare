@@ -1,6 +1,6 @@
 import pytest
 
-from openware_harness.patch import check_safety, parse_patch
+from openware_harness.patch import check_paths, check_safety, check_text, parse_patch
 from openware_shared.errors import ErrorCode, HarnessError
 
 PATCH = """diff --git a/tools/t/src/a.ts b/tools/t/src/a.ts
@@ -51,6 +51,26 @@ def test_rejects_binary_changes() -> None:
     text = "diff --git a/tools/t/x.png b/tools/t/x.png\nnew file mode 100644\nBinary files /dev/null and b/tools/t/x.png differ\n"
     with pytest.raises(HarnessError, match="binary"):
         check_safety(parse_patch(text))
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["copy from a", "copy to b", "rename from a", "rename to b", "rename old a", "rename new b", "GIT binary patch", "Binary files a and b differ"],
+)  # fmt: skip
+def test_rejects_what_makes_a_large_change_from_a_small_patch(line: str) -> None:
+    with pytest.raises(HarnessError) as error:
+        check_text(f"{PATCH}{line}\n")
+    assert error.value.code is ErrorCode.MINER_PATCH_UNSAFE
+    for content in (f"+{line}", f"-{line}", f" {line}"):
+        check_text(f"{PATCH}{content}\n")
+
+
+@pytest.mark.parametrize("name", ["x b/tools/t/y.ts", "a b.ts", "a\nb.ts", "é.ts", "a\\b.ts", 'a"b.ts', "a\x00.ts", "a.ts "])  # fmt: skip
+def test_rejects_file_names_that_can_be_read_in_two_ways(name: str) -> None:
+    with pytest.raises(HarnessError) as error:
+        check_paths(["tools/t/src/a.ts", f"tools/t/{name}"])
+    assert error.value.code is ErrorCode.MINER_PATCH_UNSAFE
+    check_paths(["tools/t/src/a-b_c.test.ts", "tools/t/.cargo/config.toml", "tools/t/@x/y.ts"])
 
 
 def test_rejects_text_without_headers() -> None:

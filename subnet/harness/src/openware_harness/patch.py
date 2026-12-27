@@ -1,9 +1,16 @@
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from openware_shared.errors import ErrorCode, HarnessError
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+_EXPANDS = re.compile(
+    r"^(?:(?:copy|rename) (?:from|to|old|new) |GIT binary patch|Binary files )", re.MULTILINE
+)
+"""Lines that let a small patch make a large change. A line of file content starts with a space, a
+plus or a minus, so none of these is content."""
+SAFE_PATH = re.compile(r"[A-Za-z0-9@._/-]+")
 _UNSAFE_MODES = {"120000": "a symlink", "160000": "a submodule"}
 
 
@@ -117,6 +124,29 @@ def parse_patch(text: str) -> Patch:
     if not files and text.strip():
         raise HarnessError(ErrorCode.MINER_PATCH_INVALID, "The patch has no `diff --git` headers")
     return Patch(files=files)
+
+
+def check_text(text: str) -> None:
+    """Rejects copies, renames and binary data before git reads the patch: git would write out what
+    they stand for, gigabytes from a few hundred kilobytes, before any gate has seen it."""
+    found = _EXPANDS.search(text)
+    if found:
+        raise HarnessError(
+            ErrorCode.MINER_PATCH_UNSAFE,
+            f"The patch holds a line starting {found.group(0).strip()!r}. Make it with "
+            "`git diff --no-renames`, without binary files; use the fixtures in product/fixtures/.",
+        )
+
+
+def check_paths(paths: Iterable[str]) -> None:
+    """Rejects file names with characters that a patch header, a build or a URL reads differently."""
+    unsafe = [path for path in paths if not SAFE_PATH.fullmatch(path)]
+    if unsafe:
+        raise HarnessError(
+            ErrorCode.MINER_PATCH_UNSAFE,
+            f"{', '.join(map(repr, unsafe[:5]))}: a file name may hold only letters, digits, "
+            "dots, hyphens, underscores and @",
+        )
 
 
 def check_safety(patch: Patch) -> None:

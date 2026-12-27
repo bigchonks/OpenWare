@@ -6,6 +6,13 @@ export function formatPercent(fraction: number, digits = 1): string {
 	return Number.isFinite(fraction) ? `${(fraction * 100).toFixed(digits)}%` : "-";
 }
 
+/** An app's part of the subnet's emission, in words. */
+export function formatShare(share: number): string {
+	if (share <= 0) return "No emission";
+	const percent = share * 100;
+	return `${formatPercent(share, Number.isInteger(Number(percent.toFixed(1))) ? 0 : 1)} of emission`;
+}
+
 export function barPercent(value: number, max = 1): number {
 	if (!Number.isFinite(value) || max <= 0) return 0;
 	return Math.min(100, Math.max(0, (value / max) * 100));
@@ -34,6 +41,19 @@ export function formatDuration(seconds: number): string {
 		rest > 0 ? `${rest}s` : "",
 	];
 	return parts.filter((part) => part !== "").join(" ") || "0s";
+}
+
+/** Time left as a clock: `4:07`, or `1:04:07` from an hour up. */
+export function formatCountdown(seconds: number): string {
+	const left = Math.max(0, Math.floor(seconds));
+	const hours = Math.floor(left / 3600);
+	const minutes = Math.floor((left % 3600) / 60);
+	return hours > 0 ? `${hours}:${pad(minutes)}:${pad(left % 60)}` : `${minutes}:${pad(left % 60)}`;
+}
+
+/** `1 feature`, `2 features`; a plural that is not the noun with an s is given. */
+export function formatCount(count: number, noun: string, plural = `${noun}s`): string {
+	return `${count} ${count === 1 ? noun : plural}`;
 }
 
 export function shortCommit(commit: string | null): string {

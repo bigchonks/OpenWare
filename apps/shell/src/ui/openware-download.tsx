@@ -49,7 +49,7 @@ export function OpenwareHint() {
 	);
 }
 
-/** One line at the top of the Apps page: the Openware app and its download for the visitor's system. */
+/** One line above the apps on Home and at the top of the Apps page: the Openware app and its download for the visitor's system. */
 export function DesktopStrip(props: { openware: ShellTool }) {
 	const own = () => downloadFor(props.openware, visitorSystem());
 	return (

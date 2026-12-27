@@ -29,22 +29,19 @@
 		{
 			"query": "audacity",
 			"found": ["audio-editor", "recorder"],
-			"similar": ["audio-editor", "recorder"],
-			"software": ["Audacity"]
+			"similar": ["audio-editor", "recorder"]
 		},
 		{
 			"query": "Adobe Acrobat",
 			"found": ["pdf-toolkit"],
-			"similar": ["pdf-toolkit"],
-			"software": ["Adobe Acrobat"]
+			"similar": ["pdf-toolkit"]
 		},
 		{
 			"query": "garage band",
 			"found": ["audio-editor", "recorder"],
-			"similar": ["audio-editor", "recorder"],
-			"software": ["GarageBand"]
+			"similar": ["audio-editor", "recorder"]
 		},
-		{ "query": "photoshop", "found": [], "software": ["Adobe Photoshop"] },
+		{ "query": "photoshop", "found": [] },
 		{
 			"query": "audac",
 			"found": ["audio-editor", "recorder"],
@@ -53,21 +50,18 @@
 		{
 			"query": "audacty",
 			"found": ["audio-editor", "recorder"],
-			"similar": ["audio-editor", "recorder"],
-			"software": ["Audacity"]
+			"similar": ["audio-editor", "recorder"]
 		},
 		{ "query": "au", "found": ["audio-editor"] },
 		{
 			"query": "free alternative to audacity",
 			"found": ["audio-editor", "recorder"],
-			"similar": ["audio-editor", "recorder"],
-			"software": ["Audacity"]
+			"similar": ["audio-editor", "recorder"]
 		},
 		{
 			"query": "apps like acrobat",
 			"found": ["pdf-toolkit"],
-			"similar": ["pdf-toolkit"],
-			"software": ["Adobe Acrobat"]
+			"similar": ["pdf-toolkit"]
 		},
 		{
 			"query": "sound",
@@ -81,14 +75,12 @@
 		{
 			"query": "adobe",
 			"found": ["audio-editor", "pdf-toolkit", "recorder"],
-			"similar": ["audio-editor", "pdf-toolkit", "recorder"],
-			"software": ["Adobe"]
+			"similar": ["audio-editor", "pdf-toolkit", "recorder"]
 		},
 		{
 			"query": "audacity reaper",
 			"found": ["audio-editor", "recorder"],
-			"similar": ["audio-editor", "recorder"],
-			"software": ["Audacity", "Reaper"]
+			"similar": ["audio-editor", "recorder"]
 		},
 		{ "query": "CAFE", "found": ["cafe"] },
 		{ "query": "café", "found": ["cafe"] },

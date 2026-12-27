@@ -10,7 +10,10 @@ import pytest
 
 from openware_chain.coordinator_client import CoordinatorError
 from openware_chain.keys import dev_keys
+from openware_harness.sandbox.lanes import Lane, Lanes
 from openware_shared.ledger import GENESIS, Record, digest, make_record
+from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 from openware_shared.sealing import (
     Bundle,
     CommitmentEntry,
@@ -20,11 +23,18 @@ from openware_shared.sealing import (
     seal,
     sha256,
 )
-from openware_validator.loop import MainNotPublishedError, Validator, ValidatorSettings
+from openware_validator import loop as validator_loop
+from openware_validator.loop import (
+    MainNotPublishedError,
+    Validator,
+    ValidatorSettings,
+    interleaved,
+)
 from openware_validator.tasks import Task
 
 COORDINATOR, V1 = dev_keys("//Coordinator"), dev_keys("//V1")
 MAIN = "a" * 40
+LIMITS = load_scoring(find_root(Path(__file__))).limits
 
 
 def extend(ledger: list[Record], kind: str, number: int, body: dict[str, Any]) -> None:
@@ -78,10 +88,10 @@ def published(submission_id: str, value: float) -> dict[str, Any]:
     }
 
 
-def task(submission_id: str) -> dict[str, Any]:
+def task(submission_id: str, project: str = "pdf-toolkit") -> dict[str, Any]:
     return {
         "submission_id": submission_id,
-        "project": "pdf-toolkit",
+        "project": project,
         "hotkey": "m",
         "coldkey": "c",
         "round_submitted": 4,
@@ -140,7 +150,11 @@ class Scripted:
     """A validator whose harness is replaced: it records what it evaluated and reports a score."""
 
     def __init__(
-        self, tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+        self,
+        tmp_path: Path,
+        coordinator: FakeCoordinator,
+        monkeypatch: pytest.MonkeyPatch,
+        parallel: int = 1,
     ) -> None:
         settings = ValidatorSettings(
             state=tmp_path / "state", cache=tmp_path / "cache", repo_url=""
@@ -149,10 +163,11 @@ class Scripted:
         self.evaluated: list[str] = []
         self.weighted = 0
         monkeypatch.setattr(self.validator, "_fetch_main", lambda commit: None)
+        monkeypatch.setattr(self.validator, "_lanes", lambda main: Lanes(LIMITS, parallel))
         monkeypatch.setattr(self.validator, "evaluate_task", self.evaluate)
         monkeypatch.setattr(self.validator, "set_weights", self.set_weights)
 
-    def evaluate(self, evaluated: Task, main: str) -> dict[str, Any]:
+    def evaluate(self, evaluated: Task, main: str, lane: Lane) -> dict[str, Any]:
         self.evaluated.append(evaluated.submission_id)
         return {"status": "scored", "value": 20.0, "submission_score": 0.5}
 
@@ -190,6 +205,81 @@ def test_a_report_that_could_not_be_posted_is_posted_again_without_a_second_eval
 
     Scripted(tmp_path, coordinator, monkeypatch).validator.step()
     assert len(coordinator.posted) == 2
+
+
+REPORT = {"status": "scored", "value": 20.0, "submission_score": 0.5}
+
+
+def test_submissions_are_evaluated_side_by_side_each_in_a_lane_of_its_own(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task(f"s{n}") for n in range(6)]
+    validator = Scripted(tmp_path, coordinator, monkeypatch, parallel=3).validator
+    together = threading.Barrier(3, timeout=20)
+    lanes: list[int] = []
+
+    def evaluate(_task: Task, _main: str, lane: Lane) -> dict[str, Any]:
+        lanes.append(lane.number)
+        together.wait()
+        return dict(REPORT)
+
+    monkeypatch.setattr(validator, "evaluate_task", evaluate)
+    validator.step()
+    assert sorted(lanes[:3]) == [0, 1, 2]
+    assert sorted(b["submission_id"] for b in coordinator.posted) == [f"s{n}" for n in range(6)]
+
+
+def test_projects_take_turns_so_a_flood_in_one_does_not_hold_up_the_others() -> None:
+    given = [("p1", "pdf"), ("p2", "pdf"), ("p3", "pdf"), ("s1", "slides"), ("s2", "slides")]
+    ordered = interleaved(Task.from_json(task(name, project)) for name, project in given)
+    assert [t.submission_id for t in ordered] == ["p1", "s1", "p2", "s2", "p3"]
+
+
+def test_an_evaluation_that_raises_does_not_keep_the_others_from_their_reports(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task("bad"), task("s1"), task("s2")]
+    validator = Scripted(tmp_path, coordinator, monkeypatch).validator
+
+    def evaluate(evaluated: Task, _main: str, _lane: Lane) -> dict[str, Any]:
+        if evaluated.submission_id == "bad":
+            raise UnicodeError("broken")
+        return dict(REPORT)
+
+    monkeypatch.setattr(validator, "evaluate_task", evaluate)
+    with pytest.raises(UnicodeError):
+        validator.step()
+    assert [body["submission_id"] for body in coordinator.posted] == ["s1", "s2"]
+
+
+def test_nothing_more_is_evaluated_once_the_coordinator_says_the_round_is_closed(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task("s1"), task("s2"), task("s3")]
+    coordinator.refusals = [CoordinatorError(409, "closed")]
+    scripted = Scripted(tmp_path, coordinator, monkeypatch)
+    scripted.validator.step()
+    assert scripted.evaluated == ["s1"] and coordinator.posted == []
+
+
+def test_a_running_evaluation_is_stopped_when_its_round_closes(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task("slow"), task("s2")]
+    validator = Scripted(tmp_path, coordinator, monkeypatch).validator
+    monkeypatch.setattr(validator_loop, "ROUND_CHECK_SECONDS", 0.05)
+    stopped = threading.Event()
+
+    def evaluate(evaluated: Task, _main: str, _lane: Lane) -> dict[str, Any]:
+        assert evaluated.submission_id == "slow", "nothing starts after the round closed"
+        del coordinator.evaluating[4]
+        assert stopped.wait(20), "its containers are removed"
+        return {"status": "error", "submission_score": 0.0}
+
+    monkeypatch.setattr(validator, "evaluate_task", evaluate)
+    monkeypatch.setattr(validator_loop, "stop_lanes", lambda _work: stopped.set())
+    validator.step()
+    assert coordinator.posted == [] and validator.state.held_reports() == []
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 413])

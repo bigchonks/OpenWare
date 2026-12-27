@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, SessionTransaction
 from openware_chain.keys import Keys
 from openware_coordinator.models import LedgerRow
 from openware_shared.ledger import GENESIS, Record, make_record
+from openware_shared.text import clean_json
 
 _append_lock = threading.RLock()
 _HOLDS_APPEND_LOCK = "ledger_append_lock"
@@ -50,6 +51,7 @@ def append(
     """Appends one signed record. The caller commits, and until its transaction ends no other
     session in this process appends: one coordinator process writes the ledger."""
     _hold_append_lock(session)
+    body = clean_json(body)
     last = latest(session)
     seq, prev = (last.seq + 1, last.hash) if last else (0, GENESIS)
     record = make_record(seq, kind, round_number, body, prev, keys.sign, keys.hotkey_ss58)

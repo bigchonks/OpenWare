@@ -2,7 +2,8 @@
 
 Main is the working tree with the workspace sample change applied, so the PDF toolkit has a
 headless session and meets the workspace criteria. The example crate's checksum is made slow on
-main and named a performance target, so that a change can be measurably faster.
+main and named a performance target, and the toolkit makes each saved file three times, so that a
+change can be measurably faster.
 """
 
 import shutil
@@ -16,6 +17,7 @@ from e2e.miners import apply_recipe, recipe
 ROOT = Path(__file__).resolve().parents[4]
 CORPUS = Path(__file__).resolve().parent
 ADLER = "tools/example/crates/example-core/src/adler32.rs"
+HEADLESS = "tools/pdf-toolkit/src/headless.ts"
 BENCHMARK = "tools/example/bench/adler32.yaml"
 GIT = [
     "git",
@@ -76,6 +78,16 @@ def slow_checksum(tree: Path) -> None:
     replace_in(tree / ADLER, BLOCK_CONSTANT, "")
 
 
+def _save(times: int) -> str:
+    again = f"\t\t\tfor (let made = 1; made < {times}; made++) await toPdf(pages(), sources());\n"
+    return "\t\tasync save() {\n" + (again if times > 1 else "")
+
+
+def saving(tree: Path, before: int, after: int) -> None:
+    """Has the PDF toolkit make the saved file `after` times instead of `before` times."""
+    replace_in(tree / HEADLESS, _save(before), _save(after))
+
+
 def fast_checksum(tree: Path) -> None:
     replace_in(tree / ADLER, SLOW_LOOP, FAST_LOOP)
     replace_in(
@@ -99,6 +111,7 @@ def build_repo(target: Path) -> tuple[Path, str]:
     git(target, "commit", "-q", "-m", "working tree")
     apply_recipe(target, recipe("workspace"))
     slow_checksum(target)
+    saving(target, 1, 3)
     spec = {
         "project": "example",
         "features": [],

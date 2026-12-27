@@ -129,7 +129,7 @@ describe("the desktop version of a browser app", () => {
 		expect(actions(root)).toEqual(["Open Viewer", "Works offline"]);
 	});
 
-	it("is marked on the app's card, which still opens the app in the browser", async () => {
+	it("leaves the app's card opening the app in the browser, with no badges on any card", async () => {
 		const root = await mount("viewer", [entry("viewer", DESKTOP_VERSION), EDITOR]);
 		const [{ render }, { AppCard }, { releases }] = await Promise.all([
 			import("solid-js/web"),
@@ -149,13 +149,9 @@ describe("the desktop version of a browser app", () => {
 		);
 		const [viewer, editor] = cards.querySelectorAll(".app-card");
 		expect(viewer?.querySelector(".app-card__name a")?.getAttribute("href")).toBe("/t/viewer");
-		expect(
-			[...(viewer?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent),
-		).toEqual(["Works offline", "Desktop version"]);
 		expect(editor?.querySelector(".app-card__name a")?.getAttribute("href")).toBe("/apps/editor");
-		expect(
-			[...(editor?.querySelectorAll(".badge") ?? [])].map((badge) => badge.textContent),
-		).toEqual(["Desktop app"]);
+		expect(cards.querySelectorAll(".badge")).toHaveLength(0);
+		expect(cards.textContent).not.toContain("Alternative to");
 		stop();
 	});
 

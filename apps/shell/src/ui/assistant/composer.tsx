@@ -1,6 +1,6 @@
 import type { AppFile } from "@openware/tool-sdk";
 import { createSignal, For, Show } from "solid-js";
-import { formatCount, formatRenewal } from "../../format.ts";
+import { formatRenewal } from "../../format.ts";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
 import { conversation } from "../../services/assistant/conversation.ts";
@@ -9,7 +9,6 @@ import { openSignIn } from "../../services/sign-in.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import { AttachIcon, CloseIcon, FileIcon, SendIcon, StopIcon } from "../icons.tsx";
-import { Link } from "../link.tsx";
 
 /** What is written but not sent, which stays when the person goes to another page. */
 const [draft, setDraft] = createSignal("");
@@ -180,17 +179,10 @@ export function Composer(props: { placeholder: string; autofocus?: boolean }) {
 	);
 }
 
-/** Said beside the field: the credits left, and where what the assistant reads goes. */
+/** Said beside the field: where what the assistant reads goes. */
 export function AssistantNotice() {
 	return (
 		<p class="composer-notice">
-			<Show when={account.state().credits}>
-				{(credits) => (
-					<Link href="/account" class="composer-credits">
-						{formatCount(credits().left)} of {formatCount(credits().limit)} credits left
-					</Link>
-				)}
-			</Show>
 			What you write, and what the assistant reads in your documents, is sent to an AI provider. It
 			can make mistakes.
 		</p>

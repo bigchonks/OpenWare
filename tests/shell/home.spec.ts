@@ -1,5 +1,5 @@
 import { signIn } from "@openware/e2e";
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 import { sidebarOf } from "./helpers.ts";
 
 test("Home asks what to make, and has the apps and the desktop app", async ({ page }) => {
@@ -18,6 +18,10 @@ test("Home asks what to make, and has the apps and the desktop app", async ({ pa
 	const desktop = page.getByRole("complementary", { name: "Openware for desktop" });
 	await expect(desktop).toHaveCount(hasDesktopApp ? 1 : 0);
 	if (hasDesktopApp) {
+		const top = async (part: Locator) => (await part.boundingBox())?.y ?? Number.NaN;
+		const strip = await top(desktop);
+		expect(strip).toBeGreaterThan(await top(page.getByLabel("Message to the assistant")));
+		expect(strip).toBeLessThan(await top(apps));
 		await desktop.getByRole("link", { name: "All downloads" }).click();
 		await expect(page).toHaveURL(/\/apps\/openware$/);
 	}

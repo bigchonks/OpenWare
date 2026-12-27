@@ -151,7 +151,7 @@ pnpm --filter @openware/subnet-site build
 
 The Cloudflare deploy does both for the hosting file's `subnet_site`: it builds the site with the coordinator address the file names and the release service's address, and serves it from a Worker that holds only the static files (`apps/subnet-site/wrangler.jsonc`).
 
-The site's public pages read the coordinator's public API. The owner page asks for the admin and release tokens and keeps them only in the browser tab.
+The site's public pages read the coordinator's public API. The owner page is at `/#/owner`, which the navigation does not list. Sign in with the admin token (`OPENWARE_ADMIN_TOKEN`); the coordinator adds the release service's token from its `OPENWARE_RELEASE_TOKEN`, so both have to be set there.
 
 ## Backups
 

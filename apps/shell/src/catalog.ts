@@ -1,5 +1,3 @@
-import { inWords } from "./search.ts";
-
 const ACRONYMS = new Set([
 	"ai",
 	"api",
@@ -30,19 +28,13 @@ export function projectLabel(id: string): string {
 }
 
 /**
- * The result count in words: "1 app in PDF for “merge”", or "2 apps similar to Audacity"
- * when the search named well-known programs.
+ * The result count in words: "1 app in PDF for “merge”", or "2 apps related to “sound”" when no
+ * app's own text has the words.
  */
-export function resultSummary(
-	count: number,
-	query: string,
-	tag?: string,
-	software: readonly string[] = [],
-): string {
+export function resultSummary(count: number, query: string, tag?: string, related = false): string {
 	const apps = count === 1 ? "1 app" : `${count === 0 ? "No" : count} apps`;
 	const within = tag === undefined ? "" : ` in ${tag}`;
 	const words = query.trim();
 	if (words === "") return `${apps}${within}`;
-	if (software.length > 0) return `${apps}${within} similar to ${inWords(software.slice(0, 2))}`;
-	return `${apps}${within} for “${words}”`;
+	return `${apps}${within} ${related ? "related to" : "for"} “${words}”`;
 }

@@ -1,15 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ShellTool } from "./releases.ts";
-import {
-	fold,
-	inWords,
-	isTagged,
-	near,
-	searchApps,
-	similarityNote,
-	tagsIn,
-	tagsOf,
-} from "./search.ts";
+import { fold, isTagged, near, searchApps, tagsIn, tagsOf } from "./search.ts";
 import shared from "./search-cases.json" with { type: "json" };
 
 const tool = (id: string, name: string, description = "", project = id): ShellTool => ({
@@ -36,10 +27,10 @@ const TOOLS = [
 	tool("recorder", "Voice notes", "Makes recordings with your microphone.", "voice-notes"),
 ];
 
-const found = (query: string) => searchApps(TOOLS, query).matches.map((match) => match.tool.id);
+const found = (query: string) => searchApps(TOOLS, query).map((match) => match.tool.id);
 const similar = (query: string) =>
 	searchApps(TOOLS, query)
-		.matches.filter((match) => match.similar)
+		.filter((match) => match.similar)
 		.map((match) => match.tool.id);
 
 describe("fold", () => {
@@ -73,24 +64,20 @@ describe("searchApps", () => {
 
 	it("puts a match in the name before one in the description", () => {
 		const tools = [tool("a", "Viewer", "Shows a toolkit"), tool("b", "Toolkit")];
-		expect(searchApps(tools, "toolkit").matches.map((match) => match.tool.id)).toEqual(["b", "a"]);
+		expect(searchApps(tools, "toolkit").map((match) => match.tool.id)).toEqual(["b", "a"]);
 	});
 
 	it("finds the apps for what a well-known program does", () => {
 		expect(found("audacity")).toEqual(["audio-editor", "recorder"]);
 		expect(similar("audacity")).toEqual(["audio-editor", "recorder"]);
-		expect(searchApps(TOOLS, "audacity").software).toEqual(["Audacity"]);
 		expect(found("Adobe Acrobat")).toEqual(["pdf-toolkit"]);
 		expect(found("garage band")).toEqual(["audio-editor", "recorder"]);
 		expect(found("photoshop")).toEqual([]);
-		expect(searchApps(TOOLS, "photoshop").software).toEqual(["Adobe Photoshop"]);
 	});
 
 	it("reads a program's name while it is typed and with a typing mistake", () => {
 		expect(found("audac")).toEqual(["audio-editor", "recorder"]);
-		expect(searchApps(TOOLS, "audac").software).toEqual([]);
 		expect(found("audacty")).toEqual(["audio-editor", "recorder"]);
-		expect(searchApps(TOOLS, "audacty").software).toEqual(["Audacity"]);
 		expect(found("au")).toEqual(["audio-editor"]);
 	});
 
@@ -126,11 +113,10 @@ describe("the cases shared with the Openware app", () => {
 	const apps = shared.apps.map((app) => tool(app.id, app.name, app.description, app.project));
 	it.each(shared.cases)("$query", (expected) => {
 		const search = searchApps(apps, expected.query);
-		expect(search.matches.map((match) => match.tool.id)).toEqual(expected.found);
-		expect(search.matches.filter((match) => match.similar).map((match) => match.tool.id)).toEqual(
+		expect(search.map((match) => match.tool.id)).toEqual(expected.found);
+		expect(search.filter((match) => match.similar).map((match) => match.tool.id)).toEqual(
 			expected.similar ?? [],
 		);
-		expect(search.software).toEqual(expected.software ?? []);
 	});
 });
 
@@ -152,23 +138,5 @@ describe("tags", () => {
 		const tagged = (id?: string) => TOOLS.filter((app) => isTagged(app, id)).map((app) => app.id);
 		expect(tagged("audio")).toEqual(["audio-editor", "recorder"]);
 		expect(tagged()).toHaveLength(TOOLS.length);
-	});
-});
-
-describe("similarityNote", () => {
-	it("names the programs the search named, else the search", () => {
-		expect(similarityNote(searchApps(TOOLS, "audacity"), "audacity")).toBe("Similar to Audacity");
-		expect(similarityNote(searchApps(TOOLS, "audacity reaper"), "audacity reaper")).toBe(
-			"Similar to Audacity and Reaper",
-		);
-		expect(similarityNote(searchApps(TOOLS, "sound"), " sound ")).toBe("Related to “sound”");
-	});
-});
-
-describe("inWords", () => {
-	it("joins names as a sentence does", () => {
-		expect(inWords([])).toBe("");
-		expect(inWords(["A"])).toBe("A");
-		expect(inWords(["A", "B", "C"])).toBe("A, B and C");
 	});
 });

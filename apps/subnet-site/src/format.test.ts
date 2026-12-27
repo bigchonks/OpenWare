@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
 	barPercent,
+	formatCount,
+	formatCountdown,
 	formatCounts,
 	formatDuration,
 	formatNumber,
 	formatPercent,
+	formatShare,
 	formatUtc,
 	numeric,
 	shortCommit,
@@ -127,5 +130,33 @@ describe("signalLabel", () => {
 	it("turns a key into a label", () => {
 		expect(signalLabel("hot_files")).toBe("Hot files");
 		expect(signalLabel("size")).toBe("Size");
+	});
+});
+
+describe("formatCountdown", () => {
+	it.each([
+		[3847, "1:04:07"],
+		[247.9, "4:07"],
+		[5, "0:05"],
+		[-3, "0:00"],
+	])("%d seconds read %s", (seconds, expected) => {
+		expect(formatCountdown(seconds)).toBe(expected);
+	});
+});
+
+describe("formatCount", () => {
+	it("uses the plural for any count but one", () => {
+		expect(formatCount(1, "feature")).toBe("1 feature");
+		expect(formatCount(0, "criterion", "criteria")).toBe("0 criteria");
+	});
+});
+
+describe("formatShare", () => {
+	it.each([
+		[1, "100% of emission"],
+		[0.125, "12.5% of emission"],
+		[0, "No emission"],
+	])("%d reads %s", (share, expected) => {
+		expect(formatShare(share)).toBe(expected);
 	});
 });

@@ -201,7 +201,7 @@ class Simulation:
             self.history.append((closes, item))
         self.live = []
         for item in competing:
-            if item.id in merged or results[item.id].status != "scored":
+            if item.id in merged or results[item.id].status != "scored" or item.score <= 0:
                 continue
             item.carry_left = self.carry_rounds if item.round == number else item.carry_left - 1
             if item.carry_left >= 1:

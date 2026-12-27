@@ -173,9 +173,37 @@ async function promoteReviewed(
 	return { release, promoted, held: selection.held };
 }
 
+/** How many staging releases back a scheduled promotion looks for the one that was reviewed. */
+const RELEASES_SEARCHED = 50;
+
 /**
- * Promotes the current staging release. The owner's promotion copies it to production as it is
- * and empties the held list; a scheduled one takes only what the security reviews cleared.
+ * The newest staging release whose every new build has its review, or the current one when none has.
+ * Staging is reviewed once before each scheduled promotion and may have moved on since, so what was
+ * reviewed goes to production, and what came later waits for the next promotion.
+ */
+async function reviewedRelease(store: ReleaseStore, current: Release, now: Date): Promise<Release> {
+	const [production, lastPromoted, ids] = await Promise.all([
+		store.current("production"),
+		store.lastPromoted(),
+		store.latest("staging", RELEASES_SEARCHED, now),
+	]);
+	const served = production?.tools ?? [];
+	for (const id of ids) {
+		if (id > current.id) continue;
+		if (lastPromoted !== null && id <= lastPromoted) break;
+		const release = id === current.id ? current : await store.release("staging", id);
+		if (release === null) continue;
+		const changed = changedTools(release.tools, served);
+		const reviews = await Promise.all(changed.map((tool) => store.review(tool.id, tool.build)));
+		if (changed.length > 0 && reviews.every((review) => review !== null)) return release;
+	}
+	return current;
+}
+
+/**
+ * Promotes staging. The owner's promotion copies the current release to production as it is and
+ * empties the held list; a scheduled one takes the release that was reviewed, and of it only what
+ * the security reviews cleared.
  */
 export async function promote(
 	store: ReleaseStore,
@@ -184,7 +212,7 @@ export async function promote(
 ): Promise<Promotion> {
 	const staging = await store.current("staging");
 	if (staging === null) return { release: null, promoted: false, held: [] };
-	if (scheduled) return promoteReviewed(store, staging, now);
+	if (scheduled) return promoteReviewed(store, await reviewedRelease(store, staging, now), now);
 	const release = await saveProduction(store, staging, sortTools(staging.tools), now);
 	await store.setLastPromoted(staging.id);
 	await store.setHeld([]);

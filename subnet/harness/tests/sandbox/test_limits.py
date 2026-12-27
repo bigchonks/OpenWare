@@ -1,12 +1,16 @@
 """The sandbox's own limits, checked against real containers. Run with `pytest -m docker`."""
 
+import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
 from openware_harness.gates.build import Step, step_failure
-from openware_harness.sandbox.docker import Container, Limits
+from openware_harness.sandbox.docker import Container, Limits, owner_of
 from openware_harness.sandbox.image import ensure_image
+from openware_harness.sandbox.lanes import machine_cores, stop_lanes
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.repo import find_root
 
@@ -36,6 +40,35 @@ def test_memory_is_capped(image: str) -> None:
         result = container.run("node -e 'const a = []; for (;;) a.push(Buffer.alloc(16e6, 1))'", 60)
     assert not result.ok
     assert step_failure(STEP, result).code is ErrorCode.MINER_RESOURCE_LIMIT
+
+
+def test_a_container_uses_only_the_cores_set_aside_for_it(image: str) -> None:
+    core = str(machine_cores()[-1])
+    with Container(image, Limits(512, 64, 1, 128, core), tmpfs=[("/w/tree", 64)]) as container:
+        assert container.run("cat /sys/fs/cgroup/cpuset.cpus.effective", 30).output.strip() == core
+
+
+def test_output_of_the_container_itself_is_kept_nowhere(image: str) -> None:
+    with box(image) as container:
+        assert container.run("head -c 5M /dev/zero > /proc/1/fd/1", 30).ok
+        kept = subprocess.run(
+            ["docker", "inspect", "--format", "{{.HostConfig.LogConfig.Type}}:{{.LogPath}}", container.name],
+            capture_output=True, text=True, check=True,
+        )  # fmt: skip
+    assert kept.stdout.strip() == "none:"
+
+
+def test_stopping_the_lanes_ends_a_step_that_is_running_in_one(image: str, tmp_path: Path) -> None:
+    owner = owner_of(tmp_path / "lane-0")
+    (tmp_path / "lane-0").mkdir()
+    threading.Timer(3, stop_lanes, (tmp_path,)).start()
+    started = time.monotonic()
+    with Container(image, Limits(512, 64, 1, 128), tmpfs=[("/w/tree", 64)], owner=owner) as box:
+        try:
+            assert not box.run("sleep 120", 120).ok
+        except HarnessError as error:
+            assert error.code is ErrorCode.VALIDATOR_DOCKER
+    assert time.monotonic() - started < 60
 
 
 def test_disk_is_capped(image: str) -> None:

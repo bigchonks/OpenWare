@@ -21,6 +21,7 @@ import {
 	type PlatformRecord,
 	type PlatformStart,
 } from "./headless-protocol.ts";
+import { Stopwatch } from "./speed.ts";
 
 export type { PlatformRecord, PlatformStart };
 
@@ -73,7 +74,7 @@ export async function session<State>(
 	const binary = process.env.OPENWARE_HEADLESS;
 	if (binary) {
 		if (platform !== undefined) throw new Error(NO_BRIDGE);
-		const native = new NativeSession<State>(nativeProcess(binary, env));
+		const native = new NativeSession<State>(nativeProcess(binary, env), undefined, true);
 		onTestFinished(() => native.close());
 		await native.load();
 		return native;
@@ -84,8 +85,9 @@ export async function session<State>(
 	}
 	const host = shared;
 	sessionCount += 1;
-	const browser = new NativeSession<State>(host, sessionCount);
+	const browser = new NativeSession<State>(host, sessionCount, true);
 	onTestFinished(async () => {
+		host.watch.stop();
 		// A test that ended with a request of its own unanswered may have left the process stuck
 		// in a command, so the file's next test gets a new one.
 		if (!browser.busy) return await browser.end();
@@ -290,6 +292,8 @@ class HeadlessProcess {
 	private readonly codec: Codec;
 	readonly folder: string;
 	readonly bridge: boolean;
+	/** Takes the time of the commands of the sessions that are measured. */
+	readonly watch: Stopwatch;
 	exited: string | undefined;
 
 	constructor(launch: Launch, folder = sessionFolder()) {
@@ -310,6 +314,7 @@ class HeadlessProcess {
 				...homeEnvironment(home),
 			},
 		});
+		this.watch = new Stopwatch(this.child.pid);
 		let stderr = "";
 		this.child.stderr.on("data", (chunk: Buffer) => {
 			stderr = (stderr + chunk.toString()).slice(-4000);
@@ -387,10 +392,12 @@ class NativeSession<State> implements HeadlessSession<State> {
 	private cachedState: State | undefined;
 	private cachedCommands: string[] = [];
 	private unanswered = 0;
+	private readonly measured: boolean;
 
-	constructor(host: HeadlessProcess, number?: number) {
+	constructor(host: HeadlessProcess, number?: number, measured = false) {
 		this.host = host;
 		this.number = number;
+		this.measured = measured;
 	}
 
 	private async request(body: Record<string, unknown>): Promise<unknown> {
@@ -417,8 +424,12 @@ class NativeSession<State> implements HeadlessSession<State> {
 		this.cachedState = (await this.request({ op: "state" })) as State;
 	}
 
-	/** A request that may change the state, after which the state is read, whether it failed or not. */
-	private async changing(body: Record<string, unknown>): Promise<unknown> {
+	/**
+	 * A request that runs `command` and may change the state, after which the state is read, whether
+	 * it failed or not. Reading the state is part of what the command takes.
+	 */
+	private async changing(command: string, body: Record<string, unknown>): Promise<unknown> {
+		if (this.measured) this.host.watch.start(command);
 		try {
 			return await this.request(body);
 		} finally {
@@ -434,7 +445,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 			writeFileSync(path, file.bytes);
 			return { name: file.name, path };
 		});
-		await this.changing({ op: "open", files: paths });
+		await this.changing("open", { op: "open", files: paths });
 	}
 
 	/** `value` with each file in it written to the session folder and given as {name, path}. */
@@ -450,7 +461,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 	}
 
 	async run(command: string, args: Readonly<Record<string, unknown>> = {}): Promise<unknown> {
-		return await this.changing({ op: "run", command, args: this.paths(args) });
+		return await this.changing(command, { op: "run", command, args: this.paths(args) });
 	}
 
 	state(): State {
@@ -462,7 +473,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 
 	async save(options: Readonly<Record<string, unknown>> = {}): Promise<HeadlessFile> {
 		const path = this.host.file("saved");
-		const name = (await this.changing({ op: "save", path, options })) as string;
+		const name = (await this.changing("save", { op: "save", path, options })) as string;
 		return { name, bytes: new Uint8Array(readFileSync(path)) };
 	}
 
@@ -495,6 +506,7 @@ class NativeSession<State> implements HeadlessSession<State> {
 
 	/** Ends the session's process. */
 	close(): void {
+		if (this.measured) this.host.watch.stop();
 		this.host.close();
 	}
 }

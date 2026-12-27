@@ -5,18 +5,15 @@ const appLink = (page: Page, name: string) =>
 
 test("the catalog finds apps by a well-known program for the same work", async ({ page }) => {
 	await page.goto("/apps");
+	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await expect(page.getByText(/Alternative to|Acrobat/)).toHaveCount(0);
 	await page.getByLabel("Search apps").fill("acrobat");
 	await expect(appLink(page, "PDF toolkit")).toBeVisible();
 	await expect(appLink(page, "Example")).toHaveCount(0);
 	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(
-		/^\d+ apps? similar to Adobe Acrobat$/,
+		/^\d+ apps? related to “acrobat”$/,
 	);
-	await expect(
-		page
-			.getByRole("article")
-			.filter({ hasText: "PDF toolkit" })
-			.getByText("Similar to Adobe Acrobat"),
-	).toBeVisible();
+	await expect(page.getByText(/Similar to|Adobe/)).toHaveCount(0);
 });
 
 test("the catalog forgives a typing mistake and words around a name", async ({ page }) => {
@@ -42,9 +39,8 @@ test("quick search lists similar apps and opens the catalog's results", async ({
 	await page.keyboard.press("Control+k");
 	const dialog = page.getByRole("dialog", { name: "Search Openware" });
 	await dialog.getByRole("combobox", { name: "Search Openware" }).fill("acrobat");
-	await expect(dialog.getByRole("option", { name: /PDF toolkit/ })).toContainText(
-		"Similar to Adobe Acrobat",
-	);
+	await expect(dialog.getByRole("option", { name: /PDF toolkit/ })).toBeVisible();
+	await expect(dialog.getByText(/Similar to|Adobe/)).toHaveCount(0);
 	await dialog.getByRole("option", { name: "Search the catalog for “acrobat”" }).click();
 	await expect(page).toHaveURL(/\/apps\?q=acrobat$/);
 	await expect(appLink(page, "PDF toolkit")).toBeVisible();

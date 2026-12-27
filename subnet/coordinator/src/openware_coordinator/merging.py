@@ -3,6 +3,7 @@ the owner's winner check merges."""
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,6 +27,9 @@ log = logging.getLogger("openware.coordinator.merge")
 SUBMISSION_LINE = "Submission: "
 """Starts the last line of a merge commit's message; the submission's id follows."""
 
+NOT_TRIED_AGAIN = (ErrorCode.MINER_WINNER_CHECK.value, ErrorCode.MINER_TIMEOUT.value)
+"""Failures of the merge check that end a submission. After any other it stays in carry-over."""
+
 
 @dataclass(frozen=True, slots=True)
 class MergeOutcome:
@@ -33,11 +37,14 @@ class MergeOutcome:
     merged: str | None
     commit: str | None
     refused: list[dict[str, Any]]
-    """Each submission that was passed over: its id and the reason. One that failed the winner
-    check also has the severity of its worst issue and the penalty its score loses."""
+    """Each submission that was passed over: its id and the reason. One that is not tried again in
+    later rounds also has its error code, and one that failed the winner check the severity of its
+    worst issue and the penalty its score loses."""
 
 
-def _check(coordinator: Coordinator, submission: Submission, name: str) -> dict[str, Any]:
+def _check(
+    coordinator: Coordinator, submission: Submission, name: str, cores: str
+) -> dict[str, Any]:
     """The merge check on the winner rebased onto main as it is now: every gate, the validation
     tests, every benchmark and the winner check (docs/validation.md)."""
     bundle = bundle_of(coordinator.blobs, submission)
@@ -46,7 +53,7 @@ def _check(coordinator: Coordinator, submission: Submission, name: str) -> dict[
         coldkey=submission.coldkey,
         committed_at=submission.committed_at,
     )
-    config = coordinator.harness(name, coordinator.main(), merge_check=True)
+    config = coordinator.harness(name, coordinator.main(), merge_check=True, cores=cores)
     return evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
 
 
@@ -58,6 +65,8 @@ def _refusal(submission: Submission, report: dict[str, Any]) -> dict[str, Any]:
         "reason": f"{failure.get('code')}: {failure.get('message', '')[:500]}",
     }
     found = report.get("winner_check")
+    if failure.get("code") in NOT_TRIED_AGAIN:
+        refusal["code"] = failure["code"]
     if failure.get("code") == ErrorCode.MINER_WINNER_CHECK.value and isinstance(found, dict):
         refusal |= {"severity": found["severity"], "penalty": found["penalty"]}
     return refusal
@@ -155,24 +164,37 @@ def _record_review(
 
 
 def merge_project(
-    coordinator: Coordinator, round_number: int, project: str, ranked: list[Submission]
+    coordinator: Coordinator,
+    round_number: int,
+    project: str,
+    ranked: list[Submission],
+    cores: str = "",
+    seconds: float = float("inf"),
 ) -> MergeOutcome:
     """Merges the best-ranked submission that passes the merge check on main as it is now.
 
     A submission that fails the check passes the turn to the next one, and one that fails the
     winner check also loses the penalty of its worst issue. A check that could not run says
     nothing about the submission, so it runs once more; if it cannot run then either, nothing of
-    this project merges this round and the submission keeps its place in the next.
+    this project merges this round and the submission keeps its place in the next. No check starts
+    after `seconds`: the submissions not reached by then keep their place too.
     """
+    until = time.monotonic() + seconds
     refused: list[dict[str, Any]] = []
     name = f"merge-{project}"
     work = coordinator.settings.work
-    for submission in ranked:
+    for tried, submission in enumerate(ranked):
+        if tried and time.monotonic() >= until:
+            log.warning(
+                "%s: %s submissions not tried in round %s, which has merged for %s s",
+                project, len(ranked) - tried, round_number, seconds,
+            )  # fmt: skip
+            break
         try:
-            report = _check(coordinator, submission, name)
-            if report["status"] == "error":
+            report = _check(coordinator, submission, name, cores)
+            if report["status"] == "error" and time.monotonic() < until:
                 log.warning("merge check of %s did not run: %s", submission.id, report.get("error"))
-                report = _check(coordinator, submission, name)
+                report = _check(coordinator, submission, name, cores)
         except SealError as error:
             refused.append({"submission_id": submission.id, "reason": str(error)})
             continue

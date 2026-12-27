@@ -32,8 +32,11 @@ node packages/structure/src/cli.ts metrics --json > .harness/base-metrics.json
 CLONED = "cloned"
 USED = "used"
 """In a base's folder: touched each time the base is asked for."""
-RETAIN_DAYS = 14
-"""How long a base nobody asked for stays in the cache."""
+BASES_KEPT = 10
+"""How many bases stay: those asked for last. Each takes one to five gigabytes and every merge makes
+one, so a time to keep them would let a day of many merges fill the disk."""
+IN_USE_HOURS = 6
+"""A base asked for this recently may still be in use, and stays beyond BASES_KEPT."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,7 @@ def ensure_clone(source: Path, commit: str, cache: Path) -> BaseWorkspace:
     """Main at `commit`, cloned once. Safe when several threads or processes share the cache.
 
     Every call notes that the base was asked for, which is what keeps it: a new clone is the
-    moment the bases nobody asked for in RETAIN_DAYS are removed (`prune_bases`).
+    moment the bases beyond the BASES_KEPT asked for last are removed (`prune_bases`).
     """
     workspace = BaseWorkspace(commit, cache / "bases" / commit / "repo")
     marker = workspace.directory / CLONED
@@ -77,26 +80,36 @@ def ensure_clone(source: Path, commit: str, cache: Path) -> BaseWorkspace:
 
 
 def prune_bases(cache: Path, keep: str) -> list[str]:
-    """Removes the clone, the build and the kept test results of every base in the cache that
-    nobody asked for in RETAIN_DAYS, apart from `keep`, and returns their commits. A built base
-    takes about a gigabyte, and a cache gains one with every merge.
+    """Removes the clone, the build and the kept test results of every base in the cache beyond
+    the BASES_KEPT asked for last, apart from `keep`, and returns their commits.
 
-    Whoever uses a base asks for it with `ensure_clone` first, and no use lasts days, so a base
-    not asked for that long is in nobody's hands. One removed here is cloned and built again if
-    it is asked for after all. A base from before uses were noted counts as asked for now.
+    Whoever uses a base asks for it with `ensure_clone` first, and no use lasts IN_USE_HOURS, so
+    one not asked for that long is in nobody's hands. One removed here is cloned and built again
+    if it is asked for after all. A base from before uses were noted counts as asked for now.
 
     This is tidying beside the work a base was asked for, and the cache is shared with other
     users' processes: a base whose files cannot be opened or removed is left for a later call.
     """
-    cutoff = time.time() - RETAIN_DAYS * 86400
+    cutoff = time.time() - IN_USE_HOURS * 3600
     removed: list[str] = []
-    for directory in sorted((cache / "bases").iterdir()):
+    clones = [path for path in (cache / "bases").iterdir() if (path / CLONED).is_file()]
+    for directory in sorted(clones, key=_asked_for, reverse=True)[BASES_KEPT:]:
         if directory.name == keep:
             continue
         with suppress(OSError):
             if _remove_unused(directory, cutoff):
                 removed.append(directory.name)
     return removed
+
+
+def _asked_for(directory: Path) -> float:
+    """When a base was last asked for. One without a note of it gets one, which says now."""
+    used = directory / USED
+    with suppress(OSError):
+        if not used.is_file():
+            used.touch()
+        return used.stat().st_mtime
+    return time.time()
 
 
 def _remove_unused(directory: Path, cutoff: float) -> bool:
@@ -111,8 +124,6 @@ def _remove_unused(directory: Path, cutoff: float) -> bool:
         used, cloned = directory / USED, directory / CLONED
         if not cloned.is_file():
             return False
-        if not used.is_file():
-            used.touch()
         if used.stat().st_mtime >= cutoff:
             return False
         # Markers first, so that a base removed half way counts as not cloned. The clone's goes

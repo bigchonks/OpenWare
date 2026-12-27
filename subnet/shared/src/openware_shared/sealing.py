@@ -14,6 +14,8 @@ from typing import Any
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from openware_shared.text import clean_json
+
 BUNDLE_FORMAT = 1
 BLOB_MAGIC = b"OPENWAREB1\x00"
 NONCE_BYTES = 12
@@ -58,9 +60,14 @@ class Bundle:
     def decode(cls, data: bytes) -> "Bundle":
         try:
             body = json.loads(data.decode())
+            readable = clean_json(body) == body
         except (ValueError, RecursionError) as error:
             # ValueError covers bad UTF-8, bad JSON and integers past the interpreter's digit limit.
             raise SealError(f"The bundle is not JSON: {error}") from error
+        if not readable:
+            raise SealError(
+                "The bundle holds a NUL byte or half a character pair, which is not text"
+            )
         if not isinstance(body, dict) or body.get("format") != BUNDLE_FORMAT:
             raise SealError(f"The bundle format is not {BUNDLE_FORMAT}")
         project, manifest, patch = body.get("project"), body.get("manifest"), body.get("patch")

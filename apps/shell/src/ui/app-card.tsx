@@ -1,14 +1,13 @@
 import { Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { tileColours } from "../app-tile.ts";
-import { appHref, hasDesktopVersion, isDesktop, systemList } from "../downloads.ts";
+import { appHref, isDesktop, systemList } from "../downloads.ts";
 import type { ShellTool } from "../releases.ts";
-import { inWords, knownAlternatives } from "../search.ts";
 import { AppTile } from "./app-tile.tsx";
-import { ArrowRightIcon, CloudIcon, DeviceIcon, ShieldIcon, SparkIcon } from "./icons.tsx";
+import { CloudIcon, DeviceIcon, InfoIcon, ShieldIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
 
-/** The one privacy fact worth showing on a card: offline, or cloud storage. */
+/** The one privacy fact worth showing beside an app's name: offline, or cloud storage. */
 export function PrivacyBadge(props: { tool: ShellTool }) {
 	const usesCloud = () => props.tool.capabilities.some((name) => name.startsWith("cloud."));
 	const sendsJobs = () => props.tool.capabilities.includes("render.submit");
@@ -57,66 +56,34 @@ export function fallbackDescription(tool: ShellTool): string {
 	return isDesktop(tool) ? `Desktop app for ${systemList(tool)}.` : "Opens in a browser tab.";
 }
 
-/** "Alternative to Audacity and Reaper", for an app that does the work of well-known programs. */
-function alternativesLine(tool: ShellTool): string | undefined {
-	const names = knownAlternatives(tool, 2);
-	return names.length === 0 ? undefined : `Alternative to ${inWords(names)}`;
-}
-
 /**
- * An app in a grid: its tile, a link that opens it, the programs it stands in for, its description
- * and a link to its details. The whole card opens the app. `note` says why a search lists the app
- * when its own text does not.
+ * An app in a grid: its tile, a link that opens it, a button to its details and its description.
+ * The whole card opens the app.
  */
-export function AppCard(props: {
-	tool: ShellTool;
-	headingLevel?: 2 | 3;
-	note?: string | undefined;
-}) {
+export function AppCard(props: { tool: ShellTool; headingLevel?: 2 | 3 }) {
 	const hue = () => ({ "--app-hue": tileColours(props.tool.project).letters });
-	const alternatives = () => alternativesLine(props.tool);
-	const description = () =>
-		props.tool.description !== ""
-			? props.tool.description
-			: alternatives() === undefined
-				? fallbackDescription(props.tool)
-				: "";
+	const details = () => `Details about ${props.tool.name}`;
 	return (
 		<article class="card app-card" style={hue()}>
 			<div class="app-card__head">
-				<AppTile name={props.tool.name} project={props.tool.project} size="large" />
-				<ArrowRightIcon size={18} class="app-card__go" />
-			</div>
-			<div class="app-card__text">
-				<Dynamic component={`h${props.headingLevel ?? 2}`} class="app-card__name">
-					<Link href={appHref(props.tool)}>{props.tool.name}</Link>
-				</Dynamic>
-				<Show when={alternatives()}>
-					{(line) => <p class="app-card__alternatives">{line()}</p>}
-				</Show>
-			</div>
-			<Show when={props.note}>
-				<p class="app-card__note">
-					<SparkIcon size={14} />
-					{props.note}
-				</p>
-			</Show>
-			<Show when={description() !== ""}>
-				<p class="app-card__description">{description()}</p>
-			</Show>
-			<div class="app-card__footer">
-				<div class="app-card__badges">
-					<Show when={isDesktop(props.tool)} fallback={<PrivacyBadge tool={props.tool} />}>
-						<DesktopBadge />
-					</Show>
-					<Show when={hasDesktopVersion(props.tool)}>
-						<DesktopVersionBadge />
-					</Show>
+				<AppTile name={props.tool.name} project={props.tool.project} />
+				<div class="app-card__text">
+					<Dynamic component={`h${props.headingLevel ?? 2}`} class="app-card__name">
+						<Link href={appHref(props.tool)}>{props.tool.name}</Link>
+					</Dynamic>
 				</div>
-				<Link href={`/apps/${props.tool.id}`} class="quiet-link app-card__details">
-					Details<span class="visually-hidden"> about {props.tool.name}</span>
+				<Link
+					href={`/apps/${props.tool.id}`}
+					class="button button--quiet button--icon button--small app-card__details"
+					aria-label={details()}
+					title="Details"
+				>
+					<InfoIcon size={18} />
 				</Link>
 			</div>
+			<p class="app-card__description">
+				{props.tool.description || fallbackDescription(props.tool)}
+			</p>
 		</article>
 	);
 }

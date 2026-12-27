@@ -115,3 +115,16 @@ def test_commitment_rules() -> None:
         decode_commitment_field(first + b"x")
     with pytest.raises(SealError, match="ends early"):
         decode_commitment_field(first[:-5])
+
+
+PLACES = ("patch", "manifest", "key")
+
+
+@pytest.mark.parametrize("character", ["\\ud800", "\\u0000"])
+@pytest.mark.parametrize("place", PLACES)
+def test_a_bundle_with_characters_that_are_not_text_is_refused(character: str, place: str) -> None:
+    patch, note, key = (f"x{character}" if place == part else "x" for part in PLACES)
+    manifest = f'{{"project":"p","note":"{note}","{key}":1}}'
+    bundle = f'{{"format":1,"project":"p","manifest":{manifest},"patch":"{patch}"}}'
+    with pytest.raises(SealError, match="not text"):
+        Bundle.decode(bundle.encode())

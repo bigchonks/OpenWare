@@ -11,10 +11,12 @@ from typing import Any
 import pytest
 import yaml
 
+from openware_harness import pipeline
 from openware_harness.config import HarnessConfig
 from openware_harness.pipeline import Submission, evaluate
 from openware_harness.scripted import winner_issue
 from openware_shared.context import EvaluationContext
+from openware_shared.ledger import digest
 from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 
@@ -97,6 +99,24 @@ class Loop:
 @pytest.fixture
 def loop(tmp_path: Path) -> Loop:
     return Loop(tmp_path)
+
+
+@pytest.mark.parametrize("patch", ["\ud800", "diff --git \x00\n", "new file mode 100755\x00"])
+def test_text_that_cannot_be_encoded_ends_in_a_report(loop: Loop, patch: str) -> None:
+    report = loop.evaluate(patch)
+    assert report["status"] == "failed" and digest(report)
+    assert "\x00" not in report["error"]["message"]
+
+
+def test_an_evaluation_ends_in_a_report_even_when_the_report_cannot_be_made(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any) -> None:
+        raise ValueError("no \ud800 report")
+
+    monkeypatch.setattr(pipeline, "_finish", broken)
+    report = loop.evaluate(new_file(f"{TOOL}/src/a.ts", ["export const a = 1;"]))
+    assert (report["status"], report["submission_score"]) == ("error", 0.0) and digest(report)
 
 
 def test_a_change_that_completes_a_feature_gets_its_value_once(loop: Loop) -> None:

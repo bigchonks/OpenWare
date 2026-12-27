@@ -124,11 +124,11 @@ function Start() {
 				<Ideas />
 				<AssistantNotice />
 			</div>
-			<Apps />
-			<Recent />
 			<Show when={releases.openwareApp()}>
 				{(openware) => <DesktopStrip openware={openware()} />}
 			</Show>
+			<Apps />
+			<Recent />
 		</div>
 	);
 }
@@ -155,7 +155,7 @@ function Talk() {
 	);
 }
 
-/** Home at /: a request to the assistant, the apps, the newest documents and the desktop app. */
+/** Home at /: a request to the assistant, the desktop app, the apps and the newest documents. */
 export function HomePage() {
 	return (
 		<Show when={conversation.turns.length > 0 && !conversation.moved()} fallback={<Start />}>

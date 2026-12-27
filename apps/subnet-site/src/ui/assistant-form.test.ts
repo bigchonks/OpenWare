@@ -60,12 +60,7 @@ describe("AssistantSection", () => {
 	});
 
 	it("saves to the release service with the owner's token and clears the key", async () => {
-		settings.save({
-			coordinatorUrl: "",
-			adminToken: "",
-			releaseUrl: "https://releases.test",
-			releaseToken: "owner",
-		});
+		settings.start({ ownerKey: "key", releaseToken: "owner" });
 		const sent: { url: string; init: RequestInit }[] = [];
 		vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
 			sent.push({ url: String(url), init });
@@ -83,7 +78,7 @@ describe("AssistantSection", () => {
 		key.dispatchEvent(new InputEvent("input", { bubbles: true }));
 		document.querySelector("form")?.requestSubmit();
 		await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
-		expect(sent[0]?.url).toBe("https://releases.test/admin/assistant");
+		expect(sent[0]?.url).toBe("http://127.0.0.1:4176/admin/assistant");
 		expect(sent[0]?.init.method).toBe("PUT");
 		expect(JSON.parse(String(sent[0]?.init.body))).toMatchObject({ api_key: "secret" });
 		expect(key.value).toBe("");

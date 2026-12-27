@@ -11,7 +11,8 @@ REPORT_SCHEMA = "score-report.schema.json"
 
 
 def sha256(data: str | bytes) -> str:
-    return hashlib.sha256(data.encode() if isinstance(data, str) else data).hexdigest()
+    encoded = data.encode(errors="surrogatepass") if isinstance(data, str) else data
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def now() -> str:

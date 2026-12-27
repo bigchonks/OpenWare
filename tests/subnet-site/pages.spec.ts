@@ -62,15 +62,29 @@ const COORDINATOR: Record<string, unknown> = {
 		main_commit: COMMIT,
 		projects: {
 			"pdf-toolkit": {
+				name: "PDF toolkit",
+				description: "Split PDFs.",
 				emission_share: 1,
 				paused: false,
 				features: [
 					{
+						id: "pdf.workspace",
+						priority: 1,
+						value: 100,
+						depends_on: [],
+						summary: "Open a PDF",
+						criteria: [{ id: "pdf.workspace.open", met: true }],
+					},
+					{
 						id: "pdf.split",
 						priority: 1,
+						value: 100,
 						depends_on: ["pdf.workspace"],
 						summary: "Extract pages",
-						criteria: [{ id: "pdf.split.ranges", met: true }],
+						criteria: [
+							{ id: "pdf.split.ranges", met: true },
+							{ id: "pdf.split.each", met: false },
+						],
 					},
 				],
 				bugs: [
@@ -79,7 +93,39 @@ const COORDINATOR: Record<string, unknown> = {
 						feature: "pdf.split",
 						severity: "high",
 						summary: "An empty range downloads nothing",
+						given: "alpha.pdf is open",
+						when: "the user splits an empty range",
+						// biome-ignore lint/suspicious/noThenProperty: the field of a scenario in the coordinator's answer.
+						then: "a message says the range is empty",
 						fixed: true,
+					},
+				],
+			},
+		},
+	},
+	"/v1/spec/pdf-toolkit": {
+		main_commit: COMMIT,
+		project: "pdf-toolkit",
+		interface: ["One document at a time."],
+		features: {
+			"pdf.workspace": { criteria: [], controls: [], commands: [] },
+			"pdf.split": {
+				criteria: [
+					{
+						id: "pdf.split.ranges",
+						given: "alpha.pdf is open",
+						when: "the user splits pages 1 to 2",
+						// biome-ignore lint/suspicious/noThenProperty: the field of a scenario in the coordinator's answer.
+						then: "the downloaded PDF has 2 pages",
+					},
+				],
+				controls: [{ role: "button", name: "Split", dialog: "Split pages", command: "split" }],
+				commands: [
+					{
+						id: "split",
+						summary: "Splits the document",
+						args: [{ name: "every", about: "pages in each file", default: 1, min: 1, max: 9 }],
+						shortcut: ["Ctrl+Shift+S"],
 					},
 				],
 			},
@@ -89,6 +135,7 @@ const COORDINATOR: Record<string, unknown> = {
 		scores: [{ hotkey: "5Fminer", project: "pdf-toolkit", score: 0.8 }],
 		weights: { "5Fminer": 1 },
 	},
+	"/v1/admin/session": { release_token: "release" },
 	"/v1/controls": { paused_projects: [], banned_coldkeys: [] },
 	"/v1/dashboard": {
 		merges: [],
@@ -189,22 +236,29 @@ test.beforeEach(async ({ page }) => {
 	await stubApis(page);
 });
 
-test("public pages show the round, spec state, ledger and scores", async ({ page }) => {
+test("the overview shows the round, the apps and the latest merges", async ({ page }) => {
 	await page.goto(`${SITE}/#/`);
-	await expect(page.getByRole("heading", { name: "Subnet overview" })).toBeVisible();
-	await expect(page.getByRole("link", { name: "4", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+	await expect(page.getByRole("link", { name: "Round 4" })).toBeVisible();
+	await expect(page.getByText("PDF toolkit, 0 criteria met")).toBeVisible();
+	await expect(page.getByText("66%")).toBeVisible();
 	await expect(page).toHaveTitle("Openware subnet");
 	await expectAccessible(page);
+});
 
+test("the Spec page shows how complete each app is", async ({ page }) => {
+	await page.goto(`${SITE}/#/`);
 	await page.getByRole("link", { name: "Spec" }).click();
-	await expect(page.getByText("An empty range downloads nothing")).toBeVisible();
-	await expect(page.getByText("Depends on pdf.workspace")).toBeVisible();
+	await expect(page.getByText("66% complete")).toBeVisible();
+	await expect(page.getByText("1 of 2 features complete")).toBeVisible();
 	await expect(page.getByRole("link", { name: "Spec" })).toHaveAttribute("aria-current", "page");
 	await expect(page).toHaveTitle("Spec · Openware subnet");
 	await expect(page.getByRole("main")).toBeFocused();
 	await expectAccessible(page);
+});
 
-	await page.getByRole("link", { name: "Ledger" }).click();
+test("the ledger and a round show what was merged", async ({ page }) => {
+	await page.goto(`${SITE}/#/ledger`);
 	await expect(
 		page.getByText("Merged sub-1 into pdf-toolkit as bbbbbbbb, 0 criteria and 1 bugs"),
 	).toBeVisible();
@@ -215,40 +269,97 @@ test("public pages show the round, spec state, ledger and scores", async ({ page
 	await expect(page.getByRole("heading", { name: "Merges" })).toBeVisible();
 	await expect(page).toHaveTitle("Round 3 · Openware subnet");
 	await expectAccessible(page);
+});
 
-	await page.getByRole("link", { name: "Scores" }).click();
-	await expect(page.getByRole("table", { name: "Miner scores for pdf-toolkit" })).toBeVisible();
+test("the scores page ranks the miners of each app", async ({ page }) => {
+	await page.goto(`${SITE}/#/scores`);
+	await expect(page.getByRole("table", { name: "Miner scores for PDF toolkit" })).toBeVisible();
 	await expectAccessible(page);
 });
 
-test("the owner page loads audits and releases once the tokens are entered", async ({ page }) => {
-	const ownerCalls: string[] = [];
-	page.on("request", (request) => {
-		const { pathname } = new URL(request.url());
-		if (pathname === "/v1/dashboard" || pathname.startsWith("/admin/")) ownerCalls.push(pathname);
-	});
+test("an app's spec opens from the Spec page and reads feature by feature", async ({ page }) => {
+	await page.goto(`${SITE}/#/spec`);
+	await page.getByRole("link", { name: "PDF toolkit" }).click();
+	await expect(page).toHaveTitle("PDF toolkit · Openware subnet");
+	await expect(page.getByText("An empty range downloads nothing")).toBeVisible();
+	await expect(page.getByText("One document at a time.")).toBeVisible();
+	await expectAccessible(page);
+
+	const features = page.getByRole("navigation", { name: "Features", exact: true });
+	await features.getByRole("button", { name: "Ready" }).click();
+	await expect(features.getByRole("link")).toHaveCount(1);
+	await features.getByRole("link", { name: "Split" }).click();
+	await expect(page).toHaveTitle("Split · PDF toolkit · Openware subnet");
+	await expect(page.getByRole("heading", { name: "Split", exact: true })).toBeVisible();
+	await expect(page.getByText("the downloaded PDF has 2 pages")).toBeVisible();
+	await expect(page.getByRole("article")).toBeFocused();
+	await page.getByText("1 command").click();
+	await expect(page.getByText("(default 1; 1 to 9)")).toBeVisible();
+	await page.getByText("1 control").click();
+	await expect(page.getByRole("cell", { name: "Split pages dialog" })).toBeVisible();
+	await expectAccessible(page);
+
+	await page.getByRole("link", { name: "Workspace" }).last().click();
+	await expect(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
+	await page.goBack();
+	await expect(page.getByRole("heading", { name: "Split", exact: true })).toBeVisible();
+});
+
+test("on a phone a feature is read on its own, with a way back to the list", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto(`${SITE}/#/spec/pdf-toolkit`);
+	const features = page.getByRole("navigation", { name: "Features", exact: true });
+	await features.getByRole("link", { name: "Split" }).click();
+	await expect(features).toBeHidden();
+	await expect(page.getByRole("heading", { name: "Split", exact: true })).toBeInViewport();
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+	await page.getByRole("link", { name: "All PDF toolkit features" }).click();
+	await expect(features).toBeVisible();
+});
+
+test("the owner signs in with one key and finds each part of the page", async ({ page }) => {
+	await page.goto(`${SITE}/#/`);
+	await expect(page.getByRole("navigation", { name: "Site" }).getByText("Owner")).toHaveCount(0);
 	await page.goto(`${SITE}/#/owner`);
-	await expect(page.getByText("Enter the release service token to see this section.")).toHaveCount(
-		3,
-	);
-	await expect(page.getByRole("heading", { name: "Project merges" })).toBeVisible();
-	expect(ownerCalls).toEqual([]);
-	await page.getByLabel("Coordinator admin token").fill("admin");
-	await page.getByLabel("Release service token").fill("release");
-	await page.getByRole("button", { name: "Save and connect" }).click();
+	await expectAccessible(page);
+	await page.getByLabel("Owner key").fill("admin");
+	await page.getByRole("button", { name: "Sign in" }).click();
+	await expect(page.getByText("Nothing needs your attention.")).toBeVisible();
+	await expect(page.getByText("test-model")).toBeVisible();
+	await expectAccessible(page);
+
+	const sections = page.getByRole("navigation", { name: "Owner sections" });
+	await sections.getByRole("link", { name: "Merges" }).click();
 	await expect(page.getByText("No size limit")).toBeVisible();
 	await expect(page.getByText("Criteria met: pdf.merge.add")).toBeVisible();
+
+	await page.reload();
+	await expect(page.getByText("No size limit")).toBeVisible();
+	await page.getByRole("button", { name: "Sign out" }).click();
+	await expect(page.getByLabel("Owner key")).toHaveValue("");
+});
+
+test("the owner's sections hold the releases, models and controls", async ({ page }) => {
+	await page.goto(`${SITE}/#/owner/releases`);
+	await page.getByLabel("Owner key").fill("admin");
+	await page.getByRole("button", { name: "Sign in" }).click();
 	await expect(page.getByRole("heading", { name: "Staging" })).toBeVisible();
+	await expect(page.getByRole("row", { name: /PDF toolkit None/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Review promotion" })).toBeVisible();
+	await expect(page.getByLabel("Tool ID").locator("option")).toHaveText([
+		"Choose a tool",
+		"pdf-toolkit",
+	]);
+	await expectAccessible(page);
+
+	const sections = page.getByRole("navigation", { name: "Owner sections" });
+	await sections.getByRole("link", { name: "AI and credits" }).click();
 	await expect(
 		page.getByText(/^The assistant uses test-model, with the key ending in cdef/),
 	).toBeVisible();
-	await expect(page.getByRole("button", { name: "Review promotion" })).toBeVisible();
+	await sections.getByRole("link", { name: "Emergency controls" }).click();
 	await expect(page.getByLabel("Project ID").locator("option")).toHaveText([
 		"Choose a project",
-		"pdf-toolkit",
-	]);
-	await expect(page.getByLabel("Tool ID").locator("option")).toHaveText([
-		"Choose a tool",
 		"pdf-toolkit",
 	]);
 	await expectAccessible(page);

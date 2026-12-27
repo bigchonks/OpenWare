@@ -2,15 +2,19 @@
 
 The chain fake records commitments and reveals straight into the indexer tables, so everything above
 the chain runs as in production: uploads, intake, screening, the API, validator evaluation, consensus,
-merges and weights.
+merges and weights. With OPENWARE_TEST_DATABASE_URL, each test runs in a
+new database on that server, such as a throwaway Postgres.
 """
 
+import os
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import Engine, create_engine, event, make_url, select, text
 
 from e2e.scenario import build_repo, change, write_evidence
 from openware_chain.chain import Neuron
@@ -28,6 +32,28 @@ from openware_indexer.models import BurnRow, CommitmentRow, Cursor, Registration
 from openware_miner.submit import seal_bundle
 from openware_shared.sealing import Bundle, encode_commitment
 from openware_validator.loop import Validator, ValidatorSettings
+
+
+@event.listens_for(Engine, "before_cursor_execute")
+def _refuse_nul(_c: Any, _cursor: Any, _sql: str, parameters: Any, *_: Any) -> None:
+    """SQLite stores a NUL in text; Postgres, which production uses, refuses the statement."""
+    rows = parameters if isinstance(parameters, list) else [parameters]
+    for row in rows:
+        for value in row.values() if isinstance(row, dict) else row:
+            if isinstance(value, str) and "\x00" in value:
+                raise ValueError("Postgres text cannot hold NUL")
+
+
+def _new_database(tmp: Path) -> str:
+    server = os.environ.get("OPENWARE_TEST_DATABASE_URL")
+    if not server:
+        return f"sqlite:///{tmp / 'coordinator.db'}"
+    name = f"loop_{uuid.uuid4().hex}"
+    engine = create_engine(server, isolation_level="AUTOCOMMIT")
+    with engine.connect() as connection:
+        connection.execute(text(f"CREATE DATABASE {name}"))
+    engine.dispose()
+    return make_url(server).set(database=name).render_as_string(hide_password=False)
 
 
 @dataclass
@@ -73,7 +99,7 @@ class Loop:
         self.tmp = tmp
         self.bare, self.base = build_repo(tmp / "repo")
         evidence = write_evidence(tmp / "evidence.json")
-        url = f"sqlite:///{tmp / 'coordinator.db'}"
+        url = _new_database(tmp)
         migrate(url)
         self.validator_keys = [dev_keys("//V1"), dev_keys("//V2")]
         self.miner_keys = {name: dev_keys(f"//{name}") for name in miners}

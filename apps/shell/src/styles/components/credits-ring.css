@@ -1,0 +1,41 @@
+/* The avatar on the account button, in a ring that shows the share of the month's credits left. */
+.credits-avatar {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 40px;
+	block-size: 40px;
+}
+
+.credits-avatar > .avatar.avatar--small {
+	inline-size: 30px;
+	block-size: 30px;
+}
+
+.credits-ring {
+	--ring: var(--openware-accent);
+
+	position: absolute;
+	inset: 0;
+	fill: none;
+	stroke-width: 2.5;
+	rotate: -90deg;
+}
+
+.credits-ring[data-tone="warning"] {
+	--ring: var(--openware-warning);
+}
+
+.credits-ring[data-tone="danger"] {
+	--ring: var(--openware-danger);
+}
+
+.credits-ring__track {
+	stroke: color-mix(in srgb, var(--ring) 28%, transparent);
+}
+
+.credits-ring__left {
+	stroke: var(--ring);
+	transition: stroke-dasharray var(--motion) var(--openware-easing);
+}

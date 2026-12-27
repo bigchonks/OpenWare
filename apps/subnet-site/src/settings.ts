@@ -1,74 +1,72 @@
 import { batch, createRoot, createSignal } from "solid-js";
 import type { Connection } from "./errors.ts";
 
-export const DEFAULT_COORDINATOR_URL =
-	import.meta.env.VITE_COORDINATOR_URL ?? "http://127.0.0.1:8000";
-export const DEFAULT_RELEASE_URL = import.meta.env.VITE_RELEASE_URL ?? "http://127.0.0.1:4176";
+const COORDINATOR_URL = import.meta.env.VITE_COORDINATOR_URL ?? "http://127.0.0.1:8000";
+const RELEASE_URL = import.meta.env.VITE_RELEASE_URL ?? "http://127.0.0.1:4176";
+const OWNER_KEY = "subnet-site.owner-key";
 
-const KEYS = {
-	coordinatorUrl: "subnet-site.coordinator-url",
-	adminToken: "subnet-site.admin-token",
-	releaseUrl: "subnet-site.release-url",
-	releaseToken: "subnet-site.release-token",
-};
+const STORES = [() => sessionStorage, () => localStorage];
 
-function read(storage: () => Storage, key: string): string {
-	try {
-		return storage().getItem(key) ?? "";
-	} catch {
-		return "";
+function stored(): { key: string; onDevice: boolean } | null {
+	for (const store of STORES) {
+		try {
+			const key = store().getItem(OWNER_KEY);
+			if (key !== null) return { key, onDevice: store() === localStorage };
+		} catch {}
+	}
+	return null;
+}
+
+function forget(): void {
+	for (const store of STORES) {
+		try {
+			store().removeItem(OWNER_KEY);
+		} catch {}
 	}
 }
 
-function write(storage: () => Storage, key: string, value: string): void {
+function keep(key: string, onDevice: boolean): void {
+	forget();
 	try {
-		if (value === "") storage().removeItem(key);
-		else storage().setItem(key, value);
-	} catch {
-		return;
-	}
+		(onDevice ? localStorage : sessionStorage).setItem(OWNER_KEY, key);
+	} catch {}
 }
 
-export interface SavedSettings {
-	coordinatorUrl: string;
-	adminToken: string;
-	releaseUrl: string;
-	releaseToken: string;
-}
-
-/** URLs are kept in local storage; tokens only in this tab's session storage. */
+/**
+ * Where the site's requests go, and the owner's session. The owner key is kept for this tab, or
+ * on this device when the owner asks for it; the release service's token only in memory.
+ */
 export const settings = createRoot(() => {
-	const [values, setValues] = createSignal<SavedSettings>({
-		coordinatorUrl: read(() => localStorage, KEYS.coordinatorUrl),
-		adminToken: read(() => sessionStorage, KEYS.adminToken),
-		releaseUrl: read(() => localStorage, KEYS.releaseUrl),
-		releaseToken: read(() => sessionStorage, KEYS.releaseToken),
-	});
+	const [ownerKey, setOwnerKey] = createSignal("");
+	const [releaseToken, setReleaseToken] = createSignal("");
 
 	return {
-		values,
 		coordinator: (): Connection => ({
-			baseUrl: values().coordinatorUrl || DEFAULT_COORDINATOR_URL,
-			token: values().adminToken,
+			baseUrl: COORDINATOR_URL,
+			token: ownerKey(),
 			service: "coordinator",
 		}),
 		releases: (): Connection => ({
-			baseUrl: values().releaseUrl || DEFAULT_RELEASE_URL,
-			token: values().releaseToken,
+			baseUrl: RELEASE_URL,
+			token: releaseToken(),
 			service: "release service",
 		}),
-		save(next: SavedSettings): void {
-			const trimmed = {
-				coordinatorUrl: next.coordinatorUrl.trim(),
-				adminToken: next.adminToken.trim(),
-				releaseUrl: next.releaseUrl.trim(),
-				releaseToken: next.releaseToken.trim(),
-			};
-			write(() => localStorage, KEYS.coordinatorUrl, trimmed.coordinatorUrl);
-			write(() => sessionStorage, KEYS.adminToken, trimmed.adminToken);
-			write(() => localStorage, KEYS.releaseUrl, trimmed.releaseUrl);
-			write(() => sessionStorage, KEYS.releaseToken, trimmed.releaseToken);
-			batch(() => setValues(trimmed));
+		signedIn: () => ownerKey() !== "",
+		/** The key of an earlier visit, still to be checked. */
+		stored,
+		start(session: { ownerKey: string; releaseToken: string | null }, onDevice = false): void {
+			keep(session.ownerKey, onDevice);
+			batch(() => {
+				setOwnerKey(session.ownerKey);
+				setReleaseToken(session.releaseToken ?? "");
+			});
+		},
+		signOut(): void {
+			forget();
+			batch(() => {
+				setOwnerKey("");
+				setReleaseToken("");
+			});
 		},
 	};
 });

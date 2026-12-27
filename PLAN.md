@@ -163,7 +163,7 @@ Every owner-tunable scoring setting lives in one file. Changes apply from the ne
 value:
   feature_base: 100          # feature_weight = feature_base / priority
   bug_severity: {critical: 30, high: 15, medium: 5, low: 2}
-  perf_rate: 100
+  perf_rate: 40
   maintenance_per_line: 0.05
   maintenance_per_baseline_fix: 1
   maintenance_cap: 10
@@ -181,7 +181,7 @@ similarity:
 |---|---|
 | Feature completed | `feature_weight`, where `feature_weight = feature_base / priority` unless the spec sets `weight` explicitly. A feature counts once every one of its criteria is met, by the submission or by earlier merges, and every feature it depends on is complete; meeting only some of them is worth nothing ([D43](docs/decisions/0043-features-count-when-complete.md), [D47](docs/decisions/0047-priority-groups-and-dependencies.md)) |
 | Bug fixed | Severity points: critical 30, high 15, medium 5, low 2 |
-| Performance gain | `100 x log2(speedup) x usage_weight` |
+| Performance gain | `40 x log2(speedup) x usage_weight` |
 | Maintenance | `0.05` per duplicated line removed (jscpd), `1` per structure baseline entry cleared, capped at 10 per contribution |
 
 Priority groups let several features matter equally: every priority 1 feature is worth 100, priority 2 is worth 50 and priority 3 about 33. Dependencies keep work in order, so a feature that goes in a menu is built after the menu.
@@ -252,7 +252,7 @@ Each upload burns a small amount of alpha, verified from the `AlphaBurned` event
 reveal ─► screener (owner) ─► validators (every permit holder) ─► score reports ─► merge queue
 ```
 
-**Screener (owner-run, cheap):** rebases the patch, checks scope, runs lint, typecheck, the dependency allowlist, the build and the miner's own unit tests. It records failures in the ledger with a reason code. The screener only saves validator compute: validators re-run every gate, so it cannot change rewards.
+**Screener (owner-run, cheap):** rebases the patch, checks scope, runs lint, typecheck, the dependency allowlist, the build and the miner's own unit tests. It records failures in the ledger with a reason code. The screener saves validator compute: validators re-run every gate except the miner's own unit tests, which carry no value and run only here.
 
 **Full evaluation:** every submission that passes the screener is fully evaluated, because every valid submission earns score, not only winners. Validator compute grows with the number of submissions, so it is controlled by the upload fee, one submission per hotkey per project per round, and the screener.
 
@@ -328,6 +328,8 @@ Submissions in the same round are sealed until the round closes, so miners who r
 speedup = median(current) / median(candidate)     # alternating runs on one machine
 counted only if speedup >= 1.05 and the Mann-Whitney p-value <= 0.01
 ```
+
+Every command of a tool is compared this way in the validation and speed tests, by the processor time it takes, and counts from 1.25 times faster ([D78](docs/decisions/0078-speed-of-commands.md)). The rest of this section is about benchmarks, which a tool may have besides.
 
 Use 5 warm-up runs and 30 measured runs, with inputs drawn from a hidden, rotating set. Rust benchmarks count fuel instead, the WebAssembly instructions a run takes, which is the same on every machine: one run per side, and `speedup = fuel(current) / fuel(candidate)`.
 

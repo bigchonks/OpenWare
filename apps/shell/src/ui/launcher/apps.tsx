@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
 import { formatBytes } from "../../format.ts";
 import { releases } from "../../releases.ts";
-import { isTagged, searchApps, similarityNote, tagsIn, tagsOf } from "../../search.ts";
+import { isTagged, searchApps, tagsIn, tagsOf } from "../../search.ts";
 import { type LibraryApp, library, onComputer } from "../../services/library.ts";
 import { AppTile } from "../app-tile.tsx";
 import { dismissOn } from "../dismiss.ts";
@@ -91,7 +91,7 @@ function Actions(props: { app: LibraryApp }) {
 	);
 }
 
-function StoreApp(props: { app: LibraryApp; note: string | undefined }) {
+function StoreApp(props: { app: LibraryApp }) {
 	const tool = () => releases.find(props.app.id);
 	const tags = () => {
 		const known = tool();
@@ -104,12 +104,9 @@ function StoreApp(props: { app: LibraryApp; note: string | undefined }) {
 				<div class="store-app__title">
 					<h2 class="store-app__name">{props.app.name}</h2>
 					<Show
-						when={
-							props.note ??
-							tags()
-								.map((tag) => tag.label)
-								.join(", ")
-						}
+						when={tags()
+							.map((tag) => tag.label)
+							.join(", ")}
 					>
 						{(line) => <p class="store-app__tags">{line()}</p>}
 					</Show>
@@ -156,18 +153,13 @@ export function AppsScreen() {
 	const known = () => releases.tools().filter((tool) => library.find(tool.id) !== undefined);
 	const tags = createMemo(() => tagsIn(known()));
 	const selected = () => tags().find(({ id }) => id === tag())?.id;
-	const search = createMemo(() =>
+	// The ids keep their cards when the program says something new about an app.
+	const shown = createMemo(() =>
 		searchApps(
 			known().filter((tool) => isTagged(tool, selected())),
 			query(),
-		),
+		).map((match) => match.tool.id),
 	);
-	// The ids keep their cards when the program says something new about an app.
-	const shown = createMemo(() => search().matches.map((match) => match.tool.id));
-	const note = (id: string) =>
-		search().matches.some((match) => match.tool.id === id && match.similar)
-			? similarityNote(search(), query())
-			: undefined;
 	const waiting = () => library.outdated().filter((app) => app.busy === null).length;
 	const loading = () => known().length === 0 && !library.state()?.problem;
 	return (
@@ -220,9 +212,7 @@ export function AppsScreen() {
 			</Show>
 			<ul class="store__grid">
 				<For each={shown()}>
-					{(id) => (
-						<Show when={library.find(id)}>{(app) => <StoreApp app={app()} note={note(id)} />}</Show>
-					)}
+					{(id) => <Show when={library.find(id)}>{(app) => <StoreApp app={app()} />}</Show>}
 				</For>
 			</ul>
 		</div>

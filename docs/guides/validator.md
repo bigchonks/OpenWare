@@ -93,6 +93,7 @@ Put local changes, such as resource limits or an extra network, in `docker-compo
 | Variable | Default | Does |
 |---|---|---|
 | `OPENWARE_UPDATER_INTERVAL` | `60` | Seconds between update checks |
+| `OPENWARE_PARALLEL` | What the server has room for | How many submissions are evaluated at once. Each may use 4 cores and 6 GB of memory, so a server with 16 cores and 64 GB runs four ([Side by side](../subnet.md#side-by-side)) |
 | `OPENWARE_BENCHMARKS` | `true` | `false` turns benchmarks off. Leave it on: a validator that measures no benchmark reports other values than the rest |
 
 Scoring is the same for everyone and is not configurable. See [docs/harness.md](../harness.md) for every harness setting.

@@ -7,6 +7,7 @@ from typing import Any
 
 from openware_harness.bench.stats import Comparison, compare, exact
 from openware_harness.gates.playwright_report import annotations, test_outcomes
+from openware_harness.sandbox.budget import TimeBudget, run_within
 from openware_harness.sandbox.docker import Container
 from openware_shared.benchmark import Benchmark
 from openware_shared.errors import ErrorCode, HarnessError
@@ -54,6 +55,7 @@ class BenchSession:
     tool: str
     perf: PerfSettings
     timeout: int
+    budget: TimeBudget | None = None
 
     @property
     def ended(self) -> bool:
@@ -62,7 +64,7 @@ class BenchSession:
         return not self.container.started
 
     def _sh(self, script: str, side: str) -> str:
-        result = self.container.run(script, timeout=self.timeout)
+        result = run_within(self.budget, self.container, script, self.timeout)
         if not result.ok:
             raise BenchmarkError("base" if side == "base" else "candidate", result.output)
         return result.output
@@ -160,8 +162,11 @@ class BenchSession:
             f"OPENWARE_FILES={flow} "
             f'OPENWARE_RUNS={runs} OPENWARE_ORIGINS=\'["http://app.localhost:4173","http://app.localhost:5173"]\''
         )
-        step = self.container.run(
-            f"cd /w/base && {env} {PLAYWRIGHT} {flow} > /w/bench.log 2>&1 || true", self.timeout
+        step = run_within(
+            self.budget,
+            self.container,
+            f"cd /w/base && {env} {PLAYWRIGHT} {flow} > /w/bench.log 2>&1 || true",
+            self.timeout,
         )
         if step.timed_out:
             # Both builds run in the one step, and its report went with the container, so the

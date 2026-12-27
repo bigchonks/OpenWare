@@ -2,6 +2,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from openware_harness.sandbox.lanes import parallel_from_env
+
 
 def _path(name: str) -> Path | None:
     value = os.environ.get(name)
@@ -36,6 +38,9 @@ class Settings:
     model_fake: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
+    parallel: int | None = None
+    """Submissions screened, and projects merged, at once. Default: as many as the machine's
+    cores and memory allow."""
     release_api: str = ""
     """The release service, for the staging review before production; empty turns it off."""
     release_token: str = ""
@@ -66,6 +71,7 @@ class Settings:
             model_fake=_path("OPENWARE_MODEL_FAKE"),
             run_benchmarks=env.get("OPENWARE_BENCHMARKS", "true") == "true",
             bench_inputs=_path("OPENWARE_BENCH_INPUTS"),
+            parallel=parallel_from_env(),
             release_api=env.get("OPENWARE_RELEASE_API", ""),
             release_token=env.get("OPENWARE_RELEASE_TOKEN", ""),
         )

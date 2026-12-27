@@ -18,7 +18,7 @@ The assistant had two limits the owner set in US dollars a day, one for each per
 - **What a credit is.** A tenth of a US cent of what the model costs the platform, worked out from each answer's tokens and the prices the owner enters. Parts of a credit count.
 - **How many.** The owner page has two numbers: credits a month on the Free plan (500 at first) and on the Openware plan (3,000 at first). A change applies to the running month at once.
 - **When they renew.** Every month on the day of the month the account was made, at midnight UTC, or on the last day of a shorter month. Credits left over are not carried over.
-- **What the person sees.** The credits left and the day new ones come on the Account page, and the credits left beside the assistant. With none left, the message field says when they return.
+- **What the person sees.** The credits left and the day new ones come on the Account page, and the share left as a ring around the person's initials, on the website and in the Openware app, with the numbers in its tooltip. With none left, the message field says when they return.
 - **No other spending limit.** The two daily limits in US dollars are gone.
 
 ## Consequences

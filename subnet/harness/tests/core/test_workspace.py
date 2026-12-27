@@ -1,11 +1,14 @@
 import os
+import subprocess
 import time
 from pathlib import Path
 
 import pytest
 from conftest import Repo
 
+from openware_harness import workspace
 from openware_harness.git import GitError
+from openware_harness.merge import MergeRefusedError, branch_commit, push_merge
 from openware_harness.patch import parse_patch
 from openware_harness.sandbox import base
 from openware_harness.workspace import build_candidate
@@ -30,6 +33,60 @@ def test_rebases_onto_a_newer_main(repo: Repo, tmp_path: Path) -> None:
     candidate = build_candidate(repo.path, tmp_path / "work", main, base, patch)
     assert (candidate.repo / "README.md").read_text() == "newer readme\n"
     assert parse_patch(candidate.diff).touched_paths == ["tools/pdf-toolkit/src/b.ts"]
+
+
+def refused(repo: Repo, tmp_path: Path, patch: str) -> HarnessError:
+    with pytest.raises(HarnessError) as error:
+        build_candidate(repo.path, tmp_path / "work", repo.head(), repo.head(), patch)
+    return error.value
+
+
+def test_a_patch_of_copies_is_refused_before_git_writes_them(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copies = "".join(
+        f"diff --git a/README.md b/c{n}\nsimilarity index 100%\ncopy from README.md\ncopy to c{n}\n"
+        for n in range(3)
+    )
+    monkeypatch.setattr(workspace, "clone", lambda *_: pytest.fail("the repository was cloned"))
+    assert refused(repo, tmp_path, copies).code is ErrorCode.MINER_PATCH_UNSAFE
+
+
+@pytest.mark.parametrize(
+    "name", ["crates/x b/tools/pdf-toolkit/x.test.ts", "src/trailing.ts ", "src/ü.ts"]
+)
+def test_a_file_whose_name_hides_it_from_the_gates_is_refused(
+    repo: Repo, tmp_path: Path, name: str
+) -> None:
+    patch = repo.diff_of(lambda r: r.write(f"tools/pdf-toolkit/{name}", "export const b = 2;\n"))
+    error = refused(repo, tmp_path, patch)
+    assert error.code is ErrorCode.MINER_PATCH_UNSAFE and "file name" in error.message
+
+
+def test_the_changed_files_are_the_ones_git_lists(repo: Repo, tmp_path: Path) -> None:
+    def edit(r: Repo) -> None:
+        r.write("tools/pdf-toolkit/src/b.ts", "export const b = 2;\n")
+        (r.path / MAIN).unlink()
+
+    patch = repo.diff_of(edit)
+    candidate = build_candidate(repo.path, tmp_path / "work", repo.head(), repo.head(), patch)
+    assert set(candidate.changed) == {MAIN, "tools/pdf-toolkit/src/b.ts"}
+    assert set(parse_patch(candidate.diff).touched_paths) == set(candidate.changed)
+
+
+def test_an_unsafe_name_is_not_pushed_even_if_the_gates_let_it_through(
+    repo: Repo, tmp_path: Path
+) -> None:
+    head = repo.head()
+    bare, clone = tmp_path / "main.git", tmp_path / "candidate"
+    for args in (("--bare", str(repo.path), str(bare)), (str(repo.path), str(clone))):
+        subprocess.run(["git", "clone", "-q", *args], check=True)
+    changed = Repo(clone)
+    changed.write("tools/pdf-toolkit/src/x b/tools/pdf-toolkit/src/y.ts", "export {};\n")
+    changed.commit()
+    with pytest.raises(MergeRefusedError, match="Unsafe file names"):
+        push_merge(clone, bare, head, "merge", "a <a@a>")
+    assert branch_commit(bare) == head
 
 
 def test_reports_conflicts(repo: Repo, tmp_path: Path) -> None:
@@ -98,9 +155,10 @@ def test_a_carriage_return_in_a_file_stays_inside_its_line(repo: Repo, tmp_path:
     ]
 
 
-def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
-    repo: Repo, tmp_path: Path
+def test_the_bases_beyond_those_asked_for_last_go_when_a_new_one_is_cloned(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(base, "BASES_KEPT", 1)
     cache = tmp_path / "cache"
     first = repo.head()
     repo.write("README.md", "second\n")
@@ -108,8 +166,8 @@ def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
     repo.write("README.md", "third\n")
     third = repo.commit()
 
-    def age(commit: str, days: float) -> None:
-        then = time.time() - days * 86400
+    def age(commit: str, hours: float) -> None:
+        then = time.time() - hours * 3600
         os.utime(cache / "bases" / commit / base.USED, (then, then))
 
     for commit in (first, second):
@@ -118,8 +176,8 @@ def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
         (workspace.directory / "validation-pdf-toolkit.json").write_text("{}")
         (workspace.directory / "interface").mkdir()
         (workspace.directory / "interface/pdf-toolkit.json").write_text("{}")
-    age(first, base.RETAIN_DAYS + 1)
-    age(second, base.RETAIN_DAYS + 1)
+    age(first, base.IN_USE_HOURS + 1)
+    age(second, base.IN_USE_HOURS + 1)
     local = cache / "bases" / ("f" * 40) / "repo"
     local.mkdir(parents=True)
     os.utime(local.parent, (0, 0))
@@ -132,7 +190,7 @@ def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
     assert local.is_dir(), "a folder the sandbox did not clone is not its to remove"
 
     base.ensure_clone(repo.path, second, cache)
-    assert base.prune_bases(cache, keep=third) == [], "asking for a base keeps it"
+    assert base.prune_bases(cache, keep=third) == [], "a base asked for just now may be in use"
     again = base.ensure_clone(repo.path, first, cache)
     assert (again.repo / "README.md").read_text() == "readme\n", "a removed base is cloned again"
 
@@ -141,13 +199,17 @@ def test_a_base_nobody_asked_for_in_weeks_goes_when_a_new_one_is_cloned(
     assert base.prune_bases(cache, keep=third) == [] and unmarked.is_file(), (
         "a base from before uses were noted counts from now"
     )
-    age(second, base.RETAIN_DAYS + 1)
+    age(second, base.IN_USE_HOURS + 1)
+    with monkeypatch.context() as patched:
+        patched.setattr(base, "BASES_KEPT", 3)
+        assert base.prune_bases(cache, keep=third) == [], "the bases asked for last stay"
     assert base.prune_bases(cache, keep=third) == [second]
 
 
 def test_a_base_that_cannot_be_removed_is_left_and_fails_no_clone(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(base, "BASES_KEPT", 1)
     cache = tmp_path / "cache"
     first = repo.head()
     repo.write("README.md", "second\n")
@@ -157,7 +219,7 @@ def test_a_base_that_cannot_be_removed_is_left_and_fails_no_clone(
     for commit in (first, second):
         workspace = base.ensure_clone(repo.path, commit, cache)
         (workspace.directory / "ready.json").write_text('{"image": "i"}')
-    then = time.time() - (base.RETAIN_DAYS + 1) * 86400
+    then = time.time() - (base.IN_USE_HOURS + 1) * 3600
     for commit in (first, second):
         os.utime(cache / "bases" / commit / base.USED, (then, then))
     held = cache / "bases" / first

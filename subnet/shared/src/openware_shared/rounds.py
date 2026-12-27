@@ -27,6 +27,7 @@ class RoundSettings:
     max_length_seconds: int
     reveal_grace_seconds: int
     report_seconds: int
+    merge_seconds: int
     carry_over_rounds: int
     uploads: UploadSettings
 
@@ -38,6 +39,7 @@ def parse_rounds(data: Any) -> RoundSettings:
         max_length_seconds=clock["max_length_seconds"],
         reveal_grace_seconds=clock["reveal_grace_seconds"],
         report_seconds=clock["report_seconds"],
+        merge_seconds=clock.get("merge_seconds", 3600),
         carry_over_rounds=data["carry_over"]["rounds"],
         uploads=UploadSettings(**data["uploads"]),
     )

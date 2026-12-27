@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+from openware_shared.text import clean
+
 
 class ErrorCode(StrEnum):
     """MINER_* codes score the submission zero. VALIDATOR_* codes are infrastructure faults: retry."""
@@ -45,6 +47,7 @@ class ErrorCode(StrEnum):
 
 class HarnessError(Exception):
     def __init__(self, code: ErrorCode, message: str, gate: str | None = None) -> None:
+        message = clean(message)
         super().__init__(f"{code}: {message}")
         self.code = code
         self.message = message

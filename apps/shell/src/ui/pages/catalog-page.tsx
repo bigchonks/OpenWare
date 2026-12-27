@@ -2,7 +2,7 @@ import { createMemo, For, onCleanup, Show } from "solid-js";
 import { resultSummary } from "../../catalog.ts";
 import { releases, type ShellTool } from "../../releases.ts";
 import { router } from "../../router.ts";
-import { type AppMatch, isTagged, searchApps, similarityNote, tagsIn } from "../../search.ts";
+import { type AppMatch, isTagged, searchApps, tagsIn } from "../../search.ts";
 import { recent } from "../../services/recent.ts";
 import { AppCard } from "../app-card.tsx";
 import { AppTile } from "../app-tile.tsx";
@@ -98,18 +98,14 @@ function NoMatches() {
 	);
 }
 
-function AppGrid(props: { matches: AppMatch[]; note: string }) {
+function AppGrid(props: { matches: AppMatch[] }) {
 	return (
 		<Show when={props.matches.length > 0} fallback={<NoMatches />}>
 			<ul class="grid app-grid">
 				<For each={props.matches}>
 					{(match) => (
 						<li>
-							<AppCard
-								tool={match.tool}
-								headingLevel={3}
-								note={match.similar ? props.note : undefined}
-							/>
+							<AppCard tool={match.tool} headingLevel={3} />
 						</li>
 					)}
 				</For>
@@ -122,12 +118,13 @@ function Results() {
 	const query = () => router.param("q") ?? "";
 	const tags = createMemo(() => tagsIn(releases.tools()));
 	const selected = () => tags().find((tag) => tag.id === router.param("tag"));
-	const search = createMemo(() =>
+	const matches = createMemo(() =>
 		searchApps(
 			releases.tools().filter((tool) => isTagged(tool, selected()?.id)),
 			query(),
 		),
 	);
+	const related = () => matches().length > 0 && matches().every((match) => match.similar);
 	const filtering = () => query().trim() !== "" || selected() !== undefined;
 	return (
 		<>
@@ -145,10 +142,10 @@ function Results() {
 						{selected()?.label ?? (query().trim() === "" ? "All apps" : "Search results")}
 					</h2>
 					<p class="catalog-results__count" aria-live="polite">
-						{resultSummary(search().matches.length, query(), selected()?.label, search().software)}
+						{resultSummary(matches().length, query(), selected()?.label, related())}
 					</p>
 				</div>
-				<AppGrid matches={search().matches} note={similarityNote(search(), query())} />
+				<AppGrid matches={matches()} />
 			</section>
 		</>
 	);

@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -7,10 +8,16 @@ import pytest
 from coordinator.tests.loop_fixture import Loop
 from harness.tests.model_stub import Step, serving
 from openware_coordinator.audit_model import model_file
-from openware_coordinator.staging_review import OWNER_APP, UNCHANGED, StagingReviewWorker
+from openware_coordinator.staging_review import (
+    OWNER_APP,
+    UNCHANGED,
+    StagingReviewWorker,
+    promotion_ahead,
+)
+from openware_harness.git import run_git
 from openware_harness.model import store
 from openware_harness.model.config import ModelConfig
-from openware_harness.review import ISSUE_KIND
+from openware_harness.review import BROKE_REVIEW, ISSUE_KIND
 
 ADMIN = {"authorization": "Bearer secret"}
 BUILD = "a" * 32
@@ -71,6 +78,7 @@ def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_still_merges
 class FakeReleases:
     def __init__(self, staging: list[dict[str, Any]], production: list[dict[str, Any]]) -> None:
         self.staging, self.production = staging, production
+        self.schedule = {"enabled": True, "hours_utc": [9]}
         self.sent: dict[tuple[str, str], dict[str, Any]] = {}
 
     def state(self) -> dict[str, Any]:
@@ -85,11 +93,16 @@ class FakeReleases:
                 "production": {"current": {"tools": self.production}},
             },
             "reviews": changed,
+            "schedule": self.schedule,
         }
 
     def review(self, tool: str, build: str, review: dict[str, Any]) -> dict[str, Any]:
         self.sent[(tool, build)] = review
         return {"review": review}
+
+
+def at(hour: int, minute: int = 0, day: int = 5) -> Any:
+    return lambda: datetime(2026, 11, day, hour, minute, tzinfo=UTC)
 
 
 def tool(name: str, commit: str, build: str = BUILD) -> dict[str, Any]:
@@ -113,7 +126,7 @@ def test_staging_builds_new_to_production_are_reviewed_and_held_on_a_high_findin
         [tool("pdf-toolkit", after), tool("openware", after), tool("pdf-viewer", before, "b" * 32)],
         [tool("pdf-toolkit", before, "c" * 32), tool("pdf-viewer", before, "d" * 32)],
     )
-    worker = StagingReviewWorker(loop.coordinator, releases)  # type: ignore[arg-type]
+    worker = StagingReviewWorker(loop.coordinator, releases, at(8))  # type: ignore[arg-type]
     assert worker.step() == 0, "nothing is sent without a model"
     with serving() as stub:
         stub.script = [found("critical", "runs remote code")] * 3
@@ -134,5 +147,134 @@ def test_staging_builds_new_to_production_are_reviewed_and_held_on_a_high_findin
 
     releases.staging[0] = tool("pdf-toolkit", after, "e" * 32)
     use_model(loop, closed)
+    worker.clock = at(8, day=6)
+    worker.last.path.unlink()
     assert worker.step() == 0, "a model that cannot be reached sends nothing"
     assert worker.step() == 0, "and is not asked again at once"
+
+
+def test_a_review_is_due_in_the_hour_before_a_scheduled_promotion_only() -> None:
+    schedule = {"enabled": True, "hours_utc": [0, 9]}
+    named = {hour: promotion_ahead(schedule, at(hour, 59)()) for hour in range(24)}
+    assert [hour for hour, name in named.items() if name] == [8, 23]
+    assert promotion_ahead(schedule, at(8)()) == named[8] == "2026-11-05T09:00:00+00:00"
+    assert promotion_ahead(schedule, at(23)()) == "2026-11-06T00:00:00+00:00"
+    assert promotion_ahead(schedule | {"enabled": False}, at(8)()) is None
+
+
+class App:
+    """A tool on main whose commits the staging review reads, with a model that records requests."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        self.loop = Loop(tmp_path, [])
+        self.clone = tmp_path / "clone"
+        run_git(tmp_path, "clone", "--quiet", str(self.loop.bare), "clone")
+        self.production = tool("pdf-toolkit", self.loop.main(), "0" * 32)
+        self.releases = FakeReleases([self.production], [self.production])
+        self.builds = 0
+        self.worker = StagingReviewWorker(self.loop.coordinator, self.releases)  # type: ignore[arg-type]
+
+    def merge(self, **files: str) -> str:
+        for name, text in files.items():
+            path = self.clone / f"tools/pdf-toolkit/src/{name}.ts"
+            path.write_text(text)
+        run_git(self.clone, "add", "-A")
+        run_git(self.clone, "commit", "--quiet", "-m", "change")
+        run_git(self.clone, "push", "--quiet", "origin", "HEAD:main")
+        self.builds += 1
+        commit = self.loop.main()
+        self.releases.staging = [tool("pdf-toolkit", commit, f"{self.builds:032x}")]
+        return commit
+
+    def review(self, stub: Any, day: int, *steps: Step) -> tuple[dict[str, Any] | None, str]:
+        """The daily review: what it sent for staging's build, and all the model was asked."""
+        before = len(stub.seen)
+        stub.script = [Step()] * before + list(steps)
+        self.worker.clock = at(8, day=day)
+        self.worker.step()
+        sent = self.releases.sent.get(("pdf-toolkit", self.releases.staging[0]["build"]))
+        asked = [
+            step.body["messages"][0]["content"].split("Change:")[1] for step in stub.seen[before:]
+        ]
+        return sent, "".join(asked)
+
+
+@pytest.mark.loop
+def test_staging_is_read_once_a_day_and_only_what_changed_since(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    clean = [Step(text=json.dumps({"findings": []}))] * 3
+    with serving() as stub:
+        use_model(app.loop, stub.url)
+        for n in range(5):
+            app.merge(one=f"export const one = {n};\n", two="export const two = 2;\n")
+            app.worker.clock = at(12 + n)
+            assert app.worker.step() == 0
+        assert stub.seen == [], "merges during the day ask the model nothing"
+
+        first, asked = app.review(stub, 6, *clean)
+        assert first is not None and first["verdict"] == "passed"
+        assert "one.ts" in asked and "two.ts" in asked and len(stub.seen) == 3
+        app.merge(three="export const three = 3;\n")
+        app.worker.clock = at(8, 30, day=6)
+        assert app.worker.step() == 0 and len(stub.seen) == 3, "a later build waits for tomorrow"
+
+        app.worker = StagingReviewWorker(app.loop.coordinator, app.releases)  # type: ignore[arg-type]
+        _, asked = app.review(stub, 7, *clean)
+        assert "three.ts" in asked and "one.ts" not in asked and "two.ts" not in asked
+        app.releases.staging = [app.releases.staging[0] | {"build": "f" * 32}]
+        same, asked = app.review(stub, 8)
+        assert same is not None and (same["verdict"], same["note"], asked) == (
+            "passed",
+            UNCHANGED,
+            "",
+        )
+
+
+@pytest.mark.loop
+def test_a_serious_finding_stays_until_its_file_is_read_whole_and_clean(tmp_path: Path) -> None:
+    app = App(tmp_path)
+    clean = [Step(text=json.dumps({"findings": []}))] * 3
+    bad = {"severity": "critical", "file": "src/one.ts:1", "summary": "sends files away"}
+    with serving() as stub:
+        use_model(app.loop, stub.url)
+        app.merge(one="export const one = send();\n", two="export const two = 2;\n")
+        found_bad = [Step(text=json.dumps({"findings": [bad]}))] * 3
+        held, _ = app.review(stub, 6, *found_bad)
+        assert held is not None and held["verdict"] == "held"
+        assert held["findings"][0]["file"] == "tools/pdf-toolkit/src/one.ts"
+
+        app.releases.staging = [app.releases.staging[0] | {"build": "f" * 32}]
+        still, asked = app.review(stub, 7)
+        assert still is not None and (still["verdict"], asked) == ("held", "")
+
+        app.merge(one="export const one = send();\n// tidied\n")
+        _, asked = app.review(stub, 8, *found_bad)
+        assert "+export const one = send();" in asked, "the old line is shown as a change still"
+        assert "two.ts" not in asked
+
+        app.merge(one="export const one = 1;\n")
+        fixed, _ = app.review(stub, 9, *clean)
+        assert fixed is not None and (fixed["verdict"], fixed["findings"]) == ("passed", [])
+
+
+@pytest.mark.loop
+def test_code_the_model_could_not_read_is_read_again_and_an_earlier_review_is_taken_over(
+    tmp_path: Path,
+) -> None:
+    app = App(tmp_path)
+    clean = [Step(text=json.dumps({"findings": []}))] * 3
+    with serving() as stub:
+        use_model(app.loop, stub.url)
+        app.merge(one="export const one = 1;\n", two="export const two = 2;\n")
+        held, _ = app.review(stub, 6, *[Step(text="APPROVED")] * 3, *clean)
+        assert held is not None and held["findings"][0]["summary"] == BROKE_REVIEW
+        app.merge(two="export const two = 3;\n")
+        _, asked = app.review(stub, 7, *clean)
+        assert "one.ts" in asked and "two.ts" in asked, "nothing counts as read before"
+
+        app.worker.last.path.unlink()
+        app.worker.clock = at(12, day=7)
+        app.worker.step()
+        app.merge(three="export const three = 3;\n")
+        _, asked = app.review(stub, 8, *clean)
+        assert "three.ts" in asked and "one.ts" not in asked, "the stored review was taken over"

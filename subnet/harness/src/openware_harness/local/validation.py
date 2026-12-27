@@ -5,7 +5,7 @@ import json
 import re
 import sys
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +14,7 @@ from openware_harness.local.run import command_env, machine_fault, run_command
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import Project
 from openware_shared.spec import load_spec
+from openware_shared.text import clean
 
 CODE = "code"
 """The project name in a code test's key, where a browser test has its browser."""
@@ -44,6 +45,8 @@ class CodeResult:
     fault: str | None = None
     """For a run that left no report: how this machine kept it from running (`machine_fault`),
     which says nothing about the tool."""
+    speeds: dict[TestKey, dict[str, tuple[int, float, float]]] = field(default_factory=dict)
+    """The processor time of each command in each test that passed (openware_harness.speed)."""
 
 
 def label(key: TestKey) -> str:
@@ -154,6 +157,10 @@ def _relative(tree: Path, name: str) -> str:
         return name
 
 
+def test_key(tree: Path, name: str, title: str) -> TestKey:
+    return _relative(tree, name), title, CODE
+
+
 def parse_report(tree: Path, text: str) -> tuple[dict[TestKey, str], dict[TestKey, str], list[str]]:
     """Outcomes and failure messages per (file, title, "code"), and the files that did not load."""
     report: dict[str, Any] = json.loads(text)
@@ -170,7 +177,7 @@ def parse_report(tree: Path, text: str) -> tuple[dict[TestKey, str], dict[TestKe
             outcomes[key] = STATUSES.get(str(test.get("status")), "failed")
             messages = test.get("failureMessages") or []
             if messages:
-                errors[key] = "\n".join(str(m) for m in messages)[-3000:]
+                errors[key] = clean("\n".join(str(m) for m in messages))[-3000:]
     return outcomes, errors, broken
 
 

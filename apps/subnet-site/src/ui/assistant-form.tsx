@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, For, Show, untrack } from "solid-js";
 import { ApiError, describeFailure, TIMED_OUT } from "../errors.ts";
 import {
 	type Assistant,
@@ -92,69 +92,72 @@ export function AssistantSection(props: { saved: Assistant; onDone: () => void }
 	return (
 		<>
 			<p>{describeAssistant(props.saved)}</p>
-			<form class="confirm-form" aria-label="Assistant" onSubmit={(event) => void submit(event)}>
-				<fieldset class="confirm-form__fields" disabled={pending()}>
-					<ModelFields
-						id="assistant"
-						draft={draft()}
-						update={update as unknown as Update}
-						keyHint={keyHint()}
-						settingsHint="A setting of null removes a field."
+			<details class="model-form" open={!untrack(() => props.saved.configured)}>
+				<summary>{props.saved.configured ? "Change the model" : "Set a model"}</summary>
+				<form class="confirm-form" aria-label="Assistant" onSubmit={(event) => void submit(event)}>
+					<fieldset class="confirm-form__fields" disabled={pending()}>
+						<ModelFields
+							id="assistant"
+							draft={draft()}
+							update={update as unknown as Update}
+							keyHint={keyHint()}
+							settingsHint="A setting of null removes a field."
+						/>
+						<For each={ORDER}>
+							{(name) => (
+								<label class="field">
+									<span>{PRICES[name]}</span>
+									<input
+										type="number"
+										name={`assistant-${name}`}
+										min="0"
+										step="any"
+										required
+										value={draft()[name]}
+										onInput={(event) => update(name)(event.currentTarget.value)}
+									/>
+								</label>
+							)}
+						</For>
+						<p class="hint">
+							The prices turn what the model used into credits: 1 credit is US$0.001. Set them to
+							the most the provider charges.
+						</p>
+					</fieldset>
+					<div class="confirm-form__actions">
+						<button type="submit" disabled={pending()}>
+							{pending() ? "Checking the model..." : "Check and save"}
+						</button>
+					</div>
+					<Show when={error()}>
+						<p class="message message--error" role="alert">
+							{error()}
+						</p>
+					</Show>
+					<Show when={done()}>
+						<p class="message message--ok" role="status">
+							{done()}
+						</p>
+					</Show>
+				</form>
+				<Show when={props.saved.configured}>
+					<ConfirmForm
+						id="remove-assistant"
+						reviewLabel="Switch off"
+						confirmLabel="Switch the assistant off"
+						needsReason={false}
+						summary={() =>
+							"Nobody can use the assistant, and its API key is forgotten, until it is set again."
+						}
+						run={async () => {
+							await removeAssistant(settings.releases());
+							return "The assistant is off.";
+						}}
+						onDone={props.onDone}
+						connection={settings.releases}
 					/>
-					<For each={ORDER}>
-						{(name) => (
-							<label class="field">
-								<span>{PRICES[name]}</span>
-								<input
-									type="number"
-									name={`assistant-${name}`}
-									min="0"
-									step="any"
-									required
-									value={draft()[name]}
-									onInput={(event) => update(name)(event.currentTarget.value)}
-								/>
-							</label>
-						)}
-					</For>
-					<p class="hint">
-						The prices turn what the model used into credits: 1 credit is US$0.001. Set them to the
-						most the provider charges.
-					</p>
-				</fieldset>
-				<div class="confirm-form__actions">
-					<button type="submit" disabled={pending()}>
-						{pending() ? "Checking the model..." : "Check and save"}
-					</button>
-				</div>
-				<Show when={error()}>
-					<p class="message message--error" role="alert">
-						{error()}
-					</p>
 				</Show>
-				<Show when={done()}>
-					<p class="message message--ok" role="status">
-						{done()}
-					</p>
-				</Show>
-			</form>
-			<Show when={props.saved.configured}>
-				<ConfirmForm
-					id="remove-assistant"
-					reviewLabel="Switch off"
-					confirmLabel="Switch the assistant off"
-					needsReason={false}
-					summary={() =>
-						"Nobody can use the assistant, and its API key is forgotten, until it is set again."
-					}
-					run={async () => {
-						await removeAssistant(settings.releases());
-						return "The assistant is off.";
-					}}
-					onDone={props.onDone}
-					connection={settings.releases}
-				/>
-			</Show>
+			</details>
 		</>
 	);
 }

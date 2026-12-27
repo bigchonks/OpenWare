@@ -56,6 +56,7 @@ def config_from(args: argparse.Namespace, name: str) -> HarnessConfig:
         run_benchmarks=not args.no_benchmarks,
         scoring_override=args.scoring,
         evidence_script=args.evidence_script,
+        unit_tests=True,
     )
 
 

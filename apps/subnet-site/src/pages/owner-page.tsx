@@ -1,7 +1,9 @@
-import { Show } from "solid-js";
+import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
 import { getControls, getDashboard, getSpec } from "../api.ts";
-import { createPolled } from "../polled.ts";
+import { attention } from "../attention.ts";
+import { createPolled, type Polled } from "../polled.ts";
 import { getAssistant, getCredits, getReleaseState } from "../release-api.ts";
+import { OWNER_SECTIONS, type OwnerSection, ownerHref } from "../router.ts";
 import { settings } from "../settings.ts";
 import { AssistantSection } from "../ui/assistant-form.tsx";
 import { AuditModelSection } from "../ui/audit-model-form.tsx";
@@ -10,123 +12,182 @@ import { ControlsSection } from "../ui/controls-section.tsx";
 import { CreditsSection } from "../ui/credits-form.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 import { MergesTable } from "../ui/merges-table.tsx";
+import { OwnerHome } from "../ui/owner-home.tsx";
 import { OwnerMergesTable } from "../ui/owner-merges-table.tsx";
 import { ReleasesPanel } from "../ui/releases-panel.tsx";
-import { RoundsTable } from "../ui/rounds-table.tsx";
-import { SettingsForm } from "../ui/settings-form.tsx";
+import { SignIn } from "../ui/sign-in.tsx";
 
-function NeedsToken(props: {
-	token: string;
-	service: string;
-	children: import("solid-js").JSX.Element;
-}) {
+function createOwnerData() {
+	const releases = { enabled: () => settings.releases().token !== "" };
+	return {
+		dashboard: createPolled(settings.coordinator, getDashboard),
+		controls: createPolled(settings.coordinator, getControls),
+		releases: createPolled(settings.releases, getReleaseState, releases),
+		assistant: createPolled(settings.releases, getAssistant, releases),
+		credits: createPolled(settings.releases, getCredits, releases),
+		// Read once, for the project IDs the pause control offers: the spec is the coordinator's
+		// costliest public answer, and the list changes only when a project is added.
+		spec: createPolled(settings.coordinator, getSpec, { settled: () => true }),
+	};
+}
+
+export type OwnerData = ReturnType<typeof createOwnerData>;
+
+interface SectionProps {
+	data: OwnerData;
+	refresh: () => void;
+}
+
+/** What the release service answers, or why there is no way to ask it. */
+function FromReleases<T>(props: { polled: Polled<T>; children: (value: () => T) => JSX.Element }) {
 	return (
 		<Show
-			when={props.token !== ""}
-			fallback={<p class="message">Enter the {props.service} token to see this section.</p>}
+			when={props.polled.enabled()}
+			fallback={
+				<p class="message">
+					The coordinator has no token for the release service. Set{" "}
+					<code>OPENWARE_RELEASE_TOKEN</code> in its settings, then sign in again.
+				</p>
+			}
 		>
-			{props.children}
+			<Loaded polled={props.polled}>{props.children}</Loaded>
 		</Show>
 	);
 }
 
-export function OwnerPage() {
-	const dashboard = createPolled(settings.coordinator, getDashboard, {
-		enabled: () => settings.coordinator().token !== "",
-	});
-	const controls = createPolled(settings.coordinator, getControls);
-	const releases = createPolled(settings.releases, getReleaseState, {
-		enabled: () => settings.releases().token !== "",
-	});
-	const assistant = createPolled(settings.releases, getAssistant, {
-		enabled: () => settings.releases().token !== "",
-	});
-	const credits = createPolled(settings.releases, getCredits, {
-		enabled: () => settings.releases().token !== "",
-	});
-	// Read once, for the project IDs the pause control offers: the spec is the coordinator's
-	// costliest public answer, and the list changes only when a project is added.
-	const spec = createPolled(settings.coordinator, getSpec, { settled: () => true });
+function Merges(props: SectionProps) {
+	return (
+		<Loaded polled={props.data.dashboard}>
+			{(loaded) => (
+				<>
+					<Section id="merges" title="Miners' merges">
+						<MergesTable merges={loaded().merges} onDone={props.refresh} />
+					</Section>
+					<Section id="audits" title="Security reviews of winners">
+						<AuditsTable audits={loaded().audits} />
+					</Section>
+					<Section id="owner-merges" title="Owner merges">
+						<OwnerMergesTable merges={loaded().owner_merges} />
+					</Section>
+				</>
+			)}
+		</Loaded>
+	);
+}
+
+function Models(props: SectionProps) {
+	return (
+		<>
+			<div class="columns">
+				<Section id="audit-model" title="Security reviews">
+					<Loaded polled={props.data.dashboard}>
+						{(loaded) => <AuditModelSection saved={loaded().audit_model} onDone={props.refresh} />}
+					</Loaded>
+				</Section>
+				<Section id="assistant" title="Assistant on openware.app">
+					<FromReleases polled={props.data.assistant}>
+						{(loaded) => <AssistantSection saved={loaded().assistant} onDone={props.refresh} />}
+					</FromReleases>
+				</Section>
+			</div>
+			<Section id="credits" title="Credits">
+				<FromReleases polled={props.data.credits}>
+					{(loaded) => <CreditsSection saved={loaded().credits} onDone={props.refresh} />}
+				</FromReleases>
+			</Section>
+		</>
+	);
+}
+
+function EmergencyControls(props: SectionProps) {
 	const projects = () => {
-		const loaded = spec.value();
+		const loaded = props.data.spec.value();
 		return loaded === null ? null : Object.keys(loaded.projects);
-	};
-	const refresh = () => {
-		void dashboard.refresh();
-		void controls.refresh();
-		void releases.refresh();
-		void assistant.refresh();
-		void credits.refresh();
 	};
 	return (
 		<>
-			<h1>Owner</h1>
-			<SettingsForm />
-			<Updated polled={[dashboard, controls, releases, assistant, credits]} />
-			<Section id="merges" title="Merges">
-				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
-					<Loaded polled={dashboard}>
-						{(loaded) => <MergesTable merges={loaded().merges} onDone={refresh} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="owner-merges" title="Owner merges">
-				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
-					<Loaded polled={dashboard}>
-						{(loaded) => <OwnerMergesTable merges={loaded().owner_merges} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="audits" title="Security review">
-				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
-					<Loaded polled={dashboard}>{(loaded) => <AuditsTable audits={loaded().audits} />}</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="audit-model" title="AI model">
-				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
-					<Loaded polled={dashboard}>
-						{(loaded) => <AuditModelSection saved={loaded().audit_model} onDone={refresh} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="assistant" title="Assistant on openware.app">
-				<NeedsToken token={settings.releases().token} service="release service">
-					<Loaded polled={assistant}>
-						{(loaded) => <AssistantSection saved={loaded().assistant} onDone={refresh} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="credits" title="Credits">
-				<NeedsToken token={settings.releases().token} service="release service">
-					<Loaded polled={credits}>
-						{(loaded) => <CreditsSection saved={loaded().credits} onDone={refresh} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="owner-rounds" title="Round results">
-				<NeedsToken token={settings.coordinator().token} service="coordinator admin">
-					<Loaded polled={dashboard}>{(loaded) => <RoundsTable rounds={loaded().rounds} />}</Loaded>
-				</NeedsToken>
-			</Section>
-			<Section id="controls" title="Emergency controls">
-				<Loaded polled={controls}>
-					{(loaded) => (
-						<ControlsSection
-							controls={loaded()}
-							projects={projects()}
-							canEdit={settings.coordinator().token !== ""}
-							onDone={refresh}
-						/>
-					)}
-				</Loaded>
-			</Section>
-			<Section id="releases" title="Releases">
-				<NeedsToken token={settings.releases().token} service="release service">
-					<Loaded polled={releases}>
-						{(state) => <ReleasesPanel state={state()} onDone={refresh} />}
-					</Loaded>
-				</NeedsToken>
-			</Section>
+			<p class="message">Each change is published in the ledger with its reason.</p>
+			<Loaded polled={props.data.controls}>
+				{(loaded) => (
+					<ControlsSection controls={loaded()} projects={projects()} onDone={props.refresh} />
+				)}
+			</Loaded>
 		</>
+	);
+}
+
+function OwnerTabs(props: { section: OwnerSection; waiting: number }) {
+	return (
+		<nav class="tabs" aria-label="Owner sections">
+			<For each={Object.entries(OWNER_SECTIONS) as [OwnerSection, string][]}>
+				{([id, label]) => (
+					<a href={ownerHref(id)} aria-current={props.section === id ? "page" : undefined}>
+						{label}
+						<Show when={id === "home" && props.waiting > 0}>
+							{" "}
+							<span class="tabs__count">
+								{props.waiting}
+								<span class="visually-hidden"> need attention</span>
+							</span>
+						</Show>
+					</a>
+				)}
+			</For>
+		</nav>
+	);
+}
+
+function OwnerDesk(props: { section: OwnerSection }) {
+	const data = createOwnerData();
+	const polled = [data.dashboard, data.controls, data.releases, data.assistant, data.credits];
+	const refresh = () => {
+		for (const resource of polled) void resource.refresh();
+	};
+	const waiting = createMemo(() =>
+		attention({
+			dashboard: data.dashboard.value(),
+			releases: data.releases.value(),
+			assistant: data.assistant.value()?.assistant ?? null,
+			controls: data.controls.value(),
+		}),
+	);
+	return (
+		<>
+			<div class="owner-header">
+				<h1>Owner</h1>
+				<button type="button" onClick={settings.signOut}>
+					Sign out
+				</button>
+			</div>
+			<OwnerTabs section={props.section} waiting={waiting().filter((item) => item.urgent).length} />
+			<Switch>
+				<Match when={props.section === "home"}>
+					<OwnerHome data={data} attention={waiting()} />
+				</Match>
+				<Match when={props.section === "merges"}>
+					<Merges data={data} refresh={refresh} />
+				</Match>
+				<Match when={props.section === "releases"}>
+					<FromReleases polled={data.releases}>
+						{(state) => <ReleasesPanel state={state()} onDone={refresh} />}
+					</FromReleases>
+				</Match>
+				<Match when={props.section === "ai"}>
+					<Models data={data} refresh={refresh} />
+				</Match>
+				<Match when={props.section === "controls"}>
+					<EmergencyControls data={data} refresh={refresh} />
+				</Match>
+			</Switch>
+			<Updated polled={polled} />
+		</>
+	);
+}
+
+export function OwnerPage(props: { section: OwnerSection }) {
+	return (
+		<Show when={settings.signedIn()} fallback={<SignIn />}>
+			<OwnerDesk section={props.section} />
+		</Show>
 	);
 }

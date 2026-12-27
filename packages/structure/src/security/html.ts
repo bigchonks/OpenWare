@@ -207,7 +207,7 @@ interface Attribute {
 
 type Problem = [rule: string, message: string];
 
-/** Whether a path, relative to the repository root, is a file of the page's tool with a role. */
+/** Whether a path, relative to the repository root, is a file of the page's tool that it may ship. */
 export type OwnFile = (path: string) => boolean;
 
 function isJavascriptUrl(value: string): boolean {
@@ -253,16 +253,22 @@ function localTarget(page: string, value: string): string {
 	return posix.normalize(posix.join(dirOf(page), value.trim()));
 }
 
-/** A `<script src>` or `<link href>` that the build would bundle from outside the tool's files. */
+/** A `<script src>` other than the tool's entry, or a `<link href>` to a file the tool may not ship. */
 function sourceProblem(
 	page: string,
 	tag: string,
 	attribute: Attribute,
 	isOwnFile: OwnFile,
 ): Problem | undefined {
-	const loads =
-		(tag === "script" && attribute.name === "src") || (tag === "link" && attribute.name === "href");
-	if (!loads || isOwnFile(localTarget(page, attribute.value))) return undefined;
+	const target = localTarget(page, attribute.value);
+	if (tag === "script" && attribute.name === "src") {
+		if (target === `${dirOf(page)}/src/main.tsx`) return undefined;
+		return [
+			"security:external-source",
+			`${code(`${attribute.name}="${attribute.value}"`)} is not the tool's entry, the only script the page may load. ${ENTRY_FIX}`,
+		];
+	}
+	if (tag !== "link" || attribute.name !== "href" || isOwnFile(target)) return undefined;
 	return [
 		"security:external-source",
 		`${code(`${attribute.name}="${attribute.value}"`)} is not a file of this tool. ${ENTRY_FIX}`,

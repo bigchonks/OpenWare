@@ -3,7 +3,7 @@
 value:
   feature_base: 100          # feature_weight = feature_base / priority
   bug_severity: {critical: 30, high: 15, medium: 5, low: 2}
-  perf_rate: 100             # perf value = perf_rate x log2(speedup) x usage_weight
+  perf_rate: 40              # perf value = perf_rate x log2(speedup) x usage_weight
   maintenance_per_line: 0.05
   maintenance_per_baseline_fix: 1
   maintenance_cap: 10
@@ -31,6 +31,13 @@ perf:
   measured_runs: 30
   regression_tolerance: 0.05 # no benchmark more than 5% slower or using more fuel, no output more than 5% larger
   inputs_per_benchmark: 3
+  # The speed of each command, in the processor time it takes in the validation and speed tests.
+  commands:
+    min_ms: 100              # commands that never take this long are not compared
+    min_speedup: 1.25        # a command this much faster than on main counts
+    report_slowdown: 2.0     # a command this much slower is named in the report, and costs nothing
+    runs: 8                  # how often main and the change each run again to confirm a difference
+    max_seconds: 300         # the most time those runs may take
 ratchet:
   # Metrics that grow with any new code (largest file, import chain depth, shared exports,
   # average complexity) would fail most feature work, so they are not gated.
@@ -40,8 +47,12 @@ limits:
   disk_mb: 2048
   cpus: 4
   pids: 1024
+  # All steps on one submission together, about three times what the slowest app (press) needs. A
+  # submission that runs over fails and is not tried again.
+  submission_seconds: 1200
+  # unit_tests are the submission's own. Only the coordinator's screen runs them.
   # validation covers a project's validation tests; interface covers the winner check's browser run.
-  step_seconds: {checks: 1200, unit_tests: 1800, build: 1800, benchmark: 1800, validation: 3600, interface: 1800}
+  step_seconds: {checks: 1200, unit_tests: 600, build: 1800, benchmark: 1800, validation: 1200, interface: 1800}
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
   # is not merged, the next best goes through the check, and the winner's score loses the penalty of its

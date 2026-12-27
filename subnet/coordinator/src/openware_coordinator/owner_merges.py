@@ -20,8 +20,8 @@ from openware_coordinator.controls import current_round
 from openware_coordinator.ledger_store import append
 from openware_coordinator.models import FixedBug, MetCriterion, OwnerMerge
 from openware_coordinator.service import Coordinator
-from openware_harness.git import GitError, run_git
-from openware_harness.merge import MergeRefusedError, changed_files, push_merge
+from openware_harness.git import GitError, changed_files, run_git
+from openware_harness.merge import MergeRefusedError, push_merge
 from openware_harness.pipeline import Submission, build_only, main_outcomes
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import HarnessError

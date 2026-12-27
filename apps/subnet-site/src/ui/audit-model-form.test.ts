@@ -59,7 +59,7 @@ describe("AuditModelSection", () => {
 	let dispose = () => {};
 	afterEach(() => {
 		dispose();
-		settings.save({ coordinatorUrl: "", adminToken: "", releaseUrl: "", releaseToken: "" });
+		settings.signOut();
 		document.body.replaceChildren();
 		vi.unstubAllGlobals();
 	});
@@ -67,7 +67,7 @@ describe("AuditModelSection", () => {
 	function mount(saved: AuditModel, answer: Response): { host: HTMLElement; sent: () => unknown } {
 		const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => answer);
 		vi.stubGlobal("fetch", fetchMock);
-		settings.save({ coordinatorUrl: "", adminToken: "admin", releaseUrl: "", releaseToken: "" });
+		settings.start({ ownerKey: "admin", releaseToken: null });
 		const host = document.createElement("div");
 		document.body.append(host);
 		const onDone = () => {};

@@ -4,7 +4,10 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from collections import defaultdict
+from collections.abc import Iterable
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -16,6 +19,7 @@ from openware_harness.config import HarnessConfig
 from openware_harness.git import GitError, run_git
 from openware_harness.pipeline import Submission, evaluate
 from openware_harness.sandbox.base import ensure_clone
+from openware_harness.sandbox.lanes import Lane, Lanes, clear_lanes, stop_lanes
 from openware_shared.context import parse_context
 from openware_shared.files import write_atomic
 from openware_shared.incentives import WEIGHTS_VERSION
@@ -38,6 +42,8 @@ LEDGER_PAGE = 10_000
 SETTLED_REFUSALS = (400, 403, 404, 409, 413)
 """Coordinator answers to a report that stay the same however often it is posted."""
 MAX_RETRY_SECONDS = 60.0
+ROUND_CHECK_SECONDS = 30.0
+"""How often a validator that is evaluating asks whether the round is still open."""
 
 
 class MainNotPublishedError(Exception):
@@ -47,6 +53,17 @@ class MainNotPublishedError(Exception):
 
 def report_key(body: dict[str, Any]) -> str:
     return f"{body['round']}:{body['submission_id']}"
+
+
+def interleaved(tasks: Iterable[Task]) -> list[Task]:
+    """The tasks with the projects taking turns, each project's in their given order, so that
+    many or slow submissions to one app do not keep every other app waiting."""
+    turns: dict[str, int] = defaultdict(int)
+    placed = []
+    for task in tasks:
+        placed.append((turns[task.project], task))
+        turns[task.project] += 1
+    return [task for _, task in sorted(placed, key=lambda item: item[0])]
 
 
 class ValidatorChain(Protocol):
@@ -66,6 +83,8 @@ class ValidatorSettings:
     evidence_script: Path | None = None
     run_benchmarks: bool = True
     bench_inputs: Path | None = None
+    parallel: int | None = None
+    """Submissions evaluated at once. Default: as many as the machine's cores and memory allow."""
 
 
 class State:
@@ -79,6 +98,8 @@ class State:
 
     def __init__(self, directory: Path) -> None:
         self.directory = directory
+        self._writing = threading.RLock()
+        """Held for every change: tasks evaluated side by side share this state."""
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / "state.json"
         self.ledger_path = directory / "ledger.json"
@@ -108,18 +129,30 @@ class State:
             return []
 
     def save(self) -> None:
-        write_atomic(
-            self.path,
-            json.dumps(
-                {
-                    "reported": sorted(self.reported),
-                    "weighted_round": self.weighted_round,
-                    "verified": self.verified,
-                    "checked": self.checked,
-                    "corrections": self.corrections,
-                }
-            ),
-        )
+        with self._writing:
+            write_atomic(
+                self.path,
+                json.dumps(
+                    {
+                        "reported": sorted(self.reported),
+                        "weighted_round": self.weighted_round,
+                        "verified": self.verified,
+                        "checked": self.checked,
+                        "corrections": self.corrections,
+                    }
+                ),
+            )
+
+    def answer(self, key: str) -> None:
+        """Records that a task needs nothing more."""
+        with self._writing:
+            self.reported.add(key)
+            self.save()
+
+    def keep_seal(self, submission_id: str, seal: list[str]) -> None:
+        with self._writing:
+            self.verified[submission_id] = seal
+            self.save()
 
     def save_ledger(self) -> None:
         """Writes the ledger copy if it grew since it was last written; it only ever grows."""
@@ -150,8 +183,7 @@ class State:
 
     def settle_report(self, body: dict[str, Any]) -> None:
         """Records that the coordinator answered the report, then lets go of it."""
-        self.reported.add(report_key(body))
-        self.save()
+        self.answer(report_key(body))
         self._report_file(report_key(body)).unlink(missing_ok=True)
 
 
@@ -171,6 +203,8 @@ class Validator:
         self.mirror = settings.state / "mirror.git"
         self.stopping = threading.Event()
         self.last_weights: dict[int, float] = {}
+        self._verifying = threading.Lock()
+        """Held while a task is checked: the chain connection takes one request at a time."""
 
     def run(self, poll_seconds: float = 2.0) -> None:
         """Steps until stopped. After a failed step the wait doubles, up to a minute, so a
@@ -208,8 +242,7 @@ class Validator:
 
     def report(self) -> None:
         """Posts the reports held from earlier steps, then evaluates what is still open."""
-        for body in self.state.held_reports():
-            self._post_report(body)
+        self._post_held()
         for summary in self.client.get("/v1/rounds", status="evaluating", limit=5):
             self.evaluate_round(summary["number"])
 
@@ -244,43 +277,119 @@ class Validator:
         if not pending:
             return
         self._fetch_main(main)
-        for task in pending:
-            report = self.evaluate_task(task, main)
-            if report is None:
-                self.state.reported.add(f"{number}:{task.submission_id}")
-                self.state.save()
-                continue
-            log.info(
-                "round %s: %s %s %.3f",
+        self._evaluate_all(number, main, interleaved(pending))
+
+    @property
+    def _work(self) -> Path:
+        return self.settings.work or self.settings.cache / "validator-work"
+
+    def _lanes(self, main: str) -> Lanes:
+        root = ensure_clone(self.mirror, main, self.settings.cache).repo
+        return Lanes(load_scoring(root).limits, self.settings.parallel)
+
+    def _evaluate_all(self, number: int, main: str, tasks: list[Task]) -> None:
+        """Evaluates a round's tasks side by side and posts each report as soon as it is made.
+
+        Nothing new starts while a report cannot be posted. A task whose evaluation raises does
+        not stop the others. Either failure is raised once the running evaluations have ended, so
+        the next pass tries again. When the round closes, what still runs is stopped: its report
+        would be refused, and the next round is waiting.
+        """
+        lanes = self._lanes(main)
+        clear_lanes(self._work)
+        waiting = iter(tasks)
+        running: dict[Future[dict[str, Any] | None], Task] = {}
+        failure: Exception | None = None
+        blocked: Exception | None = None
+        looked = time.monotonic()
+
+        def evaluate_in_lane(task: Task) -> dict[str, Any] | None:
+            with lanes.take() as lane:
+                return self.evaluate_task(task, main, lane)
+
+        with ThreadPoolExecutor(max_workers=lanes.count, thread_name_prefix="evaluate") as pool:
+            while True:
+                while blocked is None and len(running) < lanes.count:
+                    task = next(waiting, None)
+                    if task is None:
+                        break
+                    running[pool.submit(evaluate_in_lane, task)] = task
+                if not running:
+                    break
+                done, _ = wait(running, ROUND_CHECK_SECONDS, return_when=FIRST_COMPLETED)
+                for future in done:
+                    task = running.pop(future)
+                    try:
+                        self._hold(number, task, future.result())
+                    except Exception as error:
+                        log.exception("round %s: evaluating %s failed", number, task.submission_id)
+                        failure = failure or error
+                is_open = not self.stopping.is_set()
+                try:
+                    is_open = self._post_held(number) and is_open
+                    blocked = None
+                    if time.monotonic() - looked >= ROUND_CHECK_SECONDS:
+                        looked = time.monotonic()
+                        is_open = is_open and self._evaluating(number)
+                except Exception as error:
+                    blocked = error
+                if not is_open:
+                    log.warning("round %s is closed; %s evaluations stop", number, len(running))
+                    while wait(running, 2.0).not_done:
+                        stop_lanes(self._work)
+                    return
+        if blocked or failure:
+            raise blocked or failure  # type: ignore[misc]
+
+    def _evaluating(self, number: int) -> bool:
+        open_rounds = self.client.get("/v1/rounds", status="evaluating", limit=5)
+        return number in {summary["number"] for summary in open_rounds}
+
+    def _hold(self, number: int, task: Task, report: dict[str, Any] | None) -> None:
+        """Signs a finished report and keeps it until it is posted."""
+        if report is None:
+            self.state.answer(f"{number}:{task.submission_id}")
+            return
+        log.info(
+            "round %s: %s %s %.3f",
+            number,
+            task.submission_id,
+            report["status"],
+            report["submission_score"],
+        )
+        if report.get("error"):
+            log.warning(
+                "round %s: %s %s: %s",
                 number,
                 task.submission_id,
-                report["status"],
-                report["submission_score"],
+                report["error"]["code"],
+                report["error"]["message"],
             )
-            if report.get("error"):
-                log.warning(
-                    "round %s: %s %s: %s",
-                    number,
-                    task.submission_id,
-                    report["error"]["code"],
-                    report["error"]["message"],
-                )
-            body = {
+        self.state.hold_report(
+            {
                 "round": number,
                 "submission_id": task.submission_id,
                 "report": report,
                 "signature": self.keys.sign(bytes.fromhex(digest(report))).hex(),
             }
-            self.state.hold_report(body)
-            self._post_report(body)
+        )
 
-    def _post_report(self, body: dict[str, Any]) -> None:
+    def _post_held(self, number: int | None = None) -> bool:
+        """Posts every report that is held. Returns False when round `number` has closed."""
+        is_open = True
+        for body in self.state.held_reports():
+            if not self._post_report(body) and body["round"] == number:
+                is_open = False
+        return is_open
+
+    def _post_report(self, body: dict[str, Any]) -> bool:
         """Posts a held report and settles it once the coordinator has answered for good.
 
         An answer that can change, such as a server error or a request signature the coordinator
         finds too old, is raised with the report still held: the next step posts it again
-        instead of evaluating the submission again.
+        instead of evaluating the submission again. Returns False when the round has closed.
         """
+        is_open = True
         number, submission_id = body["round"], body["submission_id"]
         try:
             self.client.post_json_signed("/v1/reports", body)
@@ -288,6 +397,7 @@ class Validator:
             if error.status not in SETTLED_REFUSALS:
                 raise
             if error.status == 409:
+                is_open = False
                 log.warning("round %s closed before the report for %s", number, submission_id)
             else:
                 log.error(
@@ -297,6 +407,7 @@ class Validator:
                     error.message,
                 )
         self.state.settle_report(body)
+        return is_open
 
     def _verified_bundle(self, task: Task, blob: bytes) -> Bundle:
         """Checks a submission against the chain once. A carry-over must match what was verified."""
@@ -304,9 +415,8 @@ class Validator:
         known = self.state.verified.get(task.submission_id)
         if known is None:
             bundle = verify_task(self.chain, task, blob)
-            self.state.verified[task.submission_id] = seal
             # Kept at once: the chain forgets old reveals, so this cannot always be done again.
-            self.state.save()
+            self.state.keep_seal(task.submission_id, seal)
             return bundle
         if known != seal or sha256(blob).hex() != task.blob_sha256:
             raise SealError(
@@ -314,22 +424,24 @@ class Validator:
             )
         return task_bundle(task, open_sealed(blob, bytes.fromhex(task.key)))
 
-    def evaluate_task(self, task: Task, main: str) -> dict[str, Any] | None:
+    def evaluate_task(self, task: Task, main: str, lane: Lane) -> dict[str, Any] | None:
         blob = self.client.get_bytes(f"/v1/blobs/{task.blob_sha256}")
         try:
-            bundle = self._verified_bundle(task, blob)
+            with self._verifying:
+                bundle = self._verified_bundle(task, blob)
         except SealError as error:
             log.error("refusing %s: %s", task.submission_id, error)
             return None
         context = parse_context(task.context)
         config = HarnessConfig(
             repo=self.mirror,
-            work=self.settings.work or self.settings.cache / "validator-work",
+            work=lane.work(self._work),
             cache=self.settings.cache,
             main_ref=main,
             bench_inputs=self.settings.bench_inputs,
             run_benchmarks=self.settings.run_benchmarks,
             evidence_script=self.settings.evidence_script,
+            cores=lane.cores,
         )
         return evaluate(config, Submission(bundle.patch, bundle.manifest, context))
 

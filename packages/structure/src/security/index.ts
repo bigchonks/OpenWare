@@ -29,11 +29,16 @@ export interface SecurityResult {
 	filesChecked: number;
 }
 
-/** Whether a path is a file with a role in the same tool as `file`. */
+/** Files that no user receives and the AI security review leaves out, so nothing may load them. */
+const NOT_SHIPPED = ["unit-test", "e2e-test", "bench", "bench-flow", "bench-source"];
+
+/** Whether a path is a file of the same tool as `file` that the app may ship. */
 function ownFiles(context: Context, file: ToolFile): (path: string) => boolean {
 	return (path) => {
 		const target = context.byPath.get(path);
-		return target !== undefined && target.tool === file.tool && target.role !== undefined;
+		if (target === undefined || target.tool !== file.tool || target.role === undefined)
+			return false;
+		return !hasRole(target, ...NOT_SHIPPED);
 	};
 }
 

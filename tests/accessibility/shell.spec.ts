@@ -23,7 +23,7 @@ test("an app's details page is accessible", async ({ page }) => {
 
 test("the catalog's search results are accessible", async ({ page }) => {
 	await page.goto("/apps?q=acrobat");
-	await expect(page.getByText("Similar to Adobe Acrobat").first()).toBeVisible();
+	await expect(page.getByText(/^\d+ apps? related to “acrobat”$/)).toBeVisible();
 	await expectAccessible(page);
 });
 

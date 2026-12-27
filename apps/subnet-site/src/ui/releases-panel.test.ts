@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Release, ReleaseState, Review } from "../release-api.ts";
 import {
 	earlierReleases,
+	nextPromotion,
 	parseHours,
 	promotionSummary,
 	ReleasesPanel,
-	reviewLine,
+	reviewLabel,
 	rollbackTarget,
 	seriousFindings,
 	servedTools,
@@ -59,13 +60,10 @@ const stateWith = (history: string[], staging: Release | null = null): ReleaseSt
 });
 
 describe("reviews", () => {
-	it("says in one line where each review stands", () => {
-		expect(reviewLine(null)).toBe("waiting for its security review.");
-		expect(reviewLine(review("passed"))).toBe("passed its security review.");
-		expect(reviewLine(review("passed", { note: "Only the toolbar changed." }))).toBe(
-			"passed its security review: Only the toolbar changed.",
-		);
-		expect(reviewLine(HELD)).toBe("held by its security review, severity critical.");
+	it("says where each review stands", () => {
+		expect(reviewLabel(null)).toBe("Waiting for its review");
+		expect(reviewLabel(review("passed"))).toBe("Passed");
+		expect(reviewLabel(HELD)).toBe("Held, critical");
 	});
 
 	it("lists only the high and critical findings of a held review", () => {
@@ -120,6 +118,22 @@ describe("rollbackTarget", () => {
 	});
 });
 
+describe("nextPromotion", () => {
+	const at = (hours_utc: number[], hour: number, enabled = true) =>
+		nextPromotion({ enabled, hours_utc }, new Date(Date.UTC(2026, 11, 26, hour, 30)));
+
+	it("names the next hour, today or tomorrow", () => {
+		expect(at([18, 9], 8)).toBe("Next promotion today at 09:00 UTC");
+		expect(at([18, 9], 9)).toBe("Next promotion today at 18:00 UTC");
+		expect(at([18, 9], 18)).toBe("Next promotion tomorrow at 09:00 UTC");
+	});
+
+	it("says when none is scheduled", () => {
+		expect(at([], 8)).toBe("No promotion is scheduled");
+		expect(at([9], 8, false)).toBe("No promotion is scheduled");
+	});
+});
+
 describe("servedTools", () => {
 	it("lists the tools of both environments' current releases", () => {
 		const state = stateWith(["r1"], release("s1", ["audio-editor", "pdf-toolkit"]));
@@ -167,7 +181,14 @@ describe("ReleasesPanel", () => {
 		};
 		const sent = () =>
 			fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init.body))]);
-		return { setState, card, press, pick, sent };
+		return {
+			host,
+			setState,
+			card,
+			press,
+			pick,
+			sent,
+		};
 	}
 
 	const alert = (within: HTMLElement) => within.querySelector('[role="alert"]')?.textContent;
@@ -233,15 +254,16 @@ describe("ReleasesPanel", () => {
 		};
 		state.held = ["audio-editor", "pdf-toolkit"];
 		const panel = mount(state);
-		const reviews = panel.card("Security reviews");
-		const texts = (selector: string) =>
-			[...reviews.querySelectorAll(selector)].map((item) => item.textContent);
-		expect(texts("section > ul > li")).toEqual([
-			"audio-editor: waiting for its security review.",
-			expect.stringMatching(/^pdf-toolkit: held by its security review, severity critical\./),
-			"viewer: passed its security review: No risky change.",
+		const rows = [...panel.host.querySelectorAll("tbody tr")].map((row) =>
+			[...row.children].map((cell) => cell.textContent),
+		);
+		const build = expect.stringMatching(/^dddddddddddd/);
+		expect(rows).toEqual([
+			["pdf-toolkit", build, "Same build", expect.stringMatching(/^Held, critical2 serious/)],
+			["audio-editor", "None", build, "Waiting for its review"],
+			["viewer", "None", build, "PassedNo risky change."],
 		]);
-		expect(texts("li li")).toEqual([
+		expect([...panel.host.querySelectorAll("tbody li")].map((item) => item.textContent)).toEqual([
 			"src/upload.ts: Sends files to a new host",
 			"src/token.ts: Reads the session token",
 		]);
@@ -259,9 +281,7 @@ describe("ReleasesPanel", () => {
 
 	it("says when no staging build waits for a review", () => {
 		const panel = mount(stateWith(["r1"]));
-		expect(panel.card("Security reviews").textContent).toContain(
-			"No staging build is new to production.",
-		);
+		expect(panel.host.querySelector("tbody tr")?.textContent).toContain("Nothing new");
 		expect(panel.card("Promotion").textContent).toContain(
 			"Held back by the last scheduled promotion: none",
 		);

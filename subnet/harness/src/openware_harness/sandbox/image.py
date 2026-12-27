@@ -3,6 +3,7 @@ import json
 import re
 import shutil
 import tempfile
+import threading
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,8 @@ working tree beside it, still runs in its own."""
 NATIVE_SDK = "packages/native-sdk"
 VENDOR_PATCH = "scripts/native-vendor-patch.sh"
 """What makes the vendored crates compile for a browser."""
+_BUILDING = threading.Lock()
+"""Evaluations that start side by side on a new lockfile build its image once."""
 _PYTHON_FILES = (
     "pyproject.toml",
     "uv.lock",
@@ -95,8 +98,13 @@ def ensure_image(root: Path) -> str:
     """The sandbox image for the tree at `root`, built when Docker does not have it yet. A new
     image is the moment the oldest ones are removed (`prune_images`)."""
     tag = image_tag(root)
-    if image_exists(tag):
-        return tag
+    with _BUILDING:
+        if not image_exists(tag):
+            _build(root, tag)
+    return tag
+
+
+def _build(root: Path, tag: str) -> None:
     with tempfile.TemporaryDirectory(prefix="openware-image-") as context:
         for name, path in _context_files(root).items():
             target = Path(context) / name
@@ -109,4 +117,3 @@ def ensure_image(root: Path) -> str:
         ]
         docker("build", "--quiet", "--tag", tag, *build_args, context, timeout=7200)
     prune_images(tag)
-    return tag

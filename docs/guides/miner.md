@@ -102,7 +102,7 @@ It prints each gate, then what the validation tests say, then the value and the 
 | `feature <id>: not complete, ... missing <ids>` | Some of its criteria pass and the listed ones do not. It is worth nothing yet |
 | `feature <id>: complete, but waits on <ids>` | A feature it depends on is not complete. It is worth nothing yet |
 | `bug <id>: fixed, value <n>` | Your change fixes the bug |
-| `<benchmark>: <n>x faster, value <n>` | A benchmark that is a performance target got significantly faster |
+| `<command>: <n>x faster, value <n>` | A command, such as `save`, takes at least 1.25 times less processor time than on main. Benchmarks that are performance targets are listed the same way |
 | `maintenance: value <n>` | The metrics show duplicated lines removed or baseline entries cleared |
 | `<n> of <m> criteria and bugs pass` | How much of the project's spec passes with your change |
 
