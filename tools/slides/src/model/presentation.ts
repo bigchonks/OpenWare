@@ -1,5 +1,5 @@
 import type { DrawingContext } from "./colour.ts";
-import { advancesOnClick, type Effect, effectsOf } from "./effects.ts";
+import { type Effect, effectsOf } from "./effects.ts";
 import { type DrawnFill, NO_FILL, readBackground } from "./fill.ts";
 import { type NotesPage, notesBody, readNotesPage } from "./notes-page.ts";
 import { type DrawnObject, readObjects, type Sheet } from "./objects.ts";
@@ -18,6 +18,7 @@ import { isFooterType, shownFooters } from "./shown-footers.ts";
 import { showsNumber } from "./shows-number.ts";
 import { plainText } from "./text.ts";
 import { readTheme, type Theme } from "./theme.ts";
+import { readTransition, type SlideTransition } from "./transition.ts";
 import { pointsOf } from "./units.ts";
 import {
 	booleanAttribute,
@@ -70,8 +71,8 @@ export interface DrawnSlide {
 	readonly colours: DrawingContext;
 	/** The effects of its animation, in the order they play. */
 	readonly effects: readonly Effect[];
-	/** Whether a click in the show goes on from it. */
-	readonly advancesOnClick: boolean;
+	/** The transition into it, and when the show goes on from it. */
+	readonly transition: SlideTransition;
 }
 
 interface Size {
@@ -296,7 +297,7 @@ function readSlide(pack: OfficePackage, place: SlidePlace): DrawnSlide {
 				readBackground(root, context) ?? layout.background ?? master.background ?? NO_FILL,
 			colours: context,
 			effects: effectsOf(root),
-			advancesOnClick: advancesOnClick(root),
+			transition: readTransition(root),
 		};
 	});
 }

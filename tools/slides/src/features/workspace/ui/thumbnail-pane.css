@@ -33,6 +33,15 @@
 	text-decoration: line-through;
 }
 
+/* Under the slide's number, in line with its end. */
+.thumbnail-pane__star {
+	position: absolute;
+	inset-block-start: calc(var(--openware-space-2) + var(--openware-space-5));
+	inset-inline-start: calc(var(--openware-space-2) + var(--openware-space-5) - 16px);
+	z-index: 1;
+	pointer-events: none;
+}
+
 /* The option fills its slide's place, and the number and picture let clicks through to it. */
 .thumbnail-pane__option {
 	position: absolute;

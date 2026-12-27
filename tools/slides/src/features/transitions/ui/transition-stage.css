@@ -1,0 +1,12 @@
+/* Slides keep their directions and are cut off at the edges of the page, whatever moves. */
+.transition-stage {
+	position: relative;
+	overflow: clip;
+	direction: ltr;
+	pointer-events: none;
+}
+
+.transition-stage__piece {
+	position: absolute;
+	inset: 0;
+}

@@ -1,5 +1,4 @@
 import {
-	booleanAttribute,
 	childElements,
 	elementsNamed,
 	findChild,
@@ -94,14 +93,4 @@ function sequenceEffects(sequence: XmlElement): Effect[] {
 /** The effects of the slide whose root element is `root`, in the order they play. */
 export function effectsOf(root: XmlElement): Effect[] {
 	return elementsNamed(findChild(root, "p:timing"), "p:seq").flatMap(sequenceEffects);
-}
-
-/** Whether a click in the show goes on from the slide whose root element is `root`. */
-export function advancesOnClick(root: XmlElement): boolean {
-	// A transition newer than Office Open XML comes with an older one for other editors.
-	const offered = childElements(findChild(root, "mc:AlternateContent")).flatMap(childElements);
-	const transition = [...childElements(root), ...offered].find(
-		({ name }) => name === "p:transition",
-	);
-	return booleanAttribute(transition, "advClick") ?? true;
 }

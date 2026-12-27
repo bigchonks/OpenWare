@@ -1,7 +1,6 @@
 import {
 	type Component,
 	type ComponentProps,
-	createEffect,
 	createSignal,
 	type JSX,
 	Match,
@@ -13,12 +12,21 @@ import {
 import { presentation } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
-import type { SlideDrawing } from "../../../model/presentation.ts";
+import type { DrawnSlide, SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
+import { FrameClock } from "../../../shared/ui/frame-clock.tsx";
 import { t } from "../../../text.ts";
 import { screenColours } from "../logic/screen-colours.ts";
-import { isPlaying, opacitiesOf, passTime, shownScreen, shownSlide } from "../state.ts";
+import {
+	isPlaying,
+	opacitiesOf,
+	passTime,
+	sceneBefore,
+	shownScreen,
+	shownSlide,
+	transitionShare,
+} from "../state.ts";
 import { LinkTip } from "./link-tip.tsx";
 import { ShowInput } from "./show-input.tsx";
 import { SlideGrid } from "./slide-grid.tsx";
@@ -35,21 +43,19 @@ type SlideView = Component<{
 	opacitiesOf?: (object: DrawnObject) => { object: number; paragraphs: readonly number[] };
 }>;
 
-/** Plays the effects of the slide in the time that passes, from one frame of the window to the next. */
-function ShowClock() {
-	createEffect(() => {
-		if (!isPlaying()) return;
-		let last = performance.now();
-		let request = requestAnimationFrame(function advance(now) {
-			request = requestAnimationFrame(advance);
-			const seconds = Math.max(0, now - last) / 1000;
-			last = now;
-			passTime(seconds);
-		});
-		onCleanup(() => cancelAnimationFrame(request));
-	});
-	return null;
+/** A slide of a transition, its objects as opaque as `opacitiesOf` tells. */
+interface Scene {
+	readonly slide: DrawnSlide;
+	readonly opacitiesOf: NonNullable<ComponentProps<SlideView>["opacitiesOf"]>;
 }
+
+/** Draws the transition into a slide when `share` of it has played, from what was on screen before or from black. */
+type TransitionView = Component<{
+	before: Scene | null;
+	after: Scene;
+	share: number;
+	scale: number;
+}>;
 
 /** When the controls show: while the pointer moves and a while after, and between two presses of T. */
 function controlsTimer(isHeld: () => boolean) {
@@ -78,11 +84,27 @@ function controlsTimer(isHeld: () => boolean) {
 }
 
 /** The slide, the black or white screen in its place, or the end screen. */
-function ShowScreen(props: { slideView: SlideView; scale: number }) {
+function ShowScreen(props: {
+	slideView: SlideView;
+	transitionView: TransitionView;
+	scale: number;
+}) {
+	/** The slide that a transition leads to while it plays. */
+	const entered = () => (transitionShare() === null ? undefined : shownSlide());
 	return (
 		<Switch>
 			<Match when={shownScreen() === "end"}>
 				<p class="slide-show__end">{t("show.end-screen")}</p>
+			</Match>
+			<Match when={shownScreen() === "slide" && entered()} keyed>
+				{(slide) => (
+					<props.transitionView
+						before={sceneBefore()}
+						after={{ slide, opacitiesOf }}
+						share={transitionShare() ?? 1}
+						scale={props.scale}
+					/>
+				)}
 			</Match>
 			<Match when={shownScreen() === "slide" && shownSlide()}>
 				{(slide) => (
@@ -118,6 +140,7 @@ function fittingScale(room: { width: number; height: number }): number {
 export function SlideShow(props: {
 	session: Session;
 	slideView: SlideView;
+	transitionView: TransitionView;
 	controls: (openGrid: () => void) => JSX.Element;
 	onClick: ComponentProps<typeof ShowInput>["onClick"];
 	/** Shows the problem that the last command met. */
@@ -155,7 +178,7 @@ export function SlideShow(props: {
 			aria-label={t("show.name")}
 			tabindex="0"
 		>
-			<ShowClock />
+			<FrameClock isRunning={isPlaying()} onPass={passTime} />
 			<ShowInput
 				session={props.session}
 				region={region()}
@@ -163,7 +186,11 @@ export function SlideShow(props: {
 				onClick={props.onClick}
 				actions={{ goTo, openGrid, toggleControls: controls.toggle }}
 			/>
-			<ShowScreen slideView={props.slideView} scale={fittingScale(room())} />
+			<ShowScreen
+				slideView={props.slideView}
+				transitionView={props.transitionView}
+				scale={fittingScale(room())}
+			/>
 			<LinkTip region={region()} />
 			<div class="slide-show__alert">{props.alert}</div>
 			<Show when={controls.shown() && !isGridOpen()}>

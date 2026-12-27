@@ -8,7 +8,7 @@ export interface XmlElement {
 
 export type XmlNode = XmlElement | string;
 
-type AttributeValue = string | number | undefined;
+export type AttributeValue = string | number | undefined;
 
 /** A new element. Attributes given undefined are left out. */
 export function element(

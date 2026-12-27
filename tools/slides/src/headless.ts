@@ -6,6 +6,7 @@ import type {
 	SlidesOutlineSlide,
 	SlidesPaneItem,
 	SlidesPaneSizes,
+	SlidesPreview,
 	SlidesShow,
 	SlidesViewZoom,
 	SlidesWindowPart,
@@ -70,6 +71,7 @@ import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as textLayout } from "./features/text-layout/state.ts";
 import { customSchemeNames, commands as themeSchemes } from "./features/theme-schemes/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
+import { previewState, commands as transitions } from "./features/transitions/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
 	readingMoves,
@@ -87,6 +89,7 @@ import { followShapes } from "./model/follow-shapes.ts";
 import { isMasterView } from "./model/master-view.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
+import { endPreview } from "./model/preview.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetSlideAids } from "./model/slide-aids.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
@@ -130,6 +133,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly tableTools: ReturnType<typeof tableTools>;
 	/** The running slide show, or null while none runs. */
 	readonly show: SlidesShow | null;
+	/** What the slide editor plays of the current slide, or null while nothing plays. */
+	readonly preview: SlidesPreview | null;
 } & ReturnType<typeof fontState> &
 	ReturnType<typeof customSchemeNames> &
 	ReturnType<typeof masterState>;
@@ -221,6 +226,7 @@ const COMMANDS = new Map<string, Command>(
 		...slideMaster,
 		...notes,
 		...zoom,
+		...transitions,
 		...animations,
 		...showCommands(readingMoves),
 		...historyCommands(RUNNER),
@@ -265,6 +271,7 @@ function state(): SlidesSessionState {
 			t("menu.arrange"),
 			t("menu.insert"),
 			t("menu.design"),
+			t("menu.transitions"),
 			t("menu.animations"),
 			t("menu.slide-show"),
 			t("menu.review"),
@@ -294,6 +301,9 @@ function state(): SlidesSessionState {
 		// Read when it is asked for, as an effect that plays changes it many times a second.
 		get show() {
 			return showState();
+		},
+		get preview() {
+			return previewState();
 		},
 		fontBoxes,
 		pressed: [
@@ -375,6 +385,7 @@ export function createSession(
 	resetFormatPainter();
 	resetTableTools();
 	resetShow();
+	endPreview();
 	setNotesShown(true);
 	resetPanes();
 	resetSlideAids();

@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { type Component, createSignal, For } from "solid-js";
+import { Star } from "lucide-solid";
+import { type Component, createSignal, For, Show } from "solid-js";
 import { collapsedSections } from "../../../model/collapsed-sections.ts";
 import {
 	currentPosition,
@@ -103,6 +104,11 @@ function noteSorterRoom({ clientWidth, clientHeight }: HTMLElement): void {
 	});
 }
 
+/** Whether a slide has a transition or an animation, which a star tells. */
+function isAnimated({ transition, effects }: DrawnSlide): boolean {
+	return transition.effect !== null || effects.length > 0;
+}
+
 /** A slide's picture, which a click selects, and from which keys move to another. */
 function Thumbnail(props: {
 	slide: DrawnSlide;
@@ -143,6 +149,9 @@ function Thumbnail(props: {
 				onKeyDown={onKeyDown}
 			/>
 			<SlideView slide={props.slide} scale={props.scale} />
+			<Show when={isAnimated(props.slide)}>
+				<Star class="thumbnail-pane__star" size={16} strokeWidth={1.5} aria-hidden="true" />
+			</Show>
 		</div>
 	);
 }

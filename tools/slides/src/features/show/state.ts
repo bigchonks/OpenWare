@@ -24,6 +24,7 @@ import { linkOf } from "../../model/object-link.ts";
 import { everyObject, textHolders } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
+import { endPreview, passPreviewTime } from "../../model/preview.ts";
 import { type DrawnLink, linkKey } from "../../model/read-link.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { t } from "../../text.ts";
@@ -37,18 +38,29 @@ interface Running {
 	/** The slide's position, from 1. */
 	readonly slide: number;
 	readonly screen: SlidesShow["screen"];
+	/** What was on screen before the slide, which its transition starts from, or null for a black screen. */
+	readonly from: Scene | null;
+}
+
+/** A slide with what of its animation has played on it. */
+interface Scene {
+	readonly slide: DrawnSlide;
+	readonly plays: readonly Play[];
 }
 
 /** A click step of the slide that has started, or the effects that a click on an object started. */
 interface Play {
 	readonly step: number | null;
 	readonly trigger: string | null;
-	/** The time since it started, in seconds. Infinite once it was left for what came after it. */
+	/** The time since it started, in seconds: negative while the transition into the slide still plays, and infinite once it was left for what came after it. */
 	readonly elapsed: number;
 }
 
 /** The longest time that show.wait lets pass at once, in seconds: a day. */
 const LONGEST_WAIT = 86_400;
+
+/** The time that rounding may leave of a transition at its end, in seconds. */
+const ROUNDING = 1e-6;
 
 const [running, setRunning] = createSignal<Running | null>(null);
 /** What has played on the slide, in order. Apart from the show itself, as it changes with every moment that passes. */
@@ -115,12 +127,15 @@ function stepNow(): number {
 }
 
 /** The time since the step or click that an effect plays in started, or null while it has not. */
-function elapsedOf({ step, trigger }: Scheduled<Effect>): number | null {
-	const play = plays().findLast((each) => each.step === step && each.trigger === trigger);
+function elapsedOf(
+	{ step, trigger }: Scheduled<Effect>,
+	played: readonly Play[] = plays(),
+): number | null {
+	const play = played.findLast((each) => each.step === step && each.trigger === trigger);
 	return play?.elapsed ?? null;
 }
 
-function opacityBy(effects: readonly Scheduled<Effect>[]): number {
+function opacityBy(effects: readonly Scheduled<Effect>[], played: readonly Play[]): number {
 	return drawnOpacity(
 		effects.map((effect) => ({
 			isEntrance: effect.kind === "entr",
@@ -128,37 +143,73 @@ function opacityBy(effects: readonly Scheduled<Effect>[]): number {
 			fades: effect.fades,
 			start: effect.startsAt,
 			duration: effect.duration,
-			elapsed: elapsedOf(effect),
+			elapsed: elapsedOf(effect, played),
 		})),
 	);
 }
 
-/** How opaque an object, and each paragraph of its text, is drawn by the effects of the slide now. */
-export function opacitiesOf(object: DrawnObject): {
-	object: number;
-	paragraphs: readonly number[];
-} {
-	const slide = shownSlide();
+/** How opaque an object is drawn, and each paragraph of its text, from 0 to 1. */
+interface Opacities {
+	readonly object: number;
+	readonly paragraphs: readonly number[];
+}
+
+const SHOWN: Opacities = { object: 1, paragraphs: [] };
+
+function opacitiesIn({ slide, plays: played }: Scene, object: DrawnObject): Opacities {
 	const id = idOf(object);
-	const effects = slide === undefined ? [] : scheduleOf(slide).filter((each) => each.target === id);
-	const whole = opacityBy(effects.filter(({ paragraphs }) => paragraphs === null));
+	const effects = scheduleOf(slide).filter((each) => each.target === id);
+	const whole = opacityBy(
+		effects.filter(({ paragraphs }) => paragraphs === null),
+		played,
+	);
 	const paragraphs = (object.text?.paragraphs ?? []).map((_, index) => {
 		const own = effects.filter(
 			({ paragraphs: range }) => range !== null && range.first <= index && index <= range.last,
 		);
-		return whole * opacityBy(own);
+		return whole * opacityBy(own, played);
 	});
 	return { object: whole, paragraphs };
+}
+
+/** What is on screen now, or null while no slide is. */
+function sceneNow(): Scene | null {
+	const slide = shownSlide();
+	return slide === undefined || shownScreen() !== "slide" ? null : { slide, plays: plays() };
+}
+
+/** How opaque an object, and each paragraph of its text, is drawn by the effects of the slide now. */
+export function opacitiesOf(object: DrawnObject): Opacities {
+	const slide = shownSlide();
+	return slide === undefined ? SHOWN : opacitiesIn({ slide, plays: plays() }, object);
+}
+
+/** What the transition into the slide starts from, as it was drawn then, or null for a black screen. */
+export function sceneBefore(): {
+	readonly slide: DrawnSlide;
+	opacitiesOf(object: DrawnObject): Opacities;
+} | null {
+	const from = currentShow()?.from ?? null;
+	if (from === null) return null;
+	return { slide: from.slide, opacitiesOf: (object) => opacitiesIn(from, object) };
 }
 
 /** Whether an effect of the slide is playing now, and so changes as time passes. */
 export function isPlaying(): boolean {
 	const slide = shownSlide();
 	if (slide === undefined) return false;
+	if (transitionShare() !== null) return true;
 	return scheduleOf(slide).some((effect) => {
 		const elapsed = elapsedOf(effect);
 		return elapsed !== null && elapsed < effect.startsAt + effect.duration;
 	});
+}
+
+/** The share of the transition into the slide that has played, or null while none plays. */
+export function transitionShare(): number | null {
+	const duration = shownSlide()?.transition.duration ?? 0;
+	const elapsed = plays().find(({ step }) => step === 0)?.elapsed ?? 0;
+	return elapsed > -ROUNDING ? null : 1 + elapsed / duration;
 }
 
 /** Lets time pass in the running show. */
@@ -171,13 +222,15 @@ function finishedPlays(): Play[] {
 	return plays().map((play) => ({ ...play, elapsed: Number.POSITIVE_INFINITY }));
 }
 
-/** Shows the slide at a position with none of its click steps played, or all of them. */
+/** Shows the slide at a position with none of its click steps played, after its transition, or at once with all of them. */
 function showSlide(position: number, played: "none" | "all" = "none"): void {
-	const count = played === "all" ? stepCount(slides()[position - 1]) : 0;
-	const elapsed = played === "all" ? Number.POSITIVE_INFINITY : 0;
+	const slide = slides()[position - 1];
+	const count = played === "all" ? stepCount(slide) : 0;
+	const elapsed = played === "all" ? Number.POSITIVE_INFINITY : -(slide?.transition.duration ?? 0);
+	const from = sceneNow();
 	const steps = Array.from({ length: count + 1 }, (_, step) => ({ step, trigger: null, elapsed }));
 	batch(() => {
-		setRunning({ presentation: presentationNumber(), slide: position, screen: "slide" });
+		setRunning({ presentation: presentationNumber(), slide: position, screen: "slide", from });
 		setPlays(steps);
 	});
 }
@@ -189,6 +242,7 @@ function showScreen(screen: SlidesShow["screen"]): void {
 
 function startShow(position: number): void {
 	batch(() => {
+		endPreview();
 		leaveSlide();
 		forgetChosenShape();
 		showSlide(position);
@@ -309,7 +363,7 @@ function clickShow(args: Arguments): string | number | undefined {
 		const destination = link && followLink(link);
 		if (destination !== undefined) return destination;
 	}
-	if (!isOnSlide || shownSlide()?.advancesOnClick) goOn();
+	if (!isOnSlide || shownSlide()?.transition.onMouseClick) goOn();
 	return undefined;
 }
 
@@ -319,6 +373,7 @@ function letTimePass(args: Arguments): void {
 		throw new Error(t("problem.range", { name: "seconds", least: 0, most: LONGEST_WAIT }));
 	}
 	passTime(seconds);
+	passPreviewTime(seconds);
 }
 
 /** A command of the running show, disabled while none runs. */
@@ -384,7 +439,7 @@ export function showState(): SlidesShow | null {
 		screen: show.screen,
 		step: stepNow(),
 		steps: stepCount(slide),
-		transition: null,
+		transition: transitionShare(),
 		objects: (slide?.objects ?? []).map(drawnState),
 		status: showStatus(),
 		ink: [],

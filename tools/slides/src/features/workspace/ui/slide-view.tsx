@@ -1,4 +1,4 @@
-import { type ComponentProps, For, Index } from "solid-js";
+import { type ComponentProps, For, Index, Show } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { colourContext } from "../../../model/colour-context.ts";
 import { presentation } from "../../../model/document.ts";
@@ -26,8 +26,10 @@ export function SlideView(props: {
 	scale: number;
 	editing?: boolean;
 	isShow?: boolean;
+	/** Leaves out the slide's background, for what lies on it alone. */
+	isBare?: boolean;
 	/** How opaque the show draws an object and the paragraphs of its text now; left out, all are fully shown. */
-	opacitiesOf?: ComponentProps<typeof ObjectView>["opacitiesOf"];
+	opacitiesOf?: ComponentProps<typeof ObjectView>["opacitiesOf"] | undefined;
 	/** Draws what an empty placeholder offers to fill it with, with `editing`. */
 	offers?: ComponentProps<typeof ObjectView>["offers"];
 	/** The page's size in points, for one that is no slide. */
@@ -36,7 +38,7 @@ export function SlideView(props: {
 	const background = () => props.slide.background;
 	const backgroundColour = () => {
 		const { colour } = background();
-		return colour === null ? undefined : cssColour(colour);
+		return colour === null || props.isBare ? undefined : cssColour(colour);
 	};
 	const size = () => props.size ?? presentation()?.size ?? { width: 0, height: 0 };
 	return (
@@ -46,7 +48,7 @@ export function SlideView(props: {
 			style={{
 				width: `${size().width * props.scale}px`,
 				height: `${size().height * props.scale}px`,
-				"background-color": PAPER,
+				"background-color": props.isBare ? undefined : PAPER,
 			}}
 		>
 			<div
@@ -59,7 +61,9 @@ export function SlideView(props: {
 					"background-color": backgroundColour(),
 				}}
 			>
-				<BackgroundPaint fill={background()} size={size()} />
+				<Show when={!props.isBare}>
+					<BackgroundPaint fill={background()} size={size()} />
+				</Show>
 				<div aria-hidden="true">
 					<For each={props.slide.behind}>
 						{(object) => <ObjectView object={object} background={background()} editing={false} />}

@@ -16,7 +16,8 @@ import { SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { CellKeys, CellSelecting } from "../features/tables/index.ts";
 import { focusText, TextEditing } from "../features/text/index.ts";
-import { SlideEditor } from "../features/workspace/index.ts";
+import { TransitionPreview } from "../features/transitions/index.ts";
+import { SlideEditor, SlideView } from "../features/workspace/index.ts";
 import {
 	editedCell,
 	editedTable,
@@ -188,6 +189,7 @@ export function EditorPane(props: {
 							<PainterCursor />
 							<TransparentColourLayer session={props.session} region={region()} scale={scale()} />
 							<Eyedropper region={region()} scale={scale()} />
+							<TransitionPreview scale={scale()} slideView={SlideView} />
 						</>
 					)}
 				/>

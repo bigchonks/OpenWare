@@ -3,6 +3,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { LayoutTemplate, SquarePlus } from "lucide-solid";
 import {
 	type ComponentProps,
+	createEffect,
 	createMemo,
 	createSignal,
 	For,
@@ -159,6 +160,13 @@ import {
 	themeFontsDialog,
 } from "../features/theme-schemes/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
+import {
+	optionChoices,
+	stopSound,
+	TransitionStage,
+	transitionChoices,
+	unlistedTransition,
+} from "../features/transitions/index.ts";
 import {
 	type Host,
 	LayoutPicture,
@@ -2636,6 +2644,50 @@ function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 	];
 }
 
+/** What the Transitions menu offers. */
+function transitionsMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const action = commandRunner(host, isDisabled);
+	const disabled = isDisabled("transition.apply");
+	const unlisted = unlistedTransition();
+	const choice = (label: string, checked: boolean, transition: string): MenuAction => ({
+		label,
+		checked,
+		isChoice: true,
+		disabled,
+		run: () => runCommand(host.session, "transition.apply", { transition }),
+	});
+	const groups = transitionChoices().map(({ group, transitions }) => ({
+		label: t(`transition.group.${group}`),
+		disabled,
+		items: transitions.map(({ name, isChosen }) =>
+			choice(t(`transition.name.${name}`), isChosen, name),
+		),
+	}));
+	const options = optionChoices().map(({ option, isChosen }) => ({
+		label: t(`transition.option.${option}`),
+		checked: isChosen,
+		isChoice: true,
+		run: () => runCommand(host.session, "transition.effect-option", { option }),
+	}));
+	return [
+		{ label: t("transition.preview"), ...action("transition.preview") },
+		{
+			...unavailable(t("transition.existing")),
+			checked: unlisted === "existing",
+			isChoice: true,
+		},
+		choice(t("transition.none"), unlisted === "none", "None"),
+		...groups,
+		{
+			label: t("transition.effect-options"),
+			disabled: isDisabled("transition.effect-option"),
+			items: options,
+		},
+		unavailable(t("transition.timing")),
+		{ label: t("transition.apply-all"), ...action("transition.apply-all") },
+	];
+}
+
 /** What the Animations menu offers. */
 function animationsMenu({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const disabled = isDisabled("animation.apply");
@@ -3082,6 +3134,7 @@ const MENUS = [
 	"arrange",
 	"insert",
 	"design",
+	"transitions",
 	"animations",
 	"slide-show",
 	"review",
@@ -3115,6 +3168,7 @@ function barMenus(
 			isDisabled,
 		),
 		design: designMenu(host, isDisabled),
+		transitions: transitionsMenu(host, isDisabled),
 		animations: animationsMenu(host, isDisabled),
 		"slide-show": showMenu(show(), slides().hide),
 		review: reviewMenu(host, isDisabled),
@@ -3282,11 +3336,20 @@ function frameActions(
 	};
 }
 
+/** Draws the transition between two slides of the show. */
+function ShowTransition(props: Omit<ComponentProps<typeof TransitionStage>, "slideView">) {
+	return <TransitionStage {...props} slideView={SlideView} />;
+}
+
 /** The slide show while it runs, which covers the frame. */
 function RunningShow(props: { session: Host["session"] }) {
+	createEffect(() => {
+		if (!isShowing()) stopSound();
+	});
 	return (
 		<Show when={isShowing()}>
 			<SlideShow
+				transitionView={ShowTransition}
 				session={props.session}
 				slideView={SlideView}
 				controls={(onSeeAll) => <ShowControls session={props.session} onSeeAll={onSeeAll} />}

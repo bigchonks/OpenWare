@@ -1,0 +1,7 @@
+/* Over the slide and the handles of what is selected on it. */
+.transition-preview {
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	pointer-events: none;
+}
