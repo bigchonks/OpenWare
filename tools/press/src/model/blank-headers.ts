@@ -1,9 +1,9 @@
 import { changeSections } from "./edit-sections.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
-import { type HeaderPlace, headerPlace, headerStyle } from "./header-place.ts";
+import { type HeaderPlace, headerPlace, headerStyle, writtenKind } from "./header-place.ts";
 import { WORD_TYPE } from "./new-document.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
-import { readPart, relateParts, withContentType, withPart } from "./package.ts";
+import { type OfficePackage, readPart, relateParts, withContentType, withPart } from "./package.ts";
 import type { Where } from "./places.ts";
 import { element, withChildren, type XmlElement } from "./xml.ts";
 
@@ -22,20 +22,31 @@ function emptyPart(document: OpenDocument, side: HeaderPlace["side"], style: str
 	return element(name, attributes, [element("w:p", {}, [own])]);
 }
 
-/** The document with an empty header or footer of a kind in its first section, which those after it are linked to. */
-function addHeader(document: OpenDocument, { side, kind }: HeaderPlace): OpenDocument {
+/** The document's package with `root` as the header or footer of a place whose section has none of its own, and the path it is at. */
+export function withOwnHeader(
+	document: OpenDocument,
+	{ side, kind, section }: HeaderPlace,
+	root: XmlElement,
+): { pack: OfficePackage; path: string } {
 	const { main, sections } = document;
-	const styled = ensureBuiltInStyle(document, headerStyle(side));
 	const path = freePath(document, side);
-	const added = withPart(styled.pack, path, emptyPart(document, side, styled.id));
+	const added = withPart(document.pack, path, root);
 	const typed = withContentType(added, path, `${WORD_TYPE}.${side}+xml`);
 	const { pack, id } = relateParts(typed, main, side, path);
-	const type = kind === "primary" ? "default" : kind;
-	const reference = element(`w:${side}Reference`, { "w:type": type, "r:id": id });
-	const changed = changeSections({ ...document, pack }, sections.slice(0, 1), (setup) =>
+	const reference = element(`w:${side}Reference`, { "w:type": writtenKind(kind), "r:id": id });
+	const own = sections.slice(section - 1, section);
+	const changed = changeSections({ ...document, pack }, own, (setup) =>
 		withChildren(setup, [reference, ...setup.children]),
 	);
-	return openDocument(changed);
+	return { pack: changed, path };
+}
+
+/** The document with an empty header or footer of a kind in its first section, which those after it are linked to. */
+function addHeader(document: OpenDocument, { side, kind }: HeaderPlace): OpenDocument {
+	const { pack, id } = ensureBuiltInStyle(document, headerStyle(side));
+	const root = emptyPart(document, side, id);
+	const added = withOwnHeader({ ...document, pack }, { side, kind, section: 1 }, root);
+	return openDocument(added.pack);
 }
 
 const known = new WeakMap<OpenDocument, Map<string, OpenDocument>>();

@@ -4,12 +4,11 @@ import { wholeNumber } from "../../model/arguments.ts";
 import { withHeaderAt } from "../../model/blank-headers.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { cursorPage, laidPageAt } from "../../model/cursor-page.ts";
+import { cursorPage, editedPage, laidPageAt } from "../../model/cursor-page.ts";
 import { designSample } from "../../model/design-sample.ts";
 import {
 	applyEdit,
 	currentDocument,
-	headerPage,
 	isReadOnly,
 	select,
 	selection,
@@ -39,7 +38,7 @@ import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
 import { storyAt, wholeRange } from "../../model/places.ts";
 import { returnSelection } from "../../model/return-selection.ts";
 import { cursorAt, type Selection } from "../../model/selection.ts";
-import { currentLayout, firstPageOf, linkedKinds } from "../../model/state.ts";
+import { currentLayout, firstPageOf, isLinkedHeader } from "../../model/state.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
 import { isTracking } from "../../model/tracking.ts";
 import { isReading, showView } from "../../model/view.ts";
@@ -267,19 +266,17 @@ function sideMenu(session: HeadlessSession, state: CommandState, side: HeaderSid
 	};
 }
 
-/** The items of the Insert and the Header & Footer menus, the keys, and what the menu of the text holds on a header of a page while the body is edited. */
+/** The items of the Insert menu, those of the Header & Footer menu that go to another header or footer, the keys, and what the menu of the text holds on a header of a page while the body is edited. */
 export function headerActions(session: HeadlessSession, state: CommandState) {
 	const { plain } = commandActions(session, state);
 	const edited = editedHeader()?.side;
 	const insert = [sideMenu(session, state, "header"), sideMenu(session, state, "footer")];
 	const close = plain(CLOSE, t("headers.close"), "Alt+Shift+C");
-	const menu: MenuAction[] = [
-		...insert,
+	const moves: MenuAction[] = [
 		{ ...plain(EDIT.header, t("headers.go-to-header")), disabled: edited === "header" },
 		{ ...plain(EDIT.footer, t("headers.go-to-footer")), disabled: edited === "footer" },
 		plain(PREVIOUS, t("headers.previous")),
 		plain(NEXT, t("headers.next")),
-		close,
 	];
 	const onPage = (): MenuAction[] => {
 		const pointed = pointedHeader();
@@ -288,7 +285,7 @@ export function headerActions(session: HeadlessSession, state: CommandState) {
 		const label = isHeader ? t("headers.edit-header") : t("headers.edit-footer");
 		return [{ label, run: () => editHeader(session, pointed) }];
 	};
-	return { insert, menu, onPage, keys: { close } };
+	return { insert, moves, onPage, keys: { close } };
 }
 
 /** What a header or footer of a kind is called. */
@@ -308,16 +305,12 @@ function kindName({ side, kind }: HeaderPlace): string {
 export function shownHeader() {
 	const edited = editedHeader();
 	if (edited === undefined) return undefined;
-	const { side, kind, section } = edited;
-	const layout = currentLayout();
-	const { sections } = layout.document;
-	const own = sections[section - 1];
-	const isLinked = own !== undefined && linkedKinds(own, section, side).includes(kind);
+	const { side, section } = edited;
+	const document = currentDocument();
 	const parts = [
 		kindName(edited),
-		...(sections.length > 1 ? [t("headers.section", { number: section })] : []),
-		...(isLinked ? [t("headers.same-as-previous")] : []),
+		...(document.sections.length > 1 ? [t("headers.section", { number: section })] : []),
+		...(isLinkedHeader(document, edited) ? [t("headers.same-as-previous")] : []),
 	];
-	const page = headerPage() ?? Math.max(0, firstPageOf(layout, edited));
-	return { side, page, name: parts.join(" - ") };
+	return { side, page: editedPage(edited), name: parts.join(" - ") };
 }

@@ -180,7 +180,7 @@ function blockStates(layout: Layout, story: Story): BlockState[] {
 }
 
 /** The kinds of header or footer that a section uses and takes from the section before it. */
-export function linkedKinds(
+function linkedKinds(
 	{ shown, headers, footers }: Pick<OpenSection, "shown" | "headers" | "footers">,
 	number: number,
 	side: HeaderSide,
@@ -188,6 +188,12 @@ export function linkedKinds(
 	const own = side === "header" ? headers : footers;
 	const used = Object.values(shown[side]).map(({ where }) => headerPlace(where)?.kind ?? "primary");
 	return number === 1 ? [] : used.filter((kind) => own[kind] === undefined);
+}
+
+/** Whether a header or footer is the one of the section before it. */
+export function isLinkedHeader({ sections }: OpenDocument, place: HeaderPlace): boolean {
+	const own = sections[place.section - 1];
+	return own !== undefined && linkedKinds(own, place.section, place.side).includes(place.kind);
 }
 
 function sectionStates({ body, sections }: OpenDocument) {

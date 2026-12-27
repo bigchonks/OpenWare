@@ -10,6 +10,10 @@
 	opacity: 0.8;
 }
 
+.page-view__hidden {
+	visibility: hidden;
+}
+
 /* The lines that part notes from the text and columns from each other, in the colour of the text. */
 .page-view__line {
 	position: absolute;

@@ -229,6 +229,23 @@ export function withRelationshipsOf(
 	return withPart(pack, relationshipsPath(path), root);
 }
 
+/** The package without a relationship of the part at `source`, and without the part it leads to where that has no other. */
+export function withoutRelated(pack: OfficePackage, source: string, id: string): OfficePackage {
+	const path = relationshipsPath(source);
+	const root = findPart(pack, path);
+	const target = relationshipsOf(pack, source).find((each) => each.id === id)?.target;
+	if (root === undefined || target === undefined) return pack;
+	const others = childElements(root).filter((each) => each.attributes.Id !== id);
+	const rest = withPart(pack, path, withChildren(root, others));
+	if (relationshipsOf(rest, source).some((each) => each.target === target)) return rest;
+	const parts = new Map(rest.parts);
+	parts.delete(target);
+	parts.delete(relationshipsPath(target));
+	const types = readPart(pack, CONTENT_TYPES);
+	const kept = childElements(types).filter((each) => each.attributes.PartName !== `/${target}`);
+	return withPart({ parts }, CONTENT_TYPES, withChildren(types, kept));
+}
+
 /** The content type of the part at `path`, its own or its extension's. */
 export function contentTypeOf(pack: OfficePackage, path: string): string {
 	const types = childElements(findPart(pack, CONTENT_TYPES));

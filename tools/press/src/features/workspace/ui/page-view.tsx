@@ -10,6 +10,7 @@ import {
 	Show,
 } from "solid-js";
 import { drawnPart, type Stretch } from "../../../model/drawn-part.ts";
+import { isBodyShown } from "../../../model/edited-header.ts";
 import { headerPlace } from "../../../model/header-place.ts";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { pageBorderStrokes } from "../../../model/page-border-strokes.ts";
@@ -41,14 +42,22 @@ interface PageProps {
 	readonly edited: EditedHeader | undefined;
 }
 
-/** Objects of a page, those of the body dimmed while a header or footer is edited. */
+/** How what is in the body looks: dimmed while a header or footer is edited, or hidden where that is edited without it. */
+function bodyLook(isHeaderEdited: boolean) {
+	return {
+		"page-view__dimmed": isHeaderEdited,
+		"page-view__hidden": isHeaderEdited && !isBodyShown(),
+	};
+}
+
+/** Objects of a page, those of the body dimmed or hidden while a header or footer is edited. */
 function PageObjects(props: Pick<PageProps, "lineLayer" | "edited"> & { objects: PlacedObject[] }) {
-	const isDimmed = ({ anchored }: PlacedObject) =>
+	const isBeside = ({ anchored }: PlacedObject) =>
 		props.edited !== undefined && headerPlace(anchored.paragraph.story.where) === undefined;
 	return (
 		<Index each={props.objects}>
 			{(object) => (
-				<div classList={{ "page-view__dimmed": isDimmed(object()) }}>
+				<div classList={bodyLook(isBeside(object()))}>
 					<ObjectView placed={object()} lineLayer={props.lineLayer} />
 				</div>
 			)}
@@ -101,7 +110,7 @@ function PageContent(props: PageProps) {
 		<>
 			<PageBorderLines page={props.page} isInFront={false} />
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
-			<div classList={{ "page-view__dimmed": props.edited !== undefined }}>
+			<div classList={bodyLook(props.edited !== undefined)}>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
 				<Index each={props.page.rules}>{(rule) => <PartingLine line={rule()} />}</Index>
 				<Index each={props.page.columnLines}>{(line) => <PartingLine line={line()} />}</Index>

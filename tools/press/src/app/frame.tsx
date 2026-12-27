@@ -25,6 +25,7 @@ import { PainterButton, painterActions } from "../features/format-painter/index.
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
 import { browseActions } from "../features/go-to/index.ts";
 import { groupActions } from "../features/group/index.ts";
+import { headerOptionActions, isSettingHeaders } from "../features/header-options/index.ts";
 import { headerActions, isInHeader } from "../features/headers/index.ts";
 import { highlightActions } from "../features/highlight/index.ts";
 import { indentActions } from "../features/indents/index.ts";
@@ -216,15 +217,18 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	};
 }
 
-/** The actions for headers and footers, and for the page numbers that go into them and the text. */
-function headerMenus(session: HeadlessSession, state: PressSessionState) {
+/** The actions for headers and footers, and for the page numbers that go into them and the text, `pictures` being the item that inserts those. */
+function headerMenus(session: HeadlessSession, state: PressSessionState, pictures: MenuAction) {
 	const headers = headerActions(session, state);
 	const formats = numberFormatActions(state);
 	const numbers = pageNumberActions(session, state, formats.open);
+	const more = headerOptionActions(session, state, pictures);
+	const insert = [...headers.insert, numbers.menu];
 	return {
 		...headers,
 		context: formats.context,
-		insert: [...headers.insert, numbers.menu],
+		insert,
+		menu: [...insert, ...more.insert, ...headers.moves, ...more.options, headers.keys.close],
 		keys: { ...headers.keys, ...numbers.keys },
 	};
 }
@@ -247,18 +251,20 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	const isChanging = changingCells() !== null;
-	const isLinking = linking() !== null || isBookmarking();
-	const isDefining = definingBullet() || definingNumber();
-	const isSizing = insertingTable() || zooming() || layoutTab() !== null;
-	const isWriting = savingAs() || printing() || exporting();
-	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
-	const isListing = listDialog() !== null || isSorting() || isSettingPane() || isNumberingPages();
-	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
-	const isDrawnIn = bordersTab() !== null || isDropping() || isSettingColumns();
-	const isSetting =
-		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isDrawnIn;
-	return isWriting || isSetting || isBeside;
+	const writing = [savingAs(), printing(), exporting()];
+	const linkingTo = [linking() !== null, isBookmarking()];
+	const defining = [definingBullet(), definingNumber()];
+	const sizing = [insertingTable(), changingCells() !== null, zooming(), layoutTab() !== null];
+	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
+	const listing = [listDialog() !== null, isSorting(), isSettingPane()];
+	const drawing = [bordersTab() !== null, isDropping()];
+	const settingPages = [isSettingColumns(), isSettingHeaders(), isNumberingPages()];
+	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
+	const open = [
+		...[writing, linkingTo, defining, sizing, formatting],
+		...[listing, drawing, settingPages, beside],
+	];
+	return open.flat().includes(true);
 }
 
 /** The actions of every feature, as the session's state has them now. */
@@ -289,7 +295,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const symbols = createMemo(() => symbolActions(session, state()));
 	const contents = createMemo(() => contentsActions(session, state()));
 	const footnotes = createMemo(() => footnoteActions(session, state()));
-	const headers = createMemo(() => headerMenus(session, state()));
+	const headers = createMemo(() => headerMenus(session, state(), pictures().insert));
 	const wordCount = createMemo(() => wordCountAction(session, state()));
 	const spelling = createMemo(() => spellingActions(session, state()));
 	const tracking = createMemo(() => trackingActions(session, state()));

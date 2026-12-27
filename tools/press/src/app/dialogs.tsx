@@ -8,6 +8,11 @@ import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { FontDialog } from "../features/font-dialog/index.ts";
 import { ShowNotesDialog } from "../features/footnotes/index.ts";
+import {
+	AlignmentTabDialog,
+	HeaderPositionDialog,
+	LinkHeaderDialog,
+} from "../features/header-options/index.ts";
 import { LinkDialog } from "../features/links/index.ts";
 import { ListIndentsDialog, ListValueDialog } from "../features/list-values/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
@@ -33,6 +38,9 @@ const SESSION_DIALOGS = [
 	ListValueDialog,
 	ListIndentsDialog,
 	PageNumberFormatDialog,
+	HeaderPositionDialog,
+	AlignmentTabDialog,
+	LinkHeaderDialog,
 	InsertTableDialog,
 	CellsDialog,
 	LinkDialog,

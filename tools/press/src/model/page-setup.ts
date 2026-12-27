@@ -37,3 +37,19 @@ export function withMargins(
 	};
 	return withProperty(setup, element("w:pgMar", { ...kept, ...sides }));
 }
+
+/** The page setup of a section with its headers and footers as far from the page's edges as told. Its margins stay as they are. */
+export function withHeaderDistance(
+	setup: XmlElement,
+	section: Pick<Section, "distance" | "margins">,
+	distance: Section["distance"],
+): XmlElement {
+	const hasMargins = findChild(setup, "w:pgMar") !== undefined;
+	const full = hasMargins ? setup : withMargins(setup, section, section.margins);
+	const places = {
+		"w:header": twipsOf(distance.header),
+		"w:footer": twipsOf(distance.footer),
+	};
+	const kept = findChild(full, "w:pgMar")?.attributes;
+	return withProperty(full, element("w:pgMar", { ...kept, ...places }));
+}

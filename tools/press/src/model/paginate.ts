@@ -639,8 +639,11 @@ class Paginator {
 	/** Where the text of a section's pages starts and ends, between its margins and clear of its headers and footers. */
 	private textRoom(setup: OpenSection): { top: number; bottom: number } {
 		const { height, margins, distance } = setup;
-		const top = Math.max(margins.top, distance.header + this.headerHeight(setup, "header"));
-		const foot = Math.max(margins.bottom, distance.footer + this.headerHeight(setup, "footer"));
+		const header = this.headerHeight(setup, "header");
+		const footer = this.headerHeight(setup, "footer");
+		// Without a header, how far it would be from the edge moves nothing.
+		const top = header === 0 ? margins.top : Math.max(margins.top, distance.header + header);
+		const foot = footer === 0 ? margins.bottom : Math.max(margins.bottom, distance.footer + footer);
 		const end = this.frame?.isEndless ? ENDLESS_HEIGHT : height - foot;
 		return { top, bottom: Math.max(top + LEAST_HEIGHT, end) };
 	}

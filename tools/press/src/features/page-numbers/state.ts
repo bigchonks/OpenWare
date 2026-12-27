@@ -6,21 +6,16 @@ import { type CommandState, commandActions, runCommand } from "../../model/comma
 import { cursorPage, laidPageAt } from "../../model/cursor-page.ts";
 import { type ClockField, clockField, languageAt } from "../../model/date-fields.ts";
 import { designSample } from "../../model/design-sample.ts";
-import {
-	applyEdit,
-	currentDocument,
-	isReadOnly,
-	selection,
-	typingFormat,
-} from "../../model/document.ts";
+import { applyEdit, currentDocument, selection, typingFormat } from "../../model/document.ts";
 import { fieldRuns } from "../../model/field-runs.ts";
 import type { HeaderPlace, HeaderSide } from "../../model/header-place.ts";
+import { insertAtCursor, rangeAtCursor, takesNoInsertion } from "../../model/insert-at-cursor.ts";
 import {
 	insertEdgeNumber,
 	insertSideNumber,
 	insertTextNumber,
 } from "../../model/insert-page-number.ts";
-import { replaceWithRuns } from "../../model/insert-runs.ts";
+
 import type { MenuAction } from "../../model/menu-action.ts";
 import { numberedSections, takesNoNumbers } from "../../model/numbered-sections.ts";
 import { openDocument } from "../../model/open-document.ts";
@@ -31,11 +26,11 @@ import {
 	type NumberPosition,
 	type PageNumberDesign,
 } from "../../model/page-number-designs.ts";
-import { placeholderAt } from "../../model/placeholders.ts";
+
 import { paragraphAt } from "../../model/places.ts";
 import { withoutPageNumbers } from "../../model/remove-page-numbers.ts";
-import { rangeOf } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
+import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
 const INSERT = "insert.page-number";
@@ -47,17 +42,6 @@ const TIME = "field.time";
 /** Which of a page's header and footer holds the designs of each place outside the text. */
 const SIDES = { top: "header", bottom: "footer", margins: "header" } as const;
 
-/** The text that a field takes the place of, empty at a cursor, or undefined while cells or objects are selected. */
-function fieldRange(): PressRange | undefined {
-	const selected = selection();
-	if (selected.kind !== "text") return undefined;
-	return placeholderAt(currentDocument(), selected) ?? rangeOf(selected);
-}
-
-function takesNoField(): boolean {
-	return isReadOnly() || selection().kind !== "text";
-}
-
 /** Makes a change to headers and footers that leaves selected what is. */
 function changeHeaders(pack: OfficePackage, name: string, repeat: () => void): void {
 	const before = currentDocument();
@@ -67,7 +51,7 @@ function changeHeaders(pack: OfficePackage, name: string, repeat: () => void): v
 
 /** Puts a design in the text in place of what is selected. */
 function insertInText(design: PageNumberDesign): void {
-	const range = fieldRange();
+	const range = rangeAtCursor();
 	if (range === undefined) return;
 	const number = { design, pages: currentLayout().pages.length };
 	applyEdit({
@@ -120,18 +104,12 @@ interface NewField {
 
 /** Makes a command that puts a field in place of the selected text, `read` telling which goes into a range. */
 function fieldCommand(name: () => string, read: (range: PressRange) => NewField): Command {
-	const insert = () => {
-		const range = fieldRange();
-		if (range === undefined) return;
+	const runsFor = (range: PressRange) => {
 		const { code, text } = read(range);
-		const make = (look: Parameters<typeof fieldRuns>[2]) => fieldRuns(code, text, look);
-		applyEdit({
-			...replaceWithRuns(currentDocument(), range, typingFormat(), make),
-			name: name(),
-			repeat: insert,
-		});
+		return (look?: XmlElement) => fieldRuns(code, text, look);
 	};
-	return { run: insert, disabled: takesNoField };
+	const insert = () => insertAtCursor(name(), runsFor, insert);
+	return { run: insert, disabled: takesNoInsertion };
 }
 
 /** A field with the date or the time in the short format of the text it goes into. */
@@ -176,7 +154,7 @@ function positionMenu(
 		},
 		run: () => void runCommand(session, INSERT, { position, design: id }),
 	}));
-	const hasNoPlace = position === "current" && takesNoField();
+	const hasNoPlace = position === "current" && takesNoInsertion();
 	return { label: name(), disabled: hasNoPlace, submenu };
 }
 

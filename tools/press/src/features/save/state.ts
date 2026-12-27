@@ -48,8 +48,8 @@ export function saveSettings(options: Arguments): { name: string; format: Docume
 export function saveDocument(options: Arguments): HeadlessFile {
 	const { name, format } = saveSettings(options);
 	checkFileName(name);
-	const { pack, bytes } = writeDocument(format);
 	const file = `${name}.${format}`;
+	const { pack, bytes } = writeDocument(format, file);
 	markSaved(file, format, pack);
 	return { name: file, bytes };
 }

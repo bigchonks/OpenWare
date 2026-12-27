@@ -1,5 +1,5 @@
 import type { PressIn } from "@openware/tool-sdk/headless";
-import { currentDocument, selection } from "./document.ts";
+import { currentDocument, hidesBody, selection } from "./document.ts";
 import { holdsObject } from "./drawing.ts";
 import { type HeaderPlace, headerPlace } from "./header-place.ts";
 import type { OpenDocument } from "./open-document.ts";
@@ -30,4 +30,9 @@ function selectedText(selected: Selection): Where {
 /** The header or footer that is edited: the one with the cursor or the selected object. */
 export function editedHeader(): HeaderPlace | undefined {
 	return headerAround(currentDocument(), selectedText(selection()));
+}
+
+/** Whether the text of the body shows, which it always does but while a header or footer is edited without it. */
+export function isBodyShown(): boolean {
+	return !hidesBody() || editedHeader() === undefined;
 }

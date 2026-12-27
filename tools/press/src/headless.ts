@@ -27,6 +27,7 @@ import { paintAfter, commands as painting, startPainter } from "./features/forma
 import { commands as marking } from "./features/formatting-marks/state.ts";
 import { commands as goingTo } from "./features/go-to/state.ts";
 import { commands as grouping, startGroups } from "./features/group/state.ts";
+import { commands as optingHeaders } from "./features/header-options/state.ts";
 import { commands as editingHeaders, isInHeader } from "./features/headers/state.ts";
 import {
 	highlightAfter,
@@ -91,6 +92,7 @@ import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
+import { isBodyShown } from "./model/edited-header.ts";
 import { followPages } from "./model/follow-pages.ts";
 import { followText } from "./model/follow-text.ts";
 import { loadWantedFonts } from "./model/fonts.ts";
@@ -115,6 +117,8 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly zoom: ReturnType<typeof shownZoom>;
 	/** Read Mode's screen and settings, or null outside it. */
 	readonly reading: ReturnType<typeof readingState>;
+	/** Whether the body text shows, which it always does but while a header or footer is edited without it. */
+	readonly documentTextShown: boolean;
 	readonly disabled: readonly string[];
 	/** The names of the toggle buttons that read as pressed. */
 	readonly pressed: readonly string[];
@@ -166,6 +170,7 @@ const COMMANDS = new Map<string, Command>(
 		...marking,
 		...breaking,
 		...editingHeaders,
+		...optingHeaders,
 		...numberingPages,
 		...formattingNumbers,
 		...pageSetup,
@@ -251,6 +256,7 @@ function state(): PressSessionState {
 		view: view(),
 		zoom: shownZoom(),
 		reading: readingState(),
+		documentTextShown: isBodyShown(),
 		disabled: disabledCommands(),
 		pressed: pressedButtons(),
 		problem: problem(),

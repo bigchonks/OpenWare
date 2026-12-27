@@ -51,6 +51,8 @@ const [savedPack, setSavedPack] = createSignal<OfficePackage | null>(null);
 const [selection, setSelection] = createSignal<Selection>(START);
 /** The place, from 0, of the page that a header or footer is edited on, or null for the first page that shows it. */
 const [headerPage, setHeaderPage] = createSignal<number | null>(null);
+/** Whether the body is hidden while a header or footer is edited, until that is closed. */
+const [hidesBody, setHidesBody] = createSignal(false);
 /** What was selected in the body last, which closing a header goes back to. */
 const [bodySelection, setBodySelection] = createSignal<Selection>(START);
 /** What the last change left selected, which stays so until the cursor moves. */
@@ -68,11 +70,13 @@ export {
 	bodySelection,
 	format as documentFormat,
 	headerPage,
+	hidesBody,
 	name as documentName,
 	openings,
 	problem,
 	selection,
 	setHeaderPage,
+	setHidesBody,
 	setProblem,
 	setTypingFormat,
 	typingFormat,
@@ -166,6 +170,7 @@ export function select(next: Selection): void {
 		if (place !== undefined && isInBody(place.in)) {
 			setBodySelection(next);
 			setHeaderPage(null);
+			setHidesBody(false);
 		}
 		setSelection(next);
 		setTypingFormat(null);

@@ -1,0 +1,6 @@
+/* A tab filled with the leader, on the line that the leader's name stands on. */
+.alignment-tab-dialog__leader {
+	flex: 1;
+	max-inline-size: 5rem;
+	margin-inline-start: auto;
+}

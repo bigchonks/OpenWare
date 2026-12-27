@@ -40,8 +40,9 @@ export function isPreparing(): boolean {
 
 /** The document as Save writes it, its changes still unsaved. */
 function documentFile(name: string): SentFile {
-	const { bytes } = writeDocument("docx");
-	return { name: `${name}.docx`, bytes, pages: currentLayout().pages.length };
+	const file = `${name}.docx`;
+	const { bytes } = writeDocument("docx", file);
+	return { name: file, bytes, pages: currentLayout().pages.length };
 }
 
 /** The document as Export to PDF makes it with the settings it opens with. */

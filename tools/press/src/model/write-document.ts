@@ -1,6 +1,9 @@
 import { currentDocument, type DocumentFormat } from "./document.ts";
+import { documentInfo } from "./document-info.ts";
+import { headerAround } from "./edited-header.ts";
+import { withResults } from "./field-results.ts";
 import { markdownOf } from "./markdown.ts";
-import type { OpenDocument } from "./open-document.ts";
+import { type OpenDocument, openDocument } from "./open-document.ts";
 import { contentTypeOf, type OfficePackage, withContentType, writePackage } from "./package.ts";
 import { plainTextOf } from "./plain-text.ts";
 import { settledPackage } from "./settled-package.ts";
@@ -26,11 +29,21 @@ export interface WrittenDocument {
 	readonly bytes: Uint8Array;
 }
 
-/** Writes the open document as a type of file. The document stays as it is, saved or not. */
-export function writeDocument(format: DocumentFormat): WrittenDocument {
+/** A package whose headers tell the name of the file it is written to. */
+function withFileName(pack: OfficePackage, file: string): OfficePackage {
+	const document = openDocument(pack);
+	return withResults(document, ({ code, paragraph }) =>
+		headerAround(document, paragraph.story.where) === undefined
+			? undefined
+			: documentInfo(pack, code, file),
+	);
+}
+
+/** Writes the open document as a type of file named `file`. The document stays as it is, saved or not. */
+export function writeDocument(format: DocumentFormat, file: string): WrittenDocument {
 	const document = currentDocument();
 	const { main } = document;
-	const settled = settledPackage();
+	const settled = withFileName(settledPackage(), file);
 	if (format === "txt" || format === "md") {
 		const text = TEXT_WRITERS[format](document);
 		return { pack: settled, bytes: new TextEncoder().encode(text) };

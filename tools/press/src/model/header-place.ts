@@ -32,3 +32,8 @@ export function isSameHeader(one: HeaderPlace | undefined, other: HeaderPlace | 
 export function headerStyle(side: HeaderSide): string {
 	return side === "header" ? "Header" : "Footer";
 }
+
+/** What the w:type of a section's reference to its header or footer calls a kind. */
+export function writtenKind(kind: PressHeaderKind): string {
+	return kind === "primary" ? "default" : kind;
+}
