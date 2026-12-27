@@ -13,7 +13,7 @@ interface HandleLayer<Grip> {
 	scale(): number;
 	/** What a press takes hold of, or undefined where it is not the layer's. */
 	gripAt(event: MouseEvent, point: Point): Grip | undefined;
-	onDrop(grip: Grip, point: Point): void;
+	onDrop(grip: Grip, point: Point, event: MouseEvent): void;
 	/** Answers a press that is let go of in place. */
 	onClick?(grip: Grip, event: MouseEvent): void;
 }
@@ -56,7 +56,7 @@ function movedHold<Grip>(
 function letGo<Grip>(hold: Hold<Grip>, event: MouseEvent, handles: HandleLayer<Grip>): void {
 	const { grip, point } = movedHold(hold, event, handles);
 	if (point === null) handles.onClick?.(grip, event);
-	else handles.onDrop(grip, point);
+	else handles.onDrop(grip, point, event);
 }
 
 /** Follows the drags of handles on a layer over the slide. Gives what is being dragged and where on the slide the pointer is, or undefined while nothing is. */

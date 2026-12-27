@@ -46,6 +46,7 @@ import { commands as pictureStyles } from "./features/picture-styles/state.ts";
 import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
+import { commands as rulerGrid } from "./features/ruler-grid/state.ts";
 import { commands as save, savePresentation, writePresentation } from "./features/save/state.ts";
 import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
@@ -87,6 +88,7 @@ import { isMasterView } from "./model/master-view.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
 import { recentColours } from "./model/recent-colours.ts";
+import { resetSlideAids } from "./model/slide-aids.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
 import { resetTableTools, tableTools } from "./model/table-tools.ts";
@@ -213,6 +215,7 @@ const COMMANDS = new Map<string, Command>(
 		...background,
 		...slideSize,
 		...views,
+		...rulerGrid,
 		...outlineViewCommands({ type: selection["text.type"] }),
 		...panes,
 		...slideMaster,
@@ -374,6 +377,7 @@ export function createSession(
 	resetShow();
 	setNotesShown(true);
 	resetPanes();
+	resetSlideAids();
 	const session: HeadlessSession<SlidesSessionState> = {
 		open: ([file]) =>
 			answerAndKeep(() => {

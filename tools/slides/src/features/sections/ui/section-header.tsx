@@ -3,6 +3,7 @@ import { createUniqueId, Show } from "solid-js";
 import { sections } from "../../../model/document.ts";
 import type { Section } from "../../../model/sections.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
+import { view } from "../../../model/view.ts";
 import { t } from "../../../text.ts";
 import { isCollapsed } from "../state.ts";
 import "./section-header.css";
@@ -15,11 +16,12 @@ function selectSlides(session: Session, { slides }: Section): void {
 	if (last !== first) runCommand(session, "slide.select", { slide: last, mode: "range" });
 }
 
-/** The header before a section's slides, with its name, and its number of slides while it is collapsed. */
+/** The header before a section's slides, with its name, and its number of slides in the Slide Sorter and while it is collapsed. */
 function Header(props: { session: Session; section: Section; position: number }) {
 	const countId = createUniqueId();
 	const collapsed = () => isCollapsed(props.section);
 	const count = () => props.section.slides.length;
+	const showsCount = () => collapsed() || view() === "slide-sorter";
 	const collapse = (on: boolean) =>
 		runCommand(props.session, "section.collapse", { section: props.position, on });
 	const onClick = (event: MouseEvent & { target: Element }) => {
@@ -43,7 +45,7 @@ function Header(props: { session: Session; section: Section; position: number })
 		<fieldset
 			class="section-header"
 			aria-label={props.section.name}
-			aria-describedby={collapsed() ? countId : undefined}
+			aria-describedby={showsCount() ? countId : undefined}
 			tabindex="0"
 			draggable={true}
 			// The slides that do not show still count for the numbers of those after them.
@@ -59,7 +61,7 @@ function Header(props: { session: Session; section: Section; position: number })
 			<span class="section-header__name" title={props.section.name}>
 				{props.section.name}
 			</span>
-			<Show when={collapsed()}>
+			<Show when={showsCount()}>
 				<span id={countId} class="section-header__count">
 					{t("section.count", { count: count() })}
 				</span>

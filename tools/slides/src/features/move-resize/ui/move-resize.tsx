@@ -87,7 +87,7 @@ function outcomeOf(hold: Hold, point: Point, event: MouseEvent): Outcome {
 	if (hold.kind === "objects") {
 		return { kind: "move", drag: { from: hold.from, to, shift, ctrl, alt } };
 	}
-	const drop = backmostDrop(hold.name, { handle: hold.handle, to, shift, ctrl });
+	const drop = backmostDrop(hold.name, { handle: hold.handle, to, shift, ctrl, alt });
 	return { kind: "resize", drop, cursor: hold.cursor };
 }
 

@@ -3,12 +3,20 @@
 	display: contents;
 }
 
-/* Lies in the gap between two thumbnails, and lets the drag through to the pane below it. */
+/* Lies in the gap between two thumbnails, as long as --line-length tells, and lets the drag through to the pane below it. */
 .drag-to-line__line {
 	position: fixed;
 	z-index: var(--openware-z-header);
+	inline-size: var(--line-length);
 	block-size: 2px;
 	translate: 0 -50%;
 	background: var(--openware-accent);
 	pointer-events: none;
+}
+
+/* Stands between two pictures of a row. */
+.drag-to-line__line--upright {
+	inline-size: 2px;
+	block-size: var(--line-length);
+	translate: -50% 0;
 }

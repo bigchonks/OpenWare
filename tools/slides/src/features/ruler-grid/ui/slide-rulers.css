@@ -1,0 +1,16 @@
+/* The tracks of the rulers take no room while they do not show. */
+.slide-rulers {
+	display: grid;
+	flex: 1;
+	grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.slide-rulers .slide-editor {
+	grid-area: 2 / 2;
+}
+
+.slide-rulers__marks {
+	fill: var(--openware-text);
+}

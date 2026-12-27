@@ -1,0 +1,6 @@
+/* As large as the slide, whose place it tells. */
+.slide-corner {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}

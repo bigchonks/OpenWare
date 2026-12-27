@@ -1,8 +1,10 @@
 import type { JSX } from "solid-js";
 import { isSelected, slides } from "../../../model/document.ts";
+import { view } from "../../../model/view.ts";
 import { slidePosition } from "../../../shared/slide-position.ts";
 import { DragToLine, type Landing, type LineDragged } from "../../../shared/ui/drag-to-line.tsx";
 import { landingPosition } from "../logic/landing-position.ts";
+import { rowLanding } from "../logic/row-landing.ts";
 
 type Run = (command: string, args: Readonly<Record<string, unknown>>) => void;
 
@@ -12,8 +14,27 @@ function lineTop(upper: DOMRect | undefined, lower: DOMRect | undefined, joinsUp
 	return lower.top;
 }
 
-/** The landing for a pointer `y` pixels down the window: before the first thumbnail whose middle is below it. */
-function landingAt(area: Element, y: number, copy: boolean): Landing | null {
+/** The space between two pictures of the Slide Sorter, in pixels, whose middle the line stands in. */
+const SORTER_GAP = 12;
+
+/** The landing for a pointer in the Slide Sorter, whose line stands beside a picture of the pointer's row. */
+function sorterLanding(area: Element, pointer: { x: number; y: number }): Landing | null {
+	const options = [...area.querySelectorAll("[role='option']")];
+	const boxes = options.map((option) => option.getBoundingClientRect());
+	const found = rowLanding(boxes, pointer);
+	const [option, box] = [options[found?.beside ?? 0], boxes[found?.beside ?? 0]];
+	if (found === null || option === undefined || box === undefined) return null;
+	const position = slidePosition(option);
+	return {
+		index: found.isAfter ? position : position - 1,
+		left: found.isAfter ? box.right + SORTER_GAP / 2 : box.left - SORTER_GAP / 2,
+		top: box.top,
+		height: box.height,
+	};
+}
+
+/** The landing for a pointer in the thumbnail pane: before the first thumbnail whose middle is below it. */
+function paneLanding(area: Element, { y }: { readonly y: number }, copy: boolean): Landing | null {
 	const options = [...area.querySelectorAll("[role='option']")];
 	const boxes = options.map((option) => option.getBoundingClientRect());
 	const found = boxes.findIndex((box) => y < box.top + box.height / 2);
@@ -47,7 +68,8 @@ function draggedSlides(run: Run): LineDragged {
 			// The option itself is empty: the slide's picture lies beside it.
 			return option.parentElement ?? option;
 		},
-		landingAt,
+		landingAt: (area, pointer, copy) =>
+			view() === "slide-sorter" ? sorterLanding(area, pointer) : paneLanding(area, pointer, copy),
 		drop: (index, copy) =>
 			run("slide.move", { to: landingPosition(index, slides().map(isSelected), copy), copy }),
 	};

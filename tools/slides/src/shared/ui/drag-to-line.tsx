@@ -6,7 +6,15 @@ export interface Landing {
 	readonly index: number;
 	readonly left: number;
 	readonly top: number;
-	readonly width: number;
+	/** The line's length: its width, or its height for one that stands between two things in a row. */
+	readonly width?: number;
+	readonly height?: number;
+}
+
+/** Where the pointer is in the window, in pixels. */
+interface Pointer {
+	readonly x: number;
+	readonly y: number;
 }
 
 /** What can be dragged, and what comes of it. */
@@ -17,8 +25,7 @@ export interface LineDragged {
 	readonly copies: boolean;
 	/** Starts a drag where the pointer is on something to drag. Gives what to show at the pointer, or null where there is nothing. */
 	start(target: Element): Element | null;
-	/** The landing for a pointer `y` pixels down the window. */
-	landingAt(area: Element, y: number, copy: boolean): Landing | null;
+	landingAt(area: Element, pointer: Pointer, copy: boolean): Landing | null;
 	drop(index: number, copy: boolean): void;
 }
 
@@ -38,7 +45,8 @@ class LineDrag {
 	}
 
 	private landing(event: DragEvent & { currentTarget: Element }): Landing | null {
-		return this.dragged.landingAt(event.currentTarget, event.clientY, this.isCopying(event));
+		const pointer = { x: event.clientX, y: event.clientY };
+		return this.dragged.landingAt(event.currentTarget, pointer, this.isCopying(event));
 	}
 
 	readonly start = (event: DragEvent): void => {
@@ -79,7 +87,7 @@ class LineDrag {
 	};
 }
 
-/** Lets a person drag what is inside it up and down, as `dragged` tells, and shows a line where it will land. */
+/** Lets a person drag what is inside it to another place in its order, as `dragged` tells, and shows a line where it will land. */
 export function DragToLine(props: { dragged: LineDragged; children: JSX.Element }) {
 	const [landing, setLanding] = createSignal<Landing | null>(null);
 	const drag = new LineDrag(props.dragged, setLanding);
@@ -98,11 +106,12 @@ export function DragToLine(props: { dragged: LineDragged; children: JSX.Element 
 				{(place) => (
 					<div
 						class="drag-to-line__line"
+						classList={{ "drag-to-line__line--upright": place().height !== undefined }}
 						aria-hidden="true"
 						style={{
 							left: `${place().left}px`,
 							top: `${place().top}px`,
-							width: `${place().width}px`,
+							"--line-length": `${place().height ?? place().width ?? 0}px`,
 						}}
 					/>
 				)}

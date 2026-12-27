@@ -31,7 +31,7 @@ function draggedOption(session: () => Session): LineDragged {
 			from = option === null ? -1 : optionsIn(option.parentElement ?? undefined).indexOf(option);
 			return option;
 		},
-		landingAt: landingIn,
+		landingAt: (area, { y }) => landingIn(area, y),
 		drop(index) {
 			const objects = readingOrder();
 			// The object leaves its own place, so that those after it move up.

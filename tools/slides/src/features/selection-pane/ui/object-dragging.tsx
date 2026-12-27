@@ -41,7 +41,7 @@ function draggedObject(session: () => Session): LineDragged {
 			dragged = row?.dataset.listed ?? "";
 			return row;
 		},
-		landingAt: (area, y) => landingBeside(dragged, area, y),
+		landingAt: (area, { y }) => landingBeside(dragged, area, y),
 		drop(index) {
 			const from = objectsBeside(dragged).findIndex(({ name }) => name === dragged);
 			// The object leaves its own place, so that those behind it move up.

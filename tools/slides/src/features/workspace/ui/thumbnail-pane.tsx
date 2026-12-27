@@ -136,7 +136,7 @@ function Thumbnail(props: {
 				aria-selected={isSelected(props.slide)}
 				aria-posinset={props.position}
 				aria-setsize={slides().length}
-				draggable={props.onOpen === undefined}
+				draggable={true}
 				tabIndex={props.slide.path === currentSlide()?.path ? 0 : -1}
 				onClick={(event) => props.onSelect(props.position, clickMode(event))}
 				onDblClick={() => props.onOpen?.(props.position)}

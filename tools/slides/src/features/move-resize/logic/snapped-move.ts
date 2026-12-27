@@ -14,18 +14,19 @@ function linesOf({ start, size }: Span): number[] {
 
 /**
  * How far a span dragged by `move` along an axis goes, once its nearest edge or middle that is near one
- * of `others` lies on it, and the place of the smart guide there. Without any near, it goes as far as dragged.
+ * of `others`, within `reach` points, lies on it, and the place of the smart guide there. Without any near, it goes as far as dragged.
  */
 export function snappedMove(
 	move: number,
 	dragged: Span,
 	others: readonly Span[],
+	reach = REACH,
 ): { move: number; guide: number | null } {
 	const targets = others.flatMap(linesOf);
 	const pulls = linesOf(dragged).flatMap((line) =>
 		targets.map((guide) => ({ guide, pull: guide - (line + move) })),
 	);
 	const [nearest] = pulls.sort((one, other) => Math.abs(one.pull) - Math.abs(other.pull));
-	if (nearest === undefined || Math.abs(nearest.pull) > REACH) return { move, guide: null };
+	if (nearest === undefined || Math.abs(nearest.pull) > reach) return { move, guide: null };
 	return { move: move + nearest.pull, guide: nearest.guide };
 }

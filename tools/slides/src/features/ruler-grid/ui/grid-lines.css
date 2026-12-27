@@ -1,0 +1,12 @@
+/* Each tile of the background has a line at its left and its top. */
+.grid-lines {
+	--grid-line: color-mix(in srgb, var(--openware-text-subtle) 40%, transparent);
+
+	position: absolute;
+	inset: 0;
+	background-image:
+		linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+		linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+	direction: ltr;
+	pointer-events: none;
+}

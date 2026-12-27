@@ -1,0 +1,66 @@
+.guide-layer {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}
+
+/* As wide as the pointer reaches it, with its line in the middle. It goes on beside the slide, where no object covers it. */
+.guide-layer__guide {
+	position: absolute;
+	color: var(--openware-text-subtle);
+}
+
+.guide-layer__guide::before {
+	position: absolute;
+	content: "";
+}
+
+.guide-layer__guide--vertical {
+	inset-block: calc(-1 * var(--openware-space-5));
+	inline-size: 9px;
+	margin-inline-start: -4px;
+	cursor: ew-resize;
+}
+
+.guide-layer__guide--vertical::before {
+	inset-block: 0;
+	inset-inline-start: 4px;
+	border-inline-start: 1px dashed currentColor;
+}
+
+.guide-layer__guide--horizontal {
+	inset-inline: calc(-1 * var(--openware-space-5));
+	block-size: 9px;
+	margin-block-start: -4px;
+	cursor: ns-resize;
+}
+
+.guide-layer__guide--horizontal::before {
+	inset-inline: 0;
+	inset-block-start: 4px;
+	border-block-start: 1px dashed currentColor;
+}
+
+/* The pointer takes hold of a guide only where no object is. */
+.guide-layer__guide--held {
+	color: var(--openware-accent);
+	pointer-events: auto;
+}
+
+.guide-layer__guide:not([data-guide]) {
+	color: var(--openware-accent);
+}
+
+.guide-layer__distance {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	margin: var(--openware-space-2);
+	padding: 0 var(--openware-space-1);
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-raised);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-xs);
+	white-space: nowrap;
+}

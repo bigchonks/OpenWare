@@ -4,6 +4,7 @@ import { chooseShape, chosenShape, forgetChosenShape } from "../../model/chosen-
 import type { Arguments, Commands } from "../../model/command.ts";
 import { lineElement, shapeElement, textBoxElement } from "../../model/drawn-shape.ts";
 import { type GluedLine, gluedLine } from "../../model/glued-line.ts";
+import { nearestSite } from "../../model/nearest-site.ts";
 import type { DrawnFrame } from "../../model/object-frame.ts";
 import {
 	type GalleryShape,
@@ -14,6 +15,7 @@ import {
 	shapeNamed,
 	shapeObjectName,
 } from "../../model/shape-gallery.ts";
+import { snappedPoint } from "../../model/slide-aids.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import type { Point } from "../../model/turn-point.ts";
 import { t } from "../../text.ts";
@@ -37,10 +39,20 @@ function givenShape(args: Arguments): ShapeId | undefined {
 	return id;
 }
 
-/** Where a drag ended, or undefined for a click. */
-function dragEnd(args: Arguments, from: Point): Point | undefined {
+/** Where a drag that draws a shape starts or ends for a pointer at a point: on the grid while objects snap to it, unless Alt keeps it free or an end of a line is near what it is glued to. */
+export function drawnPoint(id: ShapeId, point: Point, isFree: boolean): Point {
+	const isGlued = isLine(galleryShape(id)) && nearestSite(point) !== undefined;
+	return snappedPoint(point, isFree || isGlued);
+}
+
+/** Where a drag from a point ended, given how it lands on the slide, or undefined for a click. */
+function dragEnd(
+	args: Arguments,
+	from: Point,
+	landing: (point: Point) => Point,
+): Point | undefined {
 	if (args.toX === undefined && args.toY === undefined) return undefined;
-	const to = { x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") };
+	const to = landing({ x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") });
 	return to.x === from.x && to.y === from.y ? undefined : to;
 }
 
@@ -91,8 +103,10 @@ function drawShape(args: Arguments): string | undefined {
 	const id = givenShape(args) ?? chosenShape();
 	if (id === null) throw new Error(t("problem.choose-shape"));
 	if (isPath(id)) throw new Error(t("problem.shape-by-points", { name: galleryName(id) }));
-	const from = { x: slideCoordinate(args, "x"), y: slideCoordinate(args, "y") };
-	const to = dragEnd(args, from);
+	const isFree = optionalFlag(args, "alt") ?? false;
+	const landing = (point: Point) => drawnPoint(id, point, isFree);
+	const from = landing({ x: slideCoordinate(args, "x"), y: slideCoordinate(args, "y") });
+	const to = dragEnd(args, from, landing);
 	const shift = optionalFlag(args, "shift") ?? false;
 	const ctrl = optionalFlag(args, "ctrl") ?? false;
 	const frame =

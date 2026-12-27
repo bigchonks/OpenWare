@@ -11,6 +11,7 @@ import { paragraphDialog } from "../features/paragraph/index.ts";
 import { TransparentColourLayer } from "../features/picture-adjust/index.ts";
 import { PlaceholderPictures } from "../features/pictures/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
+import { GridLines, GuideLayer, SlideCorner, SlideRulers } from "../features/ruler-grid/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { CellKeys, CellSelecting } from "../features/tables/index.ts";
@@ -39,7 +40,7 @@ export type OrderActions = Readonly<
 export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAction>>;
 
 /** What a right-click in the slide editor falls on. */
-type Place = "text" | "cell" | "object" | "point" | "slide";
+type Place = "text" | "cell" | "object" | "point" | "guide" | "slide";
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
@@ -69,6 +70,12 @@ function pickObject(session: Session, target: Element): boolean {
 	return true;
 }
 
+/** The drawing guide that a right-click falls on, by its place among those shown, or null where it falls on none. */
+function guideUnder(target: Element): number | null {
+	const guide = target.closest<HTMLElement>("[data-guide]");
+	return guide === null ? null : Number(guide.dataset.guide);
+}
+
 /** Puts the text cursor in the table's cell that a right-click falls on, unless it is there or the cell is among those selected. Gives whether it falls on one. */
 function pickCell(session: Session, target: Element): boolean {
 	const [cell, [table]] = [cellPlaceAt(target), objectNamesAt(target)];
@@ -82,13 +89,24 @@ function pickCell(session: Session, target: Element): boolean {
 	return true;
 }
 
+/** What a right-click falls on, once what is there is selected, or the cursor is in it. */
+function placeUnder(session: Session, target: Element): Place {
+	if (guideUnder(target) !== null) return "guide";
+	if (target.closest("[data-outline]") !== null) return "point";
+	if (pickCell(session, target)) return "cell";
+	if (target.closest("[contenteditable]") !== null) return "text";
+	if (pickObject(session, target)) return "object";
+	runCommand(session, "select.none");
+	return "slide";
+}
+
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of a table's cells, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
  * and numbering and `links` for links, `picture` what a picture's menu holds, `cell` what a cell's
  * does before what is for its text, `object` what any other object's does, `point` what that of an
- * outline whose points are edited does and `slide` what that of an empty part of the slide does
- * after Paste.
+ * outline whose points are edited does, `guide` what that of the drawing guide at a place among those
+ * shown does and `slide` what that of an empty part of the slide does after Paste.
  */
 export function EditorPane(props: {
 	openware: Openware;
@@ -100,20 +118,16 @@ export function EditorPane(props: {
 	object: readonly MenuEntry[];
 	cell: readonly MenuEntry[];
 	point: readonly MenuEntry[];
+	guide: (index: number) => readonly MenuEntry[];
 	slide: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
+	const [guide, setGuide] = createSignal(0);
 	let editor: HTMLElement | null = null;
 	const opensAt = (target: Element) => {
 		editor = target.closest("section");
-		if (target.closest("[data-outline]") !== null) setPlace("point");
-		else if (pickCell(props.session, target)) setPlace("cell");
-		else if (target.closest("[contenteditable]") !== null) setPlace("text");
-		else if (pickObject(props.session, target)) setPlace("object");
-		else {
-			runCommand(props.session, "select.none");
-			setPlace("slide");
-		}
+		setGuide(guideUnder(target) ?? 0);
+		setPlace(placeUnder(props.session, target));
 		return true;
 	};
 	const focus = () => {
@@ -129,6 +143,8 @@ export function EditorPane(props: {
 				return [...clipboard, ...props.cell, ...textActions(props.lists, props.links)];
 			case "point":
 				return props.point;
+			case "guide":
+				return props.guide(guide());
 			case "slide":
 				return [props.clipboard.paste, ...props.slide];
 			default:
@@ -136,31 +152,46 @@ export function EditorPane(props: {
 		}
 	};
 	return (
-		<ContextMenu label={t(`menu.${place()}`)} entries={entries()} opensAt={opensAt} onClose={focus}>
-			<SlideEditor
-				offers={(object) => (
-					<PlaceholderPictures openware={props.openware} session={props.session} object={object} />
-				)}
-				overlay={(scale, region) => (
-					<>
-						<CropKeys session={props.session} region={region()} />
-						{/* First of what acts on text, as the keys of the others act at the text cursor it follows. */}
-						<TextEditing session={props.session} region={region()} />
-						<SelectionLayer session={props.session} region={region()} scale={scale()} />
-						<CellSelecting session={props.session} region={region()} />
-						<CellKeys session={props.session} region={region()} />
-						<MoveResize session={props.session} region={region()} scale={scale()} />
-						<RotationDrag session={props.session} region={region()} scale={scale()} />
-						<CropLayer session={props.session} region={region()} scale={scale()} />
-						<ChangeShapeLayer session={props.session} region={region()} scale={scale()} />
-						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
-						<LinesLayer session={props.session} region={region()} scale={scale()} />
-						<PainterCursor />
-						<TransparentColourLayer session={props.session} region={region()} scale={scale()} />
-						<Eyedropper region={region()} scale={scale()} />
-					</>
-				)}
-			/>
-		</ContextMenu>
+		<SlideRulers>
+			<ContextMenu
+				label={t(`menu.${place()}`)}
+				entries={entries()}
+				opensAt={opensAt}
+				onClose={focus}
+			>
+				<SlideEditor
+					offers={(object) => (
+						<PlaceholderPictures
+							openware={props.openware}
+							session={props.session}
+							object={object}
+						/>
+					)}
+					overlay={(scale, region) => (
+						<>
+							<SlideCorner region={region()} scale={scale()} />
+							<GridLines scale={scale()} />
+							{/* Under the handles of what is selected. */}
+							<GuideLayer session={props.session} region={region()} scale={scale()} />
+							<CropKeys session={props.session} region={region()} />
+							{/* First of what acts on text, as the keys of the others act at the text cursor it follows. */}
+							<TextEditing session={props.session} region={region()} />
+							<SelectionLayer session={props.session} region={region()} scale={scale()} />
+							<CellSelecting session={props.session} region={region()} />
+							<CellKeys session={props.session} region={region()} />
+							<MoveResize session={props.session} region={region()} scale={scale()} />
+							<RotationDrag session={props.session} region={region()} scale={scale()} />
+							<CropLayer session={props.session} region={region()} scale={scale()} />
+							<ChangeShapeLayer session={props.session} region={region()} scale={scale()} />
+							<ShapeDrawing session={props.session} region={region()} scale={scale()} />
+							<LinesLayer session={props.session} region={region()} scale={scale()} />
+							<PainterCursor />
+							<TransparentColourLayer session={props.session} region={region()} scale={scale()} />
+							<Eyedropper region={region()} scale={scale()} />
+						</>
+					)}
+				/>
+			</ContextMenu>
+		</SlideRulers>
 	);
 }

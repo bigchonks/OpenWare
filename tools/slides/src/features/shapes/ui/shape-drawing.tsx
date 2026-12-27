@@ -7,7 +7,7 @@ import { galleryShape, isPath, type ShapeId } from "../../../model/shape-gallery
 import type { Point } from "../../../model/turn-point.ts";
 import { pointOnLayer } from "../../../shared/point-on-layer.ts";
 import { FrameOutline } from "../../../shared/ui/frame-outline.tsx";
-import { draggedFrame, draggedLine } from "../state.ts";
+import { draggedFrame, draggedLine, drawnPoint } from "../state.ts";
 import "./shape-drawing.css";
 
 /** How far the pointer moves, in pixels, before a press is a drag and no click. */
@@ -20,10 +20,11 @@ interface Drag {
 	readonly isDrag: boolean;
 	readonly shift: boolean;
 	readonly ctrl: boolean;
+	readonly alt: boolean;
 }
 
-function isHeld(event: MouseEvent): Pick<Drag, "shift" | "ctrl"> {
-	return { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey };
+function isHeld(event: MouseEvent): Pick<Drag, "shift" | "ctrl" | "alt"> {
+	return { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey, alt: event.altKey };
 }
 
 /** The outline of the shape that is being drawn: a line as it runs once its ends are glued. */
@@ -45,9 +46,9 @@ function DrawnShape(props: { id: ShapeId; frame: DrawnFrame; scale: number }) {
 }
 
 /** Runs the command for a drag that ended, or for a click. */
-function drawDragged(session: Session, { from, to, isDrag, shift, ctrl }: Drag): void {
+function drawDragged(session: Session, { from, to, isDrag, shift, ctrl, alt }: Drag): void {
 	const end = isDrag ? { toX: to.x, toY: to.y, shift, ctrl } : {};
-	runCommand(session, "shape.draw", { ...from, ...end });
+	runCommand(session, "shape.draw", { ...from, ...end, alt });
 }
 
 /** The layer over the slide that takes the pointer while a shape is chosen. */
@@ -89,7 +90,9 @@ function DrawingLayer(props: {
 	};
 	const frame = () => {
 		const now = drag();
-		return now?.isDrag ? draggedFrame(props.id, now.from, now.to, now) : undefined;
+		if (!now?.isDrag) return undefined;
+		const [from, to] = [now.from, now.to].map((point) => drawnPoint(props.id, point, now.alt));
+		return from && to && draggedFrame(props.id, from, to, now);
 	};
 	listen(layer, "mousedown", press);
 	listen(() => document, "mousemove", follow);

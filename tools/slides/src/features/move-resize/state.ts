@@ -11,6 +11,7 @@ import type { DrawnObject } from "../../model/objects.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
 import { LONGEST_SIDE, type ResizedPlace, resizeAndWrap } from "../../model/resize-objects.ts";
 import { inProportion } from "../../model/sized-sides.ts";
+import { smartGuides, snappedPoint } from "../../model/slide-aids.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { centreOf, type Point, turnPoint } from "../../model/turn-point.ts";
 import { boundsOf } from "../../shared/bounds-of.ts";
@@ -36,6 +37,9 @@ const HANDLES: readonly Handle[] = [
 const KEY_STEP = 6;
 const FINE_STEP = 1;
 
+/** How near an object on the grid is to what it lines up with, in points. */
+const IN_LINE = 0.01;
+
 const STILL: Point = { x: 0, y: 0 };
 
 type Bounds = ReturnType<typeof boundsOf>;
@@ -57,6 +61,8 @@ export interface HandleDrop {
 	readonly to: Point;
 	readonly shift: boolean;
 	readonly ctrl: boolean;
+	/** Whether the handle keeps off the grid that objects snap to. */
+	readonly alt?: boolean;
 }
 
 /** Where the smart guides that a drag snaps to lie: one across the slide's width, one down its height. */
@@ -78,8 +84,9 @@ function stayingObjects(
 	});
 }
 
-/** What dragged objects line up with: the slide, and the objects that stay where they are. */
+/** What dragged objects line up with: the slide, and the objects that stay where they are, or nothing while smart guides are off. */
 function guidingBounds(moving: readonly DrawnObject[]): Bounds[] {
+	if (!smartGuides()) return [];
 	const { width, height } = presentation()?.size ?? { width: 0, height: 0 };
 	const staying = stayingObjects(currentSlide()?.objects ?? [], new Set(moving));
 	const bounds = staying.map((object) => boundsOf(placeOnSlide(object)));
@@ -93,6 +100,14 @@ function dragLength({ from, to, shift }: ObjectDrag): Point {
 	return Math.abs(x) >= Math.abs(y) ? { x, y: 0 } : { x: 0, y };
 }
 
+/** How far a move of objects within bounds goes so that their top-left corner lands on the grid, while objects snap to it. */
+function gridMove(dragged: Bounds, move: Point): Point {
+	const corner = { x: dragged.left + move.x, y: dragged.top + move.y };
+	const landing = snappedPoint(corner, false);
+	// As dragged where nothing snaps, not off by what adding and subtracting rounds.
+	return landing === corner ? move : { x: landing.x - dragged.left, y: landing.y - dragged.top };
+}
+
 /** How far a drag moves the selected objects, and the smart guides it snaps them to. */
 function snappedDrag(drag: ObjectDrag): { move: Point; guides: Guides } {
 	const move = dragLength(drag);
@@ -101,15 +116,20 @@ function snappedDrag(drag: ObjectDrag): { move: Point; guides: Guides } {
 	if (drag.alt || isStill || objects.length === 0) return { move, guides: { x: null, y: null } };
 	const dragged = boundsAround(objects.map((object) => boundsOf(placeOnSlide(object))));
 	const others = guidingBounds(drag.ctrl ? [] : objects);
+	const landing = gridMove(dragged, move);
+	// Objects on the grid stay there, so smart guides only show what they line up with.
+	const reach = landing === move ? undefined : IN_LINE;
 	const across = snappedMove(
-		move.x,
+		landing.x,
 		{ start: dragged.left, size: dragged.width },
 		others.map(({ left, width }) => ({ start: left, size: width })),
+		reach,
 	);
 	const down = snappedMove(
-		move.y,
+		landing.y,
 		{ start: dragged.top, size: dragged.height },
 		others.map(({ top, height }) => ({ start: top, size: height })),
+		reach,
 	);
 	// With Shift held, the objects keep to their line across or down the slide.
 	const [holdsAcross, holdsDown] = [drag.shift && move.x === 0, drag.shift && move.y === 0];
@@ -145,13 +165,20 @@ export function graspPoint(name: string, point: Point): Point {
 	return centreOf(placeOnSlide(object));
 }
 
-function dragObjects(args: Arguments): void {
-	const drag = {
-		from: { x: slideCoordinate(args, "x"), y: slideCoordinate(args, "y") },
+/** Where the arguments of a drag say that it ends, with the keys held. */
+function givenEnd(args: Arguments): Omit<ObjectDrag, "from"> {
+	return {
 		to: { x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") },
 		shift: optionalFlag(args, "shift") ?? false,
 		ctrl: optionalFlag(args, "ctrl") ?? false,
 		alt: optionalFlag(args, "alt") ?? false,
+	};
+}
+
+function dragObjects(args: Arguments): void {
+	const drag = {
+		from: { x: slideCoordinate(args, "x"), y: slideCoordinate(args, "y") },
+		...givenEnd(args),
 	};
 	if (!takeHold(drag.from)) return;
 	const { move } = snappedDrag(drag);
@@ -233,8 +260,9 @@ function droppedSize(place: Place, drop: HandleDrop): Size {
 	return drop.shift && isCorner ? evenSize(size, place) : size;
 }
 
-/** Where the selected objects would lie with the backmost one's handle dropped, the others changed in the same proportion. */
-export function resizedPlaces(drop: HandleDrop): Map<DrawnObject, ResizedPlace> {
+/** Where the selected objects would lie with the backmost one's handle dropped, on the grid while objects snap to it, the others changed in the same proportion. */
+export function resizedPlaces(dropped: HandleDrop): Map<DrawnObject, ResizedPlace> {
+	const drop = { ...dropped, to: snappedPoint(dropped.to, dropped.alt ?? false) };
 	const objects = movingObjects();
 	const [first] = objects;
 	if (first === undefined) return new Map();
@@ -297,9 +325,7 @@ function resizeByKey(args: Arguments): void {
 function dropHandle(args: Arguments): void {
 	const drop = {
 		handle: givenChoice(args, "handle", HANDLES),
-		to: { x: slideCoordinate(args, "toX"), y: slideCoordinate(args, "toY") },
-		shift: optionalFlag(args, "shift") ?? false,
-		ctrl: optionalFlag(args, "ctrl") ?? false,
+		...givenEnd(args),
 	};
 	resizeAndWrap(resizedPlaces(drop));
 }

@@ -11,7 +11,7 @@ import {
 } from "./package.ts";
 import { mainPart } from "./presentation.ts";
 import { SHEET_NAMESPACES } from "./sheet-xml.ts";
-import { element, withAttribute } from "./xml.ts";
+import { element, withAttribute, type XmlElement } from "./xml.ts";
 
 /** The views Slides has so far. */
 export type View = Extract<
@@ -81,10 +81,14 @@ function savedName(shown: View): string {
 	return found?.[0] ?? "sldView";
 }
 
+/** The p:viewPr that holds a presentation's view properties, or undefined where its file has none. */
+export function viewProperties(pack: OfficePackage): XmlElement | undefined {
+	return findPart(pack, relatedPart(pack, mainPart(pack), "viewProps") ?? "");
+}
+
 /** The view a presentation was saved in: Normal where its file names none, or one that Slides has not. */
 export function savedView(pack: OfficePackage): View {
-	const root = findPart(pack, relatedPart(pack, mainPart(pack), "viewProps") ?? "");
-	const name = root?.attributes.lastView ?? "";
+	const name = viewProperties(pack)?.attributes.lastView ?? "";
 	return Object.hasOwn(SAVED_VIEWS, name) ? (SAVED_VIEWS[name] ?? "normal") : "normal";
 }
 
@@ -95,12 +99,20 @@ function addProperties(start: OfficePackage): OfficePackage {
 	return relateParts(typed, mainPart(typed), "viewProps", VIEW_PROPERTIES).pack;
 }
 
+/** The package with its view properties changed, which it gets where it has none. */
+export function withViewProperties(
+	start: OfficePackage,
+	change: (properties: XmlElement) => XmlElement,
+): OfficePackage {
+	const known = relatedPart(start, mainPart(start), "viewProps");
+	const pack = known === undefined ? addProperties(start) : start;
+	const path = known ?? VIEW_PROPERTIES;
+	return withPart(pack, path, change(readPart(pack, path)));
+}
+
 /** The package remembering `shown` as the view it was saved in. One that does already stays as it is. */
 export function withSavedView(start: OfficePackage, shown: View): OfficePackage {
 	const name = savedName(shown);
 	if (savedName(savedView(start)) === name) return start;
-	const known = relatedPart(start, mainPart(start), "viewProps");
-	const pack = known === undefined ? addProperties(start) : start;
-	const path = known ?? VIEW_PROPERTIES;
-	return withPart(pack, path, withAttribute(readPart(pack, path), "lastView", name));
+	return withViewProperties(start, (properties) => withAttribute(properties, "lastView", name));
 }

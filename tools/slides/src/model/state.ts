@@ -50,6 +50,7 @@ import { placedObjects } from "./placed-objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
 import type { Section } from "./sections.ts";
+import { drawingGuides, hasGridlines, hasRulers, shownGuides } from "./slide-aids.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
@@ -124,7 +125,7 @@ type MasterNow = Omit<
 	readonly layouts: readonly LayoutNow[];
 };
 
-type PresentationNow = Pick<SlidesPresentation, "name" | "size"> & {
+type PresentationNow = Pick<SlidesPresentation, "name" | "size" | "drawingGuides"> & {
 	readonly masters: readonly MasterNow[];
 };
 
@@ -136,7 +137,17 @@ type SelectionNow = Pick<
 /** The state of the presentation, without what the session knows of its commands. */
 export type DocumentState = Pick<
 	SlidesState,
-	"current" | "view" | "problem" | "sections" | "taskPane" | "taskPaneTab" | "status" | "editPoints"
+	| "ruler"
+	| "gridlines"
+	| "guides"
+	| "current"
+	| "view"
+	| "problem"
+	| "sections"
+	| "taskPane"
+	| "taskPaneTab"
+	| "status"
+	| "editPoints"
 > & {
 	readonly presentation: PresentationNow;
 	readonly slides: readonly SlideNow[];
@@ -336,6 +347,7 @@ export function documentState(status: string): DocumentState {
 			name: documentName(),
 			size: open?.size ?? { width: 0, height: 0 },
 			masters: masters.map(masterState),
+			drawingGuides: drawingGuides(),
 		},
 		slides: slides().map((slide, index) => slideState(slide, index, masters)),
 		sections: sections().map(sectionState),
@@ -350,6 +362,9 @@ export function documentState(status: string): DocumentState {
 			cells: selectedCells().map(positionState),
 		},
 		editPoints: editedPoints(),
+		ruler: hasRulers(),
+		gridlines: hasGridlines(),
+		guides: shownGuides().length > 0,
 		view: view(),
 		problem: problem(),
 		taskPane: taskPaneName(),

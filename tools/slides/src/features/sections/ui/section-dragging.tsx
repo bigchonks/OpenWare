@@ -4,8 +4,8 @@ import { extentLanding } from "../../../shared/extent-landing.ts";
 import { sectionHeaders } from "../../../shared/section-headers.ts";
 import { DragToLine, type Landing, type LineDragged } from "../../../shared/ui/drag-to-line.tsx";
 
-/** The landing for a pointer `y` pixels down the window: before a header, or after the last slide. */
-function landingAt(area: Element, y: number): Landing | null {
+/** The landing for a pointer in the window: before a header, or after the last slide. */
+function landingAt(area: Element, { y }: { readonly y: number }): Landing | null {
 	const headers = sectionHeaders(area);
 	const boxes = headers.map((header) => header.getBoundingClientRect());
 	const [first] = boxes;

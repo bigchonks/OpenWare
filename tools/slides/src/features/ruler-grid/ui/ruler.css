@@ -1,0 +1,38 @@
+.ruler {
+	overflow: hidden;
+	background: var(--openware-surface-sunken);
+	direction: ltr;
+}
+
+.ruler--across {
+	grid-area: 1 / 2;
+	block-size: 20px;
+	border-block-end: 1px solid var(--openware-border);
+}
+
+.ruler--down {
+	grid-area: 2 / 1;
+	inline-size: 20px;
+	border-inline-end: 1px solid var(--openware-border);
+}
+
+.ruler__drawing {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+/* The part of a ruler beside the slide. */
+.ruler__slide {
+	fill: var(--openware-surface-raised);
+}
+
+.ruler__mark {
+	fill: var(--openware-text-subtle);
+}
+
+.ruler__number {
+	fill: var(--openware-text-muted);
+	font-size: var(--openware-font-size-xs);
+	text-anchor: middle;
+}

@@ -44,6 +44,8 @@ export function Workspace(props: {
 	cell: readonly MenuEntry[];
 	/** What a right-click on the outline of a shape whose points are edited offers. */
 	point: readonly MenuEntry[];
+	/** What a right-click on the drawing guide at a place among those shown offers. */
+	guide: (index: number) => readonly MenuEntry[];
 	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
 	/** What a right-click on an empty part of the slide offers after Paste. */
@@ -128,6 +130,7 @@ export function Workspace(props: {
 							object={props.object}
 							cell={props.cell}
 							point={props.point}
+							guide={props.guide}
 							links={props.links}
 							slide={props.slide}
 						/>

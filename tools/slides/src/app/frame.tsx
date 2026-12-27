@@ -95,6 +95,7 @@ import {
 } from "../features/picture-styles/index.ts";
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { openPrint, PrintDialog } from "../features/print/index.ts";
+import { GridDialog, gridDialog } from "../features/ruler-grid/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
 import { hasSlidesToSend, requestSend, SendProgressDialog } from "../features/send-to/index.ts";
@@ -209,6 +210,7 @@ import { recentColours } from "../model/recent-colours.ts";
 import { RECOLOURS, type RecolourChoice } from "../model/recolour.ts";
 import { runCommand } from "../model/session.ts";
 import { AREA_SHAPES, GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
+import { hasGridlines, hasRulers, shownGuides, smartGuides } from "../model/slide-aids.ts";
 import { STYLE_GROUPS } from "../model/table-styles.ts";
 import {
 	gridlines,
@@ -2775,6 +2777,68 @@ function zoomActions(host: Host, isDisabled: (command: string) => boolean) {
 	return { zoomIn, zoomOut, choose, fit };
 }
 
+/** The actions on what helps to place objects on a slide, as the View menu and the slide's own menu show them. */
+function placingActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	return {
+		ruler: { label: t("view.ruler"), checked: hasRulers(), ...action("view.ruler") },
+		gridlines: {
+			label: t("view.gridlines"),
+			shortcut: "Shift+F9",
+			checked: hasGridlines(),
+			...action("view.gridlines"),
+		},
+		guides: {
+			label: t("view.guides"),
+			shortcut: "Alt+F9",
+			checked: shownGuides().length > 0,
+			...action("view.guides"),
+		},
+		settings: {
+			label: t("view.grid-settings"),
+			disabled: isDisabled("view.grid-settings"),
+			run: gridDialog.open,
+		},
+	};
+}
+
+/** The actions that add a drawing guide at the slide's centre. */
+function addGuideActions({ session }: Host): MenuAction[] {
+	const add = (label: string, orientation: string): MenuAction => ({
+		label,
+		run: () => runCommand(session, "view.add-guide", { orientation }),
+	});
+	return [add(t("guide.add-vertical"), "vertical"), add(t("guide.add-horizontal"), "horizontal")];
+}
+
+/** What a right-click on the drawing guide at a place among those shown offers. */
+function guideMenu(host: Host, index: number): MenuEntry[] {
+	const guide = shownGuides()[index];
+	const remove = () => {
+		if (guide === undefined) return;
+		const { orientation, position } = guide;
+		runCommand(host.session, "view.delete-guide", { orientation, at: position });
+	};
+	return [{ label: t("guide.delete"), run: remove }, ...addGuideActions(host)];
+}
+
+/** What a right-click on an empty part of the slide offers after Paste. */
+function slideContextMenu(
+	host: Host,
+	{ ruler, gridlines, guides, settings }: ReturnType<typeof placingActions>,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	const areSmart = smartGuides();
+	const smart: MenuAction = {
+		label: t("grid.smart-guides"),
+		checked: areSmart,
+		disabled: isDisabled("view.grid-settings"),
+		run: () => runCommand(host.session, "view.grid-settings", { smartGuides: !areSmart }),
+	};
+	const items = [gridlines, guides, smart, ...addGuideActions(host), settings];
+	return [ruler, { label: t("grid.title"), items }, backgroundAction(isDisabled)];
+}
+
 /** What the Review menu offers. */
 function reviewMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const action = commandRunner(host, isDisabled);
@@ -2802,7 +2866,15 @@ function reviewMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 /** What the View menu offers: the views, what shows beside the slide, its colours and its zoom. */
 function viewMenu(
 	{ session }: Host,
-	{ panes, zoom }: { panes: readonly MenuAction[]; zoom: ReturnType<typeof zoomActions> },
+	{
+		placing,
+		panes,
+		zoom,
+	}: {
+		placing: ReturnType<typeof placingActions>;
+		panes: readonly MenuAction[];
+		zoom: ReturnType<typeof zoomActions>;
+	},
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	const choice = (name: View): MenuAction => ({
@@ -2821,10 +2893,7 @@ function viewMenu(
 		choice("slide-master"),
 		unavailable(t("view.handout-master")),
 		unavailable(t("view.notes-master")),
-		unavailable(t("view.ruler")),
-		unavailable(t("view.gridlines")),
-		unavailable(t("view.guides")),
-		unavailable(t("view.grid-settings")),
+		...Object.values(placing),
 		...panes,
 		unavailable(t("view.colour")),
 		unavailable(t("view.greyscale")),
@@ -2930,6 +2999,7 @@ const SETTINGS_DIALOGS = [
 	ThemeFontsDialog,
 	ZoomDialog,
 	DemoteDialog,
+	GridDialog,
 ] as const;
 
 /** The dialogs that commands and questions open. */
@@ -3030,7 +3100,7 @@ function barMenus(
 	isDisabled: (command: string) => boolean,
 ): BarMenus {
 	const { files, print, slides, edits, arranging, shapes } = actions;
-	const { textBox, links, pictures, picture, notes, thumbnails, zoom, show } = actions;
+	const { textBox, links, pictures, picture, notes, thumbnails, placing, zoom, show } = actions;
 	return {
 		"slide-master": view() === "slide-master" ? slideMasterMenu(host, isDisabled) : null,
 		file: fileMenu(host, { files: files(), print: print() }, isDisabled),
@@ -3048,7 +3118,11 @@ function barMenus(
 		animations: animationsMenu(host, isDisabled),
 		"slide-show": showMenu(show(), slides().hide),
 		review: reviewMenu(host, isDisabled),
-		view: viewMenu(host, { panes: [notes(), thumbnails()], zoom: zoom() }, isDisabled),
+		view: viewMenu(
+			host,
+			{ placing: placing(), panes: [notes(), thumbnails()], zoom: zoom() },
+			isDisabled,
+		),
 		picture: selectedPictures().length === 0 ? null : pictureMenu(host, picture(), isDisabled),
 		table: selectedTables().length === 0 ? null : tableMenu(host, isDisabled),
 	};
@@ -3202,6 +3276,7 @@ function frameActions(
 		picture: createMemo(() => pictureActions(host, isDisabled)),
 		notes: createMemo(() => notesAction(host, state().shown.includes("notes"), isDisabled)),
 		thumbnails: createMemo(() => thumbnailsAction(host, isDisabled)),
+		placing: createMemo(() => placingActions(host, isDisabled)),
 		zoom: createMemo(() => zoomActions(host, isDisabled)),
 		show: createMemo(() => showActions(host, isDisabled)),
 	};
@@ -3240,7 +3315,7 @@ function frameShortcuts(
 	isDisabled: (command: string) => boolean,
 ): Shortcut[] {
 	const { files, print, slides, edits, text, cases, alignments, arranging } = actions;
-	const { fontDialog, links, notes, thumbnails, zoom, show } = actions;
+	const { fontDialog, links, notes, thumbnails, placing, zoom, show } = actions;
 	const keys = [
 		...actionsIn(files(), edits().finding, text().font, text().lists, alignments()),
 		// While text is edited this key is Subscript's, and Zoom In's otherwise.
@@ -3256,6 +3331,8 @@ function frameShortcuts(
 		selectAll,
 		notes(),
 		thumbnails(),
+		placing().gridlines,
+		placing().guides,
 		...paneKeys(host, isDisabled),
 	];
 	return isShowing() ? keys.map(withoutUse) : keys;
@@ -3315,7 +3392,8 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						object={objectContextMenu(host, actions, isDisabled)}
 						cell={cellContextMenu(host, isDisabled)}
 						point={pointMenu(host)}
-						slide={[backgroundAction(isDisabled)]}
+						guide={(index) => guideMenu(host, index)}
+						slide={slideContextMenu(host, actions.placing(), isDisabled)}
 						clipboard={edits().clipboard}
 						paints={paints()}
 						background={backgroundMenus(host)}
