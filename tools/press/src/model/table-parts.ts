@@ -139,27 +139,47 @@ function resized(width: XmlElement, twips: number, share: number): XmlElement {
 	return isSet ? element(width.name, { "w:w": twips, "w:type": "dxa" }) : width;
 }
 
+/** How the settings of a table and of its cells write their widths. */
+export interface WidthWriter {
+	/** The w:tblPr of a table `twips` wide. */
+	table(own: XmlElement, twips: number): XmlElement;
+	/** The w:tcPr of a cell `twips` wide, which are `share` of its table's width. */
+	cell(own: XmlElement, twips: number, share: number): XmlElement;
+}
+
+/** What keeps the way in which each width is written, and those that are left to the contents. */
+const KEPT_WIDTHS: WidthWriter = {
+	table: (own, twips) =>
+		changeChildren(own, "w:tblW", (width) =>
+			width.attributes["w:type"] === "pct" ? width : resized(width, twips, 1),
+		),
+	cell: (own, twips, share) =>
+		changeChildren(own, "w:tcW", (width) => resized(width, twips, share)),
+};
+
 /** A table whose grid has columns of these widths in twips, its cells as wide as the columns they span. */
-export function withColumnWidths(whole: XmlElement, widths: readonly number[]): XmlElement {
+export function withColumnWidths(
+	whole: XmlElement,
+	widths: readonly number[],
+	writer = KEPT_WIDTHS,
+): XmlElement {
 	const total = sumOf(widths);
 	const table = readTable(whole);
 	const grid = gridOf(table);
 	const sized = ({ cell, left, right }: GridCell) => {
 		const twips = sumOf(widths.slice(left, right + 1));
-		return changeChildren(cell.element, "w:tcPr", (own) =>
-			changeChildren(own, "w:tcW", (width) => resized(width, twips, twips / total)),
+		return changeProperties(
+			cell.element,
+			(own) => writer.cell(own, twips, twips / total),
+			"w:tcPr",
 		);
 	};
 	const changed = changeRows(table, (row, index) =>
 		rowWith(row, new Map(grid[index]?.map((each) => [each.cell.element, [sized(each)]]))),
 	);
 	const columns = widths.map((width) => element("w:gridCol", { "w:w": width }));
-	const own = childrenNamed(changed, "w:tblPr").map((each) =>
-		changeChildren(each, "w:tblW", (width) => {
-			const isShare = width.attributes["w:type"] === "pct";
-			return isShare ? width : resized(width, total, 1);
-		}),
-	);
+	const sizedTable = changeProperties(changed, (own) => writer.table(own, total), "w:tblPr");
+	const own = childrenNamed(sizedTable, "w:tblPr");
 	const rest = childElements(changed).filter(
 		({ name }) => !["w:tblPr", "w:tblGrid"].includes(name),
 	);

@@ -10,6 +10,7 @@ import type {
 	PressObject,
 	PressParagraph,
 	PressRange,
+	PressRow,
 	PressRun,
 	PressTable,
 } from "@openware/tool-sdk/headless";
@@ -69,7 +70,11 @@ interface ParagraphState
 
 interface TableState
 	extends Pick<PressTable, "kind" | "style" | "page" | "left" | "top" | "width" | "options"> {
-	readonly rows: readonly { readonly cells: readonly CellState[] }[];
+	readonly rows: readonly RowState[];
+}
+
+interface RowState extends Pick<PressRow, "height"> {
+	readonly cells: readonly CellState[];
 }
 
 interface CellState extends Pick<PressCell, "width"> {
@@ -157,11 +162,12 @@ function tableState(layout: Layout, table: TableBlock): TableState {
 	const { styles } = layout.document.looks;
 	const [first] = table.rows.flatMap((row) => row.cells);
 	const name = styles.nameOf(first?.story.tableStyle);
-	const { left = 0, top = 0, frame } = layout.tables.get(table) ?? {};
+	const { left = 0, top = 0, frame, heights } = layout.tables.get(table) ?? {};
 	return {
 		kind: "table",
 		style: name === undefined || name === "Normal Table" ? "Table Normal" : name,
 		rows: table.rows.map((row, index) => ({
+			height: heights?.get(index)?.height ?? 0,
 			cells: row.cells.map((cell, at) => ({
 				blocks: cell.continues ? [] : blockStates(layout, cell.story),
 				width: frame?.rows[index]?.cells[at]?.width ?? 0,

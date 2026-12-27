@@ -70,6 +70,8 @@ export interface RowBox extends BoxPlace {
 	readonly row: number;
 	readonly frame: TableFrame;
 	readonly cells: readonly CellBox[];
+	/** The height that what its cells hold takes, whatever height it has. */
+	readonly needed: number;
 }
 
 /** A cell with what stands in it. Lengths are points from the table's left edge and the row's top. */
@@ -420,9 +422,10 @@ export class Flow {
 				({ frame: each, boxes }) => stackHeight(boxes) + each.margins.top + each.margins.bottom,
 			);
 			const least = frame.rows[index]?.height ?? { value: 0, exact: false };
-			const height = least.exact ? least.value : Math.max(least.value, ...filled);
+			const needed = Math.max(0, ...filled);
+			const height = least.exact ? least.value : Math.max(least.value, needed);
 			const place = { before: 0, skip: 0, height, after: 0, keepsNext: false };
-			return { kind: "row", table, row: index, frame, cells, ...place };
+			return { kind: "row", table, row: index, frame, cells, needed, ...place };
 		});
 	}
 

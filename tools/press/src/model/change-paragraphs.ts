@@ -17,11 +17,11 @@ export type ParagraphChange = (paragraph: XmlElement) => XmlElement;
 /** What a command puts in the place of a paragraph: another one, several or none. */
 type ParagraphReplacement = (paragraph: XmlElement) => XmlElement | readonly XmlElement[];
 
-/** A paragraph with its own properties, a w:pPr, changed, or a cell with its w:tcPr. */
+/** A paragraph with its own properties, a w:pPr, changed, or a cell with its w:tcPr or a table with its w:tblPr. */
 export function changeProperties(
 	holder: XmlElement,
 	change: (own: XmlElement) => XmlElement,
-	name: "w:pPr" | "w:tcPr" = "w:pPr",
+	name: "w:pPr" | "w:tcPr" | "w:tblPr" = "w:pPr",
 ): XmlElement {
 	const own = change(findChild(holder, name) ?? element(name));
 	const content = childElements(holder).filter((each) => each.name !== name);

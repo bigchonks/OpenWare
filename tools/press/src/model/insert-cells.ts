@@ -13,6 +13,7 @@ import {
 	withColumnWidths,
 	withSpan,
 } from "./table-parts.ts";
+import { scaledWidths } from "./table-widths.ts";
 import type { XmlElement } from "./xml.ts";
 
 /** Where rows or columns go: before the one with a place from 0, or after the last. */
@@ -45,18 +46,11 @@ export function insertRows(table: TableBlock, { at, count, like }: Insertion): X
 	});
 }
 
-/** Widths made smaller in proportion, so that they add up to `total`. */
-function shrunk(widths: readonly number[], total: number): number[] {
-	const scale = total / sumOf(widths);
-	const edge = (count: number) => Math.round(sumOf(widths.slice(0, count)) * scale);
-	return widths.map((_, at) => Math.max(1, edge(at + 1) - edge(at)));
-}
-
 /** The widths of the columns once some are inserted, in which a table that would pass the right margin stays as wide as it was. */
 function widthsWith({ widths, most }: ColumnWidths, { at, count, like }: Insertion): number[] {
 	const added = Array.from({ length: count }, () => widths[like] ?? 0);
 	const longer = widths.toSpliced(at, 0, ...added);
-	return sumOf(longer) > most ? shrunk(longer, sumOf(widths)) : longer;
+	return sumOf(longer) > most ? scaledWidths(longer, sumOf(widths)) : longer;
 }
 
 /** The empty cells that a row gets beside one of its own, with that one. */

@@ -2,10 +2,10 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, createUniqueId, For, Show } from "solid-js";
 import { problem } from "../../../model/document.ts";
 import { MOST_COLUMNS, MOST_ROWS } from "../../../model/table-limits.ts";
+import { AUTOFITS } from "../../../model/table-widths.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { t } from "../../../text.ts";
 import {
-	AUTOFITS,
 	acceptTable,
 	closeInsertTable,
 	insertingTable,

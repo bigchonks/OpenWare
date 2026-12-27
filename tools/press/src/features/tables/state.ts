@@ -11,12 +11,21 @@ import {
 	typingFormat,
 } from "../../model/document.ts";
 import { replaceRange } from "../../model/edit-text.ts";
-import { type AutoFit, insertTable } from "../../model/insert-table.ts";
+import { insertTable } from "../../model/insert-table.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { objectAround } from "../../model/places.ts";
 import { isEmpty, rangeOf } from "../../model/selection.ts";
 import { cursorCell, goToNextCell, goToPreviousCell } from "../../model/table-cells.ts";
-import { countArgument, MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "../../model/table-limits.ts";
+import {
+	countArgument,
+	LEAST_WIDTH,
+	MOST_CELLS,
+	MOST_COLUMNS,
+	MOST_ROWS,
+	MOST_WIDTH,
+	SHOWN_WIDTHS,
+} from "../../model/table-limits.ts";
+import { AUTOFITS, type AutoFit } from "../../model/table-widths.ts";
 import { currentColumn } from "../../model/text-column.ts";
 import { applyTyping } from "../../model/typing.ts";
 import { t } from "../../text.ts";
@@ -25,13 +34,6 @@ const INSERT = "table.insert";
 const NEXT = "table.next-cell";
 const PREVIOUS = "table.previous-cell";
 const TAB = "table.type-tab";
-
-export const AUTOFITS: readonly AutoFit[] = ["fixed", "contents", "window"];
-
-/** The least and the most points that a column is wide, and those lengths in centimetres as Press gives them. */
-export const LEAST_WIDTH = 0.7;
-export const MOST_WIDTH = 1584;
-export const SHOWN_WIDTHS = { least: 0.02, most: 55.87 };
 
 /** The sizes in the grid of the Table menu. */
 const GRID_COLUMNS = 10;

@@ -6,11 +6,9 @@ import { paragraphIn, storyAt } from "./places.ts";
 import { cursorAt } from "./selection.ts";
 import { replaceBlocks } from "./stories.ts";
 import { withTableGrid } from "./table-grid-style.ts";
+import { type AutoFit, widthElement } from "./table-widths.ts";
 import { twipsOf } from "./units.ts";
 import { element, type XmlElement } from "./xml.ts";
-
-/** How the columns of a table get their widths: as set, from what they hold, or from the width between the margins. */
-export type AutoFit = "fixed" | "contents" | "window";
 
 /** A table to insert. */
 export interface NewTable {
@@ -22,9 +20,6 @@ export interface NewTable {
 	/** The width between the margins, or that of the cell it goes in. */
 	readonly room: number;
 }
-
-/** All of a width, in the fiftieths of a per cent that files count it in. */
-const WHOLE = 5000;
 
 /** The parts of the style a new table shows: its header row, first column and banded rows. */
 const LOOK = {
@@ -44,15 +39,6 @@ function columnWidths({ columns, columnWidth, room }: NewTable): number[] {
 	return Array.from({ length: columns }, (_, at) => Math.max(1, edge(at + 1) - edge(at)));
 }
 
-/** The width of the table, or of one of its cells `twips` wide that `share` of them fill, as w:tblW or w:tcW. */
-function widthElement(name: string, autofit: AutoFit, { twips, share }: Record<string, number>) {
-	if (autofit === "window") {
-		return element(name, { "w:w": Math.round(WHOLE / (share ?? 1)), "w:type": "pct" });
-	}
-	const isSet = autofit === "fixed" && twips !== undefined;
-	return element(name, { "w:w": isSet ? twips : 0, "w:type": isSet ? "dxa" : "auto" });
-}
-
 /** A table in the style with an id. `paragraphAt` makes the paragraph of the cell in a row and column, both from 0. */
 export function tableElement(
 	table: NewTable,
@@ -63,12 +49,12 @@ export function tableElement(
 	const widths = columnWidths(table);
 	const properties = element("w:tblPr", {}, [
 		element("w:tblStyle", { "w:val": style }),
-		widthElement("w:tblW", autofit, {}),
+		widthElement("w:tblW", autofit, { share: 1 }),
 		...(autofit === "fixed" ? [element("w:tblLayout", { "w:type": "fixed" })] : []),
 		element("w:tblLook", LOOK),
 	]);
 	const settings = widths.map((twips) =>
-		element("w:tcPr", {}, [widthElement("w:tcW", autofit, { twips, share: columns })]),
+		element("w:tcPr", {}, [widthElement("w:tcW", autofit, { twips, share: 1 / columns })]),
 	);
 	// An edit finds a paragraph by its element, so every cell has elements of its own.
 	const row = (_: unknown, at: number) =>

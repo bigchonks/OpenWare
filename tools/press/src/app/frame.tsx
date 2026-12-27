@@ -68,6 +68,7 @@ import { symbolActions, symbolTab } from "../features/symbols/index.ts";
 import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
+import { isSizingCells, tableSizeActions } from "../features/table-size/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
 import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
 import { textCaseActions } from "../features/text-case/index.ts";
@@ -215,11 +216,12 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const rows = tableRowActions(session, state);
 	const merging = tableMergeActions(session, state);
+	const sizing = tableSizeActions(session, state);
 	const { insert, menu } = tableActions(session, state);
 	return {
 		insert,
-		menu: [tableSelectMenu(session), ...rows.menu, ...merging.menu, ...menu],
-		context: isInTable() ? [...rows.context(), ...merging.context] : [],
+		menu: [tableSelectMenu(session), ...rows.menu, ...merging.menu, ...sizing.menu, ...menu],
+		context: isInTable() ? [...rows.context(), ...merging.context, ...sizing.context] : [],
 		/** Those of a table come before those that the same keys run elsewhere. */
 		keys: isInTable() ? merging.keys : {},
 	};
@@ -275,7 +277,12 @@ function isAsking(): boolean {
 	const writing = [savingAs(), printing(), exporting()];
 	const linkingTo = [linking() !== null, isBookmarking()];
 	const defining = [definingBullet(), definingNumber()];
-	const changingTables = [insertingTable(), changingCells() !== null, isSplitting()];
+	const changingTables = [
+		insertingTable(),
+		changingCells() !== null,
+		isSplitting(),
+		isSizingCells(),
+	];
 	const sizing = [zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
 	const listing = [listDialog() !== null, isSorting(), isSettingPane(), isEditingWords()];

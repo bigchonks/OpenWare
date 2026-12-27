@@ -38,6 +38,18 @@ const CELL_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:tblPr. */
+const TABLE_ORDER =
+	"tblStyle tblpPr tblOverlap bidiVisual tblStyleRowBandSize tblStyleColBandSize tblW jc tblCellSpacing tblInd tblBorders shd tblLayout tblCellMar tblLook tblCaption tblDescription tblPrChange".split(
+		" ",
+	);
+
+/** An order for the children of w:trPr, of which the schema has only the last three after the others. */
+const ROW_ORDER =
+	"cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader tblCellSpacing jc hidden ins del trPrChange".split(
+		" ",
+	);
+
 /** The order the schema gives the children of w:lvl, mc:AlternateContent being a w:numFmt that older programs do not know. */
 const LEVEL_ORDER =
 	"start numFmt mc:AlternateContent lvlRestart pStyle isLgl suff lvlText lvlPicBulletId legacy lvlJc pPr rPr".split(
@@ -60,6 +72,8 @@ const ORDERS: Readonly<Record<string, readonly string[]>> = {
 	"w:rPr": TEXT_ORDER,
 	"w:sectPr": SECTION_ORDER,
 	"w:tcPr": CELL_ORDER,
+	"w:tblPr": TABLE_ORDER,
+	"w:trPr": ROW_ORDER,
 	"w:lvl": LEVEL_ORDER,
 	"w:settings": SETTINGS_ORDER,
 };

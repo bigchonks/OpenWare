@@ -1,7 +1,8 @@
 import { createEffect, createSignal, on } from "solid-js";
+import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS } from "../../../model/table-limits.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { t } from "../../../text.ts";
-import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS, type TableSettings } from "../state.ts";
+import type { TableSettings } from "../state.ts";
 
 type Width = TableSettings["columnWidth"];
 

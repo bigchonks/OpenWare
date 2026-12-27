@@ -58,11 +58,16 @@ export interface PlacedCell {
 	readonly turn: Turn | undefined;
 }
 
+/** How high a row of a table is, and how high what its cells hold asks it to be. */
+export type RowHeight = Pick<Extract<Box, { kind: "row" }>, "height" | "needed">;
+
 /** Where a table starts, on the first page that shows it. */
 interface PlacedTable {
 	readonly left: number;
 	readonly top: number;
 	readonly frame: TableFrame;
+	/** Its rows by their places in it, from 0. */
+	readonly heights: ReadonlyMap<number, RowHeight>;
 }
 
 /** An object where it stands on its page. */
@@ -230,6 +235,7 @@ class LayoutBuilder {
 	private readonly drafts: DraftPage[] = [];
 	private readonly byParagraph = new Map<ParagraphBlock, PlacedLine[]>();
 	private readonly byTable = new Map<TableBlock, PlacedTable>();
+	private readonly rowHeights = new Map<TableBlock, Map<number, RowHeight>>();
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
 	private readonly fitted: FittedObject[] = [];
@@ -383,10 +389,21 @@ class LayoutBuilder {
 		}
 	}
 
+	/** Keeps where the table of a row starts and how high the row is, as they are where they show first. */
+	private keepRow(box: Extract<Box, { kind: "row" }>, corner: Corner): void {
+		const { table, frame, row, height, needed } = box;
+		const heights = this.rowHeights.get(table) ?? new Map<number, RowHeight>();
+		if (!this.byTable.has(table)) {
+			this.byTable.set(table, { ...corner, frame, heights });
+			this.rowHeights.set(table, heights);
+		}
+		if (!heights.has(row)) heights.set(row, { height, needed });
+	}
+
 	private placeRow(box: Extract<Box, { kind: "row" }>, target: Target, corner: Corner): void {
 		const { table, height } = box;
 		const { top } = corner;
-		if (!this.byTable.has(table)) this.byTable.set(table, { ...corner, frame: box.frame });
+		this.keepRow(box, corner);
 		for (const [at, { frame, boxes }] of box.cells.entries()) {
 			const left = corner.left + frame.left;
 			const place = { table, row: box.row + 1, column: at + 1 };

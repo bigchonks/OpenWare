@@ -6,6 +6,8 @@ import type { Looks } from "./looks.ts";
 import { layered, type Properties, propertiesOf } from "./properties.ts";
 import { readShading, type Shading } from "./shading.ts";
 import type { TableBlock, TableCell, TableRow } from "./stories.ts";
+import { LEAST_WIDTH, MOST_WIDTH } from "./table-limits.ts";
+import type { AutoFit } from "./table-widths.ts";
 import type { Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
 import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
@@ -32,6 +34,7 @@ interface RowFrame {
 
 /** The columns, margins and borders of a table. Lengths are points. */
 export interface TableFrame {
+	readonly autofit: AutoFit;
 	/** From the left edge of the column it is in. */
 	readonly left: number;
 	readonly width: number;
@@ -44,8 +47,6 @@ export interface TableFrame {
 
 /** The names files give the left and right sides since they may also call them start and end. */
 const OTHER_NAMES: Sides<string> = { top: "top", bottom: "bottom", left: "start", right: "end" };
-
-const LEAST_COLUMN = 2;
 
 /** The room for text in a column that fits its contents and holds none. */
 const LEAST_TEXT = 6;
@@ -107,6 +108,12 @@ class FrameReader {
 		return this.cells.every(({ element }) => isAutomatic(findChild(element, "w:tcPr/w:tcW")));
 	}
 
+	/** What its columns get their widths from. */
+	private get autofit(): AutoFit {
+		if (this.fitsContents) return "contents";
+		return shareOf(this.properties.get("w:tblW")) === undefined ? "fixed" : "window";
+	}
+
 	/** The width that a cell asks of each column it spans. */
 	private wantedBy(cell: TableCell, textWidth: TableRoom["textWidth"]): number[] {
 		const { left, right } = this.margins(cell.element);
@@ -134,11 +141,11 @@ class FrameReader {
 			...this.table.rows.map(({ cells }) => cells.reduce((total, { span }) => total + span, 0)),
 		);
 		const known = columns.length >= count && columns.every((each) => each > 0);
-		if (!known) return Array.from({ length: count }, () => Math.max(LEAST_COLUMN, width / count));
+		if (!known) return Array.from({ length: count }, () => Math.max(LEAST_WIDTH, width / count));
 		const share = shareOf(this.properties.get("w:tblW"));
 		const written = columns.reduce((total, each) => total + each, 0);
 		const scale = share === undefined ? 1 : (width * share) / written;
-		return columns.map((each) => Math.min(1584, Math.max(LEAST_COLUMN, each * scale)));
+		return columns.map((each) => Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, each * scale)));
 	}
 
 	private get width(): number {
@@ -187,7 +194,7 @@ class FrameReader {
 		const shading = findChild(element, "w:tcPr/w:shd") ?? this.properties.get("w:shd");
 		return {
 			left,
-			width: Math.max(LEAST_COLUMN, width),
+			width: Math.max(LEAST_WIDTH, width),
 			margins: this.margins(element),
 			borders: this.borders(element, edges),
 			diagonals: this.diagonals(element),
@@ -234,6 +241,7 @@ class FrameReader {
 		const spare = room - this.width;
 		const share = { center: 0.5, right: 1, end: 1 }[align ?? ""];
 		return {
+			autofit: this.autofit,
 			left: share === undefined ? indent : spare * share,
 			width: this.width,
 			columns: this.columns,

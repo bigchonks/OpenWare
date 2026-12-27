@@ -72,7 +72,7 @@ export function tableTarget(): TableTarget | undefined {
 }
 
 /** The document with another table in place of one, and that table as it then is. */
-function withTable({ document, table }: TableTarget, changed: XmlElement) {
+export function withTable({ document, table }: TableTarget, changed: XmlElement) {
 	const { story, element: before, number } = table;
 	const root = replaceBlocks(story, new Map([[before, [withMergesMended(changed)]]]));
 	const pack = withPart(document.pack, story.part, root);

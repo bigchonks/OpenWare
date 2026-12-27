@@ -4,6 +4,11 @@ import { t } from "../text.ts";
 export const MOST_COLUMNS = 63;
 export const MOST_ROWS = 32_767;
 
+/** The least and the most points that a column is wide, and those lengths in centimetres as Press gives them. */
+export const LEAST_WIDTH = 0.7;
+export const MOST_WIDTH = 1584;
+export const SHOWN_WIDTHS = { least: 0.02, most: 55.87 };
+
 /** The most cells a command makes a table of, so that the largest numbers of columns and rows together cannot fill the memory. */
 export const MOST_CELLS = 200_000;
 

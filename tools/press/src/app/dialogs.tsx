@@ -23,6 +23,7 @@ import { SortDialog } from "../features/sort/index.ts";
 import { PaneOptionsDialog } from "../features/styles-pane/index.ts";
 import { SplitCellsDialog } from "../features/table-merge/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
+import { CellSizeDialog } from "../features/table-size/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { TabsDialog } from "../features/tabs/index.ts";
 import { WatermarkDialog } from "../features/watermark/index.ts";
@@ -44,6 +45,7 @@ const SESSION_DIALOGS = [
 	InsertTableDialog,
 	CellsDialog,
 	SplitCellsDialog,
+	CellSizeDialog,
 	LinkDialog,
 	BookmarkDialog,
 	LayoutDialog,
