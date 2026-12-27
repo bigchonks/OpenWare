@@ -229,7 +229,15 @@ export function withRelationshipsOf(
 	return withPart(pack, relationshipsPath(path), root);
 }
 
-/** The package without a relationship of the part at `source`, and without the part it leads to where that has no other. */
+/** The paths of the parts that have relationships, "" for the package itself. */
+function relatedSources({ parts }: OfficePackage): string[] {
+	return [...parts.keys()].flatMap((path) => {
+		const [, folder, name] = /^(.*\/)?_rels\/([^/]*)\.rels$/.exec(path) ?? [];
+		return name === undefined ? [] : [`${folder ?? ""}${name}`];
+	});
+}
+
+/** The package without a relationship of the part at `source`, and without the part it leads to where no other does. */
 export function withoutRelated(pack: OfficePackage, source: string, id: string): OfficePackage {
 	const path = relationshipsPath(source);
 	const root = findPart(pack, path);
@@ -237,7 +245,8 @@ export function withoutRelated(pack: OfficePackage, source: string, id: string):
 	if (root === undefined || target === undefined) return pack;
 	const others = childElements(root).filter((each) => each.attributes.Id !== id);
 	const rest = withPart(pack, path, withChildren(root, others));
-	if (relationshipsOf(rest, source).some((each) => each.target === target)) return rest;
+	const left = relatedSources(rest).flatMap((each) => relationshipsOf(rest, each));
+	if (left.some((each) => each.target === target)) return rest;
 	const parts = new Map(rest.parts);
 	parts.delete(target);
 	parts.delete(relationshipsPath(target));

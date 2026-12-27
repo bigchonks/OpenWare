@@ -22,6 +22,7 @@ import { type BorderFit, readBorderFit, readPageBorders } from "./page-borders.t
 import type { PageNumbers } from "./page-fields.ts";
 import { paginate, type TextPage } from "./paginate.ts";
 import { type PlacedPageBorder, placePageBorder } from "./placed-page-border.ts";
+import { type PlacedWatermark, placeWatermark } from "./placed-watermark.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
@@ -139,6 +140,8 @@ export interface LaidPage extends PlacedText {
 	readonly objects: readonly PlacedObject[];
 	/** The border round it, or null for one without. */
 	readonly border: PlacedPageBorder | null;
+	/** The watermark behind it, or null for one without. */
+	readonly watermark: PlacedWatermark | null;
 }
 
 export interface Layout {
@@ -294,7 +297,7 @@ class LayoutBuilder {
 		const border = this.borderOf(draft);
 		const body = border?.alignsEdges ? alignEdges({ ...drawn, width }, border.area) : drawn.body;
 		const page = { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
-		return { ...page, body, border };
+		return { ...page, body, border, watermark: this.watermarkOf(draft) };
 	}
 
 	/** The border round a page, which a view has no pages for. */
@@ -307,6 +310,14 @@ class LayoutBuilder {
 		const { header, footer } = { header: stretchOf(draft.header), footer: stretchOf(draft.footer) };
 		const page = { width, height, margins, text: { top, bottom }, header, footer };
 		return placePageBorder(borders, page, this.borderFit);
+	}
+
+	/** The watermark of the header that a page shows, which a view has no pages for. */
+	private watermarkOf({ section, margins, header }: DraftPage): PlacedWatermark | null {
+		const story = section.shown.header[header.place.kind];
+		if (this.frame !== undefined || story === undefined || isBlank(story)) return null;
+		const { width, height } = section;
+		return placeWatermark(this.document.pack, story.part, { width, height, margins });
 	}
 
 	private placeRegion(region: TextPage["regions"][number], draft: DraftPage): void {

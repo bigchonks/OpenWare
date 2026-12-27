@@ -112,6 +112,13 @@ export function SheetMarks(props: { marks: readonly Mark[] }) {
 							</g>
 						)}
 					</Match>
+					<Match when={ofKind(mark, "faded")}>
+						{(faded) => (
+							<g opacity={faded().opacity}>
+								<SheetMarks marks={faded().marks} />
+							</g>
+						)}
+					</Match>
 					<Match when={ofKind(mark, "window")}>{(part) => <WindowMark mark={part()} />}</Match>
 					<Match when={ofKind(mark, "picture")}>
 						{(picture) => (

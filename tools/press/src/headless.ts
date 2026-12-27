@@ -78,6 +78,7 @@ import { isTextFile, openTextFile } from "./features/text-files/state.ts";
 import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
+import { commands as watermarking } from "./features/watermark/state.ts";
 import {
 	startWordCount,
 	commands as wordCounting,
@@ -176,6 +177,7 @@ const COMMANDS = new Map<string, Command>(
 		...pageSetup,
 		...settingColumns,
 		...borderingPages,
+		...watermarking,
 		...tables,
 		...picturing,
 		...shaping,

@@ -1,4 +1,5 @@
 import { diagonalStrokes } from "./border-strokes.ts";
+import { drawWatermark } from "./draw-watermark.ts";
 import type { LaidPage, PlacedCell, PlacedLine, PlacedObject, TurnedText } from "./layout.ts";
 import { pageBorderStrokes } from "./page-border-strokes.ts";
 import { drawBorders, drawStrokes } from "./pdf-borders.ts";
@@ -54,7 +55,12 @@ function drawPageBorder(pen: Pen, { border }: LaidPage, isInFront: boolean): voi
 	pen.mark(undefined, () => drawStrokes(pen.canvas, pageBorderStrokes(border)));
 }
 
-/** Draws a page of the document, its corner that of the canvas: the objects behind the text, the text, then the other objects. */
+/** Draws the watermark of a page, which is no part of its text. */
+function drawPageWatermark(pen: Pen, { watermark }: LaidPage): void {
+	if (watermark !== null) pen.mark(undefined, () => drawWatermark(pen, watermark));
+}
+
+/** Draws a page of the document, its corner that of the canvas: its watermark, the objects behind the text, the text, then the other objects. */
 export function drawPage(pen: Pen, page: LaidPage): void {
 	const { canvas } = pen;
 	const { width, height, paper } = page;
@@ -69,6 +75,7 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 	canvas.clipped(area, () => {
 		pen.mark(undefined, () => canvas.fillArea(area, { hex: paper.background }));
 		drawPageBorder(pen, page, false);
+		drawPageWatermark(pen, page);
 		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping === "behind"));
 		drawTexts(pen, page.body);
 		drawRules(pen, page);

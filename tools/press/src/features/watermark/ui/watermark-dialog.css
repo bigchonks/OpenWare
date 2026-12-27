@@ -1,0 +1,47 @@
+.watermark-dialog__kind {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.watermark-dialog__kind label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* The settings of a kind stand in from its radio button. */
+.watermark-dialog__kind > fieldset {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: end;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	padding-inline-start: var(--openware-space-6);
+	border: 0;
+}
+
+.watermark-dialog__kind > fieldset:empty {
+	display: none;
+}
+
+.watermark-dialog__kind > fieldset:disabled :is(label, p, .field) {
+	color: var(--openware-text-subtle);
+}
+
+/* A box to tick stands beside a field, in the middle of its input. */
+.watermark-dialog__kind > fieldset > label:not(.field) {
+	min-block-size: var(--openware-control-height);
+}
+
+.watermark-dialog__picture {
+	display: flex;
+	grid-column: 1 / -1;
+	align-items: center;
+	gap: var(--openware-space-3);
+}
+
+.watermark-dialog__picture > button {
+	flex: none;
+}

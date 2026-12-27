@@ -6,7 +6,7 @@ import type { Tag } from "./pdf-tags.ts";
 import type { PlainText } from "./pdf-text.ts";
 
 /** What lines, shapes and areas are drawn on, in points from its top-left corner. */
-export type Surface = Pick<Canvas, "within" | "clipped" | "fillArea" | "line" | "path">;
+export type Surface = Pick<Canvas, "within" | "clipped" | "faded" | "fillArea" | "line" | "path">;
 
 /** What the pages of a document are drawn with: on a sheet of a PDF, or on a sketch of one that the interface shows. */
 export interface Pen {

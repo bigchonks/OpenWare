@@ -22,6 +22,8 @@ interface TextMark {
 /** Something drawn on a sketch, in points. */
 export type Mark =
 	| { readonly kind: "group"; readonly matrix: Matrix; readonly marks: readonly Mark[] }
+	/** Some marks that let what is behind them through. */
+	| { readonly kind: "faded"; readonly opacity: number; readonly marks: readonly Mark[] }
 	/** What shows of some marks inside an area. */
 	| { readonly kind: "window"; readonly area: Area; readonly marks: readonly Mark[] }
 	| {
@@ -44,6 +46,10 @@ export class Sketch implements Surface {
 
 	clipped(area: Area, draw: () => void): void {
 		this.marks.push({ kind: "window", area, marks: this.drawnBy(draw) });
+	}
+
+	faded(opacity: number, draw: () => void): void {
+		this.marks.push({ kind: "faded", opacity, marks: this.drawnBy(draw) });
 	}
 
 	fillArea({ left, top, width, height }: Area, fill: Paint): void {

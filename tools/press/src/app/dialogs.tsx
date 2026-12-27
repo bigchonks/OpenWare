@@ -26,6 +26,7 @@ import { PaneOptionsDialog } from "../features/styles-pane/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { TabsDialog } from "../features/tabs/index.ts";
+import { WatermarkDialog } from "../features/watermark/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 import { ZoomDialog } from "../features/zoom/index.ts";
@@ -71,6 +72,7 @@ export function Dialogs(props: { host: Host }) {
 			<ExportDialog host={props.host} />
 			<SendDialog />
 			<DefineBulletDialog openware={props.host.openware} session={props.host.session} />
+			<WatermarkDialog openware={props.host.openware} session={props.host.session} />
 			<For each={SESSION_DIALOGS}>{(Dialog) => <Dialog session={props.host.session} />}</For>
 			<ColoursDialog />
 		</>

@@ -42,7 +42,10 @@ export function withOwnHeader(
 }
 
 /** The document with an empty header or footer of a kind in its first section, which those after it are linked to. */
-function addHeader(document: OpenDocument, { side, kind }: HeaderPlace): OpenDocument {
+export function withBlankHeader(
+	document: OpenDocument,
+	{ side, kind }: Pick<HeaderPlace, "side" | "kind">,
+): OpenDocument {
 	const { pack, id } = ensureBuiltInStyle(document, headerStyle(side));
 	const root = emptyPart(document, side, id);
 	const added = withOwnHeader({ ...document, pack }, { side, kind, section: 1 }, root);
@@ -60,7 +63,7 @@ export function withHeaderAt(document: OpenDocument, where: Where): OpenDocument
 	const added = known.get(document) ?? new Map<string, OpenDocument>();
 	known.set(document, added);
 	const key = `${side} ${kind}`;
-	const read = added.get(key) ?? addHeader(document, place);
+	const read = added.get(key) ?? withBlankHeader(document, place);
 	added.set(key, read);
 	return read;
 }

@@ -16,9 +16,10 @@ function imagesIn(drawing: Drawing): string[][] {
 }
 
 /** The paths of each picture that a page shows, the best first. */
-function imagesOn({ lines, objects }: LaidPage): string[][] {
+function imagesOn({ lines, objects, watermark }: LaidPage): string[][] {
 	const all = [...lines, ...objects.flatMap((object) => object.lines)];
 	return [
+		[watermark?.image ?? []].flat(),
 		...objects.flatMap(({ drawing }) => imagesIn(drawing)),
 		...all.map(({ box }) => [box.label?.image ?? []].flat()),
 	];

@@ -21,6 +21,7 @@ import type { LineLayer } from "./line-view.tsx";
 import { NoteView } from "./note-view.tsx";
 import { ObjectView } from "./object-view.tsx";
 import { PageText } from "./page-text.tsx";
+import { PageWatermark } from "./page-watermark.tsx";
 import "./page-view.css";
 
 /** How far outside the window a page is drawn already, so that scrolling meets no empty ones. */
@@ -109,6 +110,7 @@ function PageContent(props: PageProps) {
 	return (
 		<>
 			<PageBorderLines page={props.page} isInFront={false} />
+			<PageWatermark page={props.page} />
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
 			<div classList={bodyLook(props.edited !== undefined)}>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />

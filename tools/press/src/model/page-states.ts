@@ -60,6 +60,13 @@ function borderState({ border }: LaidPage): PressPage["border"] {
 	return { sides, art: first?.art ?? null, width: first?.lineWidth ?? 0 };
 }
 
+/** The watermark of a page as the state tells it. */
+function watermarkState({ watermark }: LaidPage): PressPage["watermark"] {
+	if (watermark === null) return null;
+	const { look, width, height } = watermark;
+	return look.kind === "text" ? look : { kind: "picture", width, height, washout: look.washout };
+}
+
 type PageState = Pick<
 	PressPage,
 	| "section"
@@ -71,6 +78,7 @@ type PageState = Pick<
 	| "footer"
 	| "headerObjects"
 	| "border"
+	| "watermark"
 >;
 
 /** The pages as the state tells them. */
@@ -85,6 +93,7 @@ export function pageStates(layout: Layout): PageState[] {
 			footer: textOf(layout, footer.lines, numbers),
 			headerObjects: headerObjects(layout, laid, numbers),
 			border: borderState(laid),
+			watermark: watermarkState(laid),
 		};
 	});
 }

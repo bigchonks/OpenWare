@@ -71,6 +71,7 @@ import { textCaseActions } from "../features/text-case/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
+import { isWatermarking, watermarkAction } from "../features/watermark/index.ts";
 import { WordCountButton, wordCountAction } from "../features/word-count/index.ts";
 import {
 	type Host,
@@ -233,11 +234,11 @@ function headerMenus(session: HeadlessSession, state: PressSessionState, picture
 	};
 }
 
-/** The items of Layout that set pages up, and that of Design for the border round them. */
+/** The items of Layout that set pages up, and those of Design for what is drawn behind and round them. */
 function pageActions(session: HeadlessSession, state: PressSessionState) {
 	return {
 		setup: [...pageSetupActions(session, state), columnsAction(session, state)],
-		borders: pageBordersAction(state),
+		design: [watermarkAction(session, state), pageBordersAction(state)],
 	};
 }
 
@@ -257,7 +258,7 @@ function isAsking(): boolean {
 	const sizing = [insertingTable(), changingCells() !== null, zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
 	const listing = [listDialog() !== null, isSorting(), isSettingPane()];
-	const drawing = [bordersTab() !== null, isDropping()];
+	const drawing = [bordersTab() !== null, isDropping(), isWatermarking()];
 	const settingPages = [isSettingColumns(), isSettingHeaders(), isNumberingPages()];
 	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
 	const open = [
@@ -448,7 +449,7 @@ function MenuBar(props: { actions: FrameActions }) {
 					altText().menu,
 				]}
 			/>
-			<MenuButton label={t("menu.design")} actions={[pageSetup().borders]} />
+			<MenuButton label={t("menu.design")} actions={pageSetup().design} />
 			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup().setup]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton

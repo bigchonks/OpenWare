@@ -179,6 +179,14 @@ export class Canvas {
 		this.push(popGraphicsState());
 	}
 
+	/** Draws something that lets what is behind it through, `opacity` being the part of it that shows. */
+	faded(opacity: number, draw: () => void): void {
+		this.push(pushGraphicsState());
+		this.useOpacity(opacity, opacity);
+		draw();
+		this.push(popGraphicsState());
+	}
+
 	/** Tells where the points of what is drawn now are on the page as PDF counts, from its bottom-left corner. */
 	placing(): (x: number, y: number) => readonly [number, number] {
 		const [a, b, c, d, e, f] = this.matrix;

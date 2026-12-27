@@ -104,6 +104,11 @@
 	border: 0;
 }
 
+/* A gallery of pictures with several to a group shows them side by side. */
+.menu-list__group:has(> .menu-list__drawn) {
+	grid-template-columns: repeat(4, 8rem);
+}
+
 .menu__list .menu-list__colours .menu-list__colour {
 	min-block-size: 0;
 	block-size: var(--openware-space-5);
