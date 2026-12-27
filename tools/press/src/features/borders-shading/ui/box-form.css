@@ -1,0 +1,5 @@
+.box-form {
+	display: grid;
+	gap: var(--openware-space-4);
+	min-inline-size: 0;
+}

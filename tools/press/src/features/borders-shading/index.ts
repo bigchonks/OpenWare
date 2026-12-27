@@ -1,3 +1,4 @@
-export { boxActions, isFraming } from "./state.ts";
+export { boxActions } from "./state.ts";
 export { BorderIcon } from "./ui/border-icon.tsx";
-export { BordersDialog } from "./ui/borders-dialog.tsx";
+export { BoxForm } from "./ui/box-form.tsx";
+export { FromTextDialog } from "./ui/from-text-dialog.tsx";

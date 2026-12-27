@@ -1,4 +1,4 @@
-.box-preview {
+.border-preview {
 	display: block;
 	box-sizing: border-box;
 	inline-size: 100%;
@@ -9,12 +9,8 @@
 	background: var(--openware-surface-sunken);
 }
 
-.box-preview__lines {
-	fill: none;
-}
-
 /* On the paper, which has the document's colours in every theme. */
-.box-preview__text {
+.border-preview__text {
 	fill: currentColor;
 	opacity: 0.35;
 }

@@ -1,6 +1,5 @@
 import { For } from "solid-js";
 import { BookmarkDialog } from "../features/bookmarks/index.ts";
-import { BordersDialog } from "../features/borders-shading/index.ts";
 import { DefineBulletDialog } from "../features/bullets/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
 import { DropCapDialog } from "../features/drop-cap/index.ts";
@@ -24,6 +23,7 @@ import { TabsDialog } from "../features/tabs/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
 import { ZoomDialog } from "../features/zoom/index.ts";
+import { BordersDialog } from "./borders-dialog.tsx";
 import { LayoutDialog } from "./layout-dialog.tsx";
 
 /** The dialogs that need only the session, in the order they are placed. */

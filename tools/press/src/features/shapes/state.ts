@@ -1,4 +1,4 @@
-import type { HeadlessSession, PressIn } from "@openware/tool-sdk/headless";
+import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { flag, optionalText } from "../../model/arguments.ts";
 import {
 	chooseShape,
@@ -9,7 +9,6 @@ import {
 import type { Arguments, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
-import { type Drawing, holdsObject } from "../../model/drawing.ts";
 import type { DrawnFrame } from "../../model/drawn-shape.ts";
 import { editedHeader } from "../../model/edited-header.ts";
 import { insertShape } from "../../model/insert-shape.ts";
@@ -17,6 +16,7 @@ import type { LaidPage } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { notePlace } from "../../model/note-place.ts";
 import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
+import { isKindSelected } from "../../model/selected-kind.ts";
 import { cursorPlace } from "../../model/selection.ts";
 import {
 	GALLERY,
@@ -134,25 +134,9 @@ export const commands: Commands = {
 /** The kinds of object that the Shape menu is for. */
 const SHAPES: ReadonlySet<string> = new Set(["shape", "text-box", "connector"]);
 
-function drawingNamed(drawings: readonly Drawing[], name: string): Drawing | undefined {
-	const outer = drawings.find((drawing) => holdsObject(drawing, name));
-	return outer === undefined || outer.name === name ? outer : drawingNamed(outer.children, name);
-}
-
-/** The name of the object whose text a text is or is in a table of. */
-function objectAround(where: PressIn | null): string | undefined {
-	if (where === null) return undefined;
-	if ("object" in where) return where.object;
-	return "table" in where ? objectAround(where.in ?? null) : undefined;
-}
-
 /** Whether a shape is selected or its text is edited. */
 export function isShapeSelected(): boolean {
-	const selected = selection();
-	const cursor = objectAround(cursorPlace(selected)?.in ?? null);
-	const names = selected.kind === "objects" ? selected.names : [cursor ?? []].flat();
-	const drawings = currentDocument().drawings.map(({ drawing }) => drawing);
-	return names.some((name) => SHAPES.has(drawingNamed(drawings, name)?.kind ?? ""));
+	return isKindSelected(SHAPES);
 }
 
 /** An item for what Press cannot do yet. */

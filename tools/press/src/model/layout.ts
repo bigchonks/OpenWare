@@ -1,4 +1,5 @@
 import type { PressMargins } from "@openware/tool-sdk/headless";
+import { alignEdges } from "./align-edges.ts";
 import type { Drawing } from "./drawing.ts";
 import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
 import { floatingCorner } from "./float-position.ts";
@@ -16,8 +17,10 @@ import {
 	type OpenDocument,
 	type OpenSection,
 } from "./open-document.ts";
+import { type BorderFit, readBorderFit, readPageBorders } from "./page-borders.ts";
 import type { PageNumbers } from "./page-fields.ts";
 import { paginate, type TextPage } from "./paginate.ts";
+import { type PlacedPageBorder, placePageBorder } from "./placed-page-border.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
@@ -132,6 +135,8 @@ export interface LaidPage extends PlacedText {
 	readonly bottom: number;
 	/** Its objects from back to front, those in line first. */
 	readonly objects: readonly PlacedObject[];
+	/** The border round it, or null for one without. */
+	readonly border: PlacedPageBorder | null;
 }
 
 export interface Layout {
@@ -164,6 +169,8 @@ interface DraftText {
 interface DraftPage {
 	readonly section: OpenSection;
 	readonly number: number;
+	/** Whether it is the first of its section. */
+	readonly isFirst: boolean;
 	/** Its margins as they are drawn, the mirrored ones of an even page having traded sides. */
 	readonly margins: PressMargins;
 	readonly body: DraftText;
@@ -216,12 +223,14 @@ class LayoutBuilder {
 	private readonly byObject = new Map<AnchoredDrawing, PlacedObject>();
 	private readonly anchored = new Map<ParagraphBlock, AnchoredDrawing[]>();
 	private readonly fitted: FittedObject[] = [];
+	private readonly borderFit: BorderFit;
 
 	constructor(document: OpenDocument, showsMarks: boolean, frame: ViewFrame | undefined) {
 		this.document = document;
 		this.showsMarks = showsMarks;
 		this.frame = frame;
 		this.flow = new Flow(document, showsMarks);
+		this.borderFit = readBorderFit(document);
 		for (const each of document.drawings) {
 			const same = this.anchored.get(each.paragraph) ?? [];
 			this.anchored.set(each.paragraph, [...same, each]);
@@ -258,9 +267,10 @@ class LayoutBuilder {
 		numbers: PageNumbers,
 	): DraftPage {
 		const number = at + 1;
-		const kind = this.headerKind(section, number, numbers);
+		const isFirst = !this.drafts.some((each) => each.number === number);
+		const kind = this.headerKind(section, isFirst, numbers);
 		const draft: DraftPage = {
-			...{ section, number, top, bottom, objects: [], numbers },
+			...{ section, number, isFirst, top, bottom, objects: [], numbers },
 			margins: drawnMargins(section.margins, numbers.page, this.document.mirrorMargins),
 			...{ body: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },
@@ -270,14 +280,30 @@ class LayoutBuilder {
 		return draft;
 	}
 
-	private finishPage({ section, number, numbers: _, ...drawn }: DraftPage): LaidPage {
+	private finishPage(draft: DraftPage): LaidPage {
+		const { section, number, numbers: _, isFirst: __, ...drawn } = draft;
 		const { width } = section;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
 		const height = this.frame?.isEndless ? endOf(drawn, section.height) : section.height;
 		const texts = [drawn.body, ...drawn.notes, drawn.header, drawn.footer];
 		const lines = texts.flatMap((text) => text.lines);
 		const cells = texts.flatMap((text) => text.cells);
-		return { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
+		const border = this.borderOf(draft);
+		const body = border?.alignsEdges ? alignEdges({ ...drawn, width }, border.area) : drawn.body;
+		const page = { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
+		return { ...page, body, border };
+	}
+
+	/** The border round a page, which a view has no pages for. */
+	private borderOf(draft: DraftPage): PlacedPageBorder | null {
+		const { section, isFirst, margins, top, bottom } = draft;
+		const borders = readPageBorders(section.element, this.document.looks.theme);
+		if (this.frame !== undefined || borders === null) return null;
+		if (borders.pages !== "all" && (borders.pages === "first") !== isFirst) return null;
+		const { width, height } = section;
+		const { header, footer } = { header: stretchOf(draft.header), footer: stretchOf(draft.footer) };
+		const page = { width, height, margins, text: { top, bottom }, header, footer };
+		return placePageBorder(borders, page, this.borderFit);
 	}
 
 	private placeRegion(region: TextPage["regions"][number], draft: DraftPage): void {
@@ -460,10 +486,9 @@ class LayoutBuilder {
 	/** Which of its section's headers and footers the next page shows. Even pages are those that show an even number. */
 	private headerKind(
 		section: OpenSection,
-		number: number,
+		isFirst: boolean,
 		numbers: PageNumbers,
 	): HeaderPlace["kind"] {
-		const isFirst = !this.drafts.some((each) => each.number === number);
 		if (section.firstDiffers && isFirst) return "first";
 		return this.document.evenDiffers && numbers.number % 2 === 0 ? "even" : "primary";
 	}
@@ -474,6 +499,13 @@ function numbersAt(numbers: readonly PageNumbers[], page: number): PageNumbers {
 	const found = numbers[page];
 	if (found === undefined) throw new Error("The document has no such page");
 	return found;
+}
+
+/** From where to where the lines of a header or footer go, or undefined for one without any. */
+function stretchOf({ lines }: PlacedText): { top: number; bottom: number } | undefined {
+	const [first, last] = [lines[0], lines.at(-1)];
+	if (first === undefined || last === undefined) return undefined;
+	return { top: first.top, bottom: last.top + last.box.height };
 }
 
 /** A page as the sizes of objects that follow it are measured on it. */

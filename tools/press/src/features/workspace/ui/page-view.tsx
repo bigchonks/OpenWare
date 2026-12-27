@@ -12,7 +12,9 @@ import {
 import { drawnPart, type Stretch } from "../../../model/drawn-part.ts";
 import { headerPlace } from "../../../model/header-place.ts";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
+import { pageBorderStrokes } from "../../../model/page-border-strokes.ts";
 import { points } from "../../../shared/points.ts";
+import { BorderLines } from "./border-lines.tsx";
 import { type EditedHeader, EditedRegion } from "./edited-region.tsx";
 import type { LineLayer } from "./line-view.tsx";
 import { NoteView } from "./note-view.tsx";
@@ -54,6 +56,20 @@ function PageObjects(props: Pick<PageProps, "lineLayer" | "edited"> & { objects:
 	);
 }
 
+/** The border of a page, if it is over what is on that or behind it, as `isInFront` says. */
+function PageBorderLines(props: { page: LaidPage; isInFront: boolean }) {
+	const border = () => {
+		const own = props.page.border;
+		return own?.isInFront === props.isInFront ? own : null;
+	};
+	const area = () => ({ left: 0, top: 0, width: props.page.width, height: props.page.height });
+	return (
+		<Show when={border()}>
+			{(shown) => <BorderLines area={area()} strokes={pageBorderStrokes(shown())} />}
+		</Show>
+	);
+}
+
 /** The texts and objects of a page, those behind the text first. */
 function PageContent(props: PageProps) {
 	const isBehind = ({ drawing }: PlacedObject) => drawing.wrapping === "behind";
@@ -65,6 +81,7 @@ function PageContent(props: PageProps) {
 	};
 	return (
 		<>
+			<PageBorderLines page={props.page} isInFront={false} />
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
 			<div classList={{ "page-view__dimmed": props.edited !== undefined }}>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
@@ -91,6 +108,7 @@ function PageContent(props: PageProps) {
 				<PageText placed={props.page.footer} lineLayer={props.lineLayer} />
 			</EditedRegion>
 			<PageObjects objects={others()} lineLayer={props.lineLayer} edited={props.edited} />
+			<PageBorderLines page={props.page} isInFront={true} />
 		</>
 	);
 }

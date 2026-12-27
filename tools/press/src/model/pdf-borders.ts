@@ -3,8 +3,10 @@ import type { Area } from "./pdf-canvas.ts";
 import type { Surface } from "./pdf-pen.ts";
 
 export function drawStrokes(canvas: Surface, strokes: readonly BorderStroke[]): void {
-	for (const { path, width, dashes, colour } of strokes) {
-		canvas.path(path, undefined, { paint: { hex: colour }, width, dashes });
+	for (const { path, width, dashes, colour, isFilled } of strokes) {
+		const paint = { hex: colour };
+		if (isFilled) canvas.path(path, paint, undefined);
+		else canvas.path(path, undefined, { paint, width, dashes });
 	}
 }
 

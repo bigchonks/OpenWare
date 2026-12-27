@@ -1,0 +1,17 @@
+.border-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+	align-items: start;
+	gap: var(--openware-space-4);
+}
+
+.border-columns__fields {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+}
+
+.border-columns__sides {
+	display: grid;
+	gap: var(--openware-space-2);
+}

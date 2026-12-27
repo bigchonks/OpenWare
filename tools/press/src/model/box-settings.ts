@@ -16,6 +16,7 @@ import type { Arguments } from "./command.ts";
 import { BOX_SCOPES, type BoxScope } from "./format-box.ts";
 import { PATTERN_NAMES, type Pattern, readShading } from "./shading.ts";
 import { colourElement } from "./text-colour.ts";
+import { type FromText, MOST_FROM_TEXT, TEXT_SIDES, USUAL_FROM_TEXT } from "./text-spaces.ts";
 import type { Theme } from "./theme.ts";
 import { element } from "./xml.ts";
 
@@ -33,18 +34,6 @@ export const CUSTOM_SIDES = [
 ] as const satisfies readonly BoxSide[];
 
 export type CustomSide = (typeof CUSTOM_SIDES)[number];
-
-/** The sides of a box, each of which has a distance from the text. */
-export const TEXT_SIDES = ["top", "bottom", "left", "right"] as const;
-
-/** The space between text and border on each side, in points. */
-export type FromText = Readonly<Record<(typeof TEXT_SIDES)[number], number>>;
-
-/** The most points between text and border. */
-export const MOST_FROM_TEXT = 31;
-
-/** The space between text and border where nothing says another. */
-export const USUAL_FROM_TEXT: FromText = { top: 1, bottom: 1, left: 4, right: 4 };
 
 /** What the Borders and Shading dialog sets, by the names its command takes. */
 export interface BoxSettings {
@@ -107,35 +96,44 @@ export function boxSettings(look: BoxLook): BoxSettings {
 
 // What is given
 
-/** The width that an argument holds, a number or one written as text. */
-function givenWidth({ width }: Arguments): number | undefined {
-	if (width === undefined) return undefined;
-	const wanted = typeof width === "string" && width.trim() !== "" ? Number(width) : width;
+/** What a width is given as, one that is written as text as a number. */
+export function widthArgument({ width }: Arguments): unknown {
+	return typeof width === "string" && width.trim() !== "" ? Number(width) : width;
+}
+
+/** The width of a line that an argument holds, a number or one written as text. */
+export function givenWidth(args: Arguments): number | undefined {
+	const wanted = widthArgument(args);
+	if (wanted === undefined) return undefined;
 	const found = LINE_WIDTHS.find((each) => each === wanted);
 	if (found !== undefined) return found;
 	throw new Error(t("problem.choice", { name: "width", choices: LINE_WIDTHS.join(", ") }));
 }
 
-function givenSides({ sides }: Arguments): CustomSide[] | undefined {
+/** The sides that an argument lists, in the order of `choices`, which are those that it may. */
+export function givenSides<Side extends CustomSide>(
+	{ sides }: Arguments,
+	choices: readonly Side[],
+): Side[] | undefined {
 	if (sides === undefined) return undefined;
 	const wanted: readonly unknown[] = Array.isArray(sides) ? sides : [null];
-	const isKnown = wanted.every((each) => CUSTOM_SIDES.some((side) => side === each));
-	if (isKnown) return CUSTOM_SIDES.filter((side) => wanted.includes(side));
-	throw new Error(t("problem.border-sides", { choices: CUSTOM_SIDES.join(", ") }));
+	const isKnown = wanted.every((each) => choices.some((side) => side === each));
+	if (isKnown) return choices.filter((side) => wanted.includes(side));
+	throw new Error(t("problem.border-sides", { choices: choices.join(", ") }));
 }
 
-/** The distances an argument gives, those it leaves out being the usual ones. */
-function givenFromText(args: Arguments): FromText | undefined {
-	const given = optionalSettings(args, "fromText");
+/** The distances that an argument gives, those it leaves out being the usual ones. */
+export function givenSpaces(args: Arguments, name: string, usual: FromText): FromText | undefined {
+	const given = optionalSettings(args, name);
 	if (given === undefined) return undefined;
 	const message = t("problem.number-between", { least: 0, most: MOST_FROM_TEXT });
 	const read = (side: keyof FromText) =>
-		numberWithin(given[side], [0, MOST_FROM_TEXT], message) ?? USUAL_FROM_TEXT[side];
+		numberWithin(given[side], [0, MOST_FROM_TEXT], message) ?? usual[side];
 	return { top: read("top"), bottom: read("bottom"), left: read("left"), right: read("right") };
 }
 
 /** The name of a colour that an argument holds. `none` is the name that stands for no colour or for the automatic one there. */
-function givenColour(args: Arguments, name: string, none: string, theme: Theme) {
+export function givenColour(args: Arguments, name: string, none: string, theme: Theme) {
 	const colour = optionalText(args, name);
 	const isKnown = (value: string) =>
 		value === none || (value !== AUTOMATIC && colourElement(value, theme) !== undefined);
@@ -145,7 +143,7 @@ function givenColour(args: Arguments, name: string, none: string, theme: Theme) 
 
 /** The settings that arguments give, without those they leave out. Throws a problem for one that there is not. */
 export function givenBox(args: Arguments, theme: Theme): GivenBox {
-	const sides = givenSides(args);
+	const sides = givenSides(args, CUSTOM_SIDES);
 	const read = {
 		setting:
 			choice(args, "setting", { choices: BOX_SETTINGS, usual: undefined }) ??
@@ -154,7 +152,7 @@ export function givenBox(args: Arguments, theme: Theme): GivenBox {
 		colour: givenColour(args, "colour", AUTOMATIC, theme),
 		width: givenWidth(args),
 		sides,
-		fromText: givenFromText(args),
+		fromText: givenSpaces(args, "fromText", USUAL_FROM_TEXT),
 		fill: givenColour(args, "fill", NO_COLOUR, theme),
 		pattern: choice(args, "pattern", { choices: PATTERN_NAMES, usual: undefined }),
 		patternColour: givenColour(args, "patternColour", AUTOMATIC, theme),
@@ -165,7 +163,8 @@ export function givenBox(args: Arguments, theme: Theme): GivenBox {
 
 // What it changes
 
-const EFFECTS: Readonly<Partial<Record<BoxSetting, "shadow" | "frame">>> = {
+/** The effect of the lines of each setting that has one. */
+export const LINE_EFFECTS: Readonly<Partial<Record<BoxSetting, "shadow" | "frame">>> = {
 	Shadow: "shadow",
 	"3D": "frame",
 };
@@ -174,10 +173,10 @@ const LINE_SETTINGS = ["setting", "style", "colour", "width", "sides", "fromText
 const FILL_SETTINGS = ["fill", "pattern", "patternColour"] as const;
 
 /** The borders that a setting draws, `sides` being those of Custom. */
-export function drawnSides(
+export function drawnSides<Side extends CustomSide>(
 	setting: BoxSetting,
-	sides: readonly CustomSide[],
-): readonly CustomSide[] {
+	sides: readonly Side[],
+): readonly (Side | keyof FromText)[] {
 	if (setting === "None") return [];
 	return setting === "Custom" ? sides : TEXT_SIDES;
 }
@@ -190,7 +189,7 @@ function sideLines(settings: SharedBox, theme: Theme): Map<BoxSide, SideLine | n
 			style: style ?? "Single solid line",
 			colour: colour ?? AUTOMATIC,
 			width: width ?? 0.5,
-			effect: EFFECTS[setting],
+			effect: LINE_EFFECTS[setting],
 		},
 		theme,
 	);

@@ -4,6 +4,7 @@ import { headerAround } from "./edited-header.ts";
 import type { LaidPage, Layout, PlacedLine, PlacedObject } from "./layout.ts";
 import type { Line } from "./lines.ts";
 import type { LookedPiece } from "./looks.ts";
+import { PAGE_SIDES } from "./page-borders.ts";
 import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { objectAround } from "./places.ts";
 import type { ParagraphBlock } from "./stories.ts";
@@ -51,9 +52,25 @@ function headerObjects(layout: Layout, { objects }: LaidPage, numbers: PageNumbe
 	);
 }
 
+/** The border of a page as the state tells it: its first side stands for all of them. */
+function borderState({ border }: LaidPage): PressPage["border"] {
+	if (border === null) return null;
+	const sides = PAGE_SIDES.filter((side) => border.sides[side] !== undefined);
+	const [first] = sides.map((side) => border.sides[side]);
+	return { sides, art: first?.art ?? null, width: first?.lineWidth ?? 0 };
+}
+
 type PageState = Pick<
 	PressPage,
-	"section" | "width" | "height" | "margins" | "text" | "header" | "footer" | "headerObjects"
+	| "section"
+	| "width"
+	| "height"
+	| "margins"
+	| "text"
+	| "header"
+	| "footer"
+	| "headerObjects"
+	| "border"
 >;
 
 /** The pages as the state tells them. */
@@ -67,6 +84,7 @@ export function pageStates(layout: Layout): PageState[] {
 			header: textOf(layout, header.lines, numbers),
 			footer: textOf(layout, footer.lines, numbers),
 			headerObjects: headerObjects(layout, laid, numbers),
+			border: borderState(laid),
 		};
 	});
 }

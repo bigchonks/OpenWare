@@ -14,15 +14,17 @@ export interface Diagonals {
 	readonly up: Border | null;
 }
 
-/** One line that a border is drawn with. */
+/** One line that a border is drawn with, or the shapes that it is made of. */
 export interface BorderStroke {
-	/** Its SVG path, of the commands M and L alone. */
+	/** Its SVG path, of the commands M, L, C and Z alone. */
 	readonly path: string;
 	readonly width: number;
 	/** The lengths of its dashes and gaps in turn, none for an unbroken line. */
 	readonly dashes: readonly number[];
 	/** Its colour as #RRGGBB. */
 	readonly colour: string;
+	/** Whether its path is filled rather than drawn along. */
+	readonly isFilled?: boolean;
 }
 
 /** A straight way along an edge, from its outside in. */

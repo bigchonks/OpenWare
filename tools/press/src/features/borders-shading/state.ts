@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
+import { openBordersTab } from "../../model/borders-dialog.ts";
 import { AUTOMATIC, NO_COLOUR, shadingElement, sideLine } from "../../model/box-elements.ts";
 import {
 	boxChange,
@@ -8,7 +9,6 @@ import {
 	type GivenBox,
 	givenBox,
 	type SharedBox,
-	USUAL_FROM_TEXT,
 } from "../../model/box-settings.ts";
 import { BOX_SIDES, type BoxLook, type BoxSide } from "../../model/box-sides.ts";
 import { moreColours, pickerColours } from "../../model/colour-picker.ts";
@@ -26,6 +26,7 @@ import {
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { colourHex } from "../../model/text-colour.ts";
+import { USUAL_FROM_TEXT } from "../../model/text-spaces.ts";
 import { sharedValues } from "../../shared/shared-values.ts";
 import { t } from "../../text.ts";
 
@@ -181,25 +182,6 @@ export const commands: Commands = {
 	[DIALOG]: applyDialog,
 };
 
-const [isFraming, setIsFraming] = createSignal(false);
-
-/** Whether the Borders and Shading dialog is open. */
-export { isFraming };
-
-export function closeBoxDialog(): void {
-	setIsFraming(false);
-}
-
-/** Applies what is typed in the dialog and closes it. On a problem it stays open and shows that. */
-export async function acceptBox(session: HeadlessSession, typed: Arguments): Promise<void> {
-	try {
-		await session.run(DIALOG, typed);
-		closeBoxDialog();
-	} catch {
-		// The dialog shows the problem that the session's state now holds.
-	}
-}
-
 // The menus and the buttons
 
 /** The colours of Shading, each running its command. */
@@ -253,7 +235,7 @@ export function boxActions(session: HeadlessSession, state: CommandState) {
 	const options: MenuAction = {
 		label: t("borders.options-item"),
 		disabled: state.disabled.includes(DIALOG),
-		run: () => setIsFraming(true),
+		run: () => openBordersTab("borders"),
 	};
 	return {
 		shading: { button: { ...shading, ...colour }, menu: shadingMenu },

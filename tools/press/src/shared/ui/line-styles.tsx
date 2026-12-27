@@ -1,10 +1,10 @@
 import { For } from "solid-js";
-import { borderThickness } from "../../../model/border-parts.ts";
-import { borderStrokes } from "../../../model/border-strokes.ts";
-import { LINE_STYLES, type LineStyle, lineValue } from "../../../model/box-elements.ts";
-import { LabelledList } from "../../../shared/ui/labelled-list.tsx";
-import { ListOption } from "../../../shared/ui/list-option.tsx";
-import { t } from "../../../text.ts";
+import { borderThickness } from "../../model/border-parts.ts";
+import { borderStrokes } from "../../model/border-strokes.ts";
+import { LINE_STYLES, type LineStyle, lineValue } from "../../model/box-elements.ts";
+import { t } from "../../text.ts";
+import { LabelledList } from "./labelled-list.tsx";
+import { ListOption } from "./list-option.tsx";
 import "./line-styles.css";
 
 const INK = "#000000";

@@ -1,6 +1,7 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { BorderStroke } from "../../../model/border-strokes.ts";
 import { points } from "../../../shared/points.ts";
+import { StrokePaths } from "../../../shared/ui/stroke-paths.tsx";
 import "./border-lines.css";
 
 /** Where borders are drawn, in points from what they are placed in. */
@@ -32,16 +33,7 @@ export function BorderLines(props: { area: BorderArea; strokes: readonly BorderS
 					height: points(props.area.height),
 				}}
 			>
-				<For each={props.strokes}>
-					{(stroke) => (
-						<path
-							d={stroke.path}
-							stroke={stroke.colour}
-							stroke-width={stroke.width}
-							stroke-dasharray={stroke.dashes.join(" ")}
-						/>
-					)}
-				</For>
+				<StrokePaths strokes={props.strokes} />
 			</svg>
 		</Show>
 	);

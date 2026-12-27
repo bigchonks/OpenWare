@@ -39,6 +39,7 @@ import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as moving } from "./features/move-resize/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
+import { commands as borderingPages } from "./features/page-borders/state.ts";
 import { commands as formattingNumbers } from "./features/page-number-formats/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as settingParagraphs } from "./features/paragraph-dialog/state.ts";
@@ -167,6 +168,7 @@ const COMMANDS = new Map<string, Command>(
 		...numberingPages,
 		...formattingNumbers,
 		...pageSetup,
+		...borderingPages,
 		...tables,
 		...picturing,
 		...shaping,
@@ -252,7 +254,7 @@ function state(): PressSessionState {
 		problem: problem(),
 		menus: [
 			...[t("menu.file"), t("menu.edit"), t("menu.insert")],
-			...[t("menu.format"), t("menu.arrange"), t("menu.layout")],
+			...[t("menu.format"), t("menu.arrange"), t("menu.design"), t("menu.layout")],
 			...[t("menu.references"), t("menu.review"), t("menu.view")],
 			...(isInHeader() ? [t("headers.menu")] : []),
 			...(isInTable() ? [t("tables.menu")] : []),

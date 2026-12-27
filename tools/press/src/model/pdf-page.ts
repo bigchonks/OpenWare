@@ -1,5 +1,6 @@
 import { diagonalStrokes } from "./border-strokes.ts";
 import type { LaidPage, PlacedCell, PlacedLine, PlacedObject, TurnedText } from "./layout.ts";
+import { pageBorderStrokes } from "./page-border-strokes.ts";
 import { drawBorders, drawStrokes } from "./pdf-borders.ts";
 import { turnedRound } from "./pdf-canvas.ts";
 import { drawLine } from "./pdf-line.ts";
@@ -43,6 +44,12 @@ function drawRules(pen: Pen, { rules, paper }: LaidPage): void {
 	});
 }
 
+/** Draws the border of a page where it is over what is on that, or where it is behind it. */
+function drawPageBorder(pen: Pen, { border }: LaidPage, isInFront: boolean): void {
+	if (border === null || border.isInFront !== isInFront) return;
+	pen.mark(undefined, () => drawStrokes(pen.canvas, pageBorderStrokes(border)));
+}
+
 /** Draws a page of the document, its corner that of the canvas: the objects behind the text, the text, then the other objects. */
 export function drawPage(pen: Pen, page: LaidPage): void {
 	const { canvas } = pen;
@@ -57,6 +64,7 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 	};
 	canvas.clipped(area, () => {
 		pen.mark(undefined, () => canvas.fillArea(area, { hex: paper.background }));
+		drawPageBorder(pen, page, false);
 		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping === "behind"));
 		drawTexts(pen, page.body);
 		drawRules(pen, page);
@@ -64,5 +72,6 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 		drawTexts(pen, page.header);
 		drawTexts(pen, page.footer);
 		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping !== "behind"));
+		drawPageBorder(pen, page, true);
 	});
 }

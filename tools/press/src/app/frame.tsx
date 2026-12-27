@@ -8,7 +8,7 @@ import { alignmentActions } from "../features/alignment/index.ts";
 import { AltTextPane, altTextActions, isAltTextPaneOpen } from "../features/alt-text/index.ts";
 import { orderActions } from "../features/arrange/index.ts";
 import { bookmarkAction, isBookmarking } from "../features/bookmarks/index.ts";
-import { boxActions, isFraming } from "../features/borders-shading/index.ts";
+import { boxActions } from "../features/borders-shading/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { clipboardActions } from "../features/clipboard/index.ts";
@@ -32,6 +32,7 @@ import { listDialog, listValueActions } from "../features/list-values/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
+import { pageBordersAction } from "../features/page-borders/index.ts";
 import { isNumberingPages, numberFormatActions } from "../features/page-number-formats/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { paragraphActions } from "../features/paragraph-dialog/index.ts";
@@ -79,6 +80,7 @@ import {
 import { wrapActions } from "../features/wrap-text/index.ts";
 import { ZoomControls, zoomActions, zooming } from "../features/zoom/index.ts";
 import type { PressSessionState } from "../headless.ts";
+import { bordersTab } from "../model/borders-dialog.ts";
 import { documentName, selection } from "../model/document.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
 import type { MenuAction } from "../model/menu-action.ts";
@@ -226,6 +228,11 @@ function headerMenus(session: HeadlessSession, state: PressSessionState) {
 	};
 }
 
+/** The items of Layout that set pages up, and that of Design for the border round them. */
+function pageActions(session: HeadlessSession, state: PressSessionState) {
+	return { setup: pageSetupActions(session, state), borders: pageBordersAction(state) };
+}
+
 function selectAllAction(session: HeadlessSession): MenuAction {
 	return {
 		label: t("edit.select-all"),
@@ -244,7 +251,7 @@ function isAsking(): boolean {
 	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
 	const isListing = listDialog() !== null || isSorting() || isSettingPane() || isNumberingPages();
 	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
-	const isDrawnIn = isFraming() || isDropping();
+	const isDrawnIn = bordersTab() !== null || isDropping();
 	const isSetting =
 		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isDrawnIn;
 	return isWriting || isSetting || isBeside;
@@ -260,7 +267,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const selectAll = selectAllAction(session);
 	const format = createMemo(() => formatActions(session, state()));
 	const breaks = createMemo(() => breakActions(session, state()));
-	const pageSetup = createMemo(() => pageSetupActions(session, state()));
+	const pageSetup = createMemo(() => pageActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
 	const pictures = createMemo(() => pictureActions(host, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
@@ -431,7 +438,8 @@ function MenuBar(props: { actions: FrameActions }) {
 					altText().menu,
 				]}
 			/>
-			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup()]} />
+			<MenuButton label={t("menu.design")} actions={[pageSetup().borders]} />
+			<MenuButton label={t("menu.layout")} actions={[breaks().menu, ...pageSetup().setup]} />
 			<MenuButton label={t("menu.references")} actions={[contents().menu, footnotes().menu]} />
 			<MenuButton
 				label={t("menu.review")}
