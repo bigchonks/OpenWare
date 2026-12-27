@@ -22,6 +22,7 @@ import {
 } from "../../model/selected-slides.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { orderSlides } from "../../model/slide-list.ts";
+import { usualLayout } from "../../model/usual-layout.ts";
 import { moveTo } from "./logic/move-to.ts";
 import { moveUp } from "./logic/move-up.ts";
 
@@ -30,19 +31,12 @@ export function layoutsNow(): readonly Layout[] {
 	return currentMaster()?.layouts ?? [];
 }
 
-/** The layout New Slide picks: Title and Content after a Title Slide, else the current slide's, or Title Slide without slides. */
-function usualLayout(layouts: readonly Layout[]): Layout | undefined {
-	const current = currentSlide()?.layout;
-	if (current !== undefined && current.type !== "title") return current;
-	const type = current === undefined ? "title" : "obj";
-	return layouts.find((layout) => layout.type === type) ?? current ?? layouts[0];
-}
-
 function newSlide(args: Arguments): void {
 	const pack = documentPackage();
 	const layouts = layoutsNow();
 	const name = optionalText(args, "layout");
-	const layout = name === undefined ? usualLayout(layouts) : namedLayout(layouts, name);
+	const layout =
+		name === undefined ? usualLayout(layouts, currentSlide()?.layout) : namedLayout(layouts, name);
 	if (pack === null || layout === undefined) return;
 	const added = addSlide(pack, layout, currentPosition() ?? 0);
 	changePresentation(added.pack, [added.path]);

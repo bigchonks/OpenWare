@@ -17,7 +17,7 @@ interface ChosenParagraphs {
 export type ParagraphChange = (properties: XmlElement, paragraph: DrawnParagraph) => XmlElement;
 
 /** The paragraphs holding the text cursor or some of the selected text, by index. */
-function paragraphsAt(
+export function paragraphsAt(
 	paragraphs: readonly DrawnParagraph[],
 	range: TextRange,
 ): [number, DrawnParagraph][] {

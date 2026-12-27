@@ -224,7 +224,7 @@ function writeLine(
 }
 
 /** The paragraphs of a p:txBody; one empty paragraph for one that holds none. */
-function paragraphsIn(body: XmlElement): XmlElement[] {
+export function paragraphsIn(body: XmlElement): XmlElement[] {
 	const found = childrenNamed(body, "a:p");
 	return found.length === 0 ? [element("a:p")] : found;
 }

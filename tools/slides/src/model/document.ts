@@ -1,6 +1,7 @@
 import { batch, createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { setCollapsedSections } from "./collapsed-sections.ts";
+import { setCollapsedSlides } from "./collapsed-slides.ts";
 import { withDatesNow } from "./dates-now.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import { endModes } from "./end-modes.ts";
@@ -249,6 +250,7 @@ export function openPresentation(name: string, file: OfficePackage, origin: "fil
 		endModes();
 		setUngrouped([]);
 		setCollapsedSections(new Set<string>());
+		setCollapsedSlides(new Set<string>());
 		clearHistory();
 		setPresentationNumber((number) => number + 1);
 		setDocumentName(name);
@@ -269,6 +271,7 @@ export function closePresentation(): void {
 		endModes();
 		setUngrouped([]);
 		setCollapsedSections(new Set<string>());
+		setCollapsedSlides(new Set<string>());
 		clearHistory();
 		setDocumentName("");
 		setDocumentPackage(null);

@@ -5,7 +5,7 @@ import { ClipboardKeys } from "../features/clipboard/index.ts";
 import { NotesText } from "../features/notes/index.ts";
 import { PaneDivider, PaneFocus, paneSize, setRoom } from "../features/panes/index.ts";
 import { MasterEditor, MasterPane } from "../features/slide-master/index.ts";
-import { NotesPageEditor, Outline, ReadingView } from "../features/views/index.ts";
+import { NotesPageEditor, ReadingView } from "../features/views/index.ts";
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
 import { WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
@@ -17,7 +17,8 @@ import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-p
 import { type BackgroundMenus, FormatBackgroundPane } from "./format-background-pane.tsx";
 import { FormatShapePane, type PaneMenus } from "./format-shape-pane.tsx";
 import { FormatTablePane } from "./format-table-pane.tsx";
-import type { MenuEntry } from "./menu-list.tsx";
+import type { MenuAction, MenuEntry } from "./menu-list.tsx";
+import { OutlinePane } from "./outline-pane.tsx";
 import { ReadingOrderPane } from "./reading-order-pane.tsx";
 import { SelectionPane } from "./selection-pane.tsx";
 import { SlidesPane } from "./slides-pane.tsx";
@@ -29,6 +30,8 @@ export function Workspace(props: {
 	session: HeadlessSession;
 	/** What a right-click on a slide's picture offers. */
 	slides: readonly MenuEntry[];
+	/** What a right-click on the Outline offers after Cut, Copy and Paste, whose keys work there too. */
+	outline: readonly MenuAction[];
 	/** What a right-click on the header of the section at a position offers. */
 	section: (position: number) => readonly MenuEntry[];
 	/** What the menu of text being edited offers for bullets and numbering. */
@@ -102,7 +105,11 @@ export function Workspace(props: {
 				<Match when={view() === "normal" || view() === "outline"}>
 					<Show when={!hidesThumbnails()}>
 						<Show when={view() === "outline"} fallback={slidesPane(false)}>
-							<Outline session={props.session} />
+							<OutlinePane
+								session={props.session}
+								clipboard={Object.values(props.clipboard)}
+								actions={props.outline}
+							/>
 						</Show>
 					</Show>
 					<div

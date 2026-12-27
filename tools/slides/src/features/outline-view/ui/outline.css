@@ -1,0 +1,64 @@
+.outline {
+	min-block-size: 0;
+	padding: var(--openware-space-2);
+	overflow-y: auto;
+	background: var(--openware-surface);
+	box-shadow: inset -1px 0 0 var(--openware-border);
+}
+
+.outline__slides {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: slide;
+}
+
+.outline__slide {
+	display: grid;
+	grid-template-columns: var(--openware-space-5) auto minmax(0, 1fr);
+	gap: var(--openware-space-1);
+	align-items: start;
+	padding: var(--openware-space-1);
+	border-radius: var(--openware-radius);
+	counter-increment: slide;
+}
+
+/* The slide's number is drawn, as in the thumbnail pane, and is no part of its name. */
+.outline__slide::before {
+	content: counter(slide);
+	padding-block: 0.125rem;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	text-align: end;
+}
+
+.outline__slide--current {
+	background: var(--openware-accent-subtle);
+}
+
+.outline__icon {
+	min-block-size: 0;
+	block-size: auto;
+	padding: var(--openware-space-1);
+}
+
+/* A slide without a title shows its name in the place of one, which is no part of its text. */
+.outline__slide--untitled > .outline__texts::before {
+	content: attr(data-name);
+	position: absolute;
+	padding-block: 0.125rem;
+	padding-inline: var(--openware-space-1);
+	color: var(--openware-text-subtle);
+	pointer-events: none;
+}
+
+.outline__texts {
+	position: relative;
+	min-inline-size: 0;
+	min-block-size: 1.5em;
+}
+
+/* A line under its title marks a slide whose text is collapsed. */
+.outline__slide--collapsed .outline-text--title {
+	border-block-end: 2px dotted var(--openware-border-strong);
+}

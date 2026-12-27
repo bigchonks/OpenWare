@@ -71,7 +71,11 @@ export function withListMark(
 }
 
 /** Paragraph properties at another list level, with the indents that the paragraph's object gives it. */
-function atLevel(properties: XmlElement, paragraph: DrawnParagraph, level: number): XmlElement {
+export function atLevel(
+	properties: XmlElement,
+	paragraph: DrawnParagraph,
+	level: number,
+): XmlElement {
 	const given = paragraph.levelLayout(level);
 	const taken = listIndents(given, listKind(paragraph.bullet), paragraph.end.size);
 	return withLevelIndents(withAttribute(properties, "lvl", String(level - 1)), given, taken);

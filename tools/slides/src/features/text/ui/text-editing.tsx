@@ -3,10 +3,11 @@ import { isDraggingCells } from "../../../model/cell-drag.ts";
 import { currentSlide, type TextSelection } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
+import { isInOutline } from "../../../model/outline-cursor.ts";
 import { isPainting } from "../../../model/painter.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { markBeside } from "../../../shared/mark-beside.ts";
-import { showRange } from "../../../shared/show-range.ts";
+import { showCursor } from "../../../shared/show-cursor.ts";
 import { type EditedText, TextInput } from "../../../shared/ui/text-input.tsx";
 import { keyMove } from "../logic/key-move.ts";
 
@@ -45,14 +46,6 @@ function createDragSelect(session: Session, region: () => HTMLElement | undefine
 	};
 }
 
-/** Puts the focus in the text being edited and shows what is selected of it, or marks that while a dialog beside the slide has the focus. */
-function showCursor(text: HTMLElement | undefined, range: TextSelection): void {
-	if (markBeside("slide-text", text, range) || text === undefined) return;
-	text.focus({ preventScroll: true });
-	// Behind an open dialog the text takes no focus, and WebKit would forget a selection made then.
-	if (document.activeElement === text) showRange(text, range);
-}
-
 /** Moves the text cursor on a key that moves it otherwise than the browser would. */
 function moveByKey(session: Session, event: KeyboardEvent): void {
 	const move = keyMove(event);
@@ -70,7 +63,8 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 		props.region?.querySelector<HTMLElement>("[contenteditable]") ?? undefined;
 	// Follows the slide too, as each change draws its text again, which loses the browser's selection.
 	createEffect(
-		on([editedText, currentSlide], ([range], before) => {
+		on([editedText, currentSlide, isInOutline], ([range, , isElsewhere], before) => {
+			if (isElsewhere) return;
 			if (range !== null) {
 				showCursor(editedElement(), range);
 				return;
@@ -82,7 +76,7 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 	/** Shows the selection again where the focus comes back from a menu or a dialog, as the browser may have lost it. */
 	const showAgain = () => {
 		const range = editedText();
-		if (range !== null) showCursor(editedElement(), range);
+		if (range !== null && !isInOutline()) showCursor(editedElement(), range);
 	};
 	const selectDragged = createDragSelect(props.session, () => props.region);
 	const edited: EditedText = {

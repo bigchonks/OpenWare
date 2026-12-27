@@ -68,6 +68,7 @@ import {
 	outlineShown,
 	WEIGHTS,
 } from "../features/outline/index.ts";
+import { DemoteDialog, demoteInOutline } from "../features/outline-view/index.ts";
 import {
 	LINES,
 	layoutShown,
@@ -444,6 +445,38 @@ function thumbnailMenu(
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
 	return [add, duplicate, remove, addSectionAction(host, isDisabled), hide];
+}
+
+/** What a right-click on the Outline offers after Cut, Copy and Paste. */
+function outlineViewActions(host: Host, isDisabled: (command: string) => boolean): MenuAction[] {
+	const action = commandRunner(host, isDisabled);
+	return [
+		{
+			label: t("outline-view.promote"),
+			shortcut: "Alt+Shift+Left",
+			...action("paragraph.outline-promote"),
+		},
+		{
+			label: t("outline-view.demote"),
+			shortcut: "Alt+Shift+Right",
+			...action("paragraph.outline-demote"),
+			run: () => demoteInOutline(host.session),
+		},
+		{
+			label: t("outline-view.move-up"),
+			shortcut: "Alt+Shift+Up",
+			...action("paragraph.outline-move-up"),
+		},
+		{
+			label: t("outline-view.move-down"),
+			shortcut: "Alt+Shift+Down",
+			...action("paragraph.outline-move-down"),
+		},
+		{ label: t("outline-view.collapse"), ...action("view.outline-collapse") },
+		{ label: t("outline-view.expand"), ...action("view.outline-expand") },
+		{ label: t("outline-view.collapse-all"), ...action("view.outline-collapse-all") },
+		{ label: t("outline-view.expand-all"), ...action("view.outline-expand-all") },
+	];
 }
 
 /** Cut, Copy and Paste, as the Edit menu and the menus of a right-click show them. The browser answers their keys. */
@@ -2896,6 +2929,7 @@ const SETTINGS_DIALOGS = [
 	RenameSectionDialog,
 	ThemeFontsDialog,
 	ZoomDialog,
+	DemoteDialog,
 ] as const;
 
 /** The dialogs that commands and questions open. */
@@ -3272,6 +3306,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						openware={props.openware}
 						session={props.session}
 						slides={thumbnailMenu(host, slides(), isDisabled)}
+						outline={outlineViewActions(host, isDisabled)}
 						section={(position) => sectionHeaderMenu(host, isDisabled, position)}
 						lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
 						order={arranging().order}

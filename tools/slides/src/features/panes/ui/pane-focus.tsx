@@ -18,8 +18,8 @@ const ELEMENTS: Readonly<Record<SlidesWindowPart, string>> = {
 	"status-bar": ".status-bar",
 };
 
-/** The text being edited in the slide editor, or the notes in their pane. */
-const EDITED = ".slide-editor [contenteditable], .notes-text__pane";
+/** The text being edited in the slide editor or the Outline, or the notes in their pane. */
+const EDITED = ".slide-editor [contenteditable], .outline [data-edited], .notes-text__pane";
 
 /** What a person can use of a part that does not take the focus itself. The Outline starts at the current slide. */
 const CURRENT = "[aria-current='true']";

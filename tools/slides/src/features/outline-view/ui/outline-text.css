@@ -1,0 +1,29 @@
+/* A text is as wide as the pane, so that a click beside a short line puts the cursor in it. */
+.outline-text {
+	min-inline-size: 0;
+	padding-inline: var(--openware-space-1);
+	border-radius: var(--openware-radius-small);
+	outline: none;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	cursor: text;
+}
+
+.outline-text:focus-visible {
+	box-shadow: 0 0 0 1px var(--openware-focus);
+}
+
+.outline-text--title {
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.outline-text--body {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.outline-text__line {
+	margin: 0;
+	padding-block: 0.125rem;
+	padding-inline-start: calc((var(--level) - 1) * var(--openware-space-4));
+}

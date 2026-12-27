@@ -3,6 +3,7 @@ import type {
 	HeadlessPlatform,
 	HeadlessSession,
 	SlidesHistory,
+	SlidesOutlineSlide,
 	SlidesPaneItem,
 	SlidesPaneSizes,
 	SlidesShow,
@@ -37,6 +38,7 @@ import { commands as newFrom } from "./features/new-from/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
+import { outlineState, outlineViewCommands } from "./features/outline-view/state.ts";
 import { focusedPart, paneSizes, commands as panes, resetPanes } from "./features/panes/state.ts";
 import { commands as paragraph, pressedAlignments } from "./features/paragraph/state.ts";
 import { commands as pictureAdjust } from "./features/picture-adjust/state.ts";
@@ -115,6 +117,8 @@ export type SlidesSessionState = DocumentState & {
 	readonly accessibility: string;
 	/** What the empty Notes textbox reads. */
 	readonly notesPrompt: string;
+	/** What the Outline shows of each slide. */
+	readonly outline: readonly SlidesOutlineSlide[];
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
 	readonly history: SlidesHistory;
@@ -209,6 +213,7 @@ const COMMANDS = new Map<string, Command>(
 		...background,
 		...slideSize,
 		...views,
+		...outlineViewCommands({ type: selection["text.type"] }),
 		...panes,
 		...slideMaster,
 		...notes,
@@ -278,6 +283,7 @@ function state(): SlidesSessionState {
 		},
 		accessibility: accessibilityStatus(),
 		notesPrompt: notesPrompt(),
+		outline: outlineState(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),
 		painter: painter(),

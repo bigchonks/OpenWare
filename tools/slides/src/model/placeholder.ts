@@ -42,7 +42,7 @@ const OBJECT_NAMES: Readonly<Record<string, string>> = {
 	sldImg: "Slide Image Placeholder",
 };
 
-export function isTitle(placeholder: Placeholder): boolean {
+export function isTitle(placeholder: Pick<Placeholder, "type">): boolean {
 	return TITLES.has(placeholder.type);
 }
 

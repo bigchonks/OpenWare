@@ -22,6 +22,7 @@ import {
 	textObjects,
 } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
+import { isInOutline } from "../../model/outline-cursor.ts";
 import { type OfficePackage, readPart, withPart } from "../../model/package.ts";
 import { type DrawnSlide, readPresentation } from "../../model/presentation.ts";
 import { onSlide } from "../../model/slide-command.ts";
@@ -333,11 +334,10 @@ function deleteText(args: Arguments): void {
 	typeText("", deletedRange(plainText(text), selection, { unit, direction }));
 }
 
-/** Puts the focus back in the text being edited, after a menu had it. */
+/** Puts the focus back in the text being edited, on the slide or in the Outline, after a menu had it. */
 export function focusText(): void {
-	document
-		.querySelector<HTMLElement>(".object-text[contenteditable]")
-		?.focus({ preventScroll: true });
+	const edited = isInOutline() ? ".outline [data-edited]" : ".object-text[contenteditable]";
+	document.querySelector<HTMLElement>(edited)?.focus({ preventScroll: true });
 }
 
 export const commands: Commands = {
