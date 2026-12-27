@@ -11,7 +11,7 @@ import { drawPage } from "./pdf-page.ts";
 import type { Pen } from "./pdf-pen.ts";
 import type { PageSettings } from "./pdf-settings.ts";
 import { selectedDocument } from "./selected-document.ts";
-import type { Selection } from "./selection.ts";
+import { cursorAt, type Selection } from "./selection.ts";
 import { everyChange, settleChanges, settledSelection } from "./settle-changes.ts";
 import { layOutPair, layOutSheet } from "./sheet-layout.ts";
 import { selectedPage } from "./state.ts";
@@ -68,6 +68,12 @@ export async function layOutChosen({
 	const shown = range === "selection" ? selectedDocument(document, selected) : document;
 	if (shown === undefined) throw new Error(t("problem.nothing-selected"));
 	return { ...(await settledLayout(shown, markup)), selected };
+}
+
+/** Lays out a document that need not be the one that is open, nothing of it selected. */
+export async function layOutWhole(document: OpenDocument): Promise<ChosenLayout> {
+	const start = cursorAt({ in: null, paragraph: 1, offset: 0 });
+	return { ...(await settledLayout(document, false)), selected: start };
 }
 
 /** The places, from 0, of the pages in the range of the settings, or undefined where they name none. */

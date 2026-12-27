@@ -1,0 +1,38 @@
+.template-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+	gap: var(--openware-space-2);
+	max-block-size: 28rem;
+	overflow-y: auto;
+	padding: var(--openware-space-2);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.template-grid__template {
+	display: grid;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-2);
+	border-radius: var(--openware-radius-small);
+	font-size: var(--openware-font-size-sm);
+	text-align: center;
+	cursor: default;
+}
+
+.template-grid__template:focus-visible {
+	outline-offset: -2px;
+}
+
+/* A page of A4 paper, which keeps its room while it is laid out. */
+.template-grid__page {
+	display: block;
+	aspect-ratio: 210 / 297;
+}
+
+.template-grid__sheet {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	box-shadow: var(--openware-shadow-small);
+}

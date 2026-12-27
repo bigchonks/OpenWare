@@ -73,6 +73,7 @@ import { changingCells, tableRowActions } from "../features/table-rows/index.ts"
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { isSizingCells, tableSizeActions } from "../features/table-size/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
+import { isChoosingTemplate, templatesAction } from "../features/templates/index.ts";
 import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
 import { textCaseActions } from "../features/text-case/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
@@ -133,7 +134,14 @@ function fileActions(host: Host) {
 		run: () => openSaveAs(),
 	};
 	const saving = { save, saveUnder, sendTo: sendToMenu(host) };
-	return { start, open, ...saving, print: printAction(), exportUnder: exportAction() };
+	return {
+		start,
+		startFrom: templatesAction(),
+		open,
+		...saving,
+		print: printAction(),
+		exportUnder: exportAction(),
+	};
 }
 
 /** The Numbering menu, with the items for the numbers and the indents of a list after its formats. */
@@ -285,7 +293,7 @@ function selectAllAction(session: HeadlessSession): MenuAction {
 
 /** Whether a dialog is open that shows the problems with its settings itself. */
 function isAsking(): boolean {
-	const writing = [savingAs(), printing(), exporting()];
+	const writing = [savingAs(), printing(), exporting(), isChoosingTemplate()];
 	const linkingTo = [linking() !== null, isBookmarking()];
 	const defining = [definingBullet(), definingNumber()];
 	const changingTables = [

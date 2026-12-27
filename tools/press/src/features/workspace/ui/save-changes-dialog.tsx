@@ -1,6 +1,6 @@
 import { createEffect } from "solid-js";
+import { answerUnsaved, asked, unsavedQuestion } from "../../../model/unsaved-changes.ts";
 import { t } from "../../../text.ts";
-import { answerUnsaved, asked, unsavedQuestion } from "../state.ts";
 import "./save-changes-dialog.css";
 
 /** Asks whether to save the changes to the document before another takes its place. */

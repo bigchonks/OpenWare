@@ -28,6 +28,7 @@ import { CellsDialog } from "../features/table-rows/index.ts";
 import { CellSizeDialog } from "../features/table-size/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { TabsDialog } from "../features/tabs/index.ts";
+import { NewDocumentDialog } from "../features/templates/index.ts";
 import { WatermarkDialog } from "../features/watermark/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
@@ -74,6 +75,7 @@ const SESSION_DIALOGS = [
 export function Dialogs(props: { host: Host }) {
 	return (
 		<>
+			<NewDocumentDialog host={props.host} />
 			<SaveChangesDialog onSave={(next) => requestSave(props.host, next)} />
 			<SaveAsDialog host={props.host} />
 			<PrintDialog host={props.host} />
