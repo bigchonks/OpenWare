@@ -1,14 +1,12 @@
-import { relationshipIds } from "./copy-related.ts";
 import { slides } from "./document.ts";
 import {
 	OFFICE_RELATIONSHIPS,
 	type OfficePackage,
-	readPart,
 	relationshipsOf,
 	relationshipTo,
-	withoutRelationships,
 } from "./package.ts";
 import type { DrawnLink } from "./read-link.ts";
+import { withoutUnusedRelationships } from "./unused-relationships.ts";
 
 /** The places that a link leads to from wherever it is, by the jump that its action names. */
 const JUMPS = {
@@ -72,11 +70,7 @@ export function linkTo(
 
 /** The package without the relationships of the slide at `path` that its links no longer use. */
 export function withoutUnusedLinks(pack: OfficePackage, path: string): OfficePackage {
-	const used = relationshipIds(readPart(pack, path));
-	const unused = relationshipsOf(pack, path).filter(
-		({ id, kind }) => LINK_KINDS.has(kind) && !used.has(id),
-	);
-	return withoutRelationships(pack, path, new Set(unused.map(({ id }) => id)));
+	return withoutUnusedRelationships(pack, path, LINK_KINDS);
 }
 
 /** The position of the slide that a place leads to from the one at `position`, passing over hidden slides, or undefined where there is none. */

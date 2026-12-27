@@ -118,3 +118,49 @@ it("leaves the commands that change the presentation off until it ends", async (
 	expect(session.state().disabled).not.toContain("slide.new");
 	expect(session.state().disabled).toContain("show.next");
 });
+
+it("goes on by itself after a slide's time, and carries over what is left of a long wait", async () => {
+	await session.run("transition.timing", { after: 1 });
+	await session.run("slide.select", { slide: 2 });
+	await session.run("transition.apply", { transition: "Push" });
+	await session.run("transition.timing", { after: 2 });
+	await session.run("show.from-beginning");
+	await session.run("show.wait", { seconds: 2.5 });
+	expect(show()).toMatchObject({ slide: 2, transition: null });
+	await session.run("show.wait", { seconds: 1.4 });
+	expect(show()?.slide).toBe(2);
+	await session.run("show.wait", { seconds: 0.2 });
+	expect(show()?.slide).toBe(3);
+});
+
+it("waits for the effects that play, and not while a black screen covers the slide", async () => {
+	await animated(1, { class: "entrance", effect: "Fade" });
+	await session.run("transition.timing", { after: 1 });
+	await session.run("show.from-beginning");
+	await session.run("show.wait", { seconds: 0.8 });
+	await session.run("show.next");
+	await session.run("show.wait", { seconds: 0.4 });
+	expect(show()?.slide).toBe(1);
+	await session.run("show.wait", { seconds: 0.2 });
+	expect(show()?.slide).toBe(2);
+	await session.run("show.previous");
+	await session.run("show.black-screen");
+	await session.run("show.wait", { seconds: 5 });
+	expect(show()).toMatchObject({ slide: 1, screen: "black" });
+	await session.run("show.black-screen");
+	await session.run("show.wait", { seconds: 1.1 });
+	expect(show()?.slide).toBe(2);
+});
+
+it("stays at the end screen, and gives the last slide its time again on the way back", async () => {
+	await session.run("slide.select", { slide: 3 });
+	await session.run("transition.timing", { after: 1 });
+	await session.run("show.from-current");
+	await session.run("show.wait", { seconds: 10 });
+	expect(show()).toMatchObject({ slide: 3, screen: "end" });
+	await session.run("show.previous");
+	await session.run("show.wait", { seconds: 0.9 });
+	expect(show()?.screen).toBe("slide");
+	await session.run("show.wait", { seconds: 0.2 });
+	expect(show()?.screen).toBe("end");
+});

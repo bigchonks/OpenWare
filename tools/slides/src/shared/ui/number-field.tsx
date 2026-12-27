@@ -4,7 +4,7 @@ import "./number-field.css";
 
 /** What a field's number counts. */
 interface Unit {
-	readonly name: "cm" | "in" | "pt" | "percent" | "degrees" | "kelvin";
+	readonly name: "cm" | "in" | "pt" | "percent" | "degrees" | "kelvin" | "seconds";
 	/** How many of what the field holds it is, such as points for a length. */
 	readonly points: number;
 	/** What one press of a field's arrows adds, in the unit. */

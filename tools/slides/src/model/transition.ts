@@ -52,8 +52,8 @@ const SPEEDS = [
 ] as const;
 
 /** The longest that a transition lasts, and that a slide waits before it goes on, in seconds. */
-const LONGEST_TRANSITION = 59;
-const LONGEST_WAIT = 86_399;
+export const LONGEST_TRANSITION = 59;
+export const LONGEST_WAIT = 86_399;
 
 /** What a p:transition holds besides its effect. */
 const BESIDE_EFFECT: ReadonlySet<string> = new Set(["p:sndAc", "p:extLst"]);

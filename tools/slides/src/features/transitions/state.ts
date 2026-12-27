@@ -1,13 +1,14 @@
 import type { SlidesPreview } from "@openware/tool-sdk/headless";
 import { givenText } from "../../model/arguments.ts";
+import { changeTransition } from "../../model/change-transition.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { changeSlides, currentSlide, documentPackage, slides } from "../../model/document.ts";
-import { readPart, relationshipsOf, withPart } from "../../model/package.ts";
+import { relationshipsOf } from "../../model/package.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
 import { startPreview, transitionPreview } from "../../model/preview.ts";
 import { selectedPaths } from "../../model/selected-slides.ts";
 import { onSlide } from "../../model/slide-command.ts";
-import { type SlideTransition, withChoice, withTransition } from "../../model/transition.ts";
+import { type SlideTransition, withChoice } from "../../model/transition.ts";
 import { copyTransition } from "../../model/transition-copies.ts";
 import {
 	optionGroups,
@@ -21,7 +22,8 @@ import {
 	usualChoice,
 	usualDuration,
 } from "../../model/transition-gallery.ts";
-import { booleanAttribute, findChild } from "../../model/xml.ts";
+import { loopsSound } from "../../model/transition-sound.ts";
+import { findChild } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 import { withOption } from "./logic/with-option.ts";
 
@@ -45,11 +47,10 @@ function changeSelected(change: (transition: SlideTransition) => SlideTransition
 	const selected = new Set(selectedPaths());
 	const pack = slides()
 		.filter(({ path }) => selected.has(path))
-		.reduce((current, { path, transition }) => {
-			const root = readPart(current, path);
-			const changed = withTransition(root, change(transition));
-			return changed === root ? current : withPart(current, path, changed);
-		}, before);
+		.reduce(
+			(current, { path, transition }) => changeTransition(current, path, change(transition)),
+			before,
+		);
 	if (pack !== before) changeSlides(pack);
 	startPreview();
 }
@@ -161,7 +162,7 @@ export function playSound(slide: DrawnSlide): void {
 	const bytes = soundBytes(slide);
 	if (bytes === undefined) return;
 	playing = new Audio(URL.createObjectURL(new Blob([bytes.slice()], { type: "audio/wav" })));
-	playing.loop = booleanAttribute(findChild(sound, "p:stSnd"), "loop") ?? false;
+	playing.loop = loopsSound(sound);
 	playing.play().catch(() => undefined);
 }
 

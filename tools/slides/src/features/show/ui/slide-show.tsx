@@ -19,7 +19,7 @@ import { FrameClock } from "../../../shared/ui/frame-clock.tsx";
 import { t } from "../../../text.ts";
 import { screenColours } from "../logic/screen-colours.ts";
 import {
-	isPlaying,
+	isTimed,
 	opacitiesOf,
 	passTime,
 	sceneBefore,
@@ -178,7 +178,7 @@ export function SlideShow(props: {
 			aria-label={t("show.name")}
 			tabindex="0"
 		>
-			<FrameClock isRunning={isPlaying()} onPass={passTime} />
+			<FrameClock isRunning={isTimed() && !isGridOpen()} onPass={passTime} />
 			<ShowInput
 				session={props.session}
 				region={region()}

@@ -62,6 +62,9 @@ const LONGEST_WAIT = 86_400;
 /** The time that rounding may leave of a transition at its end, in seconds. */
 const ROUNDING = 1e-6;
 
+/** How long the slide has shown, in seconds: negative while the transition into it plays. Nothing draws it, so nothing needs to know when it changes. */
+let timeOnSlide = 0;
+
 const [running, setRunning] = createSignal<Running | null>(null);
 /** What has played on the slide, in order. Apart from the show itself, as it changes with every moment that passes. */
 const [plays, setPlays] = createSignal<readonly Play[]>([]);
@@ -195,7 +198,7 @@ export function sceneBefore(): {
 }
 
 /** Whether an effect of the slide is playing now, and so changes as time passes. */
-export function isPlaying(): boolean {
+function isPlaying(): boolean {
 	const slide = shownSlide();
 	if (slide === undefined) return false;
 	if (transitionShare() !== null) return true;
@@ -212,9 +215,56 @@ export function transitionShare(): number | null {
 	return elapsed > -ROUNDING ? null : 1 + elapsed / duration;
 }
 
-/** Lets time pass in the running show. */
-export function passTime(seconds: number): void {
+/** The seconds after which the slide on screen goes on by itself, or null when it does not. */
+function advanceTime(): number | null {
+	return shownScreen() === "slide" ? (shownSlide()?.transition.after ?? null) : null;
+}
+
+/** Whether the show changes as time passes: an effect plays, or the slide goes on by itself. */
+export function isTimed(): boolean {
+	return isPlaying() || advanceTime() !== null;
+}
+
+/** How long the effects that have started still play, in seconds. */
+function effectsLeft(slide: DrawnSlide): number {
+	const ends = scheduleOf(slide).map((effect) => {
+		const elapsed = elapsedOf(effect);
+		return elapsed === null ? 0 : effect.startsAt + effect.duration - elapsed;
+	});
+	return Math.max(0, ...ends);
+}
+
+/** The time until the slide goes on by itself, once its effects are over, in seconds, or null when it does not. */
+function timeLeft(): number | null {
+	const [slide, after] = [shownSlide(), advanceTime()];
+	if (slide === undefined || after === null) return null;
+	return Math.max(after - timeOnSlide, effectsLeft(slide));
+}
+
+/** Lets time pass on the slide where the show is. */
+function passOnSlide(seconds: number): void {
+	if (shownScreen() === "slide") timeOnSlide += seconds;
 	setPlays((all) => all.map((play) => ({ ...play, elapsed: play.elapsed + seconds })));
+}
+
+/** Lets time pass in the running show, which goes on to other slides as it does. */
+export function passTime(seconds: number): void {
+	let left = seconds;
+	batch(() => {
+		// Ends, as each turn goes to a later slide or to the end screen.
+		for (let next = timeLeft(); next !== null && next <= left + ROUNDING; next = timeLeft()) {
+			passOnSlide(next);
+			left = Math.max(0, left - next);
+			goToNextSlide();
+		}
+		passOnSlide(left);
+	});
+}
+
+/** The slide that the show went on to and of which no click has played yet, or undefined after a step back. */
+export function enteredSlide(): DrawnSlide | undefined {
+	const isEntered = plays().some(({ step, elapsed }) => step === 0 && Number.isFinite(elapsed));
+	return isEntered ? shownSlide() : undefined;
 }
 
 /** What has played so far, with every effect of it at its end. */
@@ -226,12 +276,14 @@ function finishedPlays(): Play[] {
 function showSlide(position: number, played: "none" | "all" = "none"): void {
 	const slide = slides()[position - 1];
 	const count = played === "all" ? stepCount(slide) : 0;
-	const elapsed = played === "all" ? Number.POSITIVE_INFINITY : -(slide?.transition.duration ?? 0);
+	const start = played === "all" ? 0 : -(slide?.transition.duration ?? 0);
+	const elapsed = played === "all" ? Number.POSITIVE_INFINITY : start;
 	const from = sceneNow();
 	const steps = Array.from({ length: count + 1 }, (_, step) => ({ step, trigger: null, elapsed }));
 	batch(() => {
 		setRunning({ presentation: presentationNumber(), slide: position, screen: "slide", from });
 		setPlays(steps);
+		timeOnSlide = start;
 	});
 }
 
@@ -270,6 +322,14 @@ function endShow(): void {
 	});
 }
 
+/** Goes to the next slide that is not hidden, or to the end screen after the last one. */
+function goToNextSlide(): void {
+	const position = shownPosition();
+	const next = slides().findIndex((slide, index) => index >= position && !slide.hidden);
+	if (next === -1) showScreen("end");
+	else showSlide(next + 1);
+}
+
 /** Plays the next click step, or goes to the next slide, to the end screen after the last one, and from there back to the editor. */
 function goOn(): void {
 	if (shownScreen() === "end") {
@@ -284,10 +344,7 @@ function goOn(): void {
 		});
 		return;
 	}
-	const position = shownPosition();
-	const next = slides().findIndex((slide, index) => index >= position && !slide.hidden);
-	if (next === -1) showScreen("end");
-	else showSlide(next + 1);
+	goToNextSlide();
 }
 
 /** Goes back from the end screen, takes back the last click step, or goes to the slide before. At the first one it does nothing. */
@@ -295,6 +352,7 @@ function goBack(): void {
 	const step = stepNow();
 	if (shownScreen() === "end") {
 		showScreen("slide");
+		timeOnSlide = 0;
 		return;
 	}
 	if (step > 0) {

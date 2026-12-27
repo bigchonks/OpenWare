@@ -108,7 +108,7 @@ import {
 	styleGroups,
 } from "../features/shape-styles/index.ts";
 import { ShapePicture } from "../features/shapes/index.ts";
-import { isShowing, SlideShow } from "../features/show/index.ts";
+import { enteredSlide, isShowing, SlideShow } from "../features/show/index.ts";
 import {
 	menuSizes,
 	SlideSizeDialog,
@@ -160,8 +160,10 @@ import {
 	themeFontsDialog,
 } from "../features/theme-schemes/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
+import { TimingDialog, timingDialog } from "../features/transition-timing/index.ts";
 import {
 	optionChoices,
+	playSound,
 	stopSound,
 	TransitionStage,
 	transitionChoices,
@@ -2683,7 +2685,11 @@ function transitionsMenu(host: Host, isDisabled: (command: string) => boolean): 
 			disabled: isDisabled("transition.effect-option"),
 			items: options,
 		},
-		unavailable(t("transition.timing")),
+		{
+			label: t("transition.timing"),
+			disabled: isDisabled("transition.timing"),
+			run: timingDialog.open,
+		},
 		{ label: t("transition.apply-all"), ...action("transition.apply-all") },
 	];
 }
@@ -3112,6 +3118,11 @@ function Dialogs(props: { host: Host }) {
 				usual={USUAL_SPLIT}
 				onClosed={focusText}
 			/>
+			<TimingDialog
+				openware={props.host.openware}
+				session={props.host.session}
+				onClosed={focusText}
+			/>
 			<BulletsDialog
 				openware={props.host.openware}
 				session={props.host.session}
@@ -3345,6 +3356,12 @@ function ShowTransition(props: Omit<ComponentProps<typeof TransitionStage>, "sli
 function RunningShow(props: { session: Host["session"] }) {
 	createEffect(() => {
 		if (!isShowing()) stopSound();
+	});
+	// A transition starts its sound itself. A slide without one has nothing else that does.
+	const entered = createMemo(enteredSlide);
+	createEffect(() => {
+		const slide = entered();
+		if (slide?.transition.effect === null) playSound(slide);
 	});
 	return (
 		<Show when={isShowing()}>

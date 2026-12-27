@@ -118,6 +118,7 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["transition.apply", "undo.transition"],
 	["transition.effect-option", "transition.effect-options"],
 	["transition.apply-all", "transition.apply-all"],
+	["transition.timing", "transition.timing"],
 	["shape.draw", "undo.insert-shape"],
 	["insert.pictures", "picture.insert"],
 	["insert.symbol", "insert.symbol"],

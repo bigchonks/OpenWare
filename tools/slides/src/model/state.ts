@@ -57,9 +57,9 @@ import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
 import { type DrawnText, plainText } from "./text.ts";
 import type { SlideTransition } from "./transition.ts";
+import { loopsSound, soundName } from "./transition-sound.ts";
 import { view } from "./view.ts";
 import { wholePicture } from "./whole-picture.ts";
-import { booleanAttribute, findChild } from "./xml.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
 // feature that needs another adds it to the type and to the function below that makes it.
@@ -321,21 +321,14 @@ function sectionNameAt(position: number): string | null {
 	return sections().find((section) => section.slides.includes(position))?.name ?? null;
 }
 
-/** The name of the sound that a transition starts, or what else it does with sounds. */
-function soundName({ sound }: SlideTransition): string {
-	const started = findChild(sound, "p:stSnd/p:snd");
-	if (started !== undefined) return (started.attributes.name ?? "").replace(/\.wav$/i, "");
-	return sound === undefined ? "No Sound" : "Stop Previous Sound";
-}
-
 function transitionState(transition: SlideTransition): SlidesTransition {
 	const { effect, choice, duration, sound, onMouseClick, after } = transition;
 	return {
 		name: choice?.name ?? (effect === null ? "None" : "Existing"),
 		options: choice?.options ?? [],
 		duration,
-		sound: soundName(transition),
-		loop: booleanAttribute(findChild(sound, "p:stSnd"), "loop") ?? false,
+		sound: soundName(sound),
+		loop: loopsSound(sound),
 		onMouseClick,
 		after,
 	};

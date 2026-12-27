@@ -1,0 +1,8 @@
+.timing-dialog {
+	inline-size: min(24rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.timing-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-4);
+}

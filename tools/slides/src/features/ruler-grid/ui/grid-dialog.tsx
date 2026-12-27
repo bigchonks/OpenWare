@@ -1,4 +1,4 @@
-import { createMemo, createSignal, type JSX } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { LEAST_SPACING, MOST_SPACING, POINTS_PER_CENTIMETRE } from "../../../model/drawing-grid.ts";
 import type { Session } from "../../../model/session.ts";
 import { acceptOnEnter } from "../../../shared/accept-on-enter.ts";
@@ -7,6 +7,7 @@ import { namedChoices } from "../../../shared/named-choices.ts";
 import { CheckField } from "../../../shared/ui/check-field.tsx";
 import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
 import { DialogProblem } from "../../../shared/ui/dialog-problem.tsx";
+import { FieldGroup } from "../../../shared/ui/field-group.tsx";
 import { NumberField } from "../../../shared/ui/number-field.tsx";
 import { OkCancel } from "../../../shared/ui/ok-cancel.tsx";
 import { SettingsDialog } from "../../../shared/ui/settings-dialog.tsx";
@@ -21,16 +22,6 @@ function nameOf(spacing: GridSettings["spacing"]): string {
 	return centimetres < 1
 		? t("grid.per-centimetre", { count: Math.round(1 / centimetres) })
 		: t("grid.centimetres", { count: Math.round(centimetres) });
-}
-
-/** Settings that belong together, under their name. */
-function Section(props: { name: string; children: JSX.Element }) {
-	return (
-		<fieldset class="grid-dialog__section">
-			<legend>{props.name}</legend>
-			{props.children}
-		</fieldset>
-	);
 }
 
 /** The dialog's settings, which start as they are. Only those that a person changes are applied. */
@@ -48,14 +39,14 @@ function Settings(props: { session: Session }) {
 	};
 	return (
 		<div class="grid-dialog__settings" role="none" onKeyDown={acceptOnEnter(accept)}>
-			<Section name={t("grid.snap-to")}>
+			<FieldGroup name={t("grid.snap-to")}>
 				<CheckField
 					label={t("grid.snap")}
 					checked={settings().snapToGrid}
 					onChange={(snapToGrid) => type({ snapToGrid })}
 				/>
-			</Section>
-			<Section name={t("grid.settings")}>
+			</FieldGroup>
+			<FieldGroup name={t("grid.settings")}>
 				<div class="grid-dialog__spacing">
 					<ChoiceField
 						label={t("grid.spacing")}
@@ -77,8 +68,8 @@ function Settings(props: { session: Session }) {
 					checked={settings().displayGrid}
 					onChange={(displayGrid) => type({ displayGrid })}
 				/>
-			</Section>
-			<Section name={t("grid.guide-settings")}>
+			</FieldGroup>
+			<FieldGroup name={t("grid.guide-settings")}>
 				<CheckField
 					label={t("grid.display-guides")}
 					checked={settings().displayGuides}
@@ -89,7 +80,7 @@ function Settings(props: { session: Session }) {
 					checked={settings().smartGuides}
 					onChange={(smartGuides) => type({ smartGuides })}
 				/>
-			</Section>
+			</FieldGroup>
 			<DialogProblem text={gridDialog.problem()} />
 			<OkCancel onOk={accept} onCancel={gridDialog.close} />
 		</div>

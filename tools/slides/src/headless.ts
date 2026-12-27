@@ -71,6 +71,7 @@ import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as textLayout } from "./features/text-layout/state.ts";
 import { customSchemeNames, commands as themeSchemes } from "./features/theme-schemes/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
+import { commands as transitionTiming } from "./features/transition-timing/state.ts";
 import { previewState, commands as transitions } from "./features/transitions/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
@@ -227,6 +228,7 @@ const COMMANDS = new Map<string, Command>(
 		...notes,
 		...zoom,
 		...transitions,
+		...transitionTiming,
 		...animations,
 		...showCommands(readingMoves),
 		...historyCommands(RUNNER),
