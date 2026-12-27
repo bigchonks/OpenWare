@@ -14,7 +14,7 @@ import { faceOf, type TextFace } from "./text-faces.ts";
 import { type TextLine, textLines } from "./text-lines.ts";
 
 /** What of a paragraph laying it out takes. */
-export type LayoutParagraph = Omit<DrawnParagraph, "level" | "levelLayout">;
+export type LayoutParagraph = Omit<DrawnParagraph, "level" | "defaults" | "levelLayout">;
 
 /** What of a text laying it out takes. */
 export interface LayoutText extends Pick<DrawnText, "wraps" | "isCentred" | "scale" | "direction"> {

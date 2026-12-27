@@ -1,4 +1,5 @@
-import { FILL_ELEMENTS } from "./fill.ts";
+import type { DrawingContext } from "./colour.ts";
+import { FILL_ELEMENTS, themeFormat } from "./fill.ts";
 import type { DrawnLine } from "./line.ts";
 import {
 	type GivenLineSettings,
@@ -8,8 +9,16 @@ import {
 } from "./line-settings.ts";
 import { sketchExtensions } from "./line-sketch.ts";
 import type { DrawnObject } from "./objects.ts";
+import { withPassedColour } from "./pass-colour.ts";
 import { emuOf } from "./units.ts";
-import { element, type OrderedElements, withElements, type XmlElement } from "./xml.ts";
+import {
+	childElements,
+	element,
+	numberAttribute,
+	type OrderedElements,
+	withElements,
+	type XmlElement,
+} from "./xml.ts";
 
 /** The width in points of the outline that an object without one gets. */
 const FIRST_WIDTH = 0.75;
@@ -19,6 +28,9 @@ const JOINS = Object.values(LINE_CHOICES.join);
 
 /** What a:ln may hold, in the order Office Open XML wants it. */
 const ORDER = [...FILL_ELEMENTS, ...DASHES, ...JOINS, "a:headEnd", "a:tailEnd", "a:extLst"];
+
+/** The names of the elements of a:ln that say the same, of which it has one at most. */
+const PARTS = [FILL_ELEMENTS, DASHES, JOINS, ["a:headEnd"], ["a:tailEnd"], ["a:extLst"]];
 
 /** A change to an a:ln: the names of the elements to take out, and those to put in. */
 type LineChange = Pick<OrderedElements, "replaced" | "added">;
@@ -51,6 +63,31 @@ export function withLineColour(line: DrawnLine, colour: XmlElement): XmlElement 
 export function withoutLineColour(line: DrawnLine): XmlElement {
 	const { w: _, ...attributes } = sourceOf(line).attributes;
 	return withPaint({ ...sourceOf(line), attributes }, element("a:noFill"));
+}
+
+/** The line of the theme that a style's a:lnRef names, in the colour that the style passes on. */
+function referencedLine(
+	reference: XmlElement | undefined,
+	{ theme }: DrawingContext,
+): XmlElement | undefined {
+	const format = themeFormat(theme, "a:lnStyleLst", numberAttribute(reference, "idx", 0));
+	const [passed] = childElements(reference);
+	return format === undefined || passed === undefined ? format : withPassedColour(format, passed);
+}
+
+/** The a:ln that draws a line as it is without the style whose a:lnRef is `reference`: what the line has of its own, over what the style gives it. */
+export function completeLine(
+	line: DrawnLine,
+	reference: XmlElement | undefined,
+	context: DrawingContext,
+): XmlElement {
+	const [own, usual] = [sourceOf(line), referencedLine(reference, context) ?? element("a:ln")];
+	const added = childElements(own);
+	const given = new Set(added.map(({ name }) => name));
+	const replaced = PARTS.filter((names) => names.some((name) => given.has(name))).flat();
+	const whole = withElements(withGiven(usual, own.attributes), { order: ORDER, replaced, added });
+	const isPainted = childElements(whole).some(({ name }) => FILL_ELEMENTS.includes(name));
+	return isPainted ? whole : withPaint(whole, element("a:noFill"));
 }
 
 function dashChange({ dash }: GivenLineSettings): LineChange[] {

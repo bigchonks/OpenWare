@@ -3,6 +3,7 @@ import { isDraggingCells } from "../../../model/cell-drag.ts";
 import { currentSlide, type TextSelection } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
+import { isPainting } from "../../../model/painter.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { markBeside } from "../../../shared/mark-beside.ts";
 import { showRange } from "../../../shared/show-range.ts";
@@ -21,12 +22,43 @@ function select(session: Session, { start, end, isBackward = false }: TextSelect
 	runCommand(session, "text.select", { start, end, backward: isBackward });
 }
 
+/** Selects text as `select` does, but while the Format Painter is on only once the pointer is let go of, as the first characters of a drag would take the formatting alone. */
+function createDragSelect(session: Session, region: () => HTMLElement | undefined) {
+	let isPressed = false;
+	let held: TextSelection | null = null;
+	listen(region, "mousedown", () => {
+		isPressed = true;
+	});
+	listen(
+		() => document,
+		"mouseup",
+		() => {
+			const range = held;
+			isPressed = false;
+			held = null;
+			if (range !== null) select(session, range);
+		},
+	);
+	return (range: TextSelection): void => {
+		if (isPressed && isPainting()) held = range;
+		else select(session, range);
+	};
+}
+
 /** Puts the focus in the text being edited and shows what is selected of it, or marks that while a dialog beside the slide has the focus. */
 function showCursor(text: HTMLElement | undefined, range: TextSelection): void {
 	if (markBeside("slide-text", text, range) || text === undefined) return;
 	text.focus({ preventScroll: true });
 	// Behind an open dialog the text takes no focus, and WebKit would forget a selection made then.
 	if (document.activeElement === text) showRange(text, range);
+}
+
+/** Moves the text cursor on a key that moves it otherwise than the browser would. */
+function moveByKey(session: Session, event: KeyboardEvent): void {
+	const move = keyMove(event);
+	if (move === undefined || event.isComposing) return;
+	event.preventDefault();
+	runCommand(session, "text.move", { ...move });
 }
 
 /**
@@ -52,17 +84,15 @@ export function TextEditing(props: { session: Session; region: HTMLElement | und
 		const range = editedText();
 		if (range !== null) showCursor(editedElement(), range);
 	};
+	const selectDragged = createDragSelect(props.session, () => props.region);
 	const edited: EditedText = {
 		element: editedElement,
 		selection: editedText,
-		select: (range) => select(props.session, range),
+		select: selectDragged,
 		type: (text) => runCommand(props.session, "text.type", { text }),
 		remove: (deletion) => runCommand(props.session, "text.delete", { ...deletion }),
 		press: (event) => {
-			const move = keyMove(event);
-			if (editedElement() === undefined || move === undefined || event.isComposing) return;
-			event.preventDefault();
-			runCommand(props.session, "text.move", { ...move });
+			if (editedElement() !== undefined) moveByKey(props.session, event);
 		},
 	};
 	listen(() => props.region, "focusin", showAgain);

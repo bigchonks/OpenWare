@@ -24,6 +24,7 @@ import { commands as fillEffects } from "./features/fill-effects/state.ts";
 import { commands as find } from "./features/find/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as fontDialog, pressedOffsets } from "./features/font-dialog/state.ts";
+import { formatPainterCommands, resetFormatPainter } from "./features/format-painter/state.ts";
 import { commands as formatPane } from "./features/format-pane/state.ts";
 import { commands as group } from "./features/group/state.ts";
 import { commands as headerFooter } from "./features/header-footer/state.ts";
@@ -81,6 +82,7 @@ import { closePresentation, documentPackage, setProblem } from "./model/document
 import { followShapes } from "./model/follow-shapes.ts";
 import { isMasterView } from "./model/master-view.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
+import { type PainterMode, painter } from "./model/painter.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
@@ -115,6 +117,8 @@ export type SlidesSessionState = DocumentState & {
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
 	readonly history: SlidesHistory;
+	/** Whether the Format Painter is on, for the next object or text alone or until it is turned off. */
+	readonly painter: PainterMode | "off";
 	/** The pen of the Table menu, and whether gridlines show. */
 	readonly tableTools: ReturnType<typeof tableTools>;
 	/** The running slide show, or null while none runs. */
@@ -150,6 +154,11 @@ const COMMANDS = new Map<string, Command>(
 			pdf: () => exportPdf({}),
 		}),
 		...selection,
+		...formatPainterCommands({
+			objects: selection["object.select"],
+			text: selection["text.select"],
+			none: selection["select.none"],
+		}),
 		...clipboard,
 		...find,
 		...slides,
@@ -269,6 +278,7 @@ function state(): SlidesSessionState {
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),
+		painter: painter(),
 		tableTools: tableTools(),
 		// Read when it is asked for, as an effect that plays changes it many times a second.
 		get show() {
@@ -351,6 +361,7 @@ export function createSession(
 	resetShapes();
 	resetAlignTo();
 	resetClipboard();
+	resetFormatPainter();
 	resetTableTools();
 	resetShow();
 	setNotesShown(true);

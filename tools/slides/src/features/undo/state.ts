@@ -28,6 +28,10 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["edit.paste", "edit.paste"],
 	["edit.duplicate", "edit.duplicate"],
 	["edit.delete", "edit.delete"],
+	// What the painter gives to an object clicked or a text selected.
+	["object.select", "edit.format-painter"],
+	["text.select", "edit.format-painter"],
+	["format.paste-formatting", "edit.paste-formatting"],
 	["edit.replace", "edit.replace"],
 	["edit.replace-all", "find.replace-all"],
 	["slide.new", "slide.new"],

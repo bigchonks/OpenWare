@@ -186,6 +186,7 @@ import {
 	selectedTables,
 } from "../model/object-selection.ts";
 import type { DrawnObject } from "../model/objects.ts";
+import { isPainting } from "../model/painter.ts";
 import {
 	type PaletteColour,
 	shownColour,
@@ -502,6 +503,29 @@ function findActions(isDisabled: (command: string) => boolean) {
 	return { find, replace };
 }
 
+/** The actions that copy formatting and give it to others, in the order of the Edit menu. */
+function formattingActions(host: Host, isDisabled: (command: string) => boolean) {
+	const action = commandRunner(host, isDisabled);
+	return {
+		painter: {
+			label: t("edit.format-painter"),
+			checked: isPainting(),
+			...action("format.painter"),
+		},
+		locked: { label: t("edit.lock-format-painter"), ...action("format.painter-locked") },
+		copy: {
+			label: t("edit.copy-formatting"),
+			shortcut: "Ctrl+Shift+C",
+			...action("format.copy-formatting"),
+		},
+		paste: {
+			label: t("edit.paste-formatting"),
+			shortcut: "Ctrl+Alt+V",
+			...action("format.paste-formatting"),
+		},
+	};
+}
+
 /** Puts the focus back in the text or the notes being edited. */
 function focusEdited(): void {
 	if (notesSelection() === null) focusText();
@@ -518,13 +542,14 @@ function editActions(
 		history: historyActions(host, history, isDisabled),
 		clipboard: clipboardActions(host, isDisabled),
 		selection: selectionActions(host, isDisabled),
+		formatting: formattingActions(host, isDisabled),
 		finding: findActions(isDisabled),
 	};
 }
 
 /** What the Edit menu offers. */
 function editMenu(
-	{ history, clipboard, selection, finding }: ReturnType<typeof editActions>,
+	{ history, clipboard, selection, formatting, finding }: ReturnType<typeof editActions>,
 	selectAll: MenuAction,
 ): MenuEntry[] {
 	return [
@@ -535,10 +560,7 @@ function editMenu(
 		unavailable(t("edit.paste-special")),
 		...Object.values(selection),
 		selectAll,
-		unavailable(t("edit.format-painter")),
-		unavailable(t("edit.lock-format-painter")),
-		unavailable(t("edit.copy-formatting")),
-		unavailable(t("edit.paste-formatting")),
+		...Object.values(formatting),
 		...Object.values(finding),
 		unavailable(t("edit.replace-fonts")),
 	];
@@ -547,6 +569,11 @@ function editMenu(
 /** The keys that undo and redo, wherever the focus is. */
 function historyKeys({ undo, redo }: HistoryActions): Shortcut[] {
 	return [undo, redo, { ...redo, shortcut: "F4" }];
+}
+
+/** The keys that copy and paste formatting. */
+function formattingKeys({ copy, paste }: ReturnType<typeof formattingActions>): Shortcut[] {
+	return [copy, { ...copy, shortcut: "Ctrl+Alt+C" }, paste];
 }
 
 /** The keys that copy and delete what is selected. In text being edited, Delete and Backspace delete characters instead. */
@@ -2636,7 +2663,7 @@ interface KeyedActions {
 	readonly zoom: ReturnType<typeof zoomActions>;
 }
 
-/** The keys of the frame besides those of menus as they are: of actions that wait for a selection or have several keys, and those that no menu shows, for moving between slides, editing the selected object's text, taking back the choice of a shape, and turning the selected objects. */
+/** The keys of the frame besides those of menus as they are: of actions that wait for a selection or have several keys, and those that no menu shows, for moving between slides, editing the selected object's text, taking back the choice of a shape or the Format Painter, and turning the selected objects. */
 function frameKeys(
 	{ session }: Host,
 	{ arranging, edits, zoom }: KeyedActions,
@@ -2649,13 +2676,14 @@ function frameKeys(
 	});
 	const takeBack = { shortcut: "Escape", run: () => runCommand(session, "select.none") };
 	return [
-		// Takes the choice back wherever the focus is. Else the part that has the focus answers it.
-		...(chosenShape() === null ? [] : [takeBack]),
+		// Takes these back wherever the focus is. Else the part that has the focus answers it.
+		...(chosenShape() !== null || isPainting() ? [takeBack] : []),
 		...actionsIn(arranging.order, arranging.groups),
 		arranging.pane,
 		{ ...arranging.pane, shortcut: "Alt+F10" },
 		...historyKeys(edits.history),
 		...selectionKeys(edits.selection),
+		...formattingKeys(edits.formatting),
 		...zoomKeys(zoom),
 		turn("Alt+Right", "right"),
 		turn("Alt+Left", "left"),

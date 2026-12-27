@@ -3,6 +3,7 @@ import { createSignal } from "solid-js";
 import { ChangeShapeLayer } from "../features/change-shape/index.ts";
 import { CropKeys, CropLayer } from "../features/crop/index.ts";
 import { Eyedropper } from "../features/font/index.ts";
+import { PainterCursor } from "../features/format-painter/index.ts";
 import { LinesLayer } from "../features/lines/index.ts";
 import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
@@ -153,6 +154,7 @@ export function EditorPane(props: {
 						<ChangeShapeLayer session={props.session} region={region()} scale={scale()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<LinesLayer session={props.session} region={region()} scale={scale()} />
+						<PainterCursor />
 						<Eyedropper region={region()} scale={scale()} />
 					</>
 				)}

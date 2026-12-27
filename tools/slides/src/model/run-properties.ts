@@ -46,6 +46,43 @@ const FORMATTING_ATTRIBUTES: ReadonlySet<string> = new Set([
 	"baseline",
 ]);
 
+/** The names of the elements of a:rPr that format the text and say the same, of which it has one at most. */
+const FORMATTING_PARTS = [
+	["a:ln"],
+	FILL_ELEMENTS,
+	["a:effectLst", "a:effectDag"],
+	["a:highlight"],
+	["a:uLnTx", "a:uLn"],
+	["a:uFillTx", "a:uFill"],
+	["a:latin"],
+	["a:ea"],
+	["a:cs"],
+	["a:sym"],
+];
+
+/** The formatting of text that nothing gives any. */
+const PLAIN = element(
+	"a:rPr",
+	{
+		sz: 1800,
+		b: 0,
+		i: 0,
+		u: "none",
+		strike: "noStrike",
+		kern: 0,
+		cap: "none",
+		spc: 0,
+		normalizeH: 0,
+		baseline: 0,
+	},
+	[
+		element("a:solidFill", {}, [element("a:schemeClr", { val: "tx1" })]),
+		element("a:effectLst"),
+		element("a:uFillTx"),
+		element("a:latin", { typeface: "+mn-lt" }),
+	],
+);
+
 /** The shadow that Text Shadow gives: black at 57 % transparency, 3 pt away at 45 degrees with a 3 pt blur. */
 const TEXT_SHADOW = element(
 	"a:outerShdw",
@@ -53,13 +90,39 @@ const TEXT_SHADOW = element(
 	[element("a:srgbClr", { val: "000000" }, [element("a:alpha", { val: "43137" })])],
 );
 
+/** The attributes of run properties that format the text, or those that do not. */
+function attributesOf(
+	{ attributes }: XmlElement,
+	are: "formatting" | "others",
+): Record<string, string> {
+	const kept = Object.entries(attributes).filter(
+		([name]) => FORMATTING_ATTRIBUTES.has(name) === (are === "formatting"),
+	);
+	return Object.fromEntries(kept);
+}
+
 /** Run properties without the formatting they give, so the text follows its placeholder, shape and theme. Its language and links stay. */
 export function withoutFormatting(properties: XmlElement): XmlElement {
-	const attributes = Object.entries(properties.attributes).filter(
-		([name]) => !FORMATTING_ATTRIBUTES.has(name),
-	);
 	const children = childElements(properties).filter(({ name }) => NO_FORMATTING.has(name));
-	return element(properties.name, Object.fromEntries(attributes), children);
+	return element(properties.name, attributesOf(properties, "others"), children);
+}
+
+/** Run properties that give all of a text's formatting, wherever the text is: what the first of `given` that says it does, the closest first. */
+export function completeFormatting(given: readonly XmlElement[]): XmlElement {
+	const sources = [...given, PLAIN];
+	const attributes = sources.toReversed().map((source) => attributesOf(source, "formatting"));
+	const children = FORMATTING_PARTS.flatMap((names) => {
+		const found = sources.flatMap(childElements).find(({ name }) => names.includes(name));
+		return found === undefined ? [] : [found];
+	});
+	return element("a:rPr", Object.assign({}, ...attributes), children);
+}
+
+/** Run properties with the formatting of others, `formatting`, in place of their own. Their language and links stay. */
+export function withFormatting(properties: XmlElement, formatting: XmlElement): XmlElement {
+	const { name, attributes, children } = withoutFormatting(properties);
+	const plain = element(name, { ...attributes, ...formatting.attributes }, children);
+	return withElements(plain, { order: ORDER, replaced: [], added: childElements(formatting) });
 }
 
 /** Run properties for text filled with a colour element, such as a:srgbClr, or that has no fill of its own. */

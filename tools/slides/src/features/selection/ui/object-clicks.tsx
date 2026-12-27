@@ -1,5 +1,6 @@
 import { listen } from "../../../model/listen.ts";
 import { findObject, groupsAround, selectedObjects } from "../../../model/object-selection.ts";
+import { isPainting } from "../../../model/painter.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
@@ -23,10 +24,10 @@ interface Press {
 	readonly hasSelected: boolean;
 }
 
-/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder or a table's cell. In a group, clicks first select the group and then the object. */
+/** Whether a click on `target` puts the text cursor in the object: on one of its lines, or anywhere in an empty placeholder or a table's cell. In a group, clicks first select the group and then the object. While the Format Painter is on, a click paints the object instead. */
 function startsEditing(name: string, target: Element, selected: ReadonlySet<string>): boolean {
 	const object = findObject(name);
-	if (object === undefined) return false;
+	if (object === undefined || isPainting()) return false;
 	if (groupsAround(name).length > 0 && !selected.has(name)) return false;
 	if (object.text === null) return cellPlaceAt(target) !== undefined;
 	return promptOf(object) !== null || target.closest("p") !== null;

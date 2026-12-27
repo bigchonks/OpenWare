@@ -92,6 +92,8 @@ export interface DrawnParagraph extends SlidesParagraph {
 	readonly spaceBefore: Spacing;
 	readonly spaceAfter: Spacing;
 	readonly tabs: TabStops;
+	/** The run properties that its text takes its formatting from where it has none of its own, the closest first. */
+	readonly defaults: readonly XmlElement[];
 	/** What its object gives a list level, counting from 1. */
 	levelLayout(level: number): LevelLayout;
 }
@@ -370,6 +372,7 @@ function readParagraph(paragraph: XmlElement, label: string, sources: TextSource
 		spaceBefore: readSpacing(properties, "a:spcBef", none),
 		spaceAfter: readSpacing(properties, "a:spcAft", none),
 		tabs: readTabs(properties),
+		defaults,
 		levelLayout: (other) => readLevelLayout(other, sources),
 	};
 }

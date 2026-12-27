@@ -2,7 +2,10 @@ import { FILL_ELEMENTS } from "./fill.ts";
 import {
 	childElements,
 	element,
+	findChild,
 	type OrderedElements,
+	replaceElement,
+	withAttribute,
 	withChildren,
 	withElements,
 	type XmlElement,
@@ -105,6 +108,13 @@ export function effectsAndDepthIn(properties: XmlElement | undefined): XmlElemen
 /** An object's element with the effects and the depth of another p:spPr, `look`, in place of its own. */
 export function withEffectsAndDepth(object: XmlElement, look: XmlElement): XmlElement {
 	return withProperties(object, { replaced: EFFECTS_AND_DEPTH, added: effectsAndDepthIn(look) });
+}
+
+/** An object's element whose style gives it none of the theme's effects. */
+export function withoutThemeEffects(object: XmlElement): XmlElement {
+	const reference = findChild(object, "p:style/a:effectRef");
+	if (reference === undefined) return object;
+	return replaceElement(object, reference, withAttribute(reference, "idx", "0"));
 }
 
 /** An object's element with the shape, the outline, the effects and the depth of another p:spPr, `look`, in place of its own. */
