@@ -1,0 +1,7 @@
+/* While a shape drawn from points is chosen, the layer over the slide takes every press on it. */
+.path-drawing {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	cursor: crosshair;
+}

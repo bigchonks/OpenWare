@@ -1289,12 +1289,11 @@ function shapeMenus(host: Host, isDisabled: (command: string) => boolean): MenuE
 	const items = (shapes: readonly ShapeId[]) =>
 		shapes.map((id) => shapeAction(host, id, isDisabled));
 	const recent = recentShapes();
-	const paths = [t("shape.curve"), t("shape.freeform-shape"), t("shape.freeform-scribble")];
 	return [
 		{ label: t("shapes.recent"), disabled: recent.length === 0, items: items(recent) },
 		...GALLERY.map(({ name, shapes }) => ({
 			label: t(`shapes.${name}`),
-			items: [...items(shapes), ...(name === "lines" ? paths.map(unavailable) : [])],
+			items: items(shapes),
 		})),
 	];
 }

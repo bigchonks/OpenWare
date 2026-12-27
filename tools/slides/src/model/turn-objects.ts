@@ -1,11 +1,7 @@
-import {
-	angleUnits,
-	changeTransforms,
-	hasTransform,
-	UNITS_PER_DEGREE,
-} from "./change-transforms.ts";
+import { changeTransforms, hasTransform } from "./change-transforms.ts";
 import { selectedObjects } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
+import { angleUnits, UNITS_PER_DEGREE } from "./turn-point.ts";
 import { booleanAttribute, numberAttribute, withAttribute, type XmlElement } from "./xml.ts";
 
 /** The kinds of object that neither turn nor flip. */

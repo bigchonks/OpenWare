@@ -1,0 +1,4 @@
+/* The first point, where a click closes the path. */
+.path-so-far__start {
+	fill: var(--openware-surface);
+}

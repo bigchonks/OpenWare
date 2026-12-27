@@ -3,11 +3,13 @@ import { BLOCK_ARROWS } from "./arrow-outlines.ts";
 import { BASIC_SHAPES } from "./basic-outlines.ts";
 import { CALLOUTS } from "./callout-outlines.ts";
 import { RECTANGLES } from "./corner-outlines.ts";
+import { customOutline } from "./custom-outline.ts";
 import { EQUATION_SHAPES } from "./equation-outlines.ts";
 import { FLOWCHART_SHAPES } from "./flowchart-outlines.ts";
 import { LINES } from "./line-outlines.ts";
 import type { OutlinePart, ShapeBox, ShapeDrawing } from "./shape-outline.ts";
 import { STARS } from "./star-outlines.ts";
+import type { XmlElement } from "./xml.ts";
 
 const DRAWINGS = {
 	...LINES,
@@ -25,6 +27,8 @@ const DRAWINGS = {
 export type Preset = keyof typeof DRAWINGS;
 
 interface PresetShape {
+	/** The a:custGeom of a shape that is none of the presets. */
+	readonly custom?: XmlElement | undefined;
 	/** Its preset geometry's name, such as roundRect. */
 	readonly preset: string;
 	/** Its adjustments by name, as a:avLst holds them. */
@@ -57,8 +61,9 @@ function isPreset(name: string): name is Preset {
 	return Object.hasOwn(DRAWINGS, name);
 }
 
-/** The parts of a preset shape, back to front, from its frame's top-left corner; a preset that Slides does not know is its frame. */
+/** The parts of a preset or custom shape, back to front, from its frame's top-left corner; a preset that Slides does not know is its frame. */
 export function presetOutline(shape: PresetShape): readonly OutlinePart[] {
+	if (shape.custom !== undefined) return customOutline(shape.custom, shape);
 	const draw: ShapeDrawing = isPreset(shape.preset) ? DRAWINGS[shape.preset] : RECTANGLES.rect;
 	return draw(boxOf(shape));
 }

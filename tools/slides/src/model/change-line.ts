@@ -82,8 +82,9 @@ function arrowChange(
 	return [{ replaced: [name], added: [arrow] }];
 }
 
-/** The preset geometry that PowerPoint keeps beside a sketched style. */
+/** The geometry that PowerPoint keeps beside a sketched style. */
 function geometryElement({ geometry }: DrawnObject): XmlElement {
+	if (geometry.custom !== undefined) return geometry.custom;
 	return element("a:prstGeom", { prst: geometry.preset }, [element("a:avLst")]);
 }
 

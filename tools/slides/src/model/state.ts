@@ -21,6 +21,8 @@ import type {
 import { wholePicture } from "../shared/whole-picture.ts";
 import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
+import { endsAt } from "./connector-ends.ts";
+import { idOf } from "./copy-objects.ts";
 import {
 	currentPosition,
 	documentName,
@@ -33,6 +35,7 @@ import {
 	slides,
 	type TextRange,
 } from "./document.ts";
+import { type Glue, gluesOf } from "./glue.ts";
 import type { NotesPage } from "./notes-page.ts";
 import {
 	croppedPicture,
@@ -43,6 +46,7 @@ import {
 	selectedObjects,
 } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
+import { placedObjects } from "./placed-objects.ts";
 import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
 import type { Section } from "./sections.ts";
@@ -83,6 +87,8 @@ type ObjectNow = Pick<
 	| "prompt"
 	| "altText"
 	| "decorative"
+	| "ends"
+	| "glue"
 > & {
 	readonly text: TextNow | null;
 	/** Also null for a picture whose image is of a kind that Slides does not read. */
@@ -190,8 +196,31 @@ function positionState({ row, column }: CellPosition): CellPosition {
 	return { row, column };
 }
 
-function objectState(object: DrawnObject): ObjectNow {
+/** What the state tells of lines and connectors alone. */
+type LineNow = Pick<ObjectNow, "ends" | "glue">;
+
+const NO_LINE: LineNow = { ends: null, glue: null };
+
+/** The ends of the lines and connectors among the objects of a slide, and the names of what they are glued to. */
+function linesState(objects: readonly DrawnObject[]): ReadonlyMap<DrawnObject, LineNow> {
+	const placed = placedObjects(objects);
+	const names = new Map(placed.map(({ object }) => [idOf(object), object.name]));
+	const lines = placed.filter(({ object }) => object.kind === "connector");
+	return new Map(
+		lines.map(({ object, place }) => {
+			const { start, end } = gluesOf(object.source);
+			const nameOf = (glue: Glue | undefined) => names.get(glue?.id ?? "") ?? null;
+			return [
+				object,
+				{ ends: endsAt(place, object), glue: { start: nameOf(start), end: nameOf(end) } },
+			];
+		}),
+	);
+}
+
+function objectState(object: DrawnObject, lines: ReadonlyMap<DrawnObject, LineNow>): ObjectNow {
 	return {
+		...(lines.get(object) ?? NO_LINE),
 		name: object.name,
 		kind: object.kind,
 		placeholder: object.placeholder,
@@ -210,20 +239,25 @@ function objectState(object: DrawnObject): ObjectNow {
 		decorative: isDecorative(object.source),
 		text: object.text === null ? null : textState(object.text),
 		picture: pictureState(object),
-		children: object.children.map(objectState),
+		children: object.children.map((child) => objectState(child, lines)),
 		table: object.table === null ? null : tableState(object.table),
 	};
 }
 
+function objectsState(objects: readonly DrawnObject[]): ObjectNow[] {
+	const lines = linesState(objects);
+	return objects.map((object) => objectState(object, lines));
+}
+
 function layoutState({ name, objects }: Layout): LayoutNow {
-	return { name, objects: objects.map(objectState) };
+	return { name, objects: objectsState(objects) };
 }
 
 function masterState({ theme, objects, layouts }: Master): MasterNow {
 	const { name, colours, fonts } = theme;
 	return {
 		theme: { name, colours, fonts },
-		objects: objects.map(objectState),
+		objects: objectsState(objects),
 		layouts: layouts.map(layoutState),
 	};
 }
@@ -276,7 +310,7 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 		notesPage: slide.notesPage === null ? null : notesPageState(slide.notesPage),
 		notesHeaderFooter: notesFootersState(slide.notesPage),
 		background: fillState(slide.background),
-		objects: slide.objects.map(objectState),
+		objects: objectsState(slide.objects),
 	};
 }
 

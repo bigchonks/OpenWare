@@ -1,0 +1,16 @@
+.line-ends__handle {
+	position: absolute;
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+	translate: -50% -50%;
+	background: var(--openware-surface);
+	border: 1px solid var(--openware-accent);
+	border-radius: var(--openware-radius-full);
+	cursor: crosshair;
+	pointer-events: auto;
+}
+
+.line-ends__handle--glued {
+	background: var(--openware-accent);
+	border-color: var(--openware-surface);
+}

@@ -36,10 +36,11 @@ import {
 	type XmlElement,
 } from "./xml.ts";
 
-/** A preset geometry: its a:prstGeom name, and the values of its adjustments by name. */
+/** The shape of an object: its a:prstGeom name and the values of its adjustments by name, or for one of its own its a:custGeom. */
 interface Geometry {
 	readonly preset: string;
 	readonly adjustments: Readonly<Record<string, number>>;
+	readonly custom?: XmlElement;
 }
 
 /** An object of a slide, layout or master as the state tells it, with what drawing it takes. */
@@ -85,6 +86,8 @@ export interface Sheet {
 }
 
 const RECTANGLE: Geometry = { preset: "rect", adjustments: {} };
+/** What stands for the preset of a shape that has a geometry of its own. */
+const CUSTOM = "custom";
 
 /** What a graphic frame holds, by the last word of its a:graphicData's uri. */
 const GRAPHICS: Readonly<Record<string, SlidesObjectKind>> = {
@@ -136,6 +139,8 @@ function adjustment(guide: XmlElement): readonly [string, number] | undefined {
 
 function readGeometry(followed: readonly XmlElement[]): Geometry {
 	for (const shape of followed) {
+		const custom = findChild(propertiesOf(shape), "a:custGeom");
+		if (custom !== undefined) return { preset: CUSTOM, adjustments: {}, custom };
 		const preset = findChild(propertiesOf(shape), "a:prstGeom");
 		if (preset === undefined) continue;
 		const guides = childrenNamed(findChild(preset, "a:avLst"), "a:gd");

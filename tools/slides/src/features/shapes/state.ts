@@ -2,16 +2,14 @@ import { addObject } from "../../model/add-object.ts";
 import { optionalFlag, optionalText, slideCoordinate } from "../../model/arguments.ts";
 import { chooseShape, chosenShape, forgetChosenShape } from "../../model/chosen-shape.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import {
-	type DrawnFrame,
-	lineElement,
-	shapeElement,
-	textBoxElement,
-} from "../../model/drawn-shape.ts";
+import { lineElement, shapeElement, textBoxElement } from "../../model/drawn-shape.ts";
+import { type GluedLine, gluedLine } from "../../model/glued-line.ts";
+import type { DrawnFrame } from "../../model/object-frame.ts";
 import {
 	type GalleryShape,
 	galleryName,
 	galleryShape,
+	isPath,
 	type ShapeId,
 	shapeNamed,
 	shapeObjectName,
@@ -67,16 +65,23 @@ export function draggedFrame(
 	});
 }
 
-/** Puts a shape in a frame on the current slide. A text box drawn by a drag wraps its text, and one drawn by a click grows with it. */
+/** The line that a drag draws, or undefined for a shape that is none. */
+export function draggedLine(id: ShapeId, frame: DrawnFrame): GluedLine | undefined {
+	const shape = galleryShape(id);
+	return isLine(shape) ? gluedLine(shape.preset, frame) : undefined;
+}
+
+/** Puts a shape in a frame on the current slide. A line is glued to what its ends are near. A text box drawn by a drag wraps its text, and one drawn by a click grows with it. */
 function insertShape(id: ShapeId, frame: DrawnFrame, isDragged: boolean): string | undefined {
 	const shape = galleryShape(id);
 	const { isTextBox = false } = shape;
+	const line = draggedLine(id, frame);
 	return addObject(
 		shapeObjectName(id),
 		(identity) => {
 			const drawn = { identity, shape, frame };
 			if (isTextBox) return textBoxElement(drawn, isDragged);
-			return isLine(shape) ? lineElement(drawn) : shapeElement(drawn);
+			return line === undefined ? shapeElement(drawn) : lineElement({ ...drawn, line });
 		},
 		isTextBox,
 	);
@@ -85,6 +90,7 @@ function insertShape(id: ShapeId, frame: DrawnFrame, isDragged: boolean): string
 function drawShape(args: Arguments): string | undefined {
 	const id = givenShape(args) ?? chosenShape();
 	if (id === null) throw new Error(t("problem.choose-shape"));
+	if (isPath(id)) throw new Error(t("problem.shape-by-points", { name: galleryName(id) }));
 	const from = { x: slideCoordinate(args, "x"), y: slideCoordinate(args, "y") };
 	const to = dragEnd(args, from);
 	const shift = optionalFlag(args, "shift") ?? false;
@@ -100,7 +106,7 @@ function drawShape(args: Arguments): string | undefined {
 /** The arguments of shape.draw with the shape it draws, as the choice of it ends then. */
 function withChosenShape(args: Arguments): Arguments {
 	const id = chosenShape();
-	return id === null ? args : { shape: galleryName(id), ...args };
+	return id === null || isPath(id) ? args : { shape: galleryName(id), ...args };
 }
 
 export const commands: Commands = {

@@ -1,0 +1,15 @@
+.connection-dots__dot {
+	position: absolute;
+	inline-size: 0.4375rem;
+	block-size: 0.4375rem;
+	translate: -50% -50%;
+	background: var(--openware-accent);
+	border: 1px solid var(--openware-surface);
+	border-radius: var(--openware-radius-full);
+	pointer-events: none;
+}
+
+.connection-dots__dot--near {
+	inline-size: 0.75rem;
+	block-size: 0.75rem;
+}

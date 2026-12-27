@@ -1,0 +1,24 @@
+.lines-layer {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}
+
+/* While an end is dragged, the pointer keeps its cursor wherever it is over the slide. */
+.lines-layer--active {
+	pointer-events: auto;
+	cursor: crosshair;
+}
+
+/* The line or path that letting go of the pointer would draw. */
+.lines-layer__drawn {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: visible;
+	fill: none;
+	stroke: var(--openware-accent);
+	stroke-width: 1.5px;
+	pointer-events: none;
+}

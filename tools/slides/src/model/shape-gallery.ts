@@ -4,12 +4,17 @@ import type { Preset } from "./preset-outline.ts";
 /** How a line ends: with nothing, or with an arrow at its end or at both ends. */
 type Arrows = "none" | "end" | "both";
 
+/** How points make a path: as corners, as a curve through them, or as the pointer went. */
+export type PathKind = "corners" | "curve" | "scribble";
+
 /** What drawing a shape of the gallery makes. */
 export interface GalleryShape {
 	readonly preset: Preset;
 	/** Of a line or connector, which arrows it has; undefined for a shape. */
 	readonly arrows?: Arrows;
 	readonly isTextBox?: boolean;
+	/** How it is drawn from points that are clicked or dragged through, for one that is not drawn in a frame. */
+	readonly path?: PathKind;
 	/** Whether it is lines around a space, such as a bracket, which gets no fill. */
 	readonly isOpen?: boolean;
 }
@@ -26,6 +31,9 @@ const CATEGORIES = {
 		"connector-curved": { preset: "curvedConnector3", arrows: "none" },
 		"connector-curved-arrow": { preset: "curvedConnector3", arrows: "end" },
 		"connector-curved-double-arrow": { preset: "curvedConnector3", arrows: "both" },
+		curve: { preset: "rect", path: "curve" },
+		"freeform-shape": { preset: "rect", path: "corners" },
+		"freeform-scribble": { preset: "rect", path: "scribble" },
 	},
 	rectangles: {
 		rectangle: { preset: "rect" },
@@ -250,6 +258,7 @@ const OBJECT_NAMES: Partial<Record<ShapeId, string>> = {
 	line: "Straight Connector",
 	"line-arrow": "Straight Arrow Connector",
 	"line-arrow-double": "Straight Arrow Connector",
+	curve: "Freeform: Shape",
 };
 
 /** What the name of a shape on a slide starts with, before its number. */
@@ -257,10 +266,15 @@ export function shapeObjectName(id: ShapeId): string {
 	return OBJECT_NAMES[id] ?? galleryName(id);
 }
 
-/** The first shape of the gallery with a preset geometry, or undefined when it holds none. Text boxes, which are rectangles too, are left out. */
+/** The first shape of the gallery with a preset geometry, or undefined when it holds none. Text boxes, which are rectangles too, and paths, which have no preset, are left out. */
 export function shapeWithPreset(preset: string): ShapeId | undefined {
 	return GALLERY.flatMap(({ shapes }) => shapes).find((id) => {
 		const shape = galleryShape(id);
-		return shape.preset === preset && !shape.isTextBox;
+		return shape.preset === preset && !shape.isTextBox && shape.path === undefined;
 	});
+}
+
+/** Whether a shape is drawn from points, instead of in a frame. */
+export function isPath(id: ShapeId): boolean {
+	return galleryShape(id).path !== undefined;
 }

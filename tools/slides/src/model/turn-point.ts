@@ -28,3 +28,11 @@ export function turnPoint({ x, y }: Point, centre: Point, degrees: number): Poin
 export function withinTurn(degrees: number): number {
 	return ((degrees % 360) + 360) % 360;
 }
+
+/** An angle of one degree in the units that files hold. */
+export const UNITS_PER_DEGREE = 60_000;
+
+/** An angle in degrees in the whole units that files hold. */
+export function angleUnits(degrees: number): number {
+	return Math.round(withinTurn(degrees) * UNITS_PER_DEGREE) % (360 * UNITS_PER_DEGREE);
+}

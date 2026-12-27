@@ -26,6 +26,7 @@ import { commands as group } from "./features/group/state.ts";
 import { commands as headerFooter } from "./features/header-footer/state.ts";
 import { commands as highlight, pressedEffects } from "./features/highlight/state.ts";
 import { commands as layouts } from "./features/layouts/state.ts";
+import { commands as lines } from "./features/lines/state.ts";
 import { commands as links } from "./features/links/state.ts";
 import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as newFrom } from "./features/new-from/state.ts";
@@ -76,6 +77,7 @@ import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
+import { followShapes } from "./model/follow-shapes.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
@@ -170,6 +172,7 @@ const COMMANDS = new Map<string, Command>(
 		...group,
 		...align,
 		...shapes,
+		...lines,
 		...pictures,
 		...crop,
 		...pictureStyles,
@@ -296,13 +299,14 @@ const RESTORING = new Set(["edit.undo", "edit.redo", "edit.undo-to"]);
 /** The commands that change text on slides besides the current one. */
 const CHANGING_EVERYWHERE = new Set(["edit.replace", "edit.replace-all"]);
 
-/** Runs a command, then fits the text boxes whose text or size it changed. A font that does not load leaves them as they are. */
+/** Runs a command, then fits the text boxes whose text or size it changed, and has connectors follow the shapes it moved. A font that does not load leaves them as they are. */
 async function runAndFit(id: string, args: Arguments): Promise<unknown> {
 	const before = documentPackage();
 	const result = await runCommand(id, args);
 	const isChanged = documentPackage() !== before && !RESTORING.has(id);
 	if (isChanged && before !== null) {
 		await fitChangedText(before, CHANGING_EVERYWHERE.has(id)).catch(() => undefined);
+		followShapes(before);
 	}
 	return result;
 }

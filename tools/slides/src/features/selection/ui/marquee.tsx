@@ -11,7 +11,7 @@ function pointOf(event: MouseEvent): { x: number; y: number } {
 }
 
 /** What the slide editor holds that takes a press itself: the objects, and their handles. */
-const PRESSED_PARTS = "[data-object], [data-rotates], [data-sizes]";
+const PRESSED_PARTS = "[data-object], [data-rotates], [data-sizes], [data-line-end]";
 
 /** Whether the pointer is on one of the scroll bars of an element. */
 function isOnScrollBar({ clientX, clientY }: MouseEvent, element: Element): boolean {

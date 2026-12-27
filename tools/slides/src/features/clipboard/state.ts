@@ -23,9 +23,10 @@ import {
 	presentation,
 	setProblem,
 } from "../../model/document.ts";
-import { type DrawnFrame, textBoxElement } from "../../model/drawn-shape.ts";
+import { textBoxElement } from "../../model/drawn-shape.ts";
 import { insertPicture } from "../../model/insert-picture.ts";
 import { moveObjects, movingObjects } from "../../model/move-objects.ts";
+import type { DrawnFrame } from "../../model/object-frame.ts";
 import { editedText, outermostSelected, selectedObjects } from "../../model/object-selection.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { COPY_STEP, pasteObjects } from "../../model/paste-objects.ts";

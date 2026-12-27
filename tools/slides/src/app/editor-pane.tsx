@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
 import { CropKeys, CropLayer } from "../features/crop/index.ts";
 import { Eyedropper } from "../features/font/index.ts";
+import { LinesLayer } from "../features/lines/index.ts";
 import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
@@ -142,6 +143,7 @@ export function EditorPane(props: {
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<CropLayer session={props.session} region={region()} scale={scale()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
+						<LinesLayer session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />
 					</>
 				)}

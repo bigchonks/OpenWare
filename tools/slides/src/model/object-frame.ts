@@ -12,6 +12,12 @@ import {
 /** Where an object lies, in points. */
 export type Frame = Pick<DrawnObject, "left" | "top" | "width" | "height">;
 
+/** Where a shape is drawn, and which ways a line in it runs back. */
+export interface DrawnFrame extends Frame {
+	readonly flipH: boolean;
+	readonly flipV: boolean;
+}
+
 /** The a:off and a:ext that put an object in a frame. */
 export function frameElements({ left, top, width, height }: Frame): XmlElement[] {
 	return [

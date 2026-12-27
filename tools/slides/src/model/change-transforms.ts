@@ -3,7 +3,7 @@ import { withFittedGroups } from "./group-frame.ts";
 import { frameElements } from "./object-frame.ts";
 import type { DrawnObject } from "./objects.ts";
 import { withTableFilling } from "./table-element.ts";
-import { withinTurn } from "./turn-point.ts";
+import { angleUnits } from "./turn-point.ts";
 import {
 	childElements,
 	element,
@@ -15,17 +15,8 @@ import {
 
 type Change = (transform: XmlElement) => XmlElement;
 
-/** An angle of one degree in the units that files hold. */
-export const UNITS_PER_DEGREE = 60_000;
-const FULL_TURN = 360 * UNITS_PER_DEGREE;
-
 /** The elements of a shape that hold its a:xfrm. A graphic frame has a p:xfrm of its own instead. */
 const PROPERTIES: readonly string[] = ["p:spPr", "p:grpSpPr"];
-
-/** An angle in degrees in the whole units that files hold. */
-export function angleUnits(degrees: number): number {
-	return Math.round(withinTurn(degrees) * UNITS_PER_DEGREE) % FULL_TURN;
-}
 
 /** Whether an object's element has a place for the transform that says where it lies. */
 export function hasTransform({ source }: DrawnObject): boolean {
