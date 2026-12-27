@@ -1,0 +1,29 @@
+.corner-handles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* Outside the table's corner, so that it covers no text of that. */
+.corner-handles__place {
+	position: absolute;
+	color: var(--openware-text);
+	cursor: default;
+	pointer-events: auto;
+}
+
+.corner-handles__place--move {
+	translate: -100% -100%;
+}
+
+.corner-handles__place--move .icon-button__control {
+	cursor: move;
+}
+
+.corner-handles__place--resize .icon-button__control {
+	cursor: nwse-resize;
+}
+
+.corner-handles__place .icon-button__control {
+	background: var(--openware-surface-raised);
+}

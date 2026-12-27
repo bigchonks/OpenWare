@@ -470,7 +470,7 @@ class Paginator {
 		return [{ ...first, skip }, ...others];
 	}
 
-	/** Has the objects anchored to a paragraph stand where its first line is at a height of the page. */
+	/** Has the objects and tables anchored to a paragraph stand where its first line is at a height of the page. */
 	private anchorObjects(box: LineBox, top: number): void {
 		const { block, line } = movedLine(box, this.mirroredBy(box));
 		const { region, setup } = this;
@@ -482,7 +482,8 @@ class Paginator {
 			margins: drawnMargins(textMargins, number, this.document.facesPages),
 		};
 		const anchor = { left: region.left, top, box: { line: { left: line.left, skip: 0 } } };
-		this.obstacles.anchor(block, { page: number - 1, line: anchor, sizing });
+		const tables = this.flow.tablesAt(box);
+		this.obstacles.anchor(block, { page: number - 1, line: anchor, sizing, tables });
 	}
 
 	/** Goes on in a new column or on a new page where a group has to start there or has no room. Tells whether it did. */
@@ -671,7 +672,7 @@ class Paginator {
 export function paginate(source: PageSource): TextPage[] {
 	let places: ObstaclePlaces = new Map();
 	for (let pass = 1; ; pass += 1) {
-		const obstacles = new PageObstacles(source.document, places);
+		const obstacles = new PageObstacles(source.document, source.flow.hasFloatingTables, places);
 		const pages = new Paginator(source, obstacles).pages();
 		if (obstacles.isSettled || pass === MOST_PASSES) return pages;
 		places = obstacles.places;

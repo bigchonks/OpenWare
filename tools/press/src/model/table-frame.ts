@@ -37,6 +37,8 @@ export interface TableFrame {
 	readonly autofit: AutoFit;
 	/** From the left edge of the column it is in. */
 	readonly left: number;
+	/** Whether that follows from how it is aligned in the column, rather than from its indent. */
+	readonly isAligned: boolean;
 	readonly width: number;
 	/** The width of each column of its grid. */
 	readonly columns: readonly number[];
@@ -243,6 +245,7 @@ class FrameReader {
 		return {
 			autofit: this.autofit,
 			left: share === undefined ? indent : spare * share,
+			isAligned: share !== undefined,
 			width: this.width,
 			columns: this.columns,
 			room,

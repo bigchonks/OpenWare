@@ -16,6 +16,7 @@ import { pressRotation, RotationHandles } from "../features/rotate/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { SpellingMarks } from "../features/spelling/index.ts";
+import { pressTable, TableSizing } from "../features/table-handles/index.ts";
 import { askWhatToDelete, InsertButtons } from "../features/table-rows/index.ts";
 import { TableHandles } from "../features/table-select/index.ts";
 import { DocumentInput } from "../features/text/index.ts";
@@ -72,7 +73,9 @@ export function Workspace(props: {
 					onEditHeader={(place) => editHeader(props.session, place)}
 					onPointHeader={setPointedHeader}
 					onPressHandle={(event, point) =>
-						pressRotation(props.session, event) ?? pressHandle(props.session, event, point)
+						pressRotation(props.session, event) ??
+						pressHandle(props.session, event, point) ??
+						pressTable(props.session, event, point)
 					}
 					onGrabText={(event, place, placeAt) => grabText(props.session, event, { place, placeAt })}
 					onGrabObject={(event, point) => grabObject(props.session, event, point)}
@@ -84,6 +87,7 @@ export function Workspace(props: {
 						layer={(page) => (
 							<>
 								<SelectionLayer page={page} />
+								<TableSizing page={page} />
 								<ObjectHandles page={page} />
 								<RotationHandles page={page} />
 								<LayoutOptions page={page} actions={props.wrapping} />

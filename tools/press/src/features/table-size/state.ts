@@ -1,7 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { numberWithin, requiredChoice } from "../../model/arguments.ts";
-import { changeTable, hasNoTable } from "../../model/change-table.ts";
+import { changeTable } from "../../model/change-table.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import {
 	acceptDialog,
@@ -9,21 +9,19 @@ import {
 	commandActions,
 	runCommand,
 } from "../../model/command-actions.ts";
-import { currentDocument } from "../../model/document.ts";
 import { type TableTarget, tableTarget } from "../../model/edit-table.ts";
 import type { Change } from "../../model/edit-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { tableAround } from "../../model/places.ts";
 import {
 	type CellSize,
 	cellsSized,
 	columnsDistributed,
-	laidOutTable,
+	cursorLayout,
+	hasNoSizes,
 	rowsDistributed,
 	shownSize,
 	tableFitted,
 } from "../../model/size-table.ts";
-import { cursorCell } from "../../model/table-cells.ts";
 import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS } from "../../model/table-limits.ts";
 import { AUTOFITS, type AutoFit } from "../../model/table-widths.ts";
 import { t } from "../../text.ts";
@@ -49,16 +47,6 @@ export type ShownSize = Readonly<Record<keyof CellSize, number | null>>;
 const [isSizingCells, setSizingCells] = createSignal(false);
 
 export { isSizingCells };
-
-/** How the table with the cursor is laid out, or undefined outside tables and in one too deep in others for that. */
-function cursorLayout() {
-	const where = cursorCell();
-	return where && laidOutTable(tableAround(currentDocument(), where));
-}
-
-function hasNoSizes(): boolean {
-	return hasNoTable() || cursorLayout() === undefined;
-}
 
 /** The sizes that arguments give. */
 function sizeArguments({ height, width }: Arguments): CellSize {

@@ -51,6 +51,8 @@ interface CommandDrag {
 	/** The command's arguments once the pointer is at a point, or undefined where that is no place for it. */
 	argumentsAt(point: PagePoint, event: MouseEvent): Arguments | undefined;
 	show(args: Arguments): DragPreview | null;
+	/** Runs before the command, such as what puts the cursor where that acts. */
+	prepare?(): Promise<void>;
 }
 
 /** A drag that shows what a command would do until the button is let go, and then runs it. */
@@ -67,6 +69,7 @@ export function commandDrag(drag: CommandDrag): PointerDrag {
 		drop() {
 			setPreview(null);
 			if (args === undefined) return false;
+			void drag.prepare?.();
 			void runCommand(session, command, args);
 			return true;
 		},

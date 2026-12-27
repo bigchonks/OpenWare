@@ -4,11 +4,9 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { runCommand } from "../../model/command-actions.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { pointSize } from "../../model/page-scale.ts";
 import { sameWhere, storyArgument, tableAround } from "../../model/places.ts";
 import { cursorAt } from "../../model/selection.ts";
 import type { TableBlock } from "../../model/stories.ts";
-import type { TableBox } from "../../model/table-boxes.ts";
 import { cursorCell } from "../../model/table-cells.ts";
 import {
 	CELL_UNITS,
@@ -130,28 +128,6 @@ const moveCursor: Command = {
 };
 
 export const commands: Commands = { [SELECT]: selectCells, [MOVE]: moveCursor };
-
-/** The table that the cursor or the selected cells are in. */
-export function tableAtCursor(): TableBlock | undefined {
-	const cursor = cursorCell();
-	return cursor && tableAround(currentDocument(), cursor);
-}
-
-/** How far outside a table's corner the pointer still shows its handle, which stands there, in CSS pixels. */
-const HANDLE_ROOM = 32;
-
-/** The innermost of the tables of a page at a place, in CSS pixels from the page's corner, or beside one's handle. */
-export function tableNear(
-	boxes: readonly TableBox[],
-	{ x, y }: { readonly x: number; readonly y: number },
-): TableBlock | undefined {
-	const size = pointSize();
-	const near = boxes.findLast(({ left, top, right, bottom }) => {
-		const isAcross = x >= left * size - HANDLE_ROOM && x <= right * size;
-		return isAcross && y >= top * size - HANDLE_ROOM && y <= bottom * size;
-	});
-	return near?.table;
-}
 
 /** Selects a whole table, as a click on its move handle does. */
 export function selectTable(session: HeadlessSession, table: TableBlock): void {

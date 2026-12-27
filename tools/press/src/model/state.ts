@@ -45,6 +45,7 @@ import { paragraphAt, storyAt } from "./places.ts";
 import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangesOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { readTableFloat } from "./table-float.ts";
 import { tableOptions } from "./table-options.ts";
 import { type TextFormat, textFormat } from "./text-look.ts";
 
@@ -69,7 +70,10 @@ interface ParagraphState
 }
 
 interface TableState
-	extends Pick<PressTable, "kind" | "style" | "page" | "left" | "top" | "width" | "options"> {
+	extends Pick<
+		PressTable,
+		"kind" | "style" | "page" | "left" | "top" | "width" | "wrapping" | "options"
+	> {
 	readonly rows: readonly RowState[];
 }
 
@@ -175,6 +179,7 @@ function tableState(layout: Layout, table: TableBlock): TableState {
 		})),
 		page: pageOf(layout, first?.story.paragraphs[0]),
 		...{ left, top, width: frame?.width ?? 0 },
+		wrapping: readTableFloat(table) === undefined ? "none" : "around",
 		options: tableOptions(table.element),
 	};
 }

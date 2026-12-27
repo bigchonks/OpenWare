@@ -29,7 +29,7 @@ import {
 } from "./xml.ts";
 
 /** Where one axis of a floating object is measured from. */
-interface AxisPosition {
+export interface AxisPosition {
 	/** Its relativeFrom, such as page, margin, column or paragraph. */
 	readonly from: string;
 	readonly offset: number;

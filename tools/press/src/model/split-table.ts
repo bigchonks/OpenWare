@@ -3,6 +3,7 @@ import type { Change } from "./edit-text.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, withPart } from "./package.ts";
 import { isCell, tableAround } from "./places.ts";
+import { withoutProperties } from "./properties.ts";
 import { cursorAt } from "./selection.ts";
 import { replaceBlocks, type TableBlock, type TableRow } from "./stories.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
@@ -55,7 +56,10 @@ function partsOf({ element: whole, rows }: TableBlock, row: TableRow | undefined
 	const split = children[at];
 	const above = split === undefined ? 0 : rows.findIndex((each) => isRowIn(each, split));
 	if (split === undefined || above === 0) return { upper: [], lower: whole, above: 0 };
-	const settings = children.filter(({ name }) => TABLE_SETTINGS.includes(name));
+	// Text goes round the upper part alone, as the lower one would stand on the same place of the page.
+	const settings = children
+		.filter(({ name }) => TABLE_SETTINGS.includes(name))
+		.map((own) => withoutProperties(own, "w:tblpPr"));
 	const first = split.name === "w:tr" ? withoutCellsAbove(split) : split;
 	return {
 		upper: [withChildren(whole, children.slice(0, at))],

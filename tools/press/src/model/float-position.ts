@@ -74,7 +74,12 @@ function positionIn(
 
 /** Where a floating object stands on the page that shows the paragraph it is anchored to. */
 export function floatingCorner(
-	{ horizontal, vertical, width, height }: Drawing,
+	{
+		horizontal,
+		vertical,
+		width,
+		height,
+	}: Pick<Drawing, "horizontal" | "vertical" | "width" | "height">,
 	page: SizingPage,
 	line: AnchorLine | undefined,
 ): Corner {

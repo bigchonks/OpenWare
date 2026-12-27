@@ -1,0 +1,40 @@
+.table-rulers__ruler {
+	position: absolute;
+	background: var(--openware-surface-sunken);
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-xs);
+	line-height: 1;
+}
+
+.table-rulers__ruler--across {
+	inset-inline: 0;
+	inset-block-start: 0;
+	block-size: var(--openware-space-5);
+}
+
+.table-rulers__ruler--down {
+	inset-block: 0;
+	inset-inline-start: 0;
+	inline-size: var(--openware-space-12);
+}
+
+.table-rulers__part {
+	position: absolute;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 0 solid var(--openware-border-strong);
+	background: var(--openware-surface-active);
+	white-space: nowrap;
+}
+
+.table-rulers__ruler--across .table-rulers__part {
+	block-size: 100%;
+	border-inline-width: 1px;
+}
+
+.table-rulers__ruler--down .table-rulers__part {
+	inline-size: 100%;
+	border-block-width: 1px;
+}

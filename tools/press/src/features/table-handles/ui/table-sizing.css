@@ -1,0 +1,23 @@
+.table-sizing {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+/* As far to both sides of the border as the pointer takes hold of it. */
+.table-sizing__grip {
+	position: absolute;
+	pointer-events: auto;
+}
+
+.table-sizing__grip--column {
+	inline-size: 7px;
+	translate: -50% 0;
+	cursor: col-resize;
+}
+
+.table-sizing__grip--row {
+	block-size: 7px;
+	translate: 0 -50%;
+	cursor: row-resize;
+}

@@ -27,6 +27,7 @@ import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { tableCorner } from "./table-corner.ts";
 import type { TableFrame } from "./table-frame.ts";
 import { type TextFrame, textFrame } from "./text-frame.ts";
 import type { Turn } from "./turn.ts";
@@ -63,6 +64,8 @@ export type RowHeight = Pick<Extract<Box, { kind: "row" }>, "height" | "needed">
 
 /** Where a table starts, on the first page that shows it. */
 interface PlacedTable {
+	/** The place of that page, from 0. */
+	readonly page: number;
 	readonly left: number;
 	readonly top: number;
 	readonly frame: TableFrame;
@@ -168,6 +171,8 @@ export interface Layout {
 	readonly objects: readonly PlacedObject[];
 	readonly fitted: readonly FittedObject[];
 	labelOf(paragraph: ParagraphBlock): string | undefined;
+	/** The width of a text's longest line when none wraps. */
+	textWidth(story: Story): number;
 }
 
 const PAPER = { background: "#FFFFFF", text: "#000000" };
@@ -245,7 +250,7 @@ class LayoutBuilder {
 		this.document = document;
 		this.showsMarks = showsMarks;
 		this.frame = frame;
-		this.flow = new Flow(document, showsMarks);
+		this.flow = new Flow(document, showsMarks, frame === undefined);
 		this.borderFit = readBorderFit(document);
 		for (const each of document.drawings) {
 			const same = this.anchored.get(each.paragraph) ?? [];
@@ -274,6 +279,7 @@ class LayoutBuilder {
 			objects: [...this.byObject.values()],
 			fitted: this.fitted,
 			labelOf: (paragraph) => flow.labelOf(paragraph),
+			textWidth: (story) => flow.textWidth(story),
 		};
 	}
 
@@ -359,8 +365,20 @@ class LayoutBuilder {
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
 		for (const { box, top } of boxes) {
 			const place = { left: corner.left, top: corner.top + top };
-			if (box.kind === "line") this.placeLine(this.onItsSide(box, target), target, place);
-			else this.placeRow(box, target, { ...place, left: place.left + box.frame.left });
+			if (box.kind === "line") {
+				this.placeTablesAt(box, target, place);
+				this.placeLine(this.onItsSide(box, target), target, place);
+			} else this.placeRow(box, target, { ...place, left: place.left + box.frame.left });
+		}
+	}
+
+	/** Places the floating tables that go with the paragraph a line starts. */
+	private placeTablesAt(box: LineBox, target: Target, corner: Corner): void {
+		const { draft } = target;
+		for (const floating of this.flow.tablesAt(box, draft.numbers)) {
+			const { left, top } = tableCorner(floating, sizingPage(draft), { ...corner, box });
+			const { boxes, frame } = floating;
+			this.placeBoxes(boxes, target, { left: left - frame.left, top });
 		}
 	}
 
@@ -394,7 +412,7 @@ class LayoutBuilder {
 		const { table, frame, row, height, needed } = box;
 		const heights = this.rowHeights.get(table) ?? new Map<number, RowHeight>();
 		if (!this.byTable.has(table)) {
-			this.byTable.set(table, { ...corner, frame, heights });
+			this.byTable.set(table, { page: this.drafts.length - 1, ...corner, frame, heights });
 			this.rowHeights.set(table, heights);
 		}
 		if (!heights.has(row)) heights.set(row, { height, needed });

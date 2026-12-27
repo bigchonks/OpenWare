@@ -1,12 +1,15 @@
-import { selection } from "./document.ts";
+import { hasNoTable } from "./change-table.ts";
+import { currentDocument, selection } from "./document.ts";
 import { type TableTarget, withTable } from "./edit-table.ts";
 import type { Change } from "./edit-text.ts";
 import type { GridCell } from "./grid-cells.ts";
 import { rowCellsIn } from "./insert-cells.ts";
 import type { RowHeight } from "./layout.ts";
+import { tableAround } from "./places.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { currentLayout } from "./state.ts";
 import type { TableBlock } from "./stories.ts";
+import { cursorCell } from "./table-cells.ts";
 import type { TableFrame } from "./table-frame.ts";
 import type { GridArea } from "./table-grid.ts";
 import { changeRows, sumOf, type WidthWriter, withColumnWidths } from "./table-parts.ts";
@@ -24,27 +27,40 @@ export interface CellSize {
 }
 
 /** A table as it is laid out. */
-interface LaidOutTable {
+export interface LaidOutTable {
+	/** How far its left edge is from its page's, in points. */
+	readonly left: number;
 	readonly frame: TableFrame;
 	readonly heights: readonly RowHeight[];
 }
 
 /** How a table is laid out, or undefined for one too deep in others to be. */
-export function laidOutTable(table: TableBlock): LaidOutTable | undefined {
+function laidOutTable(table: TableBlock): LaidOutTable | undefined {
 	const placed = currentLayout().tables.get(table);
 	if (placed === undefined) return undefined;
 	const heights = table.rows.map((_, row) => placed.heights.get(row) ?? { height: 0, needed: 0 });
-	return { frame: placed.frame, heights };
+	return { left: placed.left, frame: placed.frame, heights };
 }
 
-function layoutOf({ table }: TableTarget): LaidOutTable {
+/** How the table with the cursor is laid out, or undefined outside tables and in one too deep in others for that. */
+export function cursorLayout(): LaidOutTable | undefined {
+	const where = cursorCell();
+	return where && laidOutTable(tableAround(currentDocument(), where));
+}
+
+/** Whether the cursor is in no table whose sizes can change. */
+export function hasNoSizes(): boolean {
+	return hasNoTable() || cursorLayout() === undefined;
+}
+
+export function layoutOf({ table }: TableTarget): LaidOutTable {
 	const found = laidOutTable(table);
 	if (found === undefined) throw new Error("The table is not laid out");
 	return found;
 }
 
 /** The change that puts a table of the same cells in place of one. What is selected stays so. */
-function keepingSelection(target: TableTarget, changed: XmlElement): Change {
+export function keepingSelection(target: TableTarget, changed: XmlElement): Change {
 	return { pack: withTable(target, changed).pack, selection: selection() };
 }
 
@@ -67,15 +83,24 @@ function withHeight(row: XmlElement, twips: number): XmlElement {
 	return withChildren(row, [...exceptions, ...(own.children.length === 0 ? [] : [own]), ...cells]);
 }
 
-/** A table with the rows of an area at least some twips high. */
-function withRowHeights(table: TableBlock, { top, bottom }: GridArea, twips: number): XmlElement {
-	return changeRows(table, ({ element: row }, index) => [
-		index >= top && index <= bottom ? withHeight(row, twips) : row,
-	]);
+/** A table with rows at least as many twips high as `heightOf` tells for the place of each, undefined for one that stays. */
+export function withRowHeights(
+	table: TableBlock,
+	heightOf: (row: number) => number | undefined,
+): XmlElement {
+	return changeRows(table, ({ element: row }, index) => {
+		const twips = heightOf(index);
+		return [twips === undefined ? row : withHeight(row, twips)];
+	});
+}
+
+/** The same height for the rows of an area. */
+function heightIn({ top, bottom }: GridArea, twips: number) {
+	return (row: number) => (row >= top && row <= bottom ? twips : undefined);
 }
 
 /** What writes every width of a table as an AutoFit choice asks for. */
-function widthWriter(autofit: AutoFit): WidthWriter {
+export function widthWriter(autofit: AutoFit): WidthWriter {
 	return {
 		table: (own, twips) => withProperty(own, widthElement("w:tblW", autofit, { twips, share: 1 })),
 		cell: (own, twips, share) =>
@@ -121,7 +146,8 @@ function widthsWith(
 /** Sets the height of the rows and the width of the columns of the selected cells, or of the cursor's. The table grows or shrinks with them. */
 export function cellsSized(target: TableTarget, { height, width }: CellSize): Change {
 	const { table, area, widths } = target;
-	const tall = height === undefined ? table.element : withRowHeights(table, area, twipsOf(height));
+	const tall =
+		height === undefined ? table.element : withRowHeights(table, heightIn(area, twipsOf(height)));
 	if (width === undefined) return keepingSelection(target, tall);
 	const changed = widthsWith(widths, cellsIn(table, area), twipsOf(width));
 	return keepingSelection(target, withColumnWidths(tall, changed, widthWriter("fixed")));
@@ -148,7 +174,7 @@ export function rowsDistributed(target: TableTarget): Change {
 	const share = sumOf(rows.map(({ height }) => height)) / rows.length;
 	const needed = Math.max(...rows.map((row) => row.needed));
 	const height = twipsOf(Math.max(share, needed));
-	return keepingSelection(target, withRowHeights(target.table, area, height));
+	return keepingSelection(target, withRowHeights(target.table, heightIn(area, height)));
 }
 
 /** Makes the selected columns, or all of them, equally wide, together as wide as before. A table that follows the window goes on doing so. */

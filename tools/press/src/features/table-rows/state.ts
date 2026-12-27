@@ -16,13 +16,13 @@ import {
 	selectedUnit,
 	type TableTarget,
 } from "../../model/edit-table.ts";
+import { enterTable } from "../../model/enter-table.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { pointSize } from "../../model/page-scale.ts";
-import { isInBody, sameWhere } from "../../model/places.ts";
+import { isInBody } from "../../model/places.ts";
 import { shownLayout } from "../../model/shown-layout.ts";
 import type { TableBlock } from "../../model/stories.ts";
 import { type TableBox, tablesOnPage } from "../../model/table-boxes.ts";
-import { cursorCell } from "../../model/table-cells.ts";
 import { t } from "../../text.ts";
 import { edgeNear } from "./logic/edge-near.ts";
 
@@ -319,17 +319,6 @@ export function insertPlaceNear(page: number, pointer: PagePoint): InsertPlace |
 /** Whether a page still shows the table that a place is at, which an edit makes another one. */
 export function isStillThere(page: number, { table }: InsertPlace): boolean {
 	return tablesOnPage(page).some((box) => box.table === table);
-}
-
-/** Puts the cursor in a table's first cell, unless it is in the table already. */
-async function enterTable(session: HeadlessSession, { number, story }: TableBlock): Promise<void> {
-	const cursor = cursorCell();
-	const isInside = cursor?.table === number && sameWhere(cursor.in ?? null, story.where);
-	if (isInside) return;
-	const cell = { table: number, row: 1, column: 1 };
-	await runCommand(session, "text.place", {
-		in: story.where === null ? cell : { ...cell, in: story.where },
-	});
 }
 
 /** Inserts one row or column at a place. */

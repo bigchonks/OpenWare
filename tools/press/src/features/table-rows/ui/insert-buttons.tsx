@@ -1,8 +1,8 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Plus } from "lucide-solid";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { followPointer } from "../../../shared/follow-pointer.ts";
+import { createSignal, Show } from "solid-js";
 import { points } from "../../../shared/points.ts";
+import { PointedLayer } from "../../../shared/ui/pointed-layer.tsx";
 import { Tooltip } from "../../../shared/ui/tooltip.tsx";
 import { t } from "../../../text.ts";
 import { type InsertPlace, insertAt, insertPlaceNear, isStillThere } from "../state.ts";
@@ -55,20 +55,16 @@ export function InsertButtons(props: { session: HeadlessSession; page: number })
 		const place = pointed();
 		return place !== undefined && isStillThere(props.page, place) ? place : undefined;
 	};
-	let layer: HTMLDivElement | undefined;
-	onMount(() => {
-		const stop = followPointer(layer?.closest<HTMLElement>("[data-page]"), (place) =>
-			setPointed(() => place && insertPlaceNear(props.page, place)),
-		);
-		onCleanup(stop);
-	});
 	return (
-		<div ref={layer} class="insert-buttons">
+		<PointedLayer
+			class="insert-buttons"
+			onPoint={(place) => setPointed(() => place && insertPlaceNear(props.page, place))}
+		>
 			<Show when={shown()}>
 				{(place) => (
 					<InsertButton place={place()} onInsert={() => void insertAt(props.session, place())} />
 				)}
 			</Show>
-		</div>
+		</PointedLayer>
 	);
 }

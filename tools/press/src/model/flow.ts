@@ -15,6 +15,7 @@ import type { OpenDocument } from "./open-document.ts";
 import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./paragraph-frame.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
+import { objectAround } from "./places.ts";
 import {
 	type Block,
 	type ParagraphBlock,
@@ -23,6 +24,7 @@ import {
 	type TableBlock,
 	type TableCell,
 } from "./stories.ts";
+import { type FloatingTable, floatingTables } from "./table-float.ts";
 import { type CellFrame, readTableFrame, type TableFrame } from "./table-frame.ts";
 import { childElements, textInside, type XmlElement } from "./xml.ts";
 
@@ -84,6 +86,13 @@ export interface CellBox {
 export interface PlacedBox {
 	readonly box: Box;
 	readonly top: number;
+}
+
+/** A table that text goes round, with its rows under one another. */
+export interface FloatingRows extends FloatingTable {
+	readonly frame: TableFrame;
+	readonly boxes: readonly PlacedBox[];
+	readonly height: number;
 }
 
 interface Broken extends BrokenParagraph {
@@ -150,8 +159,15 @@ export class Flow {
 	private readonly noteMarks: ReadonlyMap<XmlElement, string>;
 	/** The footnotes whose marks are in a paragraph. */
 	private readonly footnotes: ReadonlyMap<ParagraphBlock, readonly Note[]>;
+	/** The tables that ask for text round them, by the paragraph each is anchored to. */
+	private readonly anchoredTables: ReadonlyMap<ParagraphBlock, readonly FloatingTable[]>;
+	private readonly floatingOnes: ReadonlySet<TableBlock>;
+	/** Whether each of those met so far floats, which one higher than a page does not. */
+	private readonly afloat = new Map<TableBlock, boolean>();
+	private readonly pageHeight: number;
 
-	constructor(document: OpenDocument, showsMarks: boolean) {
+	/** `floats` tells whether tables that ask for text round them stand apart from it, rather than in line. */
+	constructor(document: OpenDocument, showsMarks: boolean, floats: boolean) {
 		this.looks = document.looks;
 		this.defaultTab = document.defaultTab;
 		this.decimalSymbol = document.decimalSymbol;
@@ -160,11 +176,45 @@ export class Flow {
 		const { footnote, endnote } = document.notes;
 		this.noteMarks = new Map([...footnote, ...endnote].map((note) => [note.reference, note.mark]));
 		this.footnotes = Map.groupBy(footnote, ({ paragraph }) => paragraph);
+		const level = document.stories.filter(({ where }) => objectAround(where) === undefined);
+		this.anchoredTables = floatingTables(floats ? level : []);
+		const tables = [...this.anchoredTables.values()].flat();
+		this.floatingOnes = new Set(tables.map(({ table }) => table));
+		this.pageHeight = Math.min(...document.sections.map(({ height }) => height));
 		const next = this.looks.lists.counter();
 		for (const paragraph of document.before ?? []) this.count(paragraph, next);
 		for (const story of document.stories) {
 			for (const paragraph of paragraphsWithin(story)) this.count(paragraph, next);
 		}
+	}
+
+	/** Whether text goes round any table. */
+	get hasFloatingTables(): boolean {
+		return this.anchoredTables.size > 0;
+	}
+
+	/** Whether a table stands apart from the text around it. */
+	private isAfloat(table: TableBlock, width: number, around: Surroundings = {}): boolean {
+		if (!this.floatingOnes.has(table)) return false;
+		const known = this.afloat.get(table);
+		if (known !== undefined) return known;
+		const height = stackHeight(stackBoxes(this.rowBoxes(table, width, around)));
+		const isAfloat = height <= this.pageHeight;
+		this.afloat.set(table, isAfloat);
+		return isAfloat;
+	}
+
+	/** The floating tables that go with the paragraph a line starts, as wide as its column lets them be. */
+	tablesAt({ block, line, columnWidth }: LineBox, numbers?: PageNumbers): FloatingRows[] {
+		if (line.start > 0) return [];
+		const anchored = this.anchoredTables.get(block) ?? [];
+		return anchored
+			.filter(({ table }) => this.isAfloat(table, columnWidth))
+			.map((floating) => {
+				const boxes = stackBoxes(this.rowBoxes(floating.table, columnWidth, { numbers }));
+				const frame = this.frameOf(floating.table, columnWidth);
+				return { ...floating, frame, boxes, height: stackHeight(boxes) };
+			});
 	}
 
 	/** The label of a paragraph's bullet or number, or undefined for one in no list. */
@@ -201,7 +251,17 @@ export class Flow {
 		}
 		const { start, end } = box.line;
 		const notes = this.footnotes.get(box.block) ?? [];
-		return notes.filter(({ offset }) => start <= offset && offset < end);
+		const own = notes.filter(({ offset }) => start <= offset && offset < end);
+		return start > 0 ? own : [...this.tableNotesBefore(box.block), ...own];
+	}
+
+	/** The footnotes whose marks the floating tables that go with a paragraph hold. */
+	private tableNotesBefore(paragraph: ParagraphBlock): Note[] {
+		const tables = (this.anchoredTables.get(paragraph) ?? []).map(({ table }) => table);
+		return tables
+			.filter((table) => this.afloat.get(table) === true)
+			.flatMap((table) => paragraphsWithin({ ...table.story, blocks: [table] }))
+			.flatMap((inside) => this.footnotes.get(inside) ?? []);
 	}
 
 	/** The object that a piece which counts as one character stands for. */
@@ -432,15 +492,13 @@ export class Flow {
 	/** The lines and rows of a text in a column `width` wide. */
 	boxes(story: Story, width: number, around: Surroundings = {}): Box[] {
 		if ((around.depth ?? 0) > MOST_NESTED) return [];
-		return story.blocks.flatMap((block, index): Box[] =>
-			block.kind === "paragraph"
-				? this.paragraphBoxes(
-						block,
-						{ ...around, before: story.blocks[index - 1], after: story.blocks[index + 1] },
-						width,
-					)
-				: this.rowBoxes(block, width, around),
-		);
+		return story.blocks.flatMap((block, index): Box[] => {
+			if (block.kind === "table") {
+				return this.isAfloat(block, width, around) ? [] : this.rowBoxes(block, width, around);
+			}
+			const beside = { before: story.blocks[index - 1], after: story.blocks[index + 1] };
+			return this.paragraphBoxes(block, { ...around, ...beside }, width);
+		});
 	}
 }
 

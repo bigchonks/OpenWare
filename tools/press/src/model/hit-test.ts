@@ -8,6 +8,7 @@ import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { lengthOf, storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./selection.ts";
 import { paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { readTableFloat } from "./table-float.ts";
 import { textCell } from "./table-grid.ts";
 import { pointWithin, type Turn } from "./turn.ts";
 
@@ -240,6 +241,15 @@ export function cellAreas(layout: Layout, { cells, head }: CellSelection): PageA
 /** How far above a table a point selects the column below it, in points. */
 const COLUMN_EDGE = 5;
 
+/** How far left of a table that text goes round a point selects the row beside it, in points. */
+const ROW_EDGE = 8;
+
+/** Whether a point across the page is left of a table, where it selects a row: anywhere there, unless text stands beside the table. */
+function isBesideTable({ table, left }: PlacedCell, x: number): boolean {
+	const hasTextBeside = readTableFloat(table) !== undefined;
+	return x < left && (!hasTextBeside || x >= left - ROW_EDGE);
+}
+
 /** Where the pointer selects a whole row or column of a table. */
 export interface TableEdge {
 	readonly unit: "row" | "column";
@@ -251,7 +261,8 @@ export interface TableEdge {
 export function tableEdgeAt(layout: Layout, { page, x, y }: PagePoint): TableEdge | undefined {
 	const cells = layout.pages[page]?.cells.filter(({ table }) => table.story.where === null) ?? [];
 	const beside = cells.find(
-		({ column, left, top, height }) => column === 1 && x < left && top <= y && y < top + height,
+		(cell) =>
+			cell.column === 1 && isBesideTable(cell, x) && cell.top <= y && y < cell.top + cell.height,
 	);
 	if (beside !== undefined) return { unit: "row", cell: beside };
 	const below = cells.find(
