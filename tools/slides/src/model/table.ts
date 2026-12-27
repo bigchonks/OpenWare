@@ -1,4 +1,5 @@
 import type { SlidesTableStyleOptions } from "@openware/tool-sdk/headless";
+import { type Bevel, readBevel } from "./bevel.ts";
 import type { DrawingContext } from "./colour.ts";
 import { type DrawnFill, NO_FILL, ownFill } from "./fill.ts";
 import { type DrawnLine, readLine } from "./line.ts";
@@ -42,6 +43,9 @@ export interface DrawnCell extends CellPosition {
 	readonly text: DrawnText;
 	readonly fill: DrawnFill;
 	readonly borders: Readonly<Record<Side, DrawnLine>>;
+	/** Its lines from corner to corner: down from the top left, and up from the bottom left. */
+	readonly diagonals: Readonly<Record<"down" | "up", DrawnLine>>;
+	readonly bevel: Bevel | null;
 }
 
 /** What a table holds. Lengths are points. */
@@ -53,6 +57,10 @@ export interface DrawnTable {
 	/** Its style as Table Styles names it. */
 	readonly style: string;
 	readonly options: SlidesTableStyleOptions;
+	/** What its style fills it with behind its cells. */
+	readonly background: DrawnFill;
+	/** The a:effectLst of its shadow and reflection, its own or its style's. */
+	readonly effects: XmlElement | undefined;
 }
 
 /** What gives a table the formatting it has not of its own. */
@@ -84,7 +92,9 @@ interface CellReading {
 }
 
 /** The element of a cell's own line on each side, and the side of the next cell that it lies on too. */
-const BORDERS: Readonly<Record<Side, { readonly name: string; readonly opposite: Side }>> = {
+export const CELL_LINES: Readonly<
+	Record<Side, { readonly name: string; readonly opposite: Side }>
+> = {
 	left: { name: "a:lnL", opposite: "right" },
 	right: { name: "a:lnR", opposite: "left" },
 	top: { name: "a:lnT", opposite: "bottom" },
@@ -149,14 +159,14 @@ function ownLine(
 	side: Side,
 	{ context }: TableSources,
 ): DrawnLine | undefined {
-	const line = findChild(source, `a:tcPr/${BORDERS[side].name}`);
+	const line = findChild(source, `a:tcPr/${CELL_LINES[side].name}`);
 	return ownFill(line, context) === undefined ? undefined : readLine(line, undefined, context);
 }
 
 /** The border on a side of a cell. The cell beside it shows the same one there. */
 function readBorder(reading: Reading, cell: CellReading, side: Side): DrawnLine {
 	const beside = cellBeside(reading, cell, side);
-	const shared = beside === undefined ? [] : [{ cell: beside, side: BORDERS[side].opposite }];
+	const shared = beside === undefined ? [] : [{ cell: beside, side: CELL_LINES[side].opposite }];
 	const both = [{ cell, side }, ...shared];
 	// In the same order from both cells, so that they find the same line.
 	const sides = side === "left" || side === "top" ? both.toReversed() : both;
@@ -174,6 +184,7 @@ function readCell(reading: Reading, cell: CellReading): DrawnCell {
 	const isCovered = ["hMerge", "vMerge"].some((name) => booleanAttribute(source, name) === true);
 	const body = isCovered ? undefined : findChild(source, "a:txBody");
 	const style = reading.style.at(cell);
+	const diagonal = (name: string) => readLine(findChild(properties, name), undefined, context);
 	const own = childrenNamed(body, "a:lstStyle");
 	return {
 		source,
@@ -197,6 +208,8 @@ function readCell(reading: Reading, cell: CellReading): DrawnCell {
 			top: readBorder(reading, cell, "top"),
 			bottom: readBorder(reading, cell, "bottom"),
 		},
+		diagonals: { down: diagonal("a:lnTlToBr"), up: diagonal("a:lnBlToTr") },
+		bevel: readBevel(findChild(properties, "a:cell3D/a:bevel")),
 	};
 }
 
@@ -239,5 +252,7 @@ export function readTable(frame: XmlElement, sources: TableSources): DrawnTable 
 		cells: cells.map((row, at) => row.map((cell, column) => read(cell, at, column))),
 		style: style.name,
 		options,
+		background: style.background,
+		effects: findChild(properties, "a:effectLst") ?? style.effects,
 	};
 }

@@ -3,7 +3,7 @@ import type { EffectPreset, PresetGroup } from "./effect-preset.ts";
 import { GLOW_PRESETS } from "./glow-presets.ts";
 import { REFLECTION_PRESETS } from "./reflection-presets.ts";
 import { SHADOW_PRESETS } from "./shadow-presets.ts";
-import type { XmlElement } from "./xml.ts";
+import { isSameElement, type XmlElement } from "./xml.ts";
 
 type TextKey = Parameters<typeof t>[0];
 
@@ -61,4 +61,13 @@ export function presetElement(
 	name: string,
 ): XmlElement | undefined {
 	return presetsIn(groups).find((preset) => preset.name === name)?.element;
+}
+
+/** The name of the preset whose element is `effect`: that of none for undefined, or undefined for an effect that no preset has. */
+export function presetNamed(
+	{ none, presets }: Pick<EffectGallery, "none" | "presets">,
+	effect: XmlElement | undefined,
+): string | undefined {
+	if (effect === undefined) return none.name;
+	return presetsIn(presets).find((preset) => isSameElement(preset.element, effect))?.name;
 }

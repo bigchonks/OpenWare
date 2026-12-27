@@ -60,6 +60,14 @@ export interface DrawnEffects {
 	readonly softEdge: number;
 }
 
+export const NO_EFFECTS: DrawnEffects = {
+	list: undefined,
+	shadow: null,
+	reflection: null,
+	glow: null,
+	softEdge: 0,
+};
+
 const DEGREE = 60_000;
 
 /** A length that an attribute gives, in points. */
@@ -113,9 +121,7 @@ function readGlow(list: XmlElement, context: DrawingContext): Glow | null {
 
 /** The effects that an a:effectLst gives; none without one. */
 export function readEffects(list: XmlElement | undefined, context: DrawingContext): DrawnEffects {
-	if (list === undefined) {
-		return { list, shadow: null, reflection: null, glow: null, softEdge: 0 };
-	}
+	if (list === undefined) return NO_EFFECTS;
 	const softEdge = findChild(list, "a:softEdge");
 	return {
 		list,
@@ -126,12 +132,11 @@ export function readEffects(list: XmlElement | undefined, context: DrawingContex
 	};
 }
 
-/** The effects of the theme that a shape's style names, in the style's colour. */
-function styleEffects(
-	shape: XmlElement | undefined,
+/** The effects of the theme that a style's a:effectRef names, in the style's colour. */
+export function referencedEffects(
+	reference: XmlElement | undefined,
 	context: DrawingContext,
 ): XmlElement | undefined {
-	const reference = findChild(shape, "p:style/a:effectRef");
 	const index = numberAttribute(reference, "idx", 0);
 	const format = themeFormat(context.theme, "a:effectStyleLst", index);
 	const list = findChild(format, "a:effectLst");
@@ -148,5 +153,6 @@ export function effectsOfObject(
 		findChild(propertiesOf(shape), "a:effectLst"),
 	);
 	const usual = inherited.find((list) => list !== undefined);
-	return readEffects(own ?? styleEffects(followed[0], context) ?? usual, context);
+	const style = findChild(followed[0], "p:style/a:effectRef");
+	return readEffects(own ?? referencedEffects(style, context) ?? usual, context);
 }

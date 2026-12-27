@@ -1,7 +1,7 @@
 import type { NewIdentity } from "./add-object.ts";
 import { frameElements } from "./object-frame.ts";
 import { tableElementOf } from "./table.ts";
-import { MEDIUM_STYLE_2 } from "./table-style.ts";
+import { MEDIUM_STYLE_2 } from "./table-styles.ts";
 import { emuOf } from "./units.ts";
 import {
 	childElements,

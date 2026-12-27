@@ -18,6 +18,7 @@ import {
 	EFFECT_GALLERIES,
 	type EffectName,
 	type NoEffect,
+	presetNamed,
 	presetsIn,
 	SOFT_EDGES,
 } from "../../model/effect-galleries.ts";
@@ -43,13 +44,7 @@ import {
 } from "../../model/shape-fill.ts";
 import { schemeColour } from "../../model/shape-style.ts";
 import { emuOf } from "../../model/units.ts";
-import {
-	childElements,
-	element,
-	findChild,
-	isSameElement,
-	type XmlElement,
-} from "../../model/xml.ts";
+import { childElements, element, findChild, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
 
@@ -277,13 +272,10 @@ export function effectPreview(
 
 /** The name of the preset of a kind of effect that the selected pictures have in common: the kind's No entry where they have none, or undefined where they differ or have another. */
 export function pictureEffectShown(name: PictureEffectName): string | undefined {
-	const { none, presets, current } = PICTURE_EFFECTS[name];
-	const names = selectedPictures().map((picture) => {
-		const own = current(picture);
-		if (own === undefined) return none.name;
-		return presetsIn(presets).find((preset) => isSameElement(preset.element, own))?.name;
-	});
-	return commonValue(names);
+	const effect = PICTURE_EFFECTS[name];
+	return commonValue(
+		selectedPictures().map((picture) => presetNamed(effect, effect.current(picture))),
+	);
 }
 
 export const commands: Commands = {

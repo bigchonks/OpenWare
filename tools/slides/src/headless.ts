@@ -84,6 +84,7 @@ import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
 import { type DocumentState, documentState } from "./model/state.ts";
+import { resetTableTools, tableTools } from "./model/table-tools.ts";
 import { resetTaskPane } from "./model/task-pane.ts";
 import { setNotesShown } from "./model/view.ts";
 import { hasTaskPane, shownParts } from "./model/window-parts.ts";
@@ -114,6 +115,8 @@ export type SlidesSessionState = DocumentState & {
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
 	readonly history: SlidesHistory;
+	/** The pen of the Table menu, and whether gridlines show. */
+	readonly tableTools: ReturnType<typeof tableTools>;
 	/** The running slide show, or null while none runs. */
 	readonly show: SlidesShow | null;
 } & ReturnType<typeof fontState> &
@@ -262,6 +265,7 @@ function state(): SlidesSessionState {
 		notesPrompt: notesPrompt(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),
+		tableTools: tableTools(),
 		// Read when it is asked for, as an effect that plays changes it many times a second.
 		get show() {
 			return showState();
@@ -342,6 +346,7 @@ export function createSession(
 	resetShapes();
 	resetAlignTo();
 	resetClipboard();
+	resetTableTools();
 	resetShow();
 	setNotesShown(true);
 	resetPanes();

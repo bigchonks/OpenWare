@@ -20,3 +20,13 @@ export function changeObjects<Item extends { readonly object: DrawnObject }>(
 	const root = replaceElements(readPart(pack, slide.path), new Map(changed));
 	changeSlides(withSlideRoot(pack, slide.path, finish(root)));
 }
+
+/** Changes the element of each object in a list, in one change to the presentation, or to `from`, which has parts added that the change needs. */
+export function changeEach(
+	objects: readonly DrawnObject[],
+	change: (source: XmlElement, object: DrawnObject) => XmlElement,
+	from?: OfficePackage,
+): void {
+	const items = objects.map((object) => ({ object }));
+	changeObjects(items, (source, { object }) => change(source, object), from);
+}

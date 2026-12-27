@@ -1,6 +1,7 @@
 import { t } from "../text.ts";
 import { spanOf, tableElementOf } from "./table.ts";
 import { emptyCell, withTable } from "./table-element.ts";
+import { TABLE_ORDER } from "./table-properties.ts";
 import { textBody, withTextBody } from "./text-body.ts";
 import { withoutText } from "./text-edit.ts";
 import {
@@ -18,9 +19,6 @@ import {
 
 /** The most cells a change may leave a table with, so that drawing it stays quick. */
 const MOST_CELLS = 10_000;
-
-/** What an a:tbl may hold, in the order Office Open XML wants it. */
-const ORDER = ["a:tblPr", "a:tblGrid", "a:tr"];
 
 export type GridAxis = "rows" | "columns";
 
@@ -212,6 +210,6 @@ export function withGrid(frame: XmlElement, grid: TableGrid, slideNumber: number
 	const added = [element("a:tblGrid", {}, columns), ...rows];
 	return withTable(
 		frame,
-		withElements(table, { order: ORDER, replaced: ["a:tblGrid", "a:tr"], added }),
+		withElements(table, { order: TABLE_ORDER, replaced: ["a:tblGrid", "a:tr"], added }),
 	);
 }

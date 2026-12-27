@@ -1,0 +1,17 @@
+.border-picture {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	margin-inline-end: var(--openware-space-2);
+	fill: none;
+	stroke: currentColor;
+}
+
+.border-picture__guide {
+	stroke-dasharray: 1 1;
+	opacity: 0.6;
+}
+
+.border-picture__line {
+	stroke-width: 1.5px;
+}

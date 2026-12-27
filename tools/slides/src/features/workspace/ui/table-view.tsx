@@ -1,23 +1,40 @@
 import { For, Index, type JSX, Show } from "solid-js";
+import type { DrawnFill } from "../../../model/fill.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import { editedCell, editedTable, selectedCells } from "../../../model/object-selection.ts";
 import type { DrawnCell, DrawnTable } from "../../../model/table.ts";
 import { shownCells } from "../../../model/table-cells.ts";
+import { gridlines } from "../../../model/table-tools.ts";
 import { t } from "../../../text.ts";
 import { backgroundStyle } from "../logic/background-style.ts";
 import { borderStyle } from "../logic/border-style.ts";
+import { CellDiagonals } from "./cell-diagonals.tsx";
+import { CellFace } from "./cell-face.tsx";
 import { ObjectText } from "./object-text.tsx";
 import "./table-view.css";
 
 const EDGES = ["top", "right", "bottom", "left"] as const;
 
+/** What gridlines are drawn in where cells have no border. */
+const GRIDLINE = "var(--openware-text-muted)";
+
+/** A fill as the CSS of a box. */
+function fillStyle(fill: DrawnFill): JSX.CSSProperties {
+	return backgroundStyle(fill, fill.image === null ? undefined : imageUrl(fill.image));
+}
+
+/** Whether a cell's fill takes more to draw than a background. */
+function hasFace({ fill, bevel }: DrawnCell): boolean {
+	return bevel !== null || fill.pattern !== null || (fill.layout?.tile ?? null) !== null;
+}
+
 /** Where a cell lies in the grid, and what fills it. */
-function cellStyle({ row, column, rowSpan, columnSpan, fill }: DrawnCell): JSX.CSSProperties {
-	const url = fill.image === null ? undefined : imageUrl(fill.image);
+function cellStyle(cell: DrawnCell): JSX.CSSProperties {
+	const { row, column, rowSpan, columnSpan, fill } = cell;
 	return {
 		"grid-row": `${row} / span ${rowSpan}`,
 		"grid-column": `${column} / span ${columnSpan}`,
-		...backgroundStyle(fill, url),
+		...(hasFace(cell) ? {} : fillStyle(fill)),
 	};
 }
 
@@ -28,6 +45,7 @@ function CellView(props: {
 	isEdited: boolean;
 	isSelected: boolean;
 }) {
+	const gridline = () => (props.editing && gridlines() ? GRIDLINE : undefined);
 	const label = () => t("table.cell", { row: props.cell.row, column: props.cell.column });
 	return (
 		<div
@@ -36,6 +54,9 @@ function CellView(props: {
 			data-cell={props.editing ? `${props.cell.row} ${props.cell.column}` : undefined}
 			style={cellStyle(props.cell)}
 		>
+			<Show when={hasFace(props.cell)}>
+				<CellFace cell={props.cell} background={fillStyle(props.cell.fill)} />
+			</Show>
 			<ObjectText
 				text={props.cell.text}
 				room={props.cell}
@@ -44,7 +65,8 @@ function CellView(props: {
 				isEdited={props.isEdited}
 				isUpsideDown={false}
 			/>
-			<span class="table-view__borders" style={borderStyle(props.cell.borders)} />
+			<span class="table-view__borders" style={borderStyle(props.cell.borders, gridline())} />
+			<CellDiagonals diagonals={props.cell.diagonals} />
 		</div>
 	);
 }
@@ -55,6 +77,7 @@ export function TableView(props: { name: string; table: DrawnTable; editing: boo
 	const edited = () => (isInTable() ? editedCell() : undefined);
 	const selected = () => new Set(isInTable() ? selectedCells() : []);
 	const layout = (): JSX.CSSProperties => ({
+		...fillStyle(props.table.background),
 		"grid-template-columns": props.table.columns.map((width) => `${width}px`).join(" "),
 		"grid-template-rows": props.table.rows.map((height) => `minmax(${height}px, auto)`).join(" "),
 	});

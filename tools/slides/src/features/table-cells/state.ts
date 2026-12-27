@@ -1,9 +1,10 @@
 import { actedCells, actedRegion, hasNoGrid } from "../../model/acted-cells.ts";
 import { choice, givenChoice, optionalFlag } from "../../model/arguments.ts";
 import { isAspectLocked } from "../../model/aspect-lock.ts";
+import { changeCells, onCells } from "../../model/cell-command.ts";
 import { changeObjects } from "../../model/change-objects.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
-import { editedCell, onlyTable, selectedCells, textObjects } from "../../model/object-selection.ts";
+import type { Arguments, Commands } from "../../model/command.ts";
+import { onlyTable, selectedCells, textObjects } from "../../model/object-selection.ts";
 import { givenLength, givenSides, sizeObjects } from "../../model/size-objects.ts";
 import {
 	type LineLengths,
@@ -128,12 +129,6 @@ function distribute(axis: GridAxis): void {
 
 // Cells
 
-/** Changes the a:tc of each selected cell, or of the cursor's cell. */
-function changeCells(change: (cell: XmlElement) => XmlElement): void {
-	const items = textObjects().map((object) => ({ object }));
-	changeObjects(items, change);
-}
-
 function setMargins(args: Arguments): void {
 	const named = choice(args, "margins", { choices: MARGIN_NAMES, usual: undefined });
 	const typed = givenMargins(args, (side) => t(`format-table.${side}-margin`));
@@ -225,11 +220,6 @@ export function cellLayoutShown() {
 		margins,
 		marginChoice: marginChoice(margins),
 	};
-}
-
-/** A command that needs cells to act on, and so is disabled while the table is selected as an object. */
-function onCells(run: Command["run"]): Command {
-	return { run, disabled: () => editedCell() === undefined };
 }
 
 export const commands: Commands = {

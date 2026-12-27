@@ -20,3 +20,13 @@ it("centres each border on the edge that two cells share", () => {
 		"border-bottom": "1px dashed #FFFFFF",
 	});
 });
+
+it("shows gridlines where a cell has no border, and only there", () => {
+	const none = { ...thin, colour: null, width: 0 };
+	const style = borderStyle({ left: none, right: thin, top: none, bottom: thin }, "grey");
+	expect(style).toMatchObject({
+		inset: "-0.5px -0.5px -0.5px -0.5px",
+		"border-left": "1px dashed grey",
+		"border-right": "1px solid #FFFFFF",
+	});
+});

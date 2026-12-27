@@ -49,7 +49,11 @@ function frameOf(
 	};
 }
 
-function drawBorders(canvas: SheetCanvas, { borders }: DrawnCell, frame: CellFrame): void {
+function drawBorders(
+	canvas: SheetCanvas,
+	{ borders, diagonals }: DrawnCell,
+	frame: CellFrame,
+): void {
 	const { left, top, width, height } = frame;
 	const [right, bottom] = [left + width, top + height];
 	const edges: readonly (readonly [DrawnLine, PathPoint, PathPoint])[] = [
@@ -57,6 +61,8 @@ function drawBorders(canvas: SheetCanvas, { borders }: DrawnCell, frame: CellFra
 		[borders.right, [right, top], [right, bottom]],
 		[borders.bottom, [left, bottom], [right, bottom]],
 		[borders.left, [left, top], [left, bottom]],
+		[diagonals.down, [left, top], [right, bottom]],
+		[diagonals.up, [left, bottom], [right, top]],
 	];
 	for (const [line, start, end] of edges) {
 		const path = new Pen()
@@ -92,7 +98,7 @@ async function drawRowText(
 	});
 }
 
-/** Draws a table from its top left: its cells' fills, their borders over them, and then their text, row by row. */
+/** Draws a table from its top left: what is behind its cells, their fills, their borders over them, and then their text, row by row. */
 export async function drawTable(canvas: SheetCanvas, table: DrawnTable): Promise<void> {
 	const rows = await rowHeights(table);
 	const cells = shownCells(table).map((cell) => ({
@@ -100,6 +106,9 @@ export async function drawTable(canvas: SheetCanvas, table: DrawnTable): Promise
 		frame: frameOf(cell, table.columns, rows),
 	}));
 	await canvas.decoration(async () => {
+		const size = { width: sum(table.columns), height: sum(rows) };
+		const whole = rectanglePath(0, 0, size.width, size.height);
+		await drawFill(canvas, whole, table.background, { left: 0, top: 0, ...size, isPage: false });
 		for (const { cell, frame } of cells) {
 			const { left, top, width, height } = frame;
 			const outline = rectanglePath(left, top, width, height);

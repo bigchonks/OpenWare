@@ -1,4 +1,4 @@
-import { changeObjects } from "./change-objects.ts";
+import { changeEach } from "./change-objects.ts";
 import type { Command } from "./command.ts";
 import { selectedShapes } from "./object-selection.ts";
 import type { DrawnObject } from "./objects.ts";
@@ -15,6 +15,5 @@ export function changeShapes(
 	change: (shape: XmlElement, object: DrawnObject) => XmlElement,
 	from?: OfficePackage,
 ): void {
-	const items = selectedShapes().map((object) => ({ object }));
-	changeObjects(items, (shape, { object }) => change(shape, object), from);
+	changeEach(selectedShapes(), change, from);
 }

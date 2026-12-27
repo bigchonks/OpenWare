@@ -9,6 +9,7 @@ import {
 	type EffectGallery,
 	type EffectName,
 	presetElement,
+	presetNamed,
 	presetsIn,
 } from "../../model/effect-galleries.ts";
 import { withEffect } from "../../model/effect-list.ts";
@@ -24,7 +25,6 @@ import { type DrawnEffects, readEffects } from "../../model/visual-effects.ts";
 import {
 	childElements,
 	element,
-	isSameElement,
 	numberAttribute,
 	withAttribute,
 	withChildren,
@@ -372,13 +372,7 @@ export const commands: Commands = Object.fromEntries(
 
 /** The name of the preset that objects have in common: the one without the effect where none has it, or undefined where they differ or have another. */
 function shownPreset(kind: EffectKind, objects: readonly DrawnEffects[]): string | undefined {
-	const presets = presetsIn(kind.presets);
-	const names = objects.map((effects) => {
-		const current = currentEffect(kind, effects);
-		if (current === undefined) return kind.none.name;
-		return presets.find((preset) => isSameElement(preset.element, current))?.name;
-	});
-	return commonValue(names);
+	return commonValue(objects.map((effects) => presetNamed(kind, currentEffect(kind, effects))));
 }
 
 /** What the selected objects have in common of an effect: its preset, its colour and what its fields read. */

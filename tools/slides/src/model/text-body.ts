@@ -63,13 +63,22 @@ const FITS = ["a:noAutofit", "a:normAutofit", "a:spAutoFit"];
 /** How text lies in a shape or a table's cell, as attributes of a:bodyPr, some of which a:tcPr has too. */
 type TextAttributes = Readonly<Record<string, string | number | undefined>>;
 
-/** A table's cell with its text laid out another way. Attributes given undefined are taken out. */
-export function withCellAttributes(cell: XmlElement, given: TextAttributes): XmlElement {
-	const { attributes, children } = findChild(cell, "a:tcPr") ?? element("a:tcPr");
+/** A table's cell with its a:tcPr changed, or with a new one where it has none. */
+export function withCellProperties(
+	cell: XmlElement,
+	change: (properties: XmlElement) => XmlElement,
+): XmlElement {
+	const properties = findChild(cell, "a:tcPr") ?? element("a:tcPr");
 	const others = childElements(cell).filter((each) => each.name !== "a:tcPr");
 	const end = others.filter((each) => each.name !== "a:extLst").length;
-	const properties = element("a:tcPr", { ...attributes, ...given }, children);
-	return withChildren(cell, others.toSpliced(end, 0, properties));
+	return withChildren(cell, others.toSpliced(end, 0, change(properties)));
+}
+
+/** A table's cell with its text laid out another way. Attributes given undefined are taken out. */
+export function withCellAttributes(cell: XmlElement, given: TextAttributes): XmlElement {
+	return withCellProperties(cell, ({ name, attributes, children }) =>
+		element(name, { ...attributes, ...given }, children),
+	);
 }
 
 /** A shape with its a:bodyPr changed. */

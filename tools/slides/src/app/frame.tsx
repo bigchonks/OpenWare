@@ -110,7 +110,19 @@ import {
 	cellLayoutShown,
 	MARGIN_NAMES,
 } from "../features/table-cells/index.ts";
-import { hasOption, STYLE_OPTIONS } from "../features/table-design/index.ts";
+import {
+	BevelPicture,
+	BorderPicture,
+	bevelShown,
+	CELL_BEVELS,
+	hasOption,
+	STYLE_OPTIONS,
+	shadingShown,
+	styleShown,
+	type TableEffect,
+	TableStylePicture,
+	tableEffectShown,
+} from "../features/table-design/index.ts";
 import { splitDialog, USUAL_SPLIT } from "../features/table-layout/index.ts";
 import { NEW_TABLE, TableSizeDialog, tableDialog } from "../features/tables/index.ts";
 import { focusText } from "../features/text/index.ts";
@@ -136,6 +148,7 @@ import {
 } from "../features/workspace/index.ts";
 import { ZoomDialog, zoomDialog } from "../features/zoom/index.ts";
 import type { SlidesSessionState } from "../headless.ts";
+import { BORDER_NAMES } from "../model/cell-borders.ts";
 import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import type { Arguments } from "../model/command.ts";
@@ -143,6 +156,7 @@ import { currentSlide, documentName, notesSelection, sections } from "../model/d
 import { pointedShape } from "../model/edited-points.ts";
 import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
 import type { EffectPreset } from "../model/effect-preset.ts";
+import { type DrawnFill, NO_FILL } from "../model/fill.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { PRESET_ACCENTS, PRESET_KINDS, presetName } from "../model/gradient-settings.ts";
 import { VARIATION_NAMES } from "../model/gradient-variations.ts";
@@ -153,6 +167,7 @@ import {
 	editedText,
 	selectedObjects,
 	selectedPictures,
+	selectedShapes,
 	selectedTables,
 } from "../model/object-selection.ts";
 import type { DrawnObject } from "../model/objects.ts";
@@ -166,6 +181,14 @@ import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
 import { AREA_SHAPES, GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
+import { STYLE_GROUPS } from "../model/table-styles.ts";
+import {
+	gridlines,
+	PEN_STYLE_NAMES,
+	PEN_STYLES,
+	PEN_WEIGHTS,
+	tableTools,
+} from "../model/table-tools.ts";
 import { openTaskPane, type PaneSectionName, taskPane } from "../model/task-pane.ts";
 import { DIRECTION_NAMES } from "../model/text-direction.ts";
 import { TEXTURE_NAMES } from "../model/textures.ts";
@@ -690,7 +713,7 @@ function dialogColours(current: string, choose: (colour: string) => void): MenuE
 
 /** What the menus that paint the selected objects' fill or outline need to know of it. */
 interface Paint {
-	readonly command: "shape.fill" | "shape.outline" | "picture.border";
+	readonly command: "shape.fill" | "shape.outline" | "picture.border" | "table.shading";
 	/** The item that takes the paint away. */
 	readonly none: MenuAction;
 	readonly moreLabel: string;
@@ -735,6 +758,24 @@ function fillActions(host: Host, isDisabled: (command: string) => boolean) {
 		run: () => requestColour({ tool: "eyedropper", current: current(), choose: pick }),
 	};
 	return { ...paints, eyedropper };
+}
+
+/** The item that picks a colour from the slide. `current` is what the colour is now. */
+function pickAction(
+	disabled: boolean,
+	current: () => ChosenColour,
+	choose: (colour: string) => void,
+): MenuAction {
+	return {
+		label: t("colour.eyedropper"),
+		disabled,
+		run: () =>
+			requestColour({
+				tool: "eyedropper",
+				current: current(),
+				choose: ({ colour }) => choose(colour),
+			}),
+	};
 }
 
 /** The colour of the selected objects' outline, which the Colours dialog starts with. */
@@ -803,43 +844,65 @@ function fillOptions({ session }: Host, label: string): MenuAction {
 	return { label, run: () => runCommand(session, "format.shape-pane", { section: "fill" }) };
 }
 
-/** Shape Fill's Gradient: the variations of the shapes' colour, each in nine directions. */
-function gradientMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
-	const command = "shape.fill-gradient";
-	const fill = (variation: string, dark: boolean) => () =>
-		runCommand(host.session, command, { variation, dark });
+/** What a menu of gradients makes them from, and how it gives the one chosen. */
+interface GradientChoice {
+	readonly disabled: boolean;
+	/** The fill whose colour they vary. */
+	fill(): DrawnFill;
+	give(variation: string, dark: boolean): void;
+	/** What the menu offers after them. */
+	readonly more: readonly MenuEntry[];
+}
+
+/** The variations of a fill's colour as gradients, each in nine directions. */
+function gradientMenu({ disabled, fill, give, more }: GradientChoice): Submenu {
 	const hex = backgroundHex();
 	const variations = (label: string, dark: boolean): Submenu => {
 		const swatches = VARIATION_NAMES.map((name) => ({
 			label: t(`gradient-variation.${name}`),
 			hex,
-			picture: () => <GradientPicture gradient={gradientPreview(name, dark)} />,
-			run: fill(name, dark),
+			picture: () => <GradientPicture gradient={gradientPreview(fill(), name, dark)} />,
+			run: () => give(name, dark),
 		}));
 		return { label, items: [{ label, rows: inRows(swatches, 3) }] };
 	};
 	return {
 		label: t("fill.gradient"),
-		disabled: isDisabled(command),
+		disabled,
 		items: [
-			{ label: t("fill-effects.no-gradient"), run: fill("No Gradient", false) },
+			{ label: t("fill-effects.no-gradient"), run: () => give("No Gradient", false) },
 			variations(t("fill-effects.light-variations"), false),
 			variations(t("fill-effects.dark-variations"), true),
-			fillOptions(host, t("fill-effects.more-gradients")),
+			...more,
 		],
 	};
 }
 
-/** The gallery of textures, as Shape Fill and the Format Shape pane offer it. */
-function textureGallery({ session }: Host): MenuEntry[] {
+/** The gallery of textures. `give` takes the name of the one chosen. */
+function textureGallery(give: (texture: string) => void): MenuEntry[] {
 	const hex = backgroundHex();
 	const swatches = TEXTURE_NAMES.map((texture) => ({
 		label: t(`texture.${texture}`),
 		hex,
 		picture: () => <TexturePicture name={texture} />,
-		run: () => runCommand(session, "shape.fill-texture", { texture }),
+		run: () => give(texture),
 	}));
 	return [{ label: t("fill-effects.textures"), rows: inRows(swatches, 4) }];
+}
+
+/** The gallery of textures, as Shape Fill and the Format Shape pane offer it. */
+function shapeTextures({ session }: Host): MenuEntry[] {
+	return textureGallery((texture) => runCommand(session, "shape.fill-texture", { texture }));
+}
+
+/** Shape Fill's Gradient. */
+function shapeGradients(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	return gradientMenu({
+		disabled: isDisabled("shape.fill-gradient"),
+		fill: () => selectedShapes()[0]?.fill ?? NO_FILL,
+		give: (variation, dark) => runCommand(host.session, "shape.fill-gradient", { variation, dark }),
+		more: [fillOptions(host, t("fill-effects.more-gradients"))],
+	});
 }
 
 /** What Format > Shape Fill and the Drawing toolbar's Shape Fill offer. */
@@ -851,14 +914,14 @@ function fillMenu(
 	const picture: MenuAction = {
 		label: t("fill.picture"),
 		disabled: isDisabled("shape.fill-picture"),
-		run: () => void requestFillPicture(host.openware, host.session),
+		run: () => void requestFillPicture(host.openware, host.session, "shape.fill-picture"),
 	};
 	const texture: Submenu = {
 		label: t("fill.texture"),
 		disabled: isDisabled("shape.fill-texture"),
-		items: [...textureGallery(host), fillOptions(host, t("fill-effects.more-textures"))],
+		items: [...shapeTextures(host), fillOptions(host, t("fill-effects.more-textures"))],
 	};
-	return [...colours, none, more, eyedropper, picture, gradientMenu(host, isDisabled), texture];
+	return [...colours, none, more, eyedropper, picture, shapeGradients(host, isDisabled), texture];
 }
 
 /** The gallery of the Format Shape pane's Preset gradients: a row of each kind, in the accent colours. */
@@ -898,10 +961,10 @@ function fillEffectMenus(host: Host): PaneMenus["fillEffects"] {
 	return {
 		gradientPresets: gradientPresets(host),
 		stopColours: settingColours(selectedStopColour, (chosen) => changeStopColour(session, chosen)),
-		textures: textureGallery(host),
+		textures: shapeTextures(host),
 		foregrounds: patternColours("foreground"),
 		backgrounds: patternColours("background"),
-		insertPicture: () => void requestFillPicture(host.openware, session),
+		insertPicture: () => void requestFillPicture(host.openware, session, "shape.fill-picture"),
 	};
 }
 
@@ -1713,6 +1776,138 @@ function cellContextMenu(host: Host, isDisabled: (command: string) => boolean): 
 	];
 }
 
+/** The gallery of Table > Table Styles, each style drawn on a small table, and the item that clears the style. */
+function tableStyleMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const [hex, shown] = [backgroundHex(), styleShown()];
+	const groups = STYLE_GROUPS.map(({ label, rows }) => ({
+		label: t(label),
+		rows: rows.map((row) =>
+			row.map((style) => ({
+				label: style.label(),
+				hex,
+				checked: style.name === shown,
+				picture: () => <TableStylePicture style={style} />,
+				run: () => runCommand(host.session, "table.style", { style: style.name }),
+			})),
+		),
+	}));
+	return {
+		label: t("table.style"),
+		disabled: isDisabled("table.style"),
+		items: [
+			...groups,
+			{
+				label: t("table.clear-style"),
+				...commandRunner(host, isDisabled)("table.clear-style"),
+			},
+		],
+	};
+}
+
+/** What Table > Shading fills cells with. */
+function shadingMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const disabled = isDisabled("table.shading");
+	const give = (args: Arguments) => runCommand(host.session, "table.shading", args);
+	const current = () => {
+		const { hex, transparency } = shadingShown().colour ?? { hex: "#FFFFFF", transparency: 0 };
+		return { colour: hex, transparency };
+	};
+	const { colours, none, more } = paintActions(host, isDisabled, {
+		command: "table.shading",
+		none: { label: t("fill.no-fill"), run: () => give({ colour: "none" }) },
+		moreLabel: t("fill.more-colours"),
+		current,
+	});
+	const picture: MenuAction = {
+		label: t("fill.picture"),
+		run: () => void requestFillPicture(host.openware, host.session, "table.shading"),
+	};
+	const gradient = gradientMenu({
+		disabled,
+		fill: shadingShown,
+		give: (variation, dark) => give({ gradient: variation, dark }),
+		more: [],
+	});
+	const texture: Submenu = {
+		label: t("fill.texture"),
+		items: textureGallery((name) => give({ texture: name })),
+	};
+	const eyedropper = pickAction(disabled, current, (colour) => give({ colour }));
+	return {
+		label: t("table.shading"),
+		disabled,
+		items: [...colours, none, more, eyedropper, picture, gradient, texture],
+	};
+}
+
+/** The borders that Table > Borders draws with the pen. */
+function bordersMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	return {
+		label: t("table.borders"),
+		disabled: isDisabled("table.borders"),
+		items: BORDER_NAMES.map((border) => ({
+			label: t(`table-border.${border}`),
+			picture: () => <BorderPicture border={border} />,
+			run: () => runCommand(session, "table.borders", { border }),
+		})),
+	};
+}
+
+/** What Table > Effects offers: bevels for cells, and shadows and reflections for the table. */
+function tableEffectsMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
+	const effect = (name: TableEffect): Submenu => ({
+		label: t(`format-shape.${name}`),
+		disabled: isDisabled(`table.${name}`),
+		items: effectGallery({
+			gallery: EFFECT_KINDS[name],
+			shown: tableEffectShown(name),
+			picture: ({ element }) => <EffectPicture effect={element} />,
+			choose: (preset) => runCommand(session, `table.${name}`, { [name]: preset }),
+		}),
+	});
+	const bevel: Submenu = {
+		label: t("table.cell-bevel"),
+		disabled: isDisabled("table.cell-bevel"),
+		items: effectGallery({
+			gallery: CELL_BEVELS,
+			shown: bevelShown(),
+			picture: ({ element }) => <BevelPicture bevel={element} />,
+			choose: (preset) => runCommand(session, "table.cell-bevel", { bevel: preset }),
+		}),
+	};
+	return { label: t("table.effects"), items: [bevel, effect("shadow"), effect("reflection")] };
+}
+
+/** The submenus that set the pen of Borders. */
+function penMenus({ session }: Host): Submenu[] {
+	const { pen } = tableTools();
+	const styles = PEN_STYLE_NAMES.map((style) => ({
+		label: t(`pen-style.${style}`),
+		isChoice: true,
+		checked: style === pen.style,
+		picture: () => <LinePicture settings={{ dash: PEN_STYLES[style] }} />,
+		run: () => runCommand(session, "table.pen-style", { style }),
+	}));
+	const weights = PEN_WEIGHTS.map((weight) => ({
+		label: t("table.points", { weight }),
+		isChoice: true,
+		checked: weight === pen.weight,
+		picture: () => <LinePicture settings={{ width: weight }} />,
+		run: () => runCommand(session, "table.pen-weight", { weight }),
+	}));
+	const give = (chosen: ChosenColour) => runCommand(session, "table.pen-colour", { ...chosen });
+	const current = () => ({ colour: pen.colour.hex, transparency: pen.colour.transparency });
+	const colours = [
+		...settingColours(current, give),
+		pickAction(false, current, (colour) => give({ colour, transparency: 0 })),
+	];
+	return [
+		{ label: t("table.pen-style"), items: styles },
+		{ label: t("table.pen-weight"), items: weights },
+		{ label: t("table.pen-colour"), items: colours },
+	];
+}
+
 /** What the Table menu offers. */
 function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const action = commandRunner(host, isDisabled);
@@ -1736,6 +1931,16 @@ function tableMenu(host: Host, isDisabled: (command: string) => boolean): MenuEn
 				checked: hasOption(option),
 				...action(`table.${option.name}`),
 			})),
+		},
+		tableStyleMenu(host, isDisabled),
+		shadingMenu(host, isDisabled),
+		bordersMenu(host, isDisabled),
+		tableEffectsMenu(host, isDisabled),
+		...penMenus(host),
+		{
+			label: t("table.view-gridlines"),
+			checked: gridlines(),
+			...action("table.view-gridlines"),
 		},
 		formatTableAction(),
 	];
@@ -1833,16 +2038,7 @@ function pictureBorderMenu(host: Host, isDisabled: (command: string) => boolean)
 		moreLabel: t("outline.more-colours"),
 		current: outlineColour,
 	});
-	const eyedropper: MenuAction = {
-		label: t("colour.eyedropper"),
-		disabled,
-		run: () =>
-			requestColour({
-				tool: "eyedropper",
-				current: outlineColour(),
-				choose: ({ colour }) => give({ colour }),
-			}),
-	};
+	const eyedropper = pickAction(disabled, outlineColour, (colour) => give({ colour }));
 	const { weight, sketched, dashes } = lineMenus(host, (given) => give(borderArguments(given)));
 	return {
 		label: t("picture.border"),

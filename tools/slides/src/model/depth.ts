@@ -1,9 +1,8 @@
-import { bevelProfile } from "./bevel-presets.ts";
+import { type Bevel, readBevel } from "./bevel.ts";
 import { type CameraAngles, cameraAngles, cameraElement } from "./camera-presets.ts";
 import { joined, type Matrix, moved, turned } from "./matrix.ts";
 import { propertiesOf } from "./read-transform.ts";
 import { withDepthElements } from "./shape-fill.ts";
-import { pointsOf } from "./units.ts";
 import {
 	childElements,
 	element,
@@ -13,14 +12,6 @@ import {
 	type XmlElement,
 } from "./xml.ts";
 
-/** The bevel along the edges of an object's front, in points. */
-export interface Bevel {
-	readonly width: number;
-	readonly height: number;
-	/** How high it stands from the outline in, at even steps, as shares of its height. */
-	readonly profile: readonly number[];
-}
-
 /** How an object is turned out of the slide's plane, in degrees. */
 export interface DepthView extends CameraAngles {
 	/** How wide the camera sees. At 0 what lies further away looks no smaller. */
@@ -28,8 +19,6 @@ export interface DepthView extends CameraAngles {
 }
 
 const DEGREE = 60_000;
-/** How wide and how high a bevel is that gives no size, in EMU. */
-const USUAL_BEVEL = 76_200;
 /** How wide a camera with perspective sees, in degrees, unless a file tells. */
 const USUAL_FIELD = 45;
 /** The widest that Office Open XML lets a camera see, in degrees. */
@@ -45,12 +34,7 @@ const SOLID_ORDER = ["a:bevelT", "a:bevelB", "a:extrusionClr", "a:contourClr", "
 
 /** The bevel of an object's front, or null for one without. */
 export function bevelOf(source: XmlElement): Bevel | null {
-	const bevel = findChild(propertiesOf(source), "a:sp3d/a:bevelT");
-	if (bevel === undefined) return null;
-	const side = (name: string) => pointsOf(Math.max(0, numberAttribute(bevel, name, USUAL_BEVEL)));
-	const [width, height] = [side("w"), side("h")];
-	if (width === 0 || height === 0) return null;
-	return { width, height, profile: bevelProfile(bevel.attributes.prst) };
+	return readBevel(findChild(propertiesOf(source), "a:sp3d/a:bevelT"));
 }
 
 /** The angles that an a:camera has an object at: its own, or those of its preset. */

@@ -1,0 +1,8 @@
+.cell-diagonals {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	pointer-events: none;
+}

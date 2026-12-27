@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import type { Bevel } from "../../model/depth.ts";
+import type { Bevel } from "../../model/bevel.ts";
 import { shadowOffset } from "../../model/effect-copies.ts";
 import type { DrawnEffects, Glow, Shadow } from "../../model/visual-effects.ts";
 import { cssColour } from "../css-colour.ts";

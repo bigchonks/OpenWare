@@ -5,7 +5,8 @@
 	padding: 0;
 	border: 0;
 	gap: 2px;
-	justify-items: center;
+	justify-content: center;
+	justify-items: start;
 }
 
 .swatch-grid__row {

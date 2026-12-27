@@ -27,7 +27,7 @@ import {
 } from "./read-transform.ts";
 import { type DrawnTable, readTable } from "./table.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
-import { type DrawnEffects, effectsOfObject } from "./visual-effects.ts";
+import { type DrawnEffects, effectsOfObject, readEffects } from "./visual-effects.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -260,6 +260,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 	const picture = findChild(shape, "p:blipFill");
 	const inside = kind === "group" ? childMapping(transform, frame, turn) : mapping;
 	const members = kind === "group" ? membersOf(shape) : [];
+	const table = kind === "table" ? tableOf(shape, sheet) : null;
 	return {
 		name: identity?.attributes.name ?? "",
 		source: shape,
@@ -270,10 +271,13 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		hidden: booleanAttribute(identity, "hidden") ?? false,
 		fill: readFill(followed, sheet),
 		line: lineOf(followed, sheet),
-		effects: effectsOfObject(followed, sheet.context),
+		effects:
+			table === null
+				? effectsOfObject(followed, sheet.context)
+				: readEffects(table.effects, sheet.context),
 		text: textOf(followed, placeholder, sheet),
 		children: members.map((member) => readObject(member, sheet, inside)),
-		table: kind === "table" ? tableOf(shape, sheet) : null,
+		table,
 		geometry: readGeometry(followed),
 		image: imageOf(picture, sheet.context),
 		crop: readCrop(picture),

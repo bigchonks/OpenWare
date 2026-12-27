@@ -1,0 +1,14 @@
+/* Below the text and the borders of all the cells, whose own backgrounds are left out then. */
+.cell-face {
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	background: no-repeat center / 100% 100%;
+	pointer-events: none;
+}
+
+.cell-face__paint {
+	position: absolute;
+	inline-size: 100%;
+	block-size: 100%;
+}

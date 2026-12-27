@@ -1,6 +1,6 @@
 import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { depthView, viewMatrix } from "./depth.ts";
-import type { DrawnFill } from "./fill.ts";
+import { type DrawnFill, NO_FILL } from "./fill.ts";
 import { moved, scaled, turned } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
 import { drawEffects } from "./pdf-effects.ts";
@@ -11,6 +11,7 @@ import { drawLines, drawText } from "./pdf-text.ts";
 import { ownText, plainParagraph } from "./plain-paragraph.ts";
 import type { SlideDrawing } from "./presentation.ts";
 import { drawFrame, rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
+import type { DrawnTable } from "./table.ts";
 import { layOutText } from "./text-layout.ts";
 
 interface Size {
@@ -57,6 +58,18 @@ async function drawPlace(canvas: SheetCanvas, { name, width, height }: DrawnObje
 	});
 }
 
+/** What stands for the fills of a table's cells where the table casts a shadow. */
+const TABLE_FILL: DrawnFill = {
+	...NO_FILL,
+	kind: "solid",
+	colour: { hex: "#000000", theme: null, transparency: 0 },
+};
+
+/** Whether nothing shows through a table, so that its shadow is that of a rectangle. */
+function isOpaque({ background, cells }: DrawnTable): boolean {
+	return background.kind !== "none" || cells.flat().every(({ fill }) => fill.kind !== "none");
+}
+
 /** Draws the text and the table or shape of an object that is no group. `turn` is how far it is turned on the slide, in degrees. */
 async function drawContent(
 	canvas: SheetCanvas,
@@ -74,7 +87,12 @@ async function drawContent(
 		if (object.kind === "picture") await canvas.content({ role: "Figure" }, draw);
 		else await canvas.decoration(draw);
 	}
-	if (object.table !== null) await drawTable(canvas, object.table);
+	if (object.table !== null) {
+		if (isOpaque(object.table)) {
+			await canvas.decoration(() => drawEffects(canvas, { ...object, fill: TABLE_FILL }, turn));
+		}
+		await drawTable(canvas, object.table);
+	}
 	if (object.text === null) return;
 	const role = TITLES.has(object.placeholder ?? "") ? "H1" : "P";
 	const { width, height, flipV } = object;

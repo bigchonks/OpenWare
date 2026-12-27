@@ -1,10 +1,8 @@
 import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
-import { addReadyPicture } from "../../model/add-ready-picture.ts";
 import {
 	choice,
 	finiteNumber,
-	givenChoice,
 	givenText,
 	optionalFlag,
 	optionalNumberFrom,
@@ -13,10 +11,17 @@ import {
 import { choosePictures, PICTURES } from "../../model/choose-pictures.ts";
 import { colourInside } from "../../model/colour.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
-import { currentSlide, documentPackage } from "../../model/document.ts";
-import { type Gradient, readGradient } from "../../model/fill.ts";
+import { currentSlide } from "../../model/document.ts";
+import { type DrawnFill, type Gradient, readGradient } from "../../model/fill.ts";
 import { fillColour } from "../../model/fill-colour.ts";
 import { givenColour } from "../../model/given-colour.ts";
+import {
+	type FillTarget,
+	fillWithImage,
+	fillWithVariation,
+	givenTexture,
+	NEW_LAYOUT,
+} from "../../model/given-fill.ts";
 import {
 	changedGradient,
 	firstGradient,
@@ -36,7 +41,6 @@ import {
 	type GradientVariation,
 	gradientVariation,
 	stopElement,
-	VARIATION_NAMES,
 } from "../../model/gradient-variations.ts";
 import {
 	type ImageLayout,
@@ -55,17 +59,13 @@ import type { DrawnObject } from "../../model/objects.ts";
 import { PATTERN_PRESETS, PATTERNS, type Pattern } from "../../model/pattern-fill.ts";
 import { pictureArgument } from "../../model/picture-file.ts";
 import { propertiesOf } from "../../model/read-transform.ts";
-import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
+import { readyPicture } from "../../model/ready-picture.ts";
 import { runCommand, type Session } from "../../model/session.ts";
 import { changeShapes, onShapes } from "../../model/shape-command.ts";
 import { withFill } from "../../model/shape-fill.ts";
 import { schemeColour } from "../../model/shape-style.ts";
-import { TEXTURE_NAMES, textureFile } from "../../model/textures.ts";
 import { childElements, element, findChild, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-
-/** What takes a shape's gradient away again, beside the variations. */
-const NO_GRADIENT = "No Gradient";
 
 /** The fewest and the most stops that a gradient can be given. */
 export const STOP_COUNT = { least: 2, most: 100 } as const;
@@ -76,26 +76,14 @@ export const TILE_RANGE = {
 	scale: { least: 1, most: 1000 },
 } as const;
 
+/** What the commands fill. */
+const SHAPES: FillTarget = { objects: selectedShapes, withFill };
+
 // Gradients
 
 /** The gradient that a shape is filled with, as an element, or undefined for another fill. */
 function gradientOf({ fill }: DrawnObject): XmlElement | undefined {
 	return fill.kind === "gradient" ? (fill.source ?? undefined) : undefined;
-}
-
-function solidOf({ fill }: DrawnObject): XmlElement {
-	return element("a:solidFill", {}, [fillColour(fill)]);
-}
-
-function fillWithVariation(args: Arguments): void {
-	const variation = givenChoice(args, "variation", [...VARIATION_NAMES, NO_GRADIENT]);
-	const isDark = optionalFlag(args, "dark") ?? false;
-	changeShapes((shape, object) => {
-		if (variation !== NO_GRADIENT) {
-			return withFill(shape, gradientVariation(fillColour(object.fill), variation, isDark));
-		}
-		return gradientOf(object) === undefined ? shape : withFill(shape, solidOf(object));
-	});
 }
 
 /** The share of 100 percent that an argument holds from `least`, or undefined when it is left out. */
@@ -163,15 +151,6 @@ function setGradient(args: Arguments): void {
 
 // Pictures and textures
 
-/** Fills the selected shapes with a picture that the presentation is given. */
-function fillWithImage(picture: ReadyPicture, layout: LayoutChoice): void {
-	const [pack, slide] = [documentPackage(), currentSlide()];
-	if (pack === null || slide === undefined || selectedShapes().length === 0) return;
-	const added = addReadyPicture(pack, slide.path, picture);
-	const fill = withImageLayout(element("a:blipFill", { dpi: 0 }, [added.blip]), layout);
-	changeShapes((shape) => withFill(shape, fill), added.pack);
-}
-
 /** The picture fill that a shape has of its own, and not from a style or a layout, whose images are not the slide's. */
 function ownImage({ source }: DrawnObject): XmlElement | undefined {
 	return findChild(propertiesOf(source), "a:blipFill");
@@ -226,8 +205,6 @@ function changedLayout(
 	};
 }
 
-const NEW_LAYOUT: LayoutChoice = { transparency: 0, tile: null, turns: true };
-
 /** Changes how the images that fill the selected shapes lie. Throws where nothing is to change, or no shape has an image. */
 function changeLayouts(args: Arguments): void {
 	const change = givenLayout(args);
@@ -255,16 +232,8 @@ async function fillWithPicture(args: Arguments): Promise<void> {
 		return;
 	}
 	const layout = changedLayout(NEW_LAYOUT, givenLayout(args));
-	fillWithImage(await readyPicture(pictureArgument(args, "problem.picture", PICTURES)), layout);
-}
-
-async function fillWithTexture(args: Arguments): Promise<void> {
-	const name = givenChoice(args, "texture", TEXTURE_NAMES);
-	const picture = await readyPicture({
-		file: { name: `${name}.png`, bytes: textureFile(name) },
-		type: { extension: ".png", mediaType: "image/png" },
-	});
-	fillWithImage(picture, { ...NEW_LAYOUT, tile: USUAL_TILE });
+	const picture = await readyPicture(pictureArgument(args, "problem.picture", PICTURES));
+	fillWithImage(SHAPES, { picture, layout });
 }
 
 // Patterns
@@ -291,10 +260,10 @@ function setPattern(args: Arguments): void {
 }
 
 export const commands: Commands = {
-	"shape.fill-gradient": onShapes(fillWithVariation),
+	"shape.fill-gradient": onShapes((args) => fillWithVariation(SHAPES, args, "variation")),
 	"shape.gradient": onShapes(setGradient),
 	"shape.fill-picture": onShapes(fillWithPicture),
-	"shape.fill-texture": onShapes(fillWithTexture),
+	"shape.fill-texture": onShapes(async (args) => fillWithImage(SHAPES, await givenTexture(args))),
 	"shape.fill-pattern": onShapes(setPattern),
 };
 
@@ -306,11 +275,13 @@ function drawn(gradient: XmlElement): Gradient | null {
 	return slide === undefined ? null : readGradient(gradient, slide.colours);
 }
 
-/** How a variation of the first selected shape's colour looks, or null while no slide is open. */
-export function gradientPreview(variation: GradientVariation, isDark: boolean): Gradient | null {
-	const [object] = selectedShapes();
-	const colour = object === undefined ? schemeColour("accent1") : fillColour(object.fill);
-	return drawn(gradientVariation(colour, variation, isDark));
+/** How a variation of a fill's colour looks, or null while no slide is open. */
+export function gradientPreview(
+	fill: DrawnFill,
+	variation: GradientVariation,
+	isDark: boolean,
+): Gradient | null {
+	return drawn(gradientVariation(fillColour(fill), variation, isDark));
 }
 
 export function presetPreview(kind: GradientPreset, accent: number): Gradient | null {
@@ -404,8 +375,12 @@ export function fillWithPattern(
 	runCommand(session, "shape.fill-pattern", { pattern, ...change });
 }
 
-/** Asks for one picture and fills the selected shapes with it. */
-export async function requestFillPicture(openware: Openware, session: Session): Promise<void> {
+/** Asks for one picture and gives it to the command that fills with it. */
+export async function requestFillPicture(
+	openware: Openware,
+	session: Session,
+	command: "shape.fill-picture" | "table.shading",
+): Promise<void> {
 	const files = await choosePictures(openware, false);
-	if (files.length > 0) runCommand(session, "shape.fill-picture", { files });
+	if (files.length > 0) runCommand(session, command, { files });
 }
