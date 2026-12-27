@@ -45,3 +45,10 @@ it("keeps a theme's schemes from Outline View alone, and leaves them on for the 
 	expect(waitsIn("outline", "design.theme")).toBe(false);
 	expect(waitsIn("slide-master", "design.theme")).toBe(true);
 });
+
+it("leaves backgrounds on for the masters", () => {
+	for (const command of ["design.background-fill", "design.reset-background"]) {
+		expect(waitsIn("slide-master", command), command).toBe(false);
+		expect(waitsIn("reading", command), command).toBe(true);
+	}
+});

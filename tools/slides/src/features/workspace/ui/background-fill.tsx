@@ -1,12 +1,12 @@
 import type { JSX } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
-import { imageUrl } from "../../../model/image-url.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { pathData } from "../../../model/outline-path.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
-import { backgroundStyle } from "../logic/background-style.ts";
+import { cssColour } from "../../../shared/css-colour.ts";
 import { slideUnder } from "../logic/slide-under.ts";
+import { BackgroundPaint } from "./background-paint.tsx";
 import "./background-fill.css";
 
 /** The slide's background seen through an object's outline, as if nothing were behind it. `groups` are the groups holding the object, from the innermost out. */
@@ -24,20 +24,22 @@ export function BackgroundFill(props: {
 			transform: `scale(${object.flipH ? -1 : 1}, ${object.flipV ? -1 : 1})`,
 		};
 	};
+	const size = () => presentation()?.size ?? { width: 0, height: 0 };
 	const slide = (): JSX.CSSProperties => {
 		const { object, background, groups } = props;
-		const size = presentation()?.size ?? { width: 0, height: 0 };
-		const url = background.image === null ? undefined : imageUrl(background.image);
+		const { colour } = background;
 		return {
-			width: `${size.width}px`,
-			height: `${size.height}px`,
+			width: `${size().width}px`,
+			height: `${size().height}px`,
 			transform: `translate(${-object.left}px, ${-object.top}px) ${slideUnder(object, groups)}`,
-			...backgroundStyle(background, url),
+			"background-color": colour === null ? undefined : cssColour(colour),
 		};
 	};
 	return (
 		<div class="background-fill" aria-hidden="true" style={outline()}>
-			<div class="background-fill__slide" style={slide()} />
+			<div class="background-fill__slide" style={slide()}>
+				<BackgroundPaint fill={props.background} size={size()} />
+			</div>
 		</div>
 	);
 }

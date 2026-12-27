@@ -13,6 +13,12 @@ import {
 import { accessibilityStatus } from "../features/accessibility/index.ts";
 import { shownEffect } from "../features/animations/index.ts";
 import {
+	backgroundColour,
+	backgroundFill,
+	setBackgroundColour,
+	setBackgroundTexture,
+} from "../features/background/index.ts";
+import {
 	AUTOMATIC,
 	BulletsDialog,
 	bulletsDialog,
@@ -25,14 +31,10 @@ import { CROP_SHAPES, RATIOS } from "../features/crop/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import {
-	changeStopColour,
-	fillWithPattern,
-	GradientPicture,
 	gradientPreview,
-	patternShown,
 	presetPreview,
 	requestFillPicture,
-	selectedStopColour,
+	shapeFill,
 	TexturePicture,
 } from "../features/fill-effects/index.ts";
 import { FindDialog, openFind } from "../features/find/index.ts";
@@ -169,6 +171,7 @@ import { pointedShape } from "../model/edited-points.ts";
 import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
 import type { EffectPreset } from "../model/effect-preset.ts";
 import { type DrawnFill, NO_FILL } from "../model/fill.ts";
+import type { FillEditor } from "../model/fill-editor.ts";
 import { formatsNow } from "../model/format-text.ts";
 import { PRESET_ACCENTS, PRESET_KINDS, presetName } from "../model/gradient-settings.ts";
 import { VARIATION_NAMES } from "../model/gradient-variations.ts";
@@ -207,11 +210,13 @@ import { TEXTURE_NAMES } from "../model/textures.ts";
 import { type View, view } from "../model/view.ts";
 import { shownParts } from "../model/window-parts.ts";
 import { lengthUnit } from "../shared/length-unit.ts";
+import { GradientPicture } from "../shared/ui/gradient-picture.tsx";
 import type { Swatch } from "../shared/ui/swatch-grid.tsx";
 import { t } from "../text.ts";
 import { DrawingToolbar } from "./drawing-toolbar.tsx";
 import type { ClipboardActions, OrderActions } from "./editor-pane.tsx";
 import { FontToolbar } from "./font-toolbar.tsx";
+import type { BackgroundMenus } from "./format-background-pane.tsx";
 import type { PaneMenus } from "./format-shape-pane.tsx";
 import { IconButton } from "./icon-button.tsx";
 import { MenuButton } from "./menu-button.tsx";
@@ -866,6 +871,9 @@ function fillOptions({ session }: Host, label: string): MenuAction {
 	return { label, run: () => runCommand(session, "format.shape-pane", { section: "fill" }) };
 }
 
+/** The command that the Format Background pane runs. */
+const BACKGROUND_COMMAND = "design.background-fill";
+
 /** What a menu of gradients makes them from, and how it gives the one chosen. */
 interface GradientChoice {
 	readonly disabled: boolean;
@@ -946,8 +954,8 @@ function fillMenu(
 	return [...colours, none, more, eyedropper, picture, shapeGradients(host, isDisabled), texture];
 }
 
-/** The gallery of the Format Shape pane's Preset gradients: a row of each kind, in the accent colours. */
-function gradientPresets({ session }: Host): MenuEntry[] {
+/** The gallery of a task pane's Preset gradients: a row of each kind, in the accent colours. */
+function gradientPresets({ session }: Host, editor: FillEditor): MenuEntry[] {
 	const hex = backgroundHex();
 	const rows = PRESET_KINDS.map((kind) =>
 		PRESET_ACCENTS.map((accent) => ({
@@ -957,7 +965,7 @@ function gradientPresets({ session }: Host): MenuEntry[] {
 			}),
 			hex,
 			picture: () => <GradientPicture gradient={presetPreview(kind, accent)} />,
-			run: () => runCommand(session, "shape.gradient", { preset: presetName(kind, accent) }),
+			run: () => editor.setGradient(session, { preset: presetName(kind, accent) }),
 		})),
 	);
 	return [{ label: t("fill-effects.presets"), rows }];
@@ -972,21 +980,50 @@ function settingColours(current: () => ChosenColour, choose: (chosen: ChosenColo
 	];
 }
 
-/** The menus of the settings of gradients, textures and patterns in the Format Shape pane. */
-function fillEffectMenus(host: Host): PaneMenus["fillEffects"] {
+/** The menus of the settings of gradients and patterns in a task pane, which `editor` changes. */
+function fillEffectMenus(host: Host, editor: FillEditor) {
 	const { session } = host;
 	const patternColours = (name: "foreground" | "background") =>
 		settingColours(
-			() => ({ colour: patternShown()?.[name].hex ?? "#FFFFFF", transparency: 0 }),
-			({ colour }) => fillWithPattern(session, { [name]: colour }),
+			() => ({ colour: editor.patternShown()?.[name].hex ?? "#FFFFFF", transparency: 0 }),
+			({ colour }) => editor.fillWithPattern(session, { [name]: colour }),
 		);
 	return {
-		gradientPresets: gradientPresets(host),
-		stopColours: settingColours(selectedStopColour, (chosen) => changeStopColour(session, chosen)),
-		textures: shapeTextures(host),
+		gradientPresets: gradientPresets(host, editor),
+		stopColours: settingColours(editor.selectedStopColour, (chosen) =>
+			editor.changeStopColour(session, { ...chosen }),
+		),
 		foregrounds: patternColours("foreground"),
 		backgrounds: patternColours("background"),
-		insertPicture: () => void requestFillPicture(host.openware, session, "shape.fill-picture"),
+	};
+}
+
+/** The menus of the Format Background pane. */
+function backgroundMenus(host: Host): BackgroundMenus {
+	const { openware, session } = host;
+	const choose = (chosen: ChosenColour) => setBackgroundColour(session, chosen);
+	const pick = (colour: string) => setBackgroundColour(session, { colour });
+	return {
+		colours: [
+			...settingColours(backgroundColour, choose),
+			// Only the slide editor has what picks a colour from the slide.
+			pickAction(!["normal", "outline"].includes(view()), backgroundColour, pick),
+		],
+		effects: {
+			...fillEffectMenus(host, backgroundFill),
+			textures: textureGallery((texture) => setBackgroundTexture(session, texture)),
+			insertPicture: () =>
+				void requestFillPicture(openware, session, BACKGROUND_COMMAND, { type: "picture" }),
+		},
+	};
+}
+
+/** Opens the Format Background pane. */
+function backgroundAction(isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("design.format-background"),
+		disabled: isDisabled(BACKGROUND_COMMAND),
+		run: () => openTaskPane("format-background", "background-fill"),
 	};
 }
 
@@ -1006,7 +1043,12 @@ function paintMenus(host: Host, isDisabled: (command: string) => boolean): Paint
 		outlines: [...colours, none, more, ...Object.values(lines)],
 		fillColours: [...fills.colours, fills.more, fills.eyedropper],
 		lineColours: [...colours, more],
-		fillEffects: fillEffectMenus(host),
+		fillEffects: {
+			...fillEffectMenus(host, shapeFill),
+			textures: shapeTextures(host),
+			insertPicture: () =>
+				void requestFillPicture(host.openware, host.session, "shape.fill-picture"),
+		},
 		effectPresets: (name) => effectPresets(name, shapeEffectGiver(host)),
 		effectColours: (name) => effectColours(host, name),
 	};
@@ -2344,7 +2386,7 @@ function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 		},
 		...schemeMenus(host, isDisabled),
 		unavailable(t("design.background-styles")),
-		unavailable(t("design.format-background")),
+		backgroundAction(isDisabled),
 		slideSizeMenu(host, isDisabled),
 	];
 }
@@ -2564,7 +2606,7 @@ function slideMasterMenu(host: Host, isDisabled: (command: string) => boolean): 
 		...schemeMenus(host, isDisabled),
 		unavailable(t("design.background-styles")),
 		unavailable(t("master.hide-graphics")),
-		unavailable(t("design.format-background")),
+		backgroundAction(isDisabled),
 		unavailable(t("design.slide-size")),
 		{ label: t("master.close"), ...commandRunner(host, isDisabled)("master.close") },
 	];
@@ -3027,8 +3069,10 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						object={objectContextMenu(host, actions, isDisabled)}
 						cell={cellContextMenu(host, isDisabled)}
 						point={pointMenu(host)}
+						slide={[backgroundAction(isDisabled)]}
 						clipboard={edits().clipboard}
 						paints={paints()}
+						background={backgroundMenus(host)}
 						isDisabled={isDisabled}
 						onFocusIn={({ target }) =>
 							setInThumbnails(target.closest("[role='listbox']:not(.task-pane *)") !== null)

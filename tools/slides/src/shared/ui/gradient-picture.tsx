@@ -1,6 +1,6 @@
 import { createUniqueId, Show } from "solid-js";
-import type { Gradient } from "../../../model/fill.ts";
-import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
+import type { Gradient } from "../../model/fill.ts";
+import { GradientPaint } from "./gradient-paint.tsx";
 import "./gradient-picture.css";
 
 /** A small rectangle filled with a gradient. */

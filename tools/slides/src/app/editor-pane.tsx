@@ -84,8 +84,9 @@ function pickCell(session: Session, target: Element): boolean {
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of a table's cells, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
  * and numbering and `links` for links, `picture` what a picture's menu holds, `cell` what a cell's
- * does before what is for its text,, `object` what any other object's does and `point` what that of an
- * outline whose points are edited does.
+ * does before what is for its text, `object` what any other object's does, `point` what that of an
+ * outline whose points are edited does and `slide` what that of an empty part of the slide does
+ * after Paste.
  */
 export function EditorPane(props: {
 	openware: Openware;
@@ -97,6 +98,7 @@ export function EditorPane(props: {
 	object: readonly MenuEntry[];
 	cell: readonly MenuEntry[];
 	point: readonly MenuEntry[];
+	slide: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
@@ -126,7 +128,7 @@ export function EditorPane(props: {
 			case "point":
 				return props.point;
 			case "slide":
-				return [props.clipboard.paste];
+				return [props.clipboard.paste, ...props.slide];
 			default:
 				return isPictureSelection() ? props.picture : props.object;
 		}

@@ -96,6 +96,8 @@ const STEP_NAMES: ReadonlyMap<string, TextKey> = new Map<string, TextKey>([
 	["design.effects", "design.effects"],
 	["design.create-theme-colours", "theme-schemes.create-colours"],
 	["design.create-theme-fonts", "theme-schemes.create-fonts"],
+	["design.background-fill", "design.format-background"],
+	["design.reset-background", "format-background.reset"],
 	["design.slide-size", "design.slide-size"],
 	["design.slide-size-standard", "design.slide-size"],
 	["design.slide-size-widescreen", "design.slide-size"],

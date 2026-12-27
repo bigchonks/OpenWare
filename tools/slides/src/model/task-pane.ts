@@ -6,6 +6,7 @@ import type { Arguments } from "./command.ts";
 type TaskPane =
 	| "format-shape"
 	| "format-table"
+	| "format-background"
 	| "selection-pane"
 	| "alt-text"
 	| "accessibility"
@@ -30,10 +31,16 @@ export const PANE_SECTIONS = [
 /** The sections of the Format Table pane, which has no pages. */
 const TABLE_SECTIONS = ["cell-size", "table-size", "cell-margins"] as const;
 
+/** The section of the Format Background pane, which has no pages either. */
+const BACKGROUND_SECTION = "background-fill";
+
 /** The sections of the Format Shape pane, with the one that it has for pictures alone. */
 type ShapeSectionName = (typeof PANE_SECTIONS)[number] | "crop";
 
-export type PaneSectionName = ShapeSectionName | (typeof TABLE_SECTIONS)[number];
+export type PaneSectionName =
+	| ShapeSectionName
+	| (typeof TABLE_SECTIONS)[number]
+	| typeof BACKGROUND_SECTION;
 
 /** The pages of sections that the Format Shape pane has, each with an icon tab, by the tab that holds them. */
 export const PANE_PAGES = {
@@ -68,7 +75,11 @@ const PAGE_OF: Readonly<Record<ShapeSectionName, PanePage>> = {
 const FIRST_SECTIONS: readonly ShapeSectionName[] = ["fill", "size", "text-box", "crop"];
 
 /** The sections that are open until a person closes them. */
-const FIRST_OPEN: readonly PaneSectionName[] = [...FIRST_SECTIONS, ...TABLE_SECTIONS];
+const FIRST_OPEN: readonly PaneSectionName[] = [
+	...FIRST_SECTIONS,
+	...TABLE_SECTIONS,
+	BACKGROUND_SECTION,
+];
 
 /** The task pane open in the side panel, or null while none is. */
 const [taskPane, setTaskPane] = createSignal<TaskPane | null>(null);

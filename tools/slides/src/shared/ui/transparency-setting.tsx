@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { TransparencyField } from "../../../shared/ui/transparency-field.tsx";
+import { TransparencyField } from "./transparency-field.tsx";
 
 /** A transparency that shows as it is dragged, and is set once a person settles on it. */
 export function TransparencySetting(props: { value: number; onCommit: (value: number) => void }) {

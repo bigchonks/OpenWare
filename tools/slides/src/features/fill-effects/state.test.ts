@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createSession } from "../../headless.ts";
 import { PATTERN_PRESETS } from "../../model/pattern-fill.ts";
 import { TEXTURE_NAMES, textureFile } from "../../model/textures.ts";
-import {
+import { shapeFill } from "./state.ts";
+
+const {
 	addStop,
 	changeStop,
 	changeStopColour,
@@ -16,7 +18,7 @@ import {
 	selectedStop,
 	selectedStopHex,
 	setChosenStop,
-} from "./state.ts";
+} = shapeFill;
 
 let tool: ReturnType<typeof createSession>;
 

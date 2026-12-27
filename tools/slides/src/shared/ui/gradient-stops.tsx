@@ -1,7 +1,7 @@
 import { createSignal, Index } from "solid-js";
-import type { Gradient } from "../../../model/fill.ts";
-import type { StopSettings } from "../../../model/gradient-settings.ts";
-import { t } from "../../../text.ts";
+import type { Gradient } from "../../model/fill.ts";
+import type { StopSettings } from "../../model/gradient-settings.ts";
+import { t } from "../../text.ts";
 import { GradientPicture } from "./gradient-picture.tsx";
 import "./gradient-stops.css";
 

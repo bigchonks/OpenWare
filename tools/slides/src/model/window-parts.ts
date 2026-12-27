@@ -24,9 +24,11 @@ export function hasNotesPane(): boolean {
 	return notesShown() && (view() === "normal" || view() === "outline");
 }
 
-/** Whether the open task pane shows: Reading View has the workspace to itself, and Slide Master view has no slide to format. */
+/** Whether the open task pane shows: Reading View has the workspace to itself, and Slide Master view has no slide to format, but a background. */
 export function hasTaskPane(): boolean {
-	return taskPane() !== null && !["reading", "slide-master"].includes(view());
+	const pane = taskPane();
+	if (view() === "slide-master") return pane === "format-background";
+	return pane !== null && view() !== "reading";
 }
 
 /** The part of the window that the view showing now is for, which always shows. */

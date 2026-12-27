@@ -1,16 +1,17 @@
-import type { JSX } from "solid-js";
+import { type JSX, Show } from "solid-js";
+import type { FillEditor } from "../../model/fill-editor.ts";
 import {
 	GRADIENT_FOCUSES,
 	GRADIENT_TYPES,
 	type GradientSettings,
 	type GradientType,
-} from "../../../model/gradient-settings.ts";
-import { GRADIENT_VARIATIONS, VARIATION_NAMES } from "../../../model/gradient-variations.ts";
-import { runCommand, type Session } from "../../../model/session.ts";
-import { CheckField } from "../../../shared/ui/check-field.tsx";
-import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
-import { NumberField } from "../../../shared/ui/number-field.tsx";
-import { t } from "../../../text.ts";
+} from "../../model/gradient-settings.ts";
+import { GRADIENT_VARIATIONS, VARIATION_NAMES } from "../../model/gradient-variations.ts";
+import type { Session } from "../../model/session.ts";
+import { t } from "../../text.ts";
+import { CheckField } from "./check-field.tsx";
+import { ChoiceField } from "./choice-field.tsx";
+import { NumberField } from "./number-field.tsx";
 import { StopFields } from "./stop-fields.tsx";
 
 const DEGREES = { name: "degrees", points: 1, step: 1 } as const;
@@ -34,12 +35,13 @@ function directionsOf(type: GradientType) {
 /** The settings of a gradient fill. `presets` and `colourMenu` are the buttons that open the preset gradients and the colours of a stop. */
 export function GradientFields(props: {
 	session: Session;
+	editor: FillEditor;
 	settings: GradientSettings;
 	presets: JSX.Element;
 	colourMenu: JSX.Element;
 }) {
 	const set = (settings: Readonly<Record<string, unknown>>) =>
-		runCommand(props.session, "shape.gradient", settings);
+		props.editor.setGradient(props.session, settings);
 	const directions = () => directionsOf(props.settings.type);
 	const direction = () => {
 		const { type, angle, direction: focus } = props.settings;
@@ -74,12 +76,19 @@ export function GradientFields(props: {
 				disabled={props.settings.angle === null}
 				onCommit={(angle) => angle !== undefined && set({ angle })}
 			/>
-			<StopFields session={props.session} settings={props.settings} colourMenu={props.colourMenu} />
-			<CheckField
-				label={t("fill-effects.rotate-with-shape")}
-				checked={props.settings.rotateWithShape}
-				onChange={(rotateWithShape) => set({ rotateWithShape })}
+			<StopFields
+				session={props.session}
+				editor={props.editor}
+				settings={props.settings}
+				colourMenu={props.colourMenu}
 			/>
+			<Show when={props.editor.canTurn}>
+				<CheckField
+					label={t("fill-effects.rotate-with-shape")}
+					checked={props.settings.rotateWithShape}
+					onChange={(rotateWithShape) => set({ rotateWithShape })}
+				/>
+			</Show>
 		</>
 	);
 }

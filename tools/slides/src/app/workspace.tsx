@@ -14,6 +14,7 @@ import { hasNotesPane, hasTaskPane, hidesThumbnails } from "../model/window-part
 import { AccessibilityPane } from "./accessibility-pane.tsx";
 import { AltTextPane } from "./alt-text-pane.tsx";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
+import { type BackgroundMenus, FormatBackgroundPane } from "./format-background-pane.tsx";
 import { FormatShapePane, type PaneMenus } from "./format-shape-pane.tsx";
 import { FormatTablePane } from "./format-table-pane.tsx";
 import type { MenuEntry } from "./menu-list.tsx";
@@ -42,10 +43,14 @@ export function Workspace(props: {
 	point: readonly MenuEntry[];
 	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
+	/** What a right-click on an empty part of the slide offers after Paste. */
+	slide: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
 	clipboard: ClipboardActions;
 	/** What the Colour buttons of the Format Shape pane offer. */
 	paints: PaneMenus;
+	/** What the buttons of the Format Background pane offer. */
+	background: BackgroundMenus;
 	isDisabled: (command: string) => boolean;
 	onFocusIn: (event: FocusEvent & { target: Element }) => void;
 }) {
@@ -117,6 +122,7 @@ export function Workspace(props: {
 							cell={props.cell}
 							point={props.point}
 							links={props.links}
+							slide={props.slide}
 						/>
 						<Show when={hasNotesPane()}>
 							<PaneDivider session={props.session} pane="notes" />
@@ -135,6 +141,11 @@ export function Workspace(props: {
 					isDisabled={props.isDisabled}
 				/>
 				<FormatTablePane session={props.session} isDisabled={props.isDisabled} />
+				<FormatBackgroundPane
+					session={props.session}
+					menus={props.background}
+					isDisabled={props.isDisabled}
+				/>
 				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />
 				<AltTextPane session={props.session} />
 				<AccessibilityPane session={props.session} isFixable={!props.isDisabled("object.select")} />

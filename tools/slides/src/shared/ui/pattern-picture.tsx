@@ -1,7 +1,7 @@
 import { createUniqueId, Show } from "solid-js";
-import { fillTile } from "../../../model/fill-tile.ts";
-import type { Pattern } from "../../../model/pattern-fill.ts";
-import { TilePaint } from "../../../shared/ui/tile-paint.tsx";
+import { fillTile } from "../../model/fill-tile.ts";
+import type { Pattern } from "../../model/pattern-fill.ts";
+import { TilePaint } from "./tile-paint.tsx";
 import "./pattern-picture.css";
 
 const AREA = { left: 0, top: 0, width: 18, height: 18, isPage: false };

@@ -1,12 +1,15 @@
 import { addReadyPicture } from "./add-ready-picture.ts";
 import { givenChoice, optionalFlag } from "./arguments.ts";
 import { changeEach } from "./change-objects.ts";
+import { PICTURES } from "./choose-pictures.ts";
 import type { Arguments } from "./command.ts";
 import { currentSlide, documentPackage } from "./document.ts";
 import { fillColour } from "./fill-colour.ts";
+import { changedLayout, givenLayout } from "./given-layout.ts";
 import { gradientVariation, VARIATION_NAMES } from "./gradient-variations.ts";
 import { type LayoutChoice, USUAL_TILE, withImageLayout } from "./image-layout.ts";
 import type { DrawnObject } from "./objects.ts";
+import { pictureArgument } from "./picture-file.ts";
 import { type ReadyPicture, readyPicture } from "./ready-picture.ts";
 import { TEXTURE_NAMES, textureFile } from "./textures.ts";
 import { element, type XmlElement } from "./xml.ts";
@@ -35,12 +38,19 @@ export function fillWithVariation(target: FillTarget, args: Arguments, name: str
 }
 
 /** How a picture fills what it is given to: all of it once, as opaque as it is. */
-export const NEW_LAYOUT: LayoutChoice = { transparency: 0, tile: null, turns: true };
+const NEW_LAYOUT: LayoutChoice = { transparency: 0, tile: null, turns: true };
 
 /** A picture that fills something, and how it lies there. */
-interface FillPicture {
+export interface FillPicture {
 	readonly picture: ReadyPicture;
 	readonly layout: LayoutChoice;
+}
+
+/** The picture that the argument files holds, lying as the arguments say. Throws when there is none that can be read. */
+export async function givenPicture(args: Arguments): Promise<FillPicture> {
+	const layout = changedLayout(NEW_LAYOUT, givenLayout(args));
+	const picture = await readyPicture(pictureArgument(args, "problem.picture", PICTURES));
+	return { picture, layout };
 }
 
 /** The tiles of the texture that the argument texture names. Throws when it names none. */

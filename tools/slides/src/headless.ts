@@ -13,6 +13,7 @@ import { accessibilityCommands, accessibilityStatus } from "./features/accessibi
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as altText } from "./features/alt-text/state.ts";
 import { commands as animations } from "./features/animations/state.ts";
+import { commands as background } from "./features/background/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as changeShape } from "./features/change-shape/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
@@ -194,6 +195,7 @@ const COMMANDS = new Map<string, Command>(
 		}),
 		...themes,
 		...themeSchemes,
+		...background,
 		...slideSize,
 		...views,
 		...panes,

@@ -1,19 +1,20 @@
 import { type ComponentProps, For, Index } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
+import { colourContext } from "../../../model/colour-context.ts";
 import { presentation } from "../../../model/document.ts";
-import { imageUrl } from "../../../model/image-url.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
-import { findChild } from "../../../model/xml.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
-import { backgroundStyle } from "../logic/background-style.ts";
+import { BackgroundPaint } from "./background-paint.tsx";
 import { ObjectView } from "./object-view.tsx";
 import "./slide-view.css";
 
 /** The colour of the frames that empty placeholders show: that of the slide's text, as its master maps it. */
 function textColour({ master }: SlideDrawing): string {
-	const map = findChild(master.root, "p:clrMap")?.attributes ?? {};
-	return cssColour(themeColour("tx1", { theme: master.theme, map, images: new Map() }));
+	return cssColour(themeColour("tx1", colourContext(master)));
 }
+
+/** What a slide is drawn on, which shows through a transparent background. */
+const PAPER = "#FFFFFF";
 
 /**
  * A slide as the show draws it, `scale` pixels per point. With `editing` it shows the prompts of
@@ -33,9 +34,9 @@ export function SlideView(props: {
 	size?: { readonly width: number; readonly height: number };
 }) {
 	const background = () => props.slide.background;
-	const backgroundUrl = () => {
-		const { image } = background();
-		return image === null ? undefined : imageUrl(image);
+	const backgroundColour = () => {
+		const { colour } = background();
+		return colour === null ? undefined : cssColour(colour);
 	};
 	const size = () => props.size ?? presentation()?.size ?? { width: 0, height: 0 };
 	return (
@@ -45,6 +46,7 @@ export function SlideView(props: {
 			style={{
 				width: `${size().width * props.scale}px`,
 				height: `${size().height * props.scale}px`,
+				"background-color": PAPER,
 			}}
 		>
 			<div
@@ -54,9 +56,10 @@ export function SlideView(props: {
 					height: `${size().height}px`,
 					transform: `scale(${props.scale})`,
 					color: textColour(props.slide),
-					...backgroundStyle(background(), backgroundUrl()),
+					"background-color": backgroundColour(),
 				}}
 			>
+				<BackgroundPaint fill={background()} size={size()} />
 				<div aria-hidden="true">
 					<For each={props.slide.behind}>
 						{(object) => <ObjectView object={object} background={background()} editing={false} />}

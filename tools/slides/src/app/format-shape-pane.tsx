@@ -11,7 +11,7 @@ import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
 import { AltTextFields } from "../features/alt-text/index.ts";
 import { CropSection } from "../features/crop/index.ts";
 import { FillSection, fillShown } from "../features/fill/index.ts";
-import { FillEffectSettings } from "../features/fill-effects/index.ts";
+import { shapeFill } from "../features/fill-effects/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
@@ -30,6 +30,7 @@ import {
 	taskPane,
 } from "../model/task-pane.ts";
 import { shownPage, taskPaneName } from "../model/task-pane-name.ts";
+import { type FillEffectMenu, FillEffectSettings } from "../shared/ui/fill-effect-settings.tsx";
 import { PaneSection } from "../shared/ui/pane-section.tsx";
 import { TabList } from "../shared/ui/tab-list.tsx";
 import { t } from "../text.ts";
@@ -59,21 +60,19 @@ const EFFECTS = ["shadow", "reflection", "glow", "soft-edges"] as const;
 const DEPTH_EFFECTS = ["3-d-format", "3-d-rotation"] as const;
 const TEXT_EFFECTS = ["shadow", "reflection", "glow", ...DEPTH_EFFECTS] as const;
 
+/** What the buttons of the settings of gradients, textures and patterns offer, in this pane and the Format Background pane. */
+export interface FillEffectMenus extends Readonly<Record<FillEffectMenu, readonly MenuEntry[]>> {
+	/** Asks for a picture to fill with. */
+	insertPicture(): void;
+}
+
 /** What the buttons of the pane that open menus offer. */
 export interface PaneMenus {
 	/** The Colour of a solid fill, and of a solid line. */
 	readonly fillColours: readonly MenuEntry[];
 	readonly lineColours: readonly MenuEntry[];
 	/** What sets a gradient, a texture or a pattern. */
-	readonly fillEffects: {
-		readonly gradientPresets: readonly MenuEntry[];
-		readonly stopColours: readonly MenuEntry[];
-		readonly textures: readonly MenuEntry[];
-		readonly foregrounds: readonly MenuEntry[];
-		readonly backgrounds: readonly MenuEntry[];
-		/** Asks for a picture to fill with. */
-		insertPicture(): void;
-	};
+	readonly fillEffects: FillEffectMenus;
 	/** The Presets of an effect, and its Colour. */
 	readonly effectPresets: (name: EffectName) => readonly MenuEntry[];
 	readonly effectColours: (name: EffectName) => readonly MenuEntry[];
@@ -126,24 +125,21 @@ function EffectSections(props: PaneProps) {
 
 /** The kinds of the selected shapes' fill, with the settings of the one they have. */
 function Fill(props: PaneProps) {
-	const menu = (label: string, entries: () => readonly MenuEntry[]) => (
-		<MenuButton label={label} hasArrow entries={entries()} />
-	);
-	const effects = () => props.menus.fillEffects;
 	return (
 		<FillSection
 			session={props.session}
-			colourMenu={menu(t("fill.colour"), () => props.menus.fillColours)}
+			colourMenu={
+				<MenuButton label={t("fill.colour")} hasArrow entries={props.menus.fillColours} />
+			}
 		>
 			<FillEffectSettings
 				session={props.session}
+				editor={shapeFill}
 				kind={fillShown().kind}
-				gradientPresets={menu(t("fill-effects.presets"), () => effects().gradientPresets)}
-				stopColour={menu(t("fill.colour"), () => effects().stopColours)}
-				textures={menu(t("fill.texture"), () => effects().textures)}
-				foreground={menu(t("fill-effects.foreground"), () => effects().foregrounds)}
-				background={menu(t("fill-effects.background"), () => effects().backgrounds)}
-				onInsert={() => effects().insertPicture()}
+				menu={(name, label) => (
+					<MenuButton label={label} hasArrow entries={props.menus.fillEffects[name]} />
+				)}
+				onInsert={() => props.menus.fillEffects.insertPicture()}
 			/>
 		</FillSection>
 	);

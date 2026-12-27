@@ -1,4 +1,5 @@
 import { hexOf, rgbOf } from "./colour-maths.ts";
+import { presentation } from "./document.ts";
 import type { DrawnFill, Gradient } from "./fill.ts";
 import { spreadReach } from "./gradient-span.ts";
 import type { DrawnObject } from "./objects.ts";
@@ -10,6 +11,11 @@ import { centreOf, type Point, turnPoint } from "./turn-point.ts";
 type Paint = string | null;
 
 const PAPER = "#FFFFFF";
+
+interface Size {
+	readonly width: number;
+	readonly height: number;
+}
 
 /** A point as an object that is turned sees it. */
 function seenFrom(object: DrawnObject, point: Point): Point {
@@ -52,16 +58,20 @@ function gradientColour(gradient: Gradient, point: Point): Paint | undefined {
 	return hexOf([mix(0), mix(1), mix(2)]);
 }
 
-/** What an object's fill paints at a point of its frame, or undefined where it lets through what is behind it. `background` is what the slide's background paints there. */
-function paintOf(object: DrawnObject, point: Point, background: Paint): Paint | undefined {
-	const { kind, colour, gradient, image, pattern } = object.fill;
-	if (kind === "background") return background;
+/** What a fill paints at a point from 0 to 1 across and down an area of a size, or undefined where it lets through what is behind it. */
+function fillPaint(fill: DrawnFill, point: Point, size: Size): Paint | undefined {
+	const { colour, gradient, image, pattern } = fill;
 	if (pattern !== null) {
-		return patternColourAt(pattern, point.x * object.width, point.y * object.height).hex;
+		return patternColourAt(pattern, point.x * size.width, point.y * size.height).hex;
 	}
 	if (image !== null) return null;
 	if (gradient !== null) return gradientColour(gradient, point);
 	return colour === null || colour.transparency === 100 ? undefined : colour.hex;
+}
+
+/** What an object's fill paints at a point of its frame, or undefined where it lets through what is behind it. `background` is what the slide's background paints there. */
+function paintOf(object: DrawnObject, point: Point, background: Paint): Paint | undefined {
+	return object.fill.kind === "background" ? background : fillPaint(object.fill, point, object);
 }
 
 function objectPaint(object: DrawnObject, point: Point, background: Paint): Paint | undefined {
@@ -89,15 +99,16 @@ function frontmostPaint(
 	return undefined;
 }
 
-/** The colour of a slide's background. */
-function backgroundPaint({ colour, gradient, image }: DrawnFill): Paint {
-	if (image !== null) return null;
-	return colour?.hex ?? gradient?.stops[0]?.colour.hex ?? PAPER;
+/** The colour of a slide's background at a point, in points from the slide's corner. */
+function backgroundPaint(fill: DrawnFill, point: Point): Paint {
+	const size = presentation()?.size ?? { width: 1, height: 1 };
+	const paint = fillPaint(fill, { x: point.x / size.width, y: point.y / size.height }, size);
+	return paint === undefined ? PAPER : paint;
 }
 
 /** The colour drawn at a point of a slide, in points from its corner: that of the frontmost object there, or of the background. Gives null on a picture. */
 export function colourAt(slide: Omit<SlideDrawing, "master">, point: Point): Paint {
-	const background = backgroundPaint(slide.background);
+	const background = backgroundPaint(slide.background, point);
 	const paint = frontmostPaint([...slide.behind, ...slide.objects], point, background);
 	return paint === undefined ? background : paint;
 }

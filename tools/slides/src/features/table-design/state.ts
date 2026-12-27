@@ -6,7 +6,6 @@ import { BORDER_NAMES, withBorders } from "../../model/cell-borders.ts";
 import { cellObjects, changeCells, onCells } from "../../model/cell-command.ts";
 import { withCellElements, withCellFill } from "../../model/cell-properties.ts";
 import { changeEach } from "../../model/change-objects.ts";
-import { PICTURES } from "../../model/choose-pictures.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentSlide, documentPackage } from "../../model/document.ts";
 import {
@@ -22,13 +21,11 @@ import {
 	type FillTarget,
 	fillWithImage,
 	fillWithVariation,
+	givenPicture,
 	givenTexture,
-	NEW_LAYOUT,
 } from "../../model/given-fill.ts";
 import { editedTable, selectedTables } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
-import { pictureArgument } from "../../model/picture-file.ts";
-import { readyPicture } from "../../model/ready-picture.ts";
 import { withStyleDefinition } from "../../model/style-definitions.ts";
 import { type DrawnTable, readTable } from "../../model/table.ts";
 import { tableFrame } from "../../model/table-element.ts";
@@ -191,9 +188,8 @@ function shadeWithColour(args: Arguments): void {
 	changeCells((cell) => withCellFill(cell, fill));
 }
 
-async function shadeWithFile(args: Arguments): Promise<void> {
-	const picture = await readyPicture(pictureArgument(args, "problem.picture", PICTURES));
-	fillWithImage(CELLS, { picture, layout: NEW_LAYOUT });
+async function shadeWithFile({ files }: Arguments): Promise<void> {
+	fillWithImage(CELLS, await givenPicture({ files }));
 }
 
 /** The ways to shade cells, by the argument that asks for each. */

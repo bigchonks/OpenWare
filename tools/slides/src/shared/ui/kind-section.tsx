@@ -10,7 +10,7 @@ interface Kind {
 	readonly command?: string;
 }
 
-/** A section of the Format Shape pane that starts with a choice of kinds, such as No fill and Solid fill. The settings of the kind chosen are its children. */
+/** A section of a task pane that starts with a choice of kinds, such as No fill and Solid fill. The settings of the kind chosen are its children. */
 export function KindSection(props: {
 	name: ComponentProps<typeof PaneSection>["name"];
 	title: string;
@@ -20,8 +20,8 @@ export function KindSection(props: {
 	disabled: boolean;
 	/** Whether the pane was opened at this section, which then takes the focus. */
 	isAskedFor?: boolean;
-	/** Takes the command of the kind chosen. */
-	onChoose: (command: string) => void;
+	/** Takes the command of the kind chosen, and that kind. */
+	onChoose: (command: string, kind: string) => void;
 	children: JSX.Element;
 }) {
 	let kinds: HTMLFieldSetElement | undefined;
@@ -46,7 +46,7 @@ export function KindSection(props: {
 								name={`${props.name}-kind`}
 								checked={props.shown === kind}
 								disabled={command === undefined}
-								onChange={() => command !== undefined && props.onChoose(command)}
+								onChange={() => command !== undefined && props.onChoose(command, kind)}
 							/>
 							{t(label)}
 						</label>

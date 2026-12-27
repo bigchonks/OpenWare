@@ -1,18 +1,17 @@
 import { For, type JSX, Show } from "solid-js";
+import { TILE_RANGE } from "../../model/given-layout.ts";
 import {
 	type ImageLayout,
 	TILE_ALIGNMENTS,
 	TILE_MIRRORS,
 	type TileAlignment,
 	type TileSettings,
-} from "../../../model/image-layout.ts";
-import { runCommand, type Session } from "../../../model/session.ts";
-import { lengthUnit } from "../../../shared/length-unit.ts";
-import { CheckField } from "../../../shared/ui/check-field.tsx";
-import { ChoiceField } from "../../../shared/ui/choice-field.tsx";
-import { NumberField } from "../../../shared/ui/number-field.tsx";
-import { t } from "../../../text.ts";
-import { TILE_RANGE } from "../state.ts";
+} from "../../model/image-layout.ts";
+import { t } from "../../text.ts";
+import { lengthUnit } from "../length-unit.ts";
+import { CheckField } from "./check-field.tsx";
+import { ChoiceField } from "./choice-field.tsx";
+import { NumberField } from "./number-field.tsx";
 import { TransparencySetting } from "./transparency-setting.tsx";
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -68,12 +67,14 @@ function TileFields(props: { tile: TileSettings; set: (settings: Settings) => vo
 
 /** The settings of a picture or texture fill. `textures` is the button that opens the textures, and `onInsert` asks for a picture. */
 export function PictureFields(props: {
-	session: Session;
 	layout: ImageLayout;
+	/** Whether what the picture fills can be turned, and the picture with it. */
+	canTurn: boolean;
 	textures: JSX.Element;
+	onChange: (settings: Settings) => void;
 	onInsert: () => void;
 }) {
-	const set = (settings: Settings) => runCommand(props.session, "shape.fill-picture", settings);
+	const set = (settings: Settings) => props.onChange(settings);
 	return (
 		<>
 			<div>
@@ -92,11 +93,13 @@ export function PictureFields(props: {
 				onChange={(tile) => set({ tile })}
 			/>
 			<Show when={props.layout.tile}>{(tile) => <TileFields tile={tile()} set={set} />}</Show>
-			<CheckField
-				label={t("fill-effects.rotate-with-shape")}
-				checked={props.layout.turns}
-				onChange={(rotateWithShape) => set({ rotateWithShape })}
-			/>
+			<Show when={props.canTurn}>
+				<CheckField
+					label={t("fill-effects.rotate-with-shape")}
+					checked={props.layout.turns}
+					onChange={(rotateWithShape) => set({ rotateWithShape })}
+				/>
+			</Show>
 		</>
 	);
 }
