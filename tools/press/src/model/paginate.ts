@@ -1,9 +1,9 @@
 import { alignOnPage } from "./align-on-page.ts";
+import { breakRow, cutRow } from "./break-row.ts";
 import { type ColumnLine, columnLines } from "./column-lines.ts";
 import {
 	type Box,
 	blockOf,
-	type CellBox,
 	type Flow,
 	isLine,
 	type LineBox,
@@ -11,6 +11,7 @@ import {
 	type RowBox,
 	stackBoxes,
 	stackHeight,
+	startsTable,
 	widthOf,
 } from "./flow.ts";
 import type { HeaderSide } from "./header-place.ts";
@@ -75,6 +76,9 @@ const ENDLESS_HEIGHT = 1e9;
 /** How often text is placed again for the objects that it goes round, which move with it. */
 const MOST_PASSES = 6;
 
+/** The largest share of a column that the header rows of a table show again in. */
+const MOST_HEADERS = 0.5;
+
 /** The least height a page's text has, whatever its margins and headers. */
 const LEAST_HEIGHT = 24;
 
@@ -95,29 +99,17 @@ function takeBlock(pending: Box[]): Box[] {
 	return pending.splice(start).reverse();
 }
 
-/** The part of a row's cells that fits in `room`, and the rest. */
-function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
-	const part = (cells: readonly CellBox[], height: number): RowBox => ({ ...row, cells, height });
-	const split = row.cells.map(({ frame, boxes }) => {
-		const inside = room - frame.margins.top - frame.margins.bottom;
-		const fits = (each: PlacedBox) => each.top + each.box.height <= inside;
-		// The lines of turned text stand beside each other, so that text stays in one part.
-		const isLevel = frame.direction === "horizontal";
-		const cut = isLevel ? boxes.findIndex((each) => !fits(each)) : -1;
-		const at = cut < 0 ? boxes.length : Math.max(cut, boxes.length > 0 ? 1 : 0);
-		const rest = stackBoxes(boxes.slice(at).map(({ box }) => box));
-		return { first: { frame, boxes: boxes.slice(0, at) }, rest: { frame, boxes: rest } };
+/** Whether a row is the header of a table that goes on, shown again. */
+function isRepeat(box: Box): boolean {
+	return box.kind === "row" && box.isRepeat;
+}
+
+/** Boxes with each row that a page ended in as one again. */
+function wholeRows(boxes: readonly Box[]): Box[] {
+	return boxes.flatMap((box) => {
+		if (box.kind !== "row" || box.part === undefined) return [box];
+		return box.part.isFirst ? [box.part.of] : [];
 	});
-	const first = part(
-		split.map((each) => each.first),
-		room,
-	);
-	const rest = split.map((each) => each.rest);
-	if (rest.every(({ boxes }) => boxes.length === 0)) return [first, undefined];
-	const heights = rest.map(
-		({ frame, boxes }) => stackHeight(boxes) + frame.margins.top + frame.margins.bottom,
-	);
-	return [first, part(rest, Math.max(...heights))];
 }
 
 /** The height that the footnotes of a band take of a page, which is that of its fullest column. */
@@ -356,8 +348,8 @@ class Paginator {
 	private levelSection(): void {
 		const regions = this.laid.at(-1)?.regions ?? [];
 		const own = regions.slice(this.firstRegion);
-		const boxes = own.flatMap((region) => region.boxes.map(({ box }) => box));
-		if (this.band !== this.section) return;
+		const boxes = wholeRows(own.flatMap((region) => region.boxes.map(({ box }) => box)));
+		if (this.band !== this.section || boxes.some(isRepeat)) return;
 		if (boxes.some((box) => box.kind === "line" && box.line.ended === "column")) return;
 		if (this.leftNotes.length > 0 || own.some(({ foot }) => foot.continues)) return;
 		if (this.obstacles.on(this.laid.length - 1).length > 0) return;
@@ -425,7 +417,7 @@ class Paginator {
 		const [next, { region }] = [pending.at(-1), this];
 		if (next === undefined || region === undefined || widthOf(next) === region.width) return;
 		// A table goes on as wide as it started.
-		if (next.kind === "row" && next.row > 0) return;
+		if (next.kind === "row" && !startsTable(next)) return;
 		putBack(pending, this.flow.boxesIn(takeBlock(pending), region.width));
 	}
 
@@ -468,7 +460,7 @@ class Paginator {
 		const obstacles = this.obstacles.on(this.laid.length - 1);
 		const { skip } = roomAround(obstacles, column, { top: y, height, least: width });
 		const isLost = y + skip + first.height > this.floor + 0.01;
-		if (isLost && y === this.top && this.isColumnEmpty()) return rows;
+		if (isLost && y === this.y && this.isColumnEmpty()) return rows;
 		return [{ ...first, skip }, ...others];
 	}
 
@@ -497,17 +489,45 @@ class Paginator {
 		const withNotes = height + this.footGrowth(group.flatMap((box) => this.footnotesOf(box)));
 		// Footnotes that no page has room for beside their marks go on at the foot of the next one.
 		const needed = withNotes <= wholeHeight ? withNotes : height;
-		const isFull = needed <= wholeHeight && this.y + needed > this.floor + 0.01;
-		if (isFull) this.nextColumn();
+		const isOver = needed <= wholeHeight && this.y + needed > this.floor + 0.01;
+		const isFull = isOver && this.breakLast(group) === undefined;
+		if (isFull) this.nextColumnFor(group[0]);
 		return startsNew || isFull;
+	}
+
+	/** The parts of the row that ends a group where the column ends in it, or undefined where the group ends with none or that stays whole. */
+	private breakLast(group: readonly Box[]): ReturnType<typeof breakRow> {
+		const row = group.at(-1);
+		if (row?.kind !== "row") return undefined;
+		const above = stackHeight(stackBoxes(group.slice(0, -1))) + row.before + row.skip;
+		const notesHeight = this.footGrowth(group.flatMap((box) => this.footnotesOf(box)));
+		return breakRow(row, this.floor - this.y - above - notesHeight);
+	}
+
+	/** Goes on in a new column, which a table that goes on there starts with its header rows. */
+	private nextColumnFor(box: Box | undefined): void {
+		this.nextColumn();
+		if (box?.kind !== "row") return;
+		const height = stackHeight(stackBoxes(box.headers));
+		if (height > (this.floor - this.top) * MOST_HEADERS) return;
+		for (const header of box.headers) this.place(header);
+	}
+
+	/** Goes on in a new column with a box that this one has no room for, or with the rest of a row that ends in both. */
+	private moveOn(box: Box): Box {
+		const broken = this.breakLast([box]);
+		if (broken !== undefined) this.place(broken.first);
+		const rest = broken?.rest ?? box;
+		this.nextColumnFor(rest);
+		return rest;
 	}
 
 	/** Adds boxes up to the first that goes to another column than the one before it, and returns the rest. */
 	private addGroup(group: readonly Box[]): readonly Box[] {
 		let { region } = this;
-		for (const [at, box] of group.entries()) {
-			if (this.isFull(box)) this.nextColumn();
-			if (this.breaksAnew(region)) return group.slice(at);
+		for (const [at, next] of group.entries()) {
+			const box = this.isFull(next) ? this.moveOn(next) : next;
+			if (this.breaksAnew(region)) return [box, ...group.slice(at + 1)];
 			region = this.region;
 			this.addBox(box);
 		}
@@ -552,10 +572,10 @@ class Paginator {
 		while (rest !== undefined && this.laid.length < MOST_PAGES) {
 			const room = this.floor - this.y;
 			if (rest.height <= room) break;
-			const [first, after] = cutRow(rest, room);
-			this.place(first);
-			rest = after;
-			if (rest !== undefined) this.nextColumn();
+			const broken = cutRow(rest, room);
+			this.place(broken.first);
+			rest = broken.rest;
+			if (rest !== undefined) this.nextColumnFor(rest);
 		}
 		if (rest !== undefined) this.place(rest);
 	}
@@ -595,9 +615,10 @@ class Paginator {
 		);
 	}
 
+	/** Whether nothing stands in the column yet but the header rows of a table that goes on there. */
 	private isColumnEmpty(): boolean {
 		const { boxes = [], endnotes = [] } = this.region ?? {};
-		return boxes.length === 0 && endnotes.length === 0;
+		return boxes.every(({ box }) => isRepeat(box)) && endnotes.length === 0;
 	}
 
 	private isPageEmpty(): boolean {

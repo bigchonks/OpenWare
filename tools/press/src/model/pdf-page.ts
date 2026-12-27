@@ -36,6 +36,12 @@ function drawTexts(
 	for (const line of lines) drawTurned(pen.canvas, line.turn, () => drawLine(pen, line));
 }
 
+/** Draws the header rows that show again on a page, which are no part of its text. */
+function drawRepeats(pen: Pen, { repeats }: LaidPage): void {
+	const unmarked: Pen = { ...pen, mark: (_, draw) => pen.mark(undefined, draw) };
+	drawTexts(unmarked, repeats);
+}
+
 /** Draws the lines that part notes from the text and columns from each other. */
 function drawRules(pen: Pen, { rules, columnLines, paper }: LaidPage): void {
 	const stroke = { paint: { hex: paper.text }, width: RULE_WIDTH };
@@ -77,6 +83,7 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 		drawPageBorder(pen, page, false);
 		drawPageWatermark(pen, page);
 		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping === "behind"));
+		drawRepeats(pen, page);
 		drawTexts(pen, page.body);
 		drawRules(pen, page);
 		for (const note of page.notes) drawTexts(pen, note);

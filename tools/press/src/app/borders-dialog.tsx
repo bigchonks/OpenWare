@@ -8,6 +8,7 @@ import {
 	bordersTab,
 	closeBordersDialog,
 	openBordersTab,
+	openedBordersScope,
 } from "../model/borders-dialog.ts";
 import type { Arguments } from "../model/command.ts";
 import { hasNoBox } from "../model/format-box.ts";
@@ -110,7 +111,8 @@ export function BordersDialog(props: { session: HeadlessSession }) {
 		void acceptTabs(props.session, commands, closeBordersDialog);
 	};
 	const open = () => {
-		setTyped(NOTHING);
+		const applyTo = openedBordersScope();
+		setTyped(applyTo === undefined ? NOTHING : { ...NOTHING, box: { applyTo } });
 		setSpacing(null);
 	};
 	return (

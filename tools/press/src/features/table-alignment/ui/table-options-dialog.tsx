@@ -1,18 +1,13 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { closeOptions, optionsDialog } from "../../../model/table-options-dialog.ts";
 import type { TableSettings } from "../../../model/table-settings.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
-import {
-	acceptTableOptions,
-	closeOptions,
-	optionsDialog,
-	SPACING_RANGE,
-	shownTableSettings,
-} from "../state.ts";
+import { acceptTableOptions, SPACING_RANGE, shownTableSettings } from "../state.ts";
 import { MarginFields } from "./margin-fields.tsx";
 import "./table-options-dialog.css";
 

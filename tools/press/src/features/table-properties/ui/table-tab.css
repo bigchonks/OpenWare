@@ -1,0 +1,18 @@
+.table-tab__places {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: var(--openware-space-3);
+}
+
+/* Beside the last of the choices that it belongs to. */
+.table-tab__places > button {
+	align-self: end;
+	justify-self: start;
+}
+
+.table-tab__more {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}

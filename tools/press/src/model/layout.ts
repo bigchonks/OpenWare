@@ -140,6 +140,8 @@ export interface LaidPage extends PlacedText {
 	/** The colour of the paper, and of what is drawn on it that has none of its own. */
 	readonly paper: { readonly background: string; readonly text: string };
 	readonly body: PlacedText;
+	/** The header rows of tables that go on from the page before, which show again and are no part of the text. */
+	readonly repeats: PlacedText;
 	/** Its endnotes and then its footnotes, and the lines above them. */
 	readonly notes: readonly PlacedNote[];
 	readonly rules: readonly PlacedRule[];
@@ -195,6 +197,7 @@ interface DraftPage {
 	readonly margins: PressMargins;
 	readonly pageMargins: PressMargins;
 	readonly body: DraftText;
+	readonly repeats: DraftText;
 	readonly notes: PlacedNote[];
 	readonly rules: PlacedRule[];
 	readonly columnLines: readonly ColumnLine[];
@@ -300,7 +303,7 @@ class LayoutBuilder {
 			...{ section, number, isFirst, top, bottom, columnLines, objects: [], numbers },
 			margins: this.drawn(section.textMargins, numbers),
 			pageMargins: this.drawn(section.margins, numbers),
-			...{ body: emptyText(), notes: [], rules: [] },
+			...{ body: emptyText(), repeats: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },
 			footer: { ...emptyText(), place: { side: "footer", kind, section: number } },
 		};
@@ -316,15 +319,18 @@ class LayoutBuilder {
 	private finishPage(draft: DraftPage): LaidPage {
 		const { section, number, numbers: _, isFirst: __, ...drawn } = draft;
 		const { width } = section;
+		const { repeats } = drawn;
 		const objects = drawn.objects.sort((a, b) => layerOf(a) - layerOf(b));
 		const height = this.frame?.isEndless ? endOf(drawn, section.height) : section.height;
 		const texts = [drawn.body, ...drawn.notes, drawn.header, drawn.footer];
 		const lines = texts.flatMap((text) => text.lines);
 		const cells = texts.flatMap((text) => text.cells);
 		const border = this.borderOf(draft);
-		const body = border?.alignsEdges ? alignEdges({ ...drawn, width }, border.area) : drawn.body;
+		const aligned = (body: PlacedText) =>
+			border?.alignsEdges ? alignEdges({ ...drawn, body, width }, border.area) : body;
+		const shown = { body: aligned(drawn.body), repeats: aligned(repeats) };
 		const page = { section: number, width, height, paper: PAPER, ...drawn, lines, cells, objects };
-		return { ...page, body, border, watermark: this.watermarkOf(draft) };
+		return { ...page, ...shown, border, watermark: this.watermarkOf(draft) };
 	}
 
 	/** The border round a page, which a view has no pages for. */
@@ -375,7 +381,8 @@ class LayoutBuilder {
 				this.placeLine(this.onItsSide(box, target), target, place);
 			} else {
 				const start = { ...place, left: place.left + box.frame.left };
-				this.placeRow(box, target, start, (cell) => heightBelow(boxes, at, cell));
+				const holder = box.isRepeat ? { ...target, ...target.draft.repeats } : target;
+				this.placeRow(box, holder, start, (cell) => heightBelow(boxes, at, cell));
 			}
 		}
 	}
@@ -417,15 +424,16 @@ class LayoutBuilder {
 		}
 	}
 
-	/** Keeps where the table of a row starts and how high the row is, as they are where they show first. */
+	/** Keeps where the table of a row starts and how high the row is, as they are where they show first. The parts of a row that pages end in are as high as they are together. */
 	private keepRow(box: Extract<Box, { kind: "row" }>, corner: Corner): void {
-		const { table, frame, row, height, needed } = box;
+		const { table, frame, row, height, needed, part } = box;
 		const heights = this.rowHeights.get(table) ?? new Map<number, RowHeight>();
 		if (!this.byTable.has(table)) {
 			this.byTable.set(table, { page: this.drafts.length - 1, ...corner, frame, heights });
 			this.rowHeights.set(table, heights);
 		}
-		if (!heights.has(row)) heights.set(row, { height, needed });
+		const above = part?.isFirst === false ? (heights.get(row)?.height ?? 0) : 0;
+		if (above > 0 || !heights.has(row)) heights.set(row, { height: above + height, needed });
 	}
 
 	/** The room for the text of a cell whose corner is at a place, with the cells that go on below it. */
@@ -454,7 +462,7 @@ class LayoutBuilder {
 	): void {
 		const { table, height } = box;
 		const { top } = corner;
-		this.keepRow(box, corner);
+		if (!box.isRepeat) this.keepRow(box, corner);
 		for (const [at, { frame, boxes }] of box.cells.entries()) {
 			const left = corner.left + frame.left;
 			const place = { table, row: box.row + 1, column: at + 1 };

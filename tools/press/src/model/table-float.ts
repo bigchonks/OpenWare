@@ -1,5 +1,5 @@
 import type { AxisPosition } from "./drawing.ts";
-import { withProperty } from "./properties.ts";
+import { withoutProperties, withProperty } from "./properties.ts";
 import type { ParagraphBlock, Story, TableBlock } from "./stories.ts";
 import { pointsFromTwips, twipsOf } from "./units.ts";
 import type { WrapSettings } from "./wrap-settings.ts";
@@ -23,9 +23,16 @@ const FLOAT = "w:tblpPr";
 /** How far text stays from the sides of a table that is dragged out of it, in twentieths of a point. */
 const USUAL_DISTANCE = 180;
 
+/** How far below its paragraph a table is written that is right at that, in twentieths of a point: other programs take 0 for a table in line with the text. */
+const LEAST_DOWN = 1;
+
 /** What a table's place is measured from where the file calls that the text. */
 const TEXT_ACROSS = "column";
 const TEXT_DOWN = "paragraph";
+
+/** The attributes that tell a table's place on each axis. */
+const ACROSS = { offset: "w:tblpX", align: "w:tblpXSpec" };
+const DOWN = { offset: "w:tblpY", align: "w:tblpYSpec" };
 
 function floatElement(table: XmlElement): XmlElement | undefined {
 	return findChild(table, `w:tblPr/${FLOAT}`);
@@ -55,11 +62,11 @@ export function readTableFloat({ element: table }: TableBlock): TableFloat | und
 	return {
 		horizontal: readAxis(own, {
 			from: across === "text" ? TEXT_ACROSS : across,
-			...{ offset: "w:tblpX", align: "w:tblpXSpec" },
+			...ACROSS,
 		}),
 		vertical: readAxis(own, {
 			from: down === "text" ? TEXT_DOWN : down,
-			...{ offset: "w:tblpY", align: "w:tblpYSpec" },
+			...DOWN,
 		}),
 		distances: {
 			top: distance("w:topFromText"),
@@ -68,6 +75,51 @@ export function readTableFloat({ element: table }: TableBlock): TableFloat | und
 			right: distance("w:rightFromText"),
 		},
 	};
+}
+
+/** The w:tblPr of a table that is in line with the text. */
+export function withoutFloat(settings: XmlElement): XmlElement {
+	return withoutProperties(settings, FLOAT, "w:tblOverlap");
+}
+
+/** The w:tblPr of a table that text goes round, at a side or in the middle of what it is placed in: where it is told now, or else beside the paragraph after it. */
+export function withSide(settings: XmlElement, side: string): XmlElement {
+	const own = findChild(settings, FLOAT)?.attributes;
+	const usual = {
+		...{ "w:leftFromText": USUAL_DISTANCE, "w:rightFromText": USUAL_DISTANCE },
+		...{ "w:vertAnchor": "text", "w:horzAnchor": "text", "w:tblpY": LEAST_DOWN },
+	};
+	const placed = { ...(own ?? usual), "w:tblpX": undefined, "w:tblpXSpec": side };
+	return withProperty(settings, element(FLOAT, placed));
+}
+
+/** The attributes of a w:tblpPr for one axis, which is told by a side or by an offset of so many twentieths of a point. */
+function axisAttributes(
+	{ align }: AxisPosition,
+	twips: number,
+	names: { readonly offset: string; readonly align: string },
+) {
+	return align === undefined ? { [names.offset]: twips } : { [names.align]: align };
+}
+
+/** The w:tblPr of a table that text goes round, at a place. */
+export function withTableFloat(
+	settings: XmlElement,
+	{ horizontal, vertical, distances }: TableFloat,
+): XmlElement {
+	const across = twipsOf(horizontal.offset);
+	const down = twipsOf(vertical.offset) || LEAST_DOWN;
+	const placed = element(FLOAT, {
+		"w:leftFromText": twipsOf(distances.left),
+		"w:rightFromText": twipsOf(distances.right),
+		"w:topFromText": twipsOf(distances.top),
+		"w:bottomFromText": twipsOf(distances.bottom),
+		"w:vertAnchor": vertical.from === TEXT_DOWN ? "text" : vertical.from,
+		"w:horzAnchor": horizontal.from === TEXT_ACROSS ? "text" : horizontal.from,
+		...axisAttributes(horizontal, across, ACROSS),
+		...axisAttributes(vertical, down, DOWN),
+	});
+	return withProperty(settings, placed);
 }
 
 /** The w:tblPr of a table that starts `left` points from its page's left edge and, where `top` is given, as far from its top edge, with text round it. */

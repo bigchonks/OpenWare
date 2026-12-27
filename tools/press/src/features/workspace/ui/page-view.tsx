@@ -113,6 +113,9 @@ function PageContent(props: PageProps) {
 			<PageWatermark page={props.page} />
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
 			<div classList={bodyLook(props.edited !== undefined)}>
+				<div aria-hidden="true">
+					<PageText placed={props.page.repeats} lineLayer={props.lineLayer} />
+				</div>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
 				<Index each={props.page.rules}>{(rule) => <PartingLine line={rule()} />}</Index>
 				<Index each={props.page.columnLines}>{(line) => <PartingLine line={line()} />}</Index>

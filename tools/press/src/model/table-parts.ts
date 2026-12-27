@@ -47,6 +47,18 @@ export function rowWith({ element: row, cells }: TableRow, changes: CellChanges)
 	return isLeft ? [withBlocks(row, changes)] : [];
 }
 
+/** A row with its settings, its w:trPr, changed. */
+export function changeRowSettings(
+	row: XmlElement,
+	change: (own: XmlElement) => XmlElement,
+): XmlElement {
+	const own = change(findChild(row, "w:trPr") ?? element("w:trPr"));
+	const others = childElements(row).filter(({ name }) => name !== "w:trPr");
+	const exceptions = others.filter(({ name }) => name === "w:tblPrEx");
+	const cells = others.filter(({ name }) => name !== "w:tblPrEx");
+	return withChildren(row, [...exceptions, ...(own.children.length === 0 ? [] : [own]), ...cells]);
+}
+
 /** A table's element with other rows in place of each of its rows. */
 export function changeRows(
 	table: TableBlock,
@@ -148,7 +160,7 @@ export interface WidthWriter {
 }
 
 /** What keeps the way in which each width is written, and those that are left to the contents. */
-const KEPT_WIDTHS: WidthWriter = {
+export const KEPT_WIDTHS: WidthWriter = {
 	table: (own, twips) =>
 		changeChildren(own, "w:tblW", (width) =>
 			width.attributes["w:type"] === "pct" ? width : resized(width, twips, 1),

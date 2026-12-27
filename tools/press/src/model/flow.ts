@@ -81,6 +81,12 @@ export interface RowBox extends BoxPlace {
 	readonly cells: readonly CellBox[];
 	/** The height that what its cells hold takes, whatever height it has. */
 	readonly needed: number;
+	/** The rows that show again above it where it is the first on a page. */
+	readonly headers: readonly RowBox[];
+	/** Whether it is one of those, and not the row itself. */
+	readonly isRepeat: boolean;
+	/** The whole row that it is a part of, and whether it is the first part, or undefined for a whole one. */
+	readonly part: { readonly of: RowBox; readonly isFirst: boolean } | undefined;
 }
 
 /** A cell with what stands in it. Lengths are points from the table's left edge and the row's top, and for turned text from the corner where that starts. */
@@ -317,6 +323,7 @@ export class Flow {
 	footnotesOf(box: Box): readonly Note[] {
 		if (this.footnotes.size === 0) return [];
 		if (box.kind === "row") {
+			if (box.isRepeat) return [];
 			return box.cells.flatMap(({ boxes }) => boxes.flatMap((each) => this.footnotesOf(each.box)));
 		}
 		const { start, end } = box.line;
@@ -430,7 +437,7 @@ export class Flow {
 			const [first] = own;
 			if (first === undefined || own.every((box) => widthOf(box) === width)) return own;
 			if (first.kind === "line") return this.linesAround(own.filter(isLine), undefined, width);
-			return first.row > 0 ? own : this.rowBoxes(first.table, width, {});
+			return startsTable(first) ? this.rowBoxes(first.table, width, {}) : own;
 		});
 	}
 
@@ -646,10 +653,12 @@ export class Flow {
 			cells[row]?.splice(at, 1, this.cellBox(cell, own, length, around));
 		}
 		const place = { before: 0, skip: 0, after: 0, keepsNext: false };
-		return cells.map((own, row) => {
+		const rows = cells.map((own, row): RowBox => {
 			const { height, needed } = sizes[row] ?? { height: 0, needed: 0 };
-			return { kind: "row", table, row, frame, cells: own, needed, height, ...place };
+			const whole = { headers: [], isRepeat: false, part: undefined };
+			return { kind: "row", table, row, frame, cells: own, needed, height, ...place, ...whole };
 		});
+		return withHeaders(rows, frame.headerRows);
 	}
 
 	/** The lines and rows of a text in a column `width` wide. */
@@ -667,6 +676,17 @@ export class Flow {
 
 export function isLine(box: Box): box is LineBox {
 	return box.kind === "line";
+}
+
+/** Whether a row is the start of its table, and not the rest of a first row that a page ended in. */
+export function startsTable({ row, part }: RowBox): boolean {
+	return row === 0 && part?.isFirst !== false;
+}
+
+/** The rows of a table, each below the first `count` with those as the ones that show again above it. */
+function withHeaders(rows: readonly RowBox[], count: number): RowBox[] {
+	const headers = rows.slice(0, count).map((row) => ({ ...row, isRepeat: true }));
+	return rows.map((row, at) => (at < count ? row : { ...row, headers }));
 }
 
 /** The paragraph or table that a box is a part of. */

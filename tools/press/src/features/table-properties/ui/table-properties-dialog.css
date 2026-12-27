@@ -1,0 +1,7 @@
+/* As high as the tallest tab, so that turning to another moves nothing. */
+.table-properties-dialog {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-4);
+	min-block-size: 25.125rem;
+}

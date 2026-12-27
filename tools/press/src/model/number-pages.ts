@@ -7,10 +7,12 @@ import { type ChapterNumbers, PLAIN_NUMBERING, separatorText } from "./page-numb
 import type { TextPage } from "./paginate.ts";
 import type { ParagraphBlock } from "./stories.ts";
 
-/** The paragraphs whose first lines are among some boxes, those in tables too. */
+/** The paragraphs whose first lines are among some boxes, those in tables too, but for header rows that show again. */
 function paragraphsStarting(boxes: readonly PlacedBox[]): ParagraphBlock[] {
 	return boxes.flatMap(({ box }) => {
-		if (box.kind === "row") return box.cells.flatMap((cell) => paragraphsStarting(cell.boxes));
+		if (box.kind === "row") {
+			return box.isRepeat ? [] : box.cells.flatMap((cell) => paragraphsStarting(cell.boxes));
+		}
 		return box.line.start === 0 ? [box.block] : [];
 	});
 }

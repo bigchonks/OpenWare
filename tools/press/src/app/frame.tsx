@@ -65,8 +65,9 @@ import {
 	stylesPaneActions,
 } from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
-import { cellAlignmentActions, optionsDialog } from "../features/table-alignment/index.ts";
+import { cellAlignmentActions } from "../features/table-alignment/index.ts";
 import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
+import { isSettingTable, tablePropertiesAction } from "../features/table-properties/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { isSizingCells, tableSizeActions } from "../features/table-size/index.ts";
@@ -94,6 +95,7 @@ import { documentName, selection } from "../model/document.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { paragraphTab } from "../model/paragraph-dialog.ts";
+import { optionsDialog } from "../model/table-options-dialog.ts";
 import { openTabs, tabsDialogAction } from "../model/tabs-dialog.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
@@ -220,10 +222,15 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const sizing = tableSizeActions(session, state);
 	const { insert, menu } = tableActions(session, state);
 	const changing = [rows, merging, sizing, cellAlignmentActions(session, state)];
+	const properties = tablePropertiesAction(state);
+	const onCells = [...rows.context(), ...merging.context, ...sizing.context, properties];
 	return {
 		insert,
-		menu: [tableSelectMenu(session), ...changing.flatMap((each) => each.menu), ...menu],
-		context: isInTable() ? [...rows.context(), ...merging.context, ...sizing.context] : [],
+		menu: [
+			...[tableSelectMenu(session), ...changing.flatMap((each) => each.menu)],
+			...[...menu, properties],
+		],
+		context: isInTable() ? onCells : [],
 		/** Those of a table come before those that the same keys run elsewhere. */
 		keys: isInTable() ? merging.keys : {},
 	};
@@ -285,6 +292,7 @@ function isAsking(): boolean {
 		isSplitting(),
 		isSizingCells(),
 		optionsDialog() !== null,
+		isSettingTable(),
 	];
 	const sizing = [zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];

@@ -48,6 +48,8 @@ interface CellPlace {
 
 interface RowFrame {
 	readonly height: { readonly value: number; readonly exact: boolean };
+	/** Whether no page ends inside it unless it is higher than one. */
+	readonly staysWhole: boolean;
 	readonly cells: readonly CellFrame[];
 }
 
@@ -64,6 +66,8 @@ export interface TableFrame {
 	/** The width of the column of text it is in. */
 	readonly room: number;
 	readonly rows: readonly RowFrame[];
+	/** How many rows from the first on show again at the top of each page that it goes on to. */
+	readonly headerRows: number;
 }
 
 const NO_EDGES: Sides<boolean> = { top: false, bottom: false, left: false, right: false };
@@ -107,6 +111,12 @@ export function readSpacing(spacing: XmlElement | undefined): number {
 /** Whether the columns of a table with the settings `properties` may get wider than they are set to. */
 export function resizesToFit(properties: Properties): boolean {
 	return properties.get("w:tblLayout")?.attributes["w:type"] !== "fixed";
+}
+
+/** How many of some rows from the first on are to show again on each page. */
+function countHeaderRows(rows: readonly TableRow[]): number {
+	const first = rows.findIndex(({ element }) => !isOn(findChild(element, "w:trPr/w:tblHeader")));
+	return first < 0 ? rows.length : first;
 }
 
 /** What is in force of the settings of a table, its style's and its own. */
@@ -286,11 +296,10 @@ class FrameReader {
 			left: column === 0,
 			right: column + span >= this.columns.length,
 		});
+		const isExact = height?.attributes["w:hRule"] === "exact";
 		return {
-			height: {
-				value: pointsFromTwips(numberAttribute(height, "w:val", 0)),
-				exact: height?.attributes["w:hRule"] === "exact",
-			},
+			height: { value: pointsFromTwips(numberAttribute(height, "w:val", 0)), exact: isExact },
+			staysWhole: isExact || isOn(findChild(element, "w:trPr/w:cantSplit")),
 			cells: cells.map((cell) => {
 				const frame = this.cell(cell, { column, edges: edgesOf(cell.span), spacing });
 				const opened = this.opened(frame, index, column);
@@ -313,6 +322,7 @@ class FrameReader {
 			columns: this.columns,
 			room,
 			rows: this.table.rows.map((row, index) => this.row(row, index)),
+			headerRows: countHeaderRows(this.table.rows),
 		};
 	}
 }

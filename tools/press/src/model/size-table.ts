@@ -12,10 +12,16 @@ import type { TableBlock } from "./stories.ts";
 import { cursorCell } from "./table-cells.ts";
 import type { TableFrame } from "./table-frame.ts";
 import type { GridArea } from "./table-grid.ts";
-import { changeRows, sumOf, type WidthWriter, withColumnWidths } from "./table-parts.ts";
+import {
+	changeRowSettings,
+	changeRows,
+	sumOf,
+	type WidthWriter,
+	withColumnWidths,
+} from "./table-parts.ts";
 import { type AutoFit, scaledWidths, widthElement } from "./table-widths.ts";
 import { twipsOf } from "./units.ts";
-import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
+import { element, type XmlElement } from "./xml.ts";
 
 /** How far apart lengths can be that count as the same, in points: a grid is written in whole twips. */
 const ROUNDING = 0.1;
@@ -35,7 +41,7 @@ export interface LaidOutTable {
 }
 
 /** How a table is laid out, or undefined for one too deep in others to be. */
-function laidOutTable(table: TableBlock): LaidOutTable | undefined {
+export function laidOutTable(table: TableBlock): LaidOutTable | undefined {
 	const placed = currentLayout().tables.get(table);
 	if (placed === undefined) return undefined;
 	const heights = table.rows.map((_, row) => placed.heights.get(row) ?? { height: 0, needed: 0 });
@@ -72,15 +78,11 @@ function sharingArea({ table, area, widths }: TableTarget): GridArea {
 
 /** A row that is at least some twips high, or for none as high as its text needs. */
 function withHeight(row: XmlElement, twips: number): XmlElement {
-	const before = findChild(row, "w:trPr") ?? element("w:trPr");
-	const own =
+	return changeRowSettings(row, (own) =>
 		twips === 0
-			? withoutProperties(before, "w:trHeight")
-			: withProperty(before, element("w:trHeight", { "w:val": twips }));
-	const others = childElements(row).filter(({ name }) => name !== "w:trPr");
-	const exceptions = others.filter(({ name }) => name === "w:tblPrEx");
-	const cells = others.filter(({ name }) => name !== "w:tblPrEx");
-	return withChildren(row, [...exceptions, ...(own.children.length === 0 ? [] : [own]), ...cells]);
+			? withoutProperties(own, "w:trHeight")
+			: withProperty(own, element("w:trHeight", { "w:val": twips })),
+	);
 }
 
 /** A table with rows at least as many twips high as `heightOf` tells for the place of each, undefined for one that stays. */
@@ -130,7 +132,7 @@ function sharedWidths(
 }
 
 /** The widths of a table's columns once some of its cells are `twips` wide, those that span the fewest columns first. */
-function widthsWith(
+export function widthsWith(
 	widths: readonly number[],
 	cells: readonly GridCell[],
 	twips: number,

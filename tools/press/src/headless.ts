@@ -72,6 +72,7 @@ import { recentSymbols, startSymbols, commands as symbols } from "./features/sym
 import { commands as aligningCells } from "./features/table-alignment/state.ts";
 import { commands as draggingTables } from "./features/table-handles/state.ts";
 import { commands as mergingCells } from "./features/table-merge/state.ts";
+import { commands as settingTables } from "./features/table-properties/state.ts";
 import { commands as changingTables } from "./features/table-rows/state.ts";
 import { commands as selectingCells } from "./features/table-select/state.ts";
 import { commands as sizingTables } from "./features/table-size/state.ts";
@@ -204,6 +205,7 @@ const COMMANDS = new Map<string, Command>(
 		...sizingTables,
 		...draggingTables,
 		...aligningCells,
+		...settingTables,
 		...linking,
 		...markingPlaces,
 		...listingContents,

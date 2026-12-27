@@ -1,5 +1,4 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
 import {
 	CELL_ALIGNMENTS,
 	type CellAlignment,
@@ -19,6 +18,12 @@ import type { Change } from "../../model/edit-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { MOST_WIDTH, SHOWN_WIDTHS } from "../../model/table-limits.ts";
 import {
+	closeOptions,
+	openCellOptions,
+	openTableOptions,
+} from "../../model/table-options-dialog.ts";
+import {
+	given,
 	type SettingsChange,
 	type TableSettings,
 	tableSettings,
@@ -36,11 +41,6 @@ const CELL_OPTIONS = "table.cell-options";
 export const MARGIN_RANGE = [0, MOST_WIDTH] as const;
 export const SPACING_RANGE = [0, 264] as const;
 const MOST_SPACING_SHOWN = 9.31;
-
-/** The dialog that is open, or null. */
-const [optionsDialog, setOptionsDialog] = createSignal<"table" | "cell" | null>(null);
-
-export { optionsDialog };
 
 // Arguments
 
@@ -73,12 +73,6 @@ function cellArguments(args: Arguments): SettingsChange<CellSettings> {
 		wrapText: optionalFlag(args, "wrapText"),
 		fitText: optionalFlag(args, "fitText"),
 	};
-}
-
-/** The settings of a change that it does give. */
-function given<Settings>(change: SettingsChange<Settings>): Partial<Settings> {
-	const kept = Object.entries(change).filter(([, value]) => value !== undefined);
-	return Object.fromEntries(kept) as Partial<Settings>;
 }
 
 function isEmpty(change: SettingsChange<object>): boolean {
@@ -196,10 +190,6 @@ export const commands: Commands = {
 
 // The interface
 
-export function closeOptions(): void {
-	setOptionsDialog(null);
-}
-
 /** Sets what was typed in the Table Options dialog and closes it. On a problem it stays open and shows that. */
 export function acceptTableOptions(
 	session: HeadlessSession,
@@ -245,11 +235,6 @@ export function cellAlignmentActions(session: HeadlessSession, state: CommandSta
 			run: () => choose(each),
 		})),
 	});
-	const opening = (label: string, dialog: "table" | "cell"): MenuAction => ({
-		label,
-		disabled,
-		run: () => setOptionsDialog(dialog),
-	});
 	const alignments = CELL_ALIGNMENTS.map((each): [CellAlignment, string] => [
 		each,
 		t(`table-alignment.${each}`),
@@ -268,9 +253,9 @@ export function cellAlignmentActions(session: HeadlessSession, state: CommandSta
 				chosen: target && shownDirection(target),
 				choose: (direction) => void runCommand(session, DIRECTION, { direction }),
 			}),
-			opening(t("table-alignment.cell-margins"), "table"),
-			// Until Table Properties has a Cell tab whose Options button opens it.
-			opening(t("table-alignment.cell-options"), "cell"),
+			{ label: t("table-alignment.cell-margins"), disabled, run: openTableOptions },
+			// Also behind the Options button of the Cell tab of Table Properties.
+			{ label: t("table-alignment.cell-options"), disabled, run: openCellOptions },
 		],
 	};
 }

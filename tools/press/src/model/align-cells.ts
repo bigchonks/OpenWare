@@ -46,7 +46,7 @@ function withAlignment(
 }
 
 /** The settings of a cell, a w:tcPr, with its text at a height. */
-function withAnchor(own: XmlElement, anchor: CellPlacing["anchor"]): XmlElement {
+export function withAnchor(own: XmlElement, anchor: CellPlacing["anchor"]): XmlElement {
 	if (anchor === "top") return withoutProperties(own, "w:vAlign");
 	return withProperty(own, element("w:vAlign", { "w:val": anchor }));
 }

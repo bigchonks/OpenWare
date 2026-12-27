@@ -25,6 +25,12 @@ export type SettingsChange<Settings> = {
 	readonly [Name in keyof Settings]?: Settings[Name] | undefined;
 };
 
+/** The settings of a change that it does give. */
+export function given<Settings>(change: SettingsChange<Settings>): Partial<Settings> {
+	const kept = Object.entries(change).filter(([, value]) => value !== undefined);
+	return Object.fromEntries(kept) as Partial<Settings>;
+}
+
 /** What of a table's settings a row may have of its own. */
 const ROW_SETTINGS = ["w:trPr", "w:tblPrEx"];
 
@@ -56,7 +62,7 @@ export function setsMargins(change: SettingsChange<Sides<number>>): boolean {
 }
 
 /** A table without what its rows have of their own for one of its settings, so that they follow it. */
-function withRowsFollowing(table: XmlElement, setting: string): XmlElement {
+export function withRowsFollowing(table: XmlElement, setting: string): XmlElement {
 	const without = (own: XmlElement) => withoutProperties(own, setting);
 	return changeChildren(table, "w:tr", (row) =>
 		ROW_SETTINGS.reduce((changed, name) => changeChildren(changed, name, without), row),

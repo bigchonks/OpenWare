@@ -1,0 +1,10 @@
+.turn-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.turn-buttons > [role="status"] {
+	flex: 1;
+}

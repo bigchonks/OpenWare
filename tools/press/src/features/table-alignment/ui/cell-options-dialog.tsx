@@ -1,10 +1,11 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import type { CellSettings } from "../../../model/cell-settings.ts";
+import { closeOptions, optionsDialog } from "../../../model/table-options-dialog.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
-import { acceptCellOptions, closeOptions, optionsDialog, shownCellSettings } from "../state.ts";
+import { acceptCellOptions, shownCellSettings } from "../state.ts";
 import { MarginFields } from "./margin-fields.tsx";
 import "./cell-options-dialog.css";
 
