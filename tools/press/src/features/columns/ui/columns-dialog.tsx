@@ -1,8 +1,8 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { ApplyToSetting } from "../../../shared/ui/apply-to-setting.tsx";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
-import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
@@ -77,11 +77,9 @@ export function ColumnsDialog(props: { session: HeadlessSession }) {
 				/>
 			</div>
 			<div class="columns-dialog__pair">
-				<ListSetting
-					label={t("columns.apply-to")}
+				<ApplyToSetting
 					choices={appliedChoices()}
 					chosen={settings().applyTo}
-					nameOf={(applyTo) => t(`columns.apply-${applyTo}`)}
 					onChoose={(applyTo) => change({ applyTo })}
 				/>
 				<TickBox

@@ -1,5 +1,11 @@
 import { PDFDocument } from "pdf-lib";
-import { type ChosenLayout, chosenSheets, drawOnSheet, layOutChosen } from "./chosen-pages.ts";
+import {
+	type ChosenLayout,
+	chosenSheets,
+	drawOnSheet,
+	layOutChosen,
+	sheetFor,
+} from "./chosen-pages.ts";
 import { coreProperty } from "./core-properties.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { Canvas } from "./pdf-canvas.ts";
@@ -7,11 +13,10 @@ import { PdfFonts } from "./pdf-fonts.ts";
 import { PdfImages } from "./pdf-images.ts";
 import { PdfLinks } from "./pdf-links.ts";
 import type { Pen } from "./pdf-pen.ts";
-import type { PageSettings, PdfSettings } from "./pdf-settings.ts";
+import type { PdfSettings } from "./pdf-settings.ts";
 import { PdfStructure } from "./pdf-structure.ts";
 import { PdfTags } from "./pdf-tags.ts";
 import { drawText } from "./pdf-text.ts";
-import { layOutSheet } from "./sheet-layout.ts";
 import { USUAL_LANGUAGE } from "./text-look.ts";
 
 /** How long drawing goes on before the window gets to show how far it is, in milliseconds. */
@@ -79,16 +84,20 @@ function penOn(canvas: Canvas, { fonts, images, tags, links, ...shared }: Tools)
 	};
 }
 
+/** A sheet with the places of its pages, from 0, and the comments beside them. */
+interface DrawnSheet extends Pick<ChosenLayout, "cards"> {
+	readonly places: readonly number[];
+	readonly sheet: ReturnType<typeof sheetFor>;
+}
+
 /** Draws some pages on a new sheet. */
 async function drawSheet(
 	pdf: PDFDocument,
 	tools: Tools,
-	{ places, cards }: { places: readonly number[]; cards: ChosenLayout["cards"] },
-	settings: PageSettings,
+	{ places, cards, sheet }: DrawnSheet,
 ): Promise<void> {
 	const pages = places.flatMap((place) => tools.layout.pages[place] ?? []);
 	for (const page of pages) await tools.images.read(page);
-	const sheet = layOutSheet(pages, settings);
 	const canvas = new Canvas(pdf, sheet.width, sheet.height);
 	drawOnSheet(penOn(canvas, tools), places, sheet, cards);
 	canvas.finish();
@@ -114,7 +123,8 @@ export async function makePdf(settings: PdfSettings, onProgress: Progress): Prom
 	for (const places of sheets) {
 		onProgress(done, count);
 		await turns.pass();
-		await drawSheet(pdf, tools, { places, cards }, settings);
+		const sheet = sheetFor(chosen, places, settings);
+		await drawSheet(pdf, tools, { places, cards, sheet });
 		done += places.length;
 	}
 	onProgress(done, count);

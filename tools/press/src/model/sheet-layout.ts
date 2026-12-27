@@ -67,6 +67,11 @@ export function layOutSheet(pages: readonly Size[], { perSheet, paper }: SheetSe
 		(best, each) => (scaleIn(first, each) > scaleIn(first, best) + 1e-6 ? each : best),
 		start,
 	);
+	return placeInGrid(pages, grid);
+}
+
+/** Lays pages out in the cells of a sheet, in rows from the top, each as large as its cell has room for. */
+function placeInGrid(pages: readonly Size[], grid: Grid): Sheet {
 	const cell = { width: grid.width / grid.across, height: grid.height / grid.down };
 	const places = pages.map((page, at) => {
 		const scale = scaleIn(page, grid);
@@ -77,4 +82,20 @@ export function layOutSheet(pages: readonly Size[], { perSheet, paper }: SheetSe
 		};
 	});
 	return { width: grid.width, height: grid.height, places };
+}
+
+/** Lays out two pages on the sheet that they are halves of, beside each other or one below the other, or on other paper. */
+export function layOutPair(
+	pages: readonly Size[],
+	paper: SheetSettings["paper"],
+	isBeside: boolean,
+): Sheet {
+	if (paper !== "none") return layOutSheet(pages, { perSheet: 2, paper });
+	const [{ width, height } = { width: 1, height: 1 }] = pages;
+	return placeInGrid(
+		pages,
+		isBeside
+			? { width: width * 2, height, across: 2, down: 1 }
+			: { width, height: height * 2, across: 1, down: 2 },
+	);
 }

@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { applyPageEdit } from "../../model/apply-page-edit.ts";
 import { choice, flag, numberWithin, optionalFlag, requiredChoice } from "../../model/arguments.ts";
 import { runAsking } from "../../model/asked-question.ts";
 import { type Arguments, type Command, type Commands, Question } from "../../model/command.ts";
@@ -9,7 +10,6 @@ import {
 	commandActions,
 	runCommand,
 } from "../../model/command-actions.ts";
-import { editedPage } from "../../model/cursor-page.ts";
 import {
 	applyEdit,
 	currentDocument,
@@ -17,32 +17,22 @@ import {
 	hidesBody,
 	isReadOnly,
 	selection,
-	setHeaderPage,
 	setHidesBody,
 } from "../../model/document.ts";
 import { documentInfo } from "../../model/document-info.ts";
 import { changeSections } from "../../model/edit-sections.ts";
 import { editedHeader, isBodyShown } from "../../model/edited-header.ts";
 import { fieldRuns } from "../../model/field-runs.ts";
-import { formattingMarks } from "../../model/formatting-marks.ts";
-import {
-	type HeaderPlace,
-	type HeaderSide,
-	headerIn,
-	isSameHeader,
-} from "../../model/header-place.ts";
+import { type HeaderPlace, type HeaderSide, headerIn } from "../../model/header-place.ts";
 import { insertAtCursor, takesNoInsertion } from "../../model/insert-at-cursor.ts";
-import { layOut } from "../../model/layout.ts";
 import { linkHeader, unlinkHeader } from "../../model/link-headers.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { numberedSections } from "../../model/numbered-sections.ts";
-import { openDocument } from "../../model/open-document.ts";
-import type { OfficePackage } from "../../model/package.ts";
 import { withHeaderDistance } from "../../model/page-setup.ts";
 import { WRITTEN_LEADERS } from "../../model/paragraph-tabs.ts";
 import { storyAt } from "../../model/places.ts";
 import { withoutProperties, withProperty } from "../../model/properties.ts";
-import { cursorAt, type Selection } from "../../model/selection.ts";
+import { cursorAt } from "../../model/selection.ts";
 import { switchSetting } from "../../model/settings.ts";
 import { isLinkedHeader } from "../../model/state.ts";
 import { isBareParagraph } from "../../model/watermarks.ts";
@@ -59,26 +49,6 @@ const DOCUMENT_INFO = "header.document-info";
 
 // The kinds of headers
 
-/** The header or footer that is edited, as pages show it once the document is `pack`, its cursor staying where the page still shows the same one. */
-function selectionAfter(pack: OfficePackage, edited: HeaderPlace, page: number): Selection {
-	const { pages } = layOut(openDocument(pack), formattingMarks());
-	const place = pages[Math.min(page, pages.length - 1)]?.[edited.side].place;
-	if (place === undefined || isSameHeader(place, edited)) return selection();
-	return cursorAt({ in: headerIn(place), paragraph: 1, offset: 0 });
-}
-
-/** Changes which pages have headers of their own. One that is edited gives way to the one that its page shows then. */
-function changeKinds(name: string, pack: OfficePackage, repeat: () => void): void {
-	const edited = editedHeader();
-	if (edited === undefined) {
-		applyEdit({ name, pack, selection: selection(), repeat });
-		return;
-	}
-	const page = editedPage(edited);
-	applyEdit({ name, pack, selection: selectionAfter(pack, edited, page), repeat });
-	setHeaderPage(page);
-}
-
 /** Whether the first page of every section that the selection touches has headers of its own. */
 function isFirstPageOwn(): boolean {
 	return numberedSections(currentDocument()).every(({ firstDiffers }) => firstDiffers);
@@ -91,14 +61,24 @@ function setFirstPage(on: boolean): void {
 	const pack = changeSections(document, others, (setup) =>
 		on ? withProperty(setup, element("w:titlePg")) : withoutProperties(setup, "w:titlePg"),
 	);
-	changeKinds(t("header-options.first-page"), pack, () => setFirstPage(on));
+	applyPageEdit({
+		name: t("header-options.first-page"),
+		pack,
+		selection: selection(),
+		repeat: () => setFirstPage(on),
+	});
 }
 
 function setOddEven(on: boolean): void {
 	const { pack, main, evenDiffers } = currentDocument();
 	if (evenDiffers === on) return;
 	const changed = switchSetting(pack, main, { name: "w:evenAndOddHeaders", on });
-	changeKinds(t("header-options.odd-even"), changed, () => setOddEven(on));
+	applyPageEdit({
+		name: t("header-options.odd-even"),
+		pack: changed,
+		selection: selection(),
+		repeat: () => setOddEven(on),
+	});
 }
 
 // Linking

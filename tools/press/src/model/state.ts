@@ -197,14 +197,17 @@ export function isLinkedHeader({ sections }: OpenDocument, place: HeaderPlace): 
 }
 
 function sectionStates({ body, sections }: OpenDocument) {
-	return sections.map(({ width, height, orientation, margins, last, ...section }, index) => ({
-		...{ width, height, orientation, margins },
-		columns: section.columns.map(({ width: own, spacing }) => ({ width: own, spacing })),
-		first: (sections[index - 1]?.last ?? 0) + 1,
-		last: Math.min(last, body.paragraphs.length),
-		linkedHeaders: linkedKinds(section, index + 1, "header"),
-		linkedFooters: linkedKinds(section, index + 1, "footer"),
-	}));
+	return sections.map(
+		({ width, height, orientation, margins, gutter, last, ...section }, index) => ({
+			...{ width, height, orientation, margins, gutter },
+			verticalAlignment: section.verticalAlignment,
+			columns: section.columns.map(({ width: own, spacing }) => ({ width: own, spacing })),
+			first: (sections[index - 1]?.last ?? 0) + 1,
+			last: Math.min(last, body.paragraphs.length),
+			linkedHeaders: linkedKinds(section, index + 1, "header"),
+			linkedFooters: linkedKinds(section, index + 1, "footer"),
+		}),
+	);
 }
 
 /** The objects in line in the order of the text, then the floating ones from back to front. */

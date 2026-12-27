@@ -1,7 +1,9 @@
 import { t } from "../text.ts";
+import { bookletSheets } from "./booklet-sheets.ts";
 import { currentDocument, selection } from "./document.ts";
 import { loadWantedFonts } from "./fonts.ts";
 import { type Layout, layOut } from "./layout.ts";
+import { sharesSheet } from "./multiple-pages.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { readPageList } from "./page-list.ts";
 import { type CommentCard, commentCard, drawCommentedPage } from "./pdf-comments.ts";
@@ -11,7 +13,7 @@ import type { PageSettings } from "./pdf-settings.ts";
 import { selectedDocument } from "./selected-document.ts";
 import type { Selection } from "./selection.ts";
 import { everyChange, settleChanges, settledSelection } from "./settle-changes.ts";
-import type { layOutSheet } from "./sheet-layout.ts";
+import { layOutPair, layOutSheet } from "./sheet-layout.ts";
 import { selectedPage } from "./state.ts";
 
 /** How often a layout is made again for the fonts it asks for. */
@@ -93,12 +95,38 @@ function chosenPlaces(chosen: ChosenLayout, settings: PageSettings): number[] {
 	return left;
 }
 
+/** The place that stands for the blank half of a sheet, which no page has. */
+const NO_PAGE = -1;
+
+/** Whether each sheet holds the two pages that it is cut into, which more pages on one sheet take the place of. */
+function holdsPairs({ layout }: ChosenLayout, { perSheet }: PageSettings): boolean {
+	return perSheet === 1 && sharesSheet(layout.document.multiplePages);
+}
+
 /** The places of the pages that the settings choose, in groups that one sheet holds each. Throws where there are none. */
 export function chosenSheets(chosen: ChosenLayout, settings: PageSettings): number[][] {
 	const places = chosenPlaces(chosen, settings);
-	const { perSheet } = settings;
+	const hasPairs = holdsPairs(chosen, settings);
+	if (hasPairs && chosen.layout.document.multiplePages === "Book fold") {
+		return bookletSheets(places).map((side) => side.map((place) => place ?? NO_PAGE));
+	}
+	const perSheet = hasPairs ? 2 : settings.perSheet;
 	const count = Math.ceil(places.length / perSheet);
 	return Array.from({ length: count }, (_, at) => places.slice(at * perSheet, (at + 1) * perSheet));
+}
+
+/** Lays out the sheet that holds some pages, by their places from 0. A blank half is as large as the page beside it. */
+export function sheetFor(
+	chosen: ChosenLayout,
+	places: readonly number[],
+	settings: PageSettings,
+): ReturnType<typeof layOutSheet> {
+	const { pages, document } = chosen.layout;
+	const first = places.map((place) => pages[place]).find((page) => page !== undefined);
+	const held = places.flatMap((place) => pages[place] ?? first ?? []);
+	if (!holdsPairs(chosen, settings)) return layOutSheet(held, settings);
+	const setup = document.sections[(first?.section ?? 1) - 1];
+	return layOutPair(held, settings.paper, setup?.orientation === "landscape");
 }
 
 function drawPlace(pen: Pen, place: number, cards: ChosenLayout["cards"]): void {

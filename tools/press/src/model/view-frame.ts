@@ -20,7 +20,7 @@ function framedSection(section: OpenSection, frame: ViewFrame): OpenSection {
 	const own = section.columns[0]?.width ?? width;
 	return {
 		...section,
-		...{ width, height, margins },
+		...{ width, height, margins, gutter: 0, textMargins: margins },
 		start: "continuous",
 		distance: { header: 0, footer: 0 },
 		columns: [{ left: 0, width: textWidth ?? own, spacing: 0 }],
@@ -37,7 +37,7 @@ export function framedDocument(document: OpenDocument, frame: ViewFrame): OpenDo
 		...document,
 		sections: sections.map((section) => framedSection(section, frame)),
 		evenDiffers: false,
-		mirrorMargins: false,
+		facesPages: false,
 		drawings: frame.hidesFloating
 			? drawings.filter(({ drawing }) => drawing.wrapping === "in-line")
 			: drawings,

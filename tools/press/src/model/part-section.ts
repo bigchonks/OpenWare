@@ -93,11 +93,11 @@ function firstSpot({ body }: OpenDocument, { paragraph, start, to, end }: PressR
 	return isAtEnd && compareSpots(next, { paragraph: to, offset: end }) < 0 ? next : own;
 }
 
-/** Puts a range of the body in a continuous section of its own, as far as it is not in one. */
-export function partSection(selected: Selected, range: PressRange): Parted {
+/** Puts a range of the body in a section of its own, as far as it is not in one. That and the one after it start as `start` says. */
+export function partSection(selected: Selected, range: PressRange, start: string): Parted {
 	const { document } = selected;
 	const end = { paragraph: range.to, offset: range.end };
-	const ended = endAfter(document, end, "continuous");
-	const start = firstSpot(document, range);
-	return startSectionAt({ ...selected, document: ended }, start, "continuous");
+	const ended = endAfter(document, end, start);
+	const spot = firstSpot(document, range);
+	return startSectionAt({ ...selected, document: ended }, spot, start);
 }

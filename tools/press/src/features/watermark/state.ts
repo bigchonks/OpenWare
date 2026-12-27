@@ -104,10 +104,10 @@ const USUAL: WatermarkSettings = {
 function roomOf(document: OpenDocument): Room {
 	const [section] = numberedSections(document);
 	if (section === undefined) return { width: 1, height: 1 };
-	const { height, margins } = section;
+	const { height, textMargins } = section;
 	return {
 		width: textWidthOf(section),
-		height: Math.max(1, height - margins.top - margins.bottom),
+		height: Math.max(1, height - textMargins.top - textMargins.bottom),
 	};
 }
 

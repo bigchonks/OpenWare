@@ -7,6 +7,9 @@ export function SettingDialog(props: {
 	open: boolean;
 	title: string;
 	isWide?: boolean;
+	/** What its buttons read in place of OK and Cancel, for one that asks a question. */
+	acceptLabel?: string;
+	cancelLabel?: string;
 	/** Runs as it opens, to fill it in, and gets the dialog once it shows. */
 	onOpen: (dialog: HTMLDialogElement) => void;
 	onAccept: () => void;
@@ -40,7 +43,12 @@ export function SettingDialog(props: {
 			<div class="setting-dialog__form">
 				<h2 id={id}>{props.title}</h2>
 				{props.children}
-				<DialogButtons onAccept={accept} onCancel={() => props.onClose()} />
+				<DialogButtons
+					acceptLabel={props.acceptLabel}
+					cancelLabel={props.cancelLabel}
+					onAccept={accept}
+					onCancel={() => props.onClose()}
+				/>
 			</div>
 		</dialog>
 	);

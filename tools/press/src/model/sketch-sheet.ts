@@ -1,11 +1,10 @@
-import { type ChosenLayout, drawOnSheet } from "./chosen-pages.ts";
+import { type ChosenLayout, drawOnSheet, sheetFor } from "./chosen-pages.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { Pen } from "./pdf-pen.ts";
 import type { PageSettings } from "./pdf-settings.ts";
 import { PdfStructure } from "./pdf-structure.ts";
 import { Tag } from "./pdf-tags.ts";
 import { readPicture } from "./picture-file.ts";
-import { layOutSheet } from "./sheet-layout.ts";
 import { type Mark, Sketch } from "./sketch.ts";
 
 /** What sheets are drawn on. */
@@ -47,8 +46,7 @@ export function sketchSheet(
 	places: readonly number[],
 	settings: PageSettings,
 ): SketchedSheet {
-	const pages = places.flatMap((place) => chosen.layout.pages[place] ?? []);
-	const sheet = layOutSheet(pages, settings);
+	const sheet = sheetFor(chosen, places, settings);
 	const { width, height } = sheet;
 	const sketch = new Sketch();
 	sketch.fillArea({ left: 0, top: 0, width, height }, BLANK);

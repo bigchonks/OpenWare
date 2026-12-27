@@ -1,3 +1,4 @@
+import { alignOnPage } from "./align-on-page.ts";
 import { type ColumnLine, columnLines } from "./column-lines.ts";
 import {
 	type Box,
@@ -202,10 +203,19 @@ class Paginator {
 		});
 		this.addEndnotes();
 		while (this.leftNotes.length > 0 && this.laid.length < MOST_PAGES) this.nextColumn();
-		return this.laid.map((page, at) => ({
-			...finishPage(this.withEnd(page)),
-			columnLines: this.columnLinesOn(page, at + 1),
-		}));
+		return this.laid.map((laid, at) => {
+			const page = this.aligned(this.withEnd(laid), at);
+			return { ...finishPage(page), columnLines: this.columnLinesOn(page, at + 1) };
+		});
+	}
+
+	/** A page, by its place from 0, with its text where the vertical alignment of its section has it. Text that goes round objects stays beside them. */
+	private aligned(page: DraftPage, at: number): DraftPage {
+		const alignment = this.document.sections[page.section]?.verticalAlignment ?? "Top";
+		if (this.frame !== undefined || this.obstacles.on(at).length > 0) return page;
+		const bands = bandsOf(page);
+		const notesHeight = bands.reduce((sum, regions) => sum + footHeight(regions), 0);
+		return { ...page, regions: alignOnPage(bands, alignment, page.bottom - notesHeight) };
 	}
 
 	/** The lines between the columns of the sections on a page, by its number from 1. */
@@ -214,7 +224,7 @@ class Paginator {
 		return [...sections].flatMap(([at, own]) => {
 			const setup = this.document.sections[at];
 			if (!setup?.hasLineBetween) return [];
-			const { left } = drawnMargins(setup.margins, number, this.document.mirrorMargins);
+			const { left } = drawnMargins(setup.textMargins, number, this.document.facesPages);
 			return columnLines(setup.columns, own, left);
 		});
 	}
@@ -279,8 +289,8 @@ class Paginator {
 		if (setup.start !== "nextColumn" || before === undefined) return false;
 		if (before.width !== setup.width || before.height !== setup.height) return false;
 		const { left = 0, width = 0 } = before.columns[this.column] ?? {};
-		const end = before.margins.left + left + width;
-		const next = setup.columns.findIndex((each) => setup.margins.left + each.left >= end);
+		const end = before.textMargins.left + left + width;
+		const next = setup.columns.findIndex((each) => setup.textMargins.left + each.left >= end);
 		if (next < 0) return false;
 		this.column = next;
 		this.openRegion();
@@ -466,10 +476,10 @@ class Paginator {
 		const { region, setup } = this;
 		if (region === undefined) return;
 		const number = this.laid.length;
-		const { width, height, margins } = setup;
+		const { width, height, textMargins } = setup;
 		const sizing: SizingPage = {
 			...{ width, height, isEven: number % 2 === 0 },
-			margins: drawnMargins(margins, number, this.document.mirrorMargins),
+			margins: drawnMargins(textMargins, number, this.document.facesPages),
 		};
 		const anchor = { left: region.left, top, box: { line: { left: line.left, skip: 0 } } };
 		this.obstacles.anchor(block, { page: number - 1, line: anchor, sizing });
@@ -601,8 +611,8 @@ class Paginator {
 	}
 
 	private openRegion(): void {
-		const { margins, columns } = this.setup;
-		const drawn = drawnMargins(margins, this.laid.length, this.document.mirrorMargins);
+		const { textMargins, columns } = this.setup;
+		const drawn = drawnMargins(textMargins, this.laid.length, this.document.facesPages);
 		const left = drawn.left + (columns[this.column]?.left ?? 0);
 		const { top, section, band, textWidth: width } = this;
 		const foot = new NoteFoot(this.leftNotes.length > 0);
@@ -638,7 +648,7 @@ class Paginator {
 
 	/** Where the text of a section's pages starts and ends, between its margins and clear of its headers and footers. */
 	private textRoom(setup: OpenSection): { top: number; bottom: number } {
-		const { height, margins, distance } = setup;
+		const { height, textMargins: margins, distance } = setup;
 		const header = this.headerHeight(setup, "header");
 		const footer = this.headerHeight(setup, "footer");
 		// Without a header, how far it would be from the edge moves nothing.
@@ -649,8 +659,8 @@ class Paginator {
 	}
 
 	/** The height of the tallest header or footer that a section shows. */
-	private headerHeight({ width, margins, shown }: OpenSection, side: HeaderSide): number {
-		const room = Math.max(1, width - margins.left - margins.right);
+	private headerHeight({ width, textMargins, shown }: OpenSection, side: HeaderSide): number {
+		const room = Math.max(1, width - textMargins.left - textMargins.right);
 		const stories = Object.values(shown[side]).filter((story) => !isBlank(story));
 		const heights = stories.map((story) => stackHeight(stackBoxes(this.flow.boxes(story, room))));
 		return Math.max(0, ...heights);

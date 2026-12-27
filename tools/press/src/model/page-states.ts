@@ -84,10 +84,10 @@ type PageState = Pick<
 /** The pages as the state tells them. */
 export function pageStates(layout: Layout): PageState[] {
 	return layout.pages.map((laid, page) => {
-		const { section, width, height, margins, body, header, footer } = laid;
+		const { section, width, height, pageMargins, body, header, footer } = laid;
 		const numbers = layout.numbersOn(page);
 		return {
-			...{ section, width, height, margins },
+			...{ section, width, height, margins: pageMargins },
 			text: textOf(layout, body.lines),
 			header: textOf(layout, header.lines, numbers),
 			footer: textOf(layout, footer.lines, numbers),

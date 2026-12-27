@@ -1,25 +1,29 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import {
+	APPLIED_TO,
+	type AppliedTo,
+	hasSelectedText,
+	type SetupTarget,
+	selectedTarget,
+	targetOf,
+} from "../../model/apply-to.ts";
+import {
 	choice,
 	numberWithin,
 	optionalFlag,
 	optionalSettings,
 	requiredChoice,
 } from "../../model/arguments.ts";
-import { breakRange, hasNoBreakPlace, splitText } from "../../model/break-place.ts";
+import { hasNoBreakPlace } from "../../model/break-place.ts";
 import { MOST_TEXT_COLUMNS, USUAL_SPACING, withColumns } from "../../model/columns.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { acceptDialog, type CommandState, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, selection } from "../../model/document.ts";
-import { changeSections, endSection, withStart } from "../../model/edit-sections.ts";
+import { changeSections, withStart } from "../../model/edit-sections.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { type OpenDocument, openDocument } from "../../model/open-document.ts";
-import { type Parted, partSection, startSectionAt } from "../../model/part-section.ts";
-import { isCell } from "../../model/places.ts";
 import { type Section, textWidthOf } from "../../model/sections.ts";
 import { selectedSections } from "../../model/selected-sections.ts";
-import { isEmpty, rangeOf, type Selection } from "../../model/selection.ts";
 import { t } from "../../text.ts";
 import { type ColumnWidth, equalColumns } from "./logic/equal-columns.ts";
 import { fittedColumns } from "./logic/fitted-columns.ts";
@@ -33,17 +37,9 @@ const CUSTOM = "layout.custom-columns";
 
 const PRESETS: readonly Preset[] = ["One", "Two", "Three", "Left", "Right"];
 
-const WHOLE_DOCUMENT = "Whole document";
-const THIS_SECTION = "This section";
-const POINT_FORWARD = "This point forward";
-const SELECTED_TEXT = "Selected text";
-
-const APPLIED_TO = [WHOLE_DOCUMENT, THIS_SECTION, POINT_FORWARD, SELECTED_TEXT] as const;
-
-export type AppliedTo = (typeof APPLIED_TO)[number];
-
-/** The w:type of a section that starts in a new column. */
+/** The w:type of a section that starts in a new column, and of one that goes on below the one before. */
 const NEW_COLUMN = "nextColumn";
+const CONTINUOUS = "continuous";
 
 /** The narrowest a column may be when there are several, in points. */
 const LEAST_WIDTH = 36;
@@ -78,20 +74,14 @@ function columnRoom(): number {
 	return section === undefined ? 0 : textWidthOf(section);
 }
 
-/** Whether text of the body itself is selected, which can have a section of its own. */
-function hasSelectedText(): boolean {
-	const selected = selection();
-	return selected.kind === "text" && selected.in === null && !isEmpty(selected);
-}
-
 /** What the dialog can be applied to now. */
 export function appliedChoices(): AppliedTo[] {
-	return APPLIED_TO.filter((each) => each !== SELECTED_TEXT || hasSelectedText());
+	return APPLIED_TO.filter((each) => each !== "Selected text" || hasSelectedText());
 }
 
 function openedApplyTo(): AppliedTo {
-	if (hasSelectedText()) return SELECTED_TEXT;
-	return currentDocument().sections.length > 1 ? THIS_SECTION : WHOLE_DOCUMENT;
+	if (hasSelectedText()) return "Selected text";
+	return currentDocument().sections.length > 1 ? "This section" : "Whole document";
 }
 
 /** What the Columns dialog opens with: the columns of the first section that the selection touches. */
@@ -155,54 +145,6 @@ function columnSettings(args: Arguments): ColumnSettings {
 	};
 }
 
-/** The sections that a command sets in columns, in a document that has them, and what is selected in that. */
-interface Target {
-	readonly document: OpenDocument;
-	readonly selected: Selection;
-	readonly sections: readonly Section[];
-}
-
-/** The section that was parted from the text around it. */
-function partedTarget({ document, first, selected }: Parted): Target {
-	const section = document.sections.find(({ last }) => last >= first);
-	return { document, selected, sections: section === undefined ? [] : [section] };
-}
-
-/** The selected text in a section of its own, or every section that it runs through. */
-function selectedTarget(): Target {
-	const [document, selected, sections] = [currentDocument(), selection(), selectedSections()];
-	if (selected.kind !== "text" || !hasSelectedText()) throw new Error(t("problem.select-text"));
-	if (sections.length > 1) return { document, selected, sections };
-	return partedTarget(partSection({ document, selected }, rangeOf(selected)));
-}
-
-/** A section from the cursor on, in a table from the cursor's row on. */
-function forwardParted(start: string): Parted {
-	const range = breakRange();
-	if (range === undefined) throw new Error(t("problem.no-text"));
-	if (!isCell(range.in)) {
-		const place = { paragraph: range.paragraph, offset: range.start };
-		return startSectionAt({ document: currentDocument(), selected: selection() }, place, start);
-	}
-	const { pack, selection: selected, paragraph } = splitText(range);
-	const document = openDocument(endSection(openDocument(pack), paragraph, start));
-	return { document, first: paragraph + 1, selected };
-}
-
-function targetOf({ applyTo, startNewColumn }: ColumnSettings): Target {
-	const [document, selected] = [currentDocument(), selection()];
-	switch (applyTo) {
-		case WHOLE_DOCUMENT:
-			return { document, selected, sections: document.sections };
-		case THIS_SECTION:
-			return { document, selected, sections: selectedSections() };
-		case POINT_FORWARD:
-			return partedTarget(forwardParted(startNewColumn ? NEW_COLUMN : "continuous"));
-		case SELECTED_TEXT:
-			return selectedTarget();
-	}
-}
-
 /** Throws where one of several columns is too narrow for text. */
 function checkWidths(columns: readonly ColumnWidth[]): void {
 	if (columns.length === 1) return;
@@ -218,7 +160,7 @@ interface AppliedLook extends Pick<ColumnLook, "equalWidth" | "lineBetween"> {
 
 /** Sets the sections of a target in the columns that `columnsIn` makes of the width of their text. */
 function setInColumns(
-	{ document, selected, sections }: Target,
+	{ document, selected, sections }: SetupTarget,
 	{ equalWidth, lineBetween, startsColumn = false }: AppliedLook,
 	columnsIn: (room: number) => readonly ColumnWidth[],
 ) {
@@ -238,7 +180,7 @@ function setInColumns(
 function applyPreset(preset: Preset): void {
 	if (hasNoBreakPlace()) return;
 	const target = hasSelectedText()
-		? selectedTarget()
+		? selectedTarget(CONTINUOUS)
 		: {
 				document: currentDocument(),
 				selected: selection(),
@@ -255,8 +197,8 @@ function applyPreset(preset: Preset): void {
 function applyColumns(settings: ColumnSettings): void {
 	if (hasNoBreakPlace()) return;
 	const { applyTo, startNewColumn, equalWidth, count, spacing, columns } = settings;
-	const target = targetOf(settings);
-	const startsColumn = applyTo === POINT_FORWARD && startNewColumn;
+	const startsColumn = applyTo === "This point forward" && startNewColumn;
+	const target = targetOf(applyTo, startsColumn ? NEW_COLUMN : CONTINUOUS);
 	const edit = setInColumns(target, { ...settings, startsColumn }, (room) =>
 		equalWidth ? equalColumns(count, spacing, room) : fittedColumns(columns, room),
 	);

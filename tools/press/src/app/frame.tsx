@@ -38,6 +38,7 @@ import { layoutActions } from "../features/object-size/index.ts";
 import { pageBordersAction } from "../features/page-borders/index.ts";
 import { isNumberingPages, numberFormatActions } from "../features/page-number-formats/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
+import { isSettingPages, pageSetupItems } from "../features/page-setup/index.ts";
 import { paragraphActions } from "../features/paragraph-dialog/index.ts";
 import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
@@ -253,8 +254,10 @@ function spellingMenus(session: HeadlessSession, state: PressSessionState) {
 
 /** The items of Layout that set pages up, and those of Design for what is drawn behind and round them. */
 function pageActions(session: HeadlessSession, state: PressSessionState) {
+	const dialog = pageSetupItems(state);
+	const setup = pageSetupActions(session, state, dialog);
 	return {
-		setup: [...pageSetupActions(session, state), columnsAction(session, state)],
+		setup: [...setup, columnsAction(session, state), dialog.open],
 		design: [watermarkAction(session, state), pageBordersAction(state)],
 	};
 }
@@ -277,7 +280,12 @@ function isAsking(): boolean {
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
 	const listing = [listDialog() !== null, isSorting(), isSettingPane(), isEditingWords()];
 	const drawing = [bordersTab() !== null, isDropping(), isWatermarking(), askedQuestion() !== null];
-	const settingPages = [isSettingColumns(), isSettingHeaders(), isNumberingPages()];
+	const settingPages = [
+		isSettingColumns(),
+		isSettingHeaders(),
+		isNumberingPages(),
+		isSettingPages(),
+	];
 	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
 	const open = [
 		...[writing, linkingTo, defining, changingTables, sizing, formatting],

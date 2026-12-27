@@ -38,6 +38,31 @@ export function withMargins(
 	return withProperty(setup, element("w:pgMar", { ...kept, ...sides }));
 }
 
+/** What w:pgMar calls each length that it holds. */
+const WRITTEN_LENGTHS = {
+	...{ top: "w:top", right: "w:right", bottom: "w:bottom", left: "w:left" },
+	...{ header: "w:header", footer: "w:footer", gutter: "w:gutter" },
+} as const;
+
+type MarginLengths = Readonly<Record<keyof typeof WRITTEN_LENGTHS, number>>;
+
+/** The page setup of a section with the lengths of its w:pgMar that differ from those before, or all of them for one without any. */
+export function withMarginAttributes(
+	setup: XmlElement,
+	before: MarginLengths,
+	after: MarginLengths,
+): XmlElement {
+	const own = findChild(setup, "w:pgMar")?.attributes;
+	const names = Object.keys(WRITTEN_LENGTHS) as (keyof MarginLengths)[];
+	const changed = names.filter((name) => before[name] !== after[name]);
+	if (changed.length === 0) return setup;
+	const written = (own === undefined ? names : changed).map((name) => [
+		WRITTEN_LENGTHS[name],
+		twipsOf(after[name]),
+	]);
+	return withProperty(setup, element("w:pgMar", { ...own, ...Object.fromEntries(written) }));
+}
+
 /** The page setup of a section with its headers and footers as far from the page's edges as told. Its margins stay as they are. */
 export function withHeaderDistance(
 	setup: XmlElement,

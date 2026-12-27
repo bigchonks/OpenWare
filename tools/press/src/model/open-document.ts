@@ -3,6 +3,7 @@ import { type CommentThread, readComments } from "./comments.ts";
 import type { Drawing } from "./drawing.ts";
 import { type HeaderSide, headerIn, headerStyle } from "./header-place.ts";
 import { type Looks, readLooks } from "./looks.ts";
+import { facesPages, type MultiplePages, readMultiplePages } from "./multiple-pages.ts";
 import { type Notes, readNotes } from "./notes.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, relationshipsOf } from "./package.ts";
 import { isOn } from "./properties.ts";
@@ -42,8 +43,14 @@ export interface OpenDocument {
 	readonly sections: readonly OpenSection[];
 	/** Whether even pages have headers and footers of their own. */
 	readonly evenDiffers: boolean;
-	/** Whether a section's left margin is the inside one of facing pages and its right the outside one. */
+	/** Whether mirror margins are set. */
 	readonly mirrorMargins: boolean;
+	/** How its pages go together. */
+	readonly multiplePages: MultiplePages;
+	/** Whether a section's left margin is the inside one of facing pages and its right the outside one. */
+	readonly facesPages: boolean;
+	/** Whether the gutter is above the top margin of the pages, and not at their left or inside. */
+	readonly isGutterAtTop: boolean;
 	/** The footnotes and endnotes whose marks stand in the body. */
 	readonly notes: Notes;
 	/** The comments, in the order of the text they are on. */
@@ -225,7 +232,10 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const settings = settingsOf(pack, main);
 	const evenDiffers = isOn(findChild(settings, "w:evenAndOddHeaders"));
 	const reader = new SectionReader(pack, main, evenDiffers);
-	const sections = reader.read(readSections(holder, body.paragraphs));
+	const multiplePages = readMultiplePages(settings);
+	const isFacing = facesPages(multiplePages);
+	const isGutterAtTop = !isFacing && isOn(findChild(settings, "w:gutterAtTop"));
+	const sections = reader.read(readSections(holder, body.paragraphs, isGutterAtTop));
 	const outside = sections.flatMap(({ shown }) => [
 		...Object.values(shown.header),
 		...Object.values(shown.footer),
@@ -246,7 +256,8 @@ function readDocument(pack: OfficePackage): OpenDocument {
 	const mirrorMargins = isOn(findChild(settings, "w:mirrorMargins"));
 	const decimalSymbol = findChild(settings, "w:decimalSymbol")?.attributes["w:val"] || ".";
 	const own = { pack, main, looks, body, sections, notes, comments, stories, defaultTab, drawings };
-	return { ...own, evenDiffers, mirrorMargins, decimalSymbol };
+	const paging = { multiplePages, facesPages: isFacing, isGutterAtTop };
+	return { ...own, ...paging, evenDiffers, mirrorMargins, decimalSymbol };
 }
 
 const documents = new WeakMap<OfficePackage, OpenDocument>();

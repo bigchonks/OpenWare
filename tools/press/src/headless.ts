@@ -45,6 +45,7 @@ import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as borderingPages } from "./features/page-borders/state.ts";
 import { commands as formattingNumbers } from "./features/page-number-formats/state.ts";
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
+import { commands as settingUpPages } from "./features/page-setup/state.ts";
 import { commands as settingParagraphs } from "./features/paragraph-dialog/state.ts";
 import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
 import { commands as printing } from "./features/print/state.ts";
@@ -178,6 +179,7 @@ const COMMANDS = new Map<string, Command>(
 		...numberingPages,
 		...formattingNumbers,
 		...pageSetup,
+		...settingUpPages,
 		...settingColumns,
 		...borderingPages,
 		...watermarking,

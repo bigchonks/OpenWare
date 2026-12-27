@@ -123,7 +123,10 @@ export interface LaidPage extends PlacedText {
 	readonly section: number;
 	readonly width: number;
 	readonly height: number;
+	/** The margins that its text stands between, the gutter being part of one. */
 	readonly margins: PressMargins;
+	/** The same margins without the gutter. */
+	readonly pageMargins: PressMargins;
 	/** The colour of the paper, and of what is drawn on it that has none of its own. */
 	readonly paper: { readonly background: string; readonly text: string };
 	readonly body: PlacedText;
@@ -178,6 +181,7 @@ interface DraftPage {
 	readonly isFirst: boolean;
 	/** Its margins as they are drawn, the mirrored ones of an even page having traded sides. */
 	readonly margins: PressMargins;
+	readonly pageMargins: PressMargins;
 	readonly body: DraftText;
 	readonly notes: PlacedNote[];
 	readonly rules: PlacedRule[];
@@ -277,13 +281,19 @@ class LayoutBuilder {
 		const kind = this.headerKind(section, isFirst, numbers);
 		const draft: DraftPage = {
 			...{ section, number, isFirst, top, bottom, columnLines, objects: [], numbers },
-			margins: drawnMargins(section.margins, numbers.page, this.document.mirrorMargins),
+			margins: this.drawn(section.textMargins, numbers),
+			pageMargins: this.drawn(section.margins, numbers),
 			...{ body: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },
 			footer: { ...emptyText(), place: { side: "footer", kind, section: number } },
 		};
 		this.drafts.push(draft);
 		return draft;
+	}
+
+	/** Margins as a page has them. */
+	private drawn(margins: PressMargins, { page }: PageNumbers): PressMargins {
+		return drawnMargins(margins, page, this.document.facesPages);
 	}
 
 	private finishPage(draft: DraftPage): LaidPage {

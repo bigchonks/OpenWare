@@ -6,16 +6,17 @@ import { newDocumentPackage } from "./new-document.ts";
 import { withNormalFont, withNormalSettings } from "./normal-style.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
+import { givenLook, withPageLook } from "./page-settings.ts";
 import { givenSettings } from "./paragraph-arguments.ts";
 import { textSettings } from "./text-settings.ts";
 
-/** One part of the look that this device keeps for new documents. */
+/** One part of what this device keeps for new documents. */
 interface KeptLook {
 	/** Where its settings are in the tool's scratch storage. */
 	readonly path: string;
 	/** The settings that a kept file holds. Throws for any that are none. */
 	read(kept: Arguments): Arguments;
-	/** A document's package with the settings in Normal. */
+	/** A document's package with the settings in Normal, or for its pages. */
 	give(document: OpenDocument, settings: Arguments): OfficePackage;
 }
 
@@ -34,11 +35,21 @@ const FONT: KeptLook = {
 	give: withNormalFont,
 };
 
-const LOOKS = [PARAGRAPH, FONT];
+const PAGE: KeptLook = {
+	path: "new-documents/page-setup.json",
+	read(kept) {
+		const document = openDocument(newDocumentPackage());
+		withPageLook(document, document.sections, givenLook(kept));
+		return kept;
+	},
+	give: (document, settings) => withPageLook(document, document.sections, givenLook(settings)),
+};
+
+const LOOKS = [PARAGRAPH, FONT, PAGE];
 
 /** The scratch storage of this device, or undefined for a session that keeps nothing. */
 let scratch: HeadlessPlatform["scratch"] | undefined;
-/** The settings that new documents have in Normal, where they are not the usual ones. */
+/** The settings that new documents start with, where they are not the usual ones. */
 let settings: ReadonlyMap<KeptLook, Arguments> = new Map();
 
 /** The settings that this device keeps for a part of the look: none where they cannot be read. */
@@ -76,6 +87,11 @@ export function keepParagraphDefault(chosen: Arguments): Promise<void> {
 /** Has new documents start with settings of the Font dialog in Normal, on this device from now on. */
 export function keepFontDefault(chosen: Arguments): Promise<void> {
 	return keep(FONT, chosen);
+}
+
+/** Has new documents start with pages set up as Page Setup has them, on this device from now on. */
+export function keepPageDefault(chosen: Arguments): Promise<void> {
+	return keep(PAGE, chosen);
 }
 
 /** The package of a new document with the look that this device keeps for them. */

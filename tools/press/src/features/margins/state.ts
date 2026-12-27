@@ -5,16 +5,17 @@ import { type CommandState, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { changeSections } from "../../model/edit-sections.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { pageOn, sheetOf } from "../../model/multiple-pages.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { withMargins, withPaper } from "../../model/page-setup.ts";
-import { PAPERS } from "../../model/papers.ts";
+import { PAGE_PAPERS, PAPERS, type PagePaper, paperFor, paperNamed } from "../../model/papers.ts";
 import type { Section } from "../../model/sections.ts";
 import { selectedSections } from "../../model/selected-sections.ts";
 import { switchSetting } from "../../model/settings.ts";
+import { turnedMargins } from "../../model/turned-margins.ts";
 import { POINTS_PER_CENTIMETRE } from "../../model/units.ts";
 import { t } from "../../text.ts";
-import { turnedMargins } from "./logic/turned-margins.ts";
 
 const MARGINS = "layout.margins";
 const ORIENTATION = "layout.orientation";
@@ -22,11 +23,9 @@ const SIZE = "layout.size";
 
 const PRESETS = ["Normal", "Narrow", "Moderate", "Wide", "Mirrored"] as const;
 const ORIENTATIONS = ["portrait", "landscape"] as const;
-const SIZES = ["Letter", "A4", "Legal", "A3", "JIS B4", "JIS B5"] as const;
 
 type Preset = (typeof PRESETS)[number];
 type Orientation = (typeof ORIENTATIONS)[number];
-type Size = (typeof SIZES)[number];
 
 /** The margins of each preset in points; the left one of Mirrored is the inside one. */
 const PRESET_MARGINS: Readonly<Record<Preset, PressMargins>> = {
@@ -65,19 +64,13 @@ function turnPages(orientation: Orientation): SetupChange {
 	};
 }
 
-/** The width and height of a paper that stands or lies as a section's pages do. */
-function paperFor(size: Size, orientation: Orientation): { width: number; height: number } {
-	const [short, long] = PAPERS[size];
-	return orientation === "landscape"
-		? { width: long, height: short }
-		: { width: short, height: long };
-}
-
-function setSize(size: Size): SetupChange {
+function setSize(size: PagePaper): SetupChange {
 	return (document, sections) =>
-		changeSections(document, sections, (setup, { orientation }) =>
-			withPaper(setup, { ...paperFor(size, orientation), orientation }),
-		);
+		changeSections(document, sections, (setup, { orientation }) => {
+			const isLandscape = orientation === "landscape";
+			const plan = { isLandscape, multiplePages: document.multiplePages };
+			return withPaper(setup, { ...pageOn(paperFor(size, isLandscape), plan), orientation });
+		});
 }
 
 /** Whether no page can be set up: while Viewing, and in a text box or a note. */
@@ -108,7 +101,7 @@ export const commands: Commands = {
 	),
 	[SIZE]: setupCommand(
 		() => t("size.menu"),
-		(args) => setSize(requiredChoice(args, "size", SIZES)),
+		(args) => setSize(requiredChoice(args, "size", PAGE_PAPERS)),
 	),
 };
 
@@ -128,9 +121,10 @@ function hasPreset({ margins }: Section, preset: Preset): boolean {
 	);
 }
 
-function hasSize({ width, height, orientation }: Section, size: Size): boolean {
-	const paper = paperFor(size, orientation);
-	return isNear(width, paper.width) && isNear(height, paper.height);
+function hasSize(section: Section, size: PagePaper): boolean {
+	const isLandscape = section.orientation === "landscape";
+	const { multiplePages } = currentDocument();
+	return paperNamed(sheetOf(section, { isLandscape, multiplePages }), isLandscape) === size;
 }
 
 /** A length in centimetres as a menu shows it, such as 2.54 or 21. */
@@ -149,7 +143,7 @@ function marginsDetail(preset: Preset): string {
 	return preset === "Mirrored" ? t("margins.mirrored-values", values) : t("margins.values", values);
 }
 
-function sizeDetail(size: Size): string {
+function sizeDetail(size: PagePaper): string {
 	const [width, height] = PAPERS[size];
 	return t("size.values", { width: centimetres(width), height: centimetres(height) });
 }
@@ -164,13 +158,20 @@ interface Choices<Value extends string> {
 	readonly detailOf?: (value: Value) => string;
 	/** Whether a section is set up as a choice has it. */
 	readonly matches: (section: Section, value: Value) => boolean;
+	/** The item after them, which opens a dialog with more. */
+	readonly more?: MenuAction | undefined;
 }
 
-/** The Margins, Orientation and Size submenus of the Layout menu, each checking what all the selected sections have. */
-export function pageSetupActions(session: HeadlessSession, state: CommandState): MenuAction[] {
+/** The Margins, Orientation and Size submenus of the Layout menu, each checking what all the selected sections have. `more` holds the items that open Page Setup from two of them. */
+export function pageSetupActions(
+	session: HeadlessSession,
+	state: CommandState,
+	more: { readonly margins?: MenuAction; readonly size?: MenuAction } = {},
+): MenuAction[] {
 	const sections = selectedSections();
 	const submenu = <Value extends string>(choices: Choices<Value>): MenuAction => {
 		const { label, command, argument, values, nameOf, detailOf, matches } = choices;
+		const others = choices.more === undefined ? [] : [choices.more];
 		const items = values.map((value) => ({
 			label: nameOf(value),
 			...(detailOf === undefined ? {} : { detail: detailOf(value) }),
@@ -178,7 +179,7 @@ export function pageSetupActions(session: HeadlessSession, state: CommandState):
 			checked: sections.length > 0 && sections.every((section) => matches(section, value)),
 			run: () => void runCommand(session, command, { [argument]: value }),
 		}));
-		return { label, disabled: state.disabled.includes(command), submenu: items };
+		return { label, disabled: state.disabled.includes(command), submenu: [...items, ...others] };
 	};
 	return [
 		submenu({
@@ -189,6 +190,7 @@ export function pageSetupActions(session: HeadlessSession, state: CommandState):
 			nameOf: (preset) => t(`margins.${preset}`),
 			detailOf: marginsDetail,
 			matches: hasPreset,
+			more: more.margins,
 		}),
 		submenu({
 			label: t("orientation.menu"),
@@ -202,10 +204,11 @@ export function pageSetupActions(session: HeadlessSession, state: CommandState):
 			label: t("size.menu"),
 			command: SIZE,
 			argument: "size",
-			values: SIZES,
+			values: PAGE_PAPERS,
 			nameOf: (size) => t(`size.${size}`),
 			detailOf: sizeDetail,
 			matches: hasSize,
+			more: more.size,
 		}),
 	];
 }
