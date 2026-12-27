@@ -64,6 +64,7 @@ import {
 	stylesPaneActions,
 } from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
+import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
 import { insertingTable, isInTable, tableActions } from "../features/tables/index.ts";
@@ -212,11 +213,14 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 /** The items of the Table menu, of Insert for tables, and of what a right-click in a table offers. */
 function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const rows = tableRowActions(session, state);
+	const merging = tableMergeActions(session, state);
 	const { insert, menu } = tableActions(session, state);
 	return {
 		insert,
-		menu: [tableSelectMenu(session), ...rows.menu, ...menu],
-		context: isInTable() ? rows.context() : [],
+		menu: [tableSelectMenu(session), ...rows.menu, ...merging.menu, ...menu],
+		context: isInTable() ? [...rows.context(), ...merging.context] : [],
+		/** Those of a table come before those that the same keys run elsewhere. */
+		keys: isInTable() ? merging.keys : {},
 	};
 }
 
@@ -268,14 +272,15 @@ function isAsking(): boolean {
 	const writing = [savingAs(), printing(), exporting()];
 	const linkingTo = [linking() !== null, isBookmarking()];
 	const defining = [definingBullet(), definingNumber()];
-	const sizing = [insertingTable(), changingCells() !== null, zooming(), layoutTab() !== null];
+	const changingTables = [insertingTable(), changingCells() !== null, isSplitting()];
+	const sizing = [zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
 	const listing = [listDialog() !== null, isSorting(), isSettingPane(), isEditingWords()];
 	const drawing = [bordersTab() !== null, isDropping(), isWatermarking(), askedQuestion() !== null];
 	const settingPages = [isSettingColumns(), isSettingHeaders(), isNumberingPages()];
 	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
 	const open = [
-		...[writing, linkingTo, defining, sizing, formatting],
+		...[writing, linkingTo, defining, changingTables, sizing, formatting],
 		...[listing, drawing, settingPages, beside],
 	];
 	return open.flat().includes(true);
@@ -361,6 +366,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.finding().keys,
 		actions.browsing,
 		...actions.format().keys,
+		actions.tables().keys,
 		actions.breaks().keys,
 		actions.links().keys,
 		{ bookmark: actions.bookmark() },

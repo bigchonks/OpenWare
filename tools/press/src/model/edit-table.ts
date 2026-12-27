@@ -1,5 +1,4 @@
 import type { PressCellIn } from "@openware/tool-sdk/headless";
-import { t } from "../text.ts";
 import { deleteCellsAcross, deleteCellsUp, deleteColumns, deleteRows } from "./delete-cells.ts";
 import { currentDocument, selection } from "./document.ts";
 import type { Change } from "./edit-text.ts";
@@ -12,10 +11,13 @@ import {
 	insertRows,
 	rowCellsIn,
 } from "./insert-cells.ts";
+import { mergeCells, wholeCellsArea } from "./merge-cells.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { withPart } from "./package.ts";
 import { storyAt, tableAround } from "./places.ts";
 import { type CellSelection, cursorAt } from "./selection.ts";
+import { type Parts, splitCells } from "./split-cells.ts";
+import { splitAbove } from "./split-table.ts";
 import { currentLayout } from "./state.ts";
 import { type Block, replaceBlocks, type TableBlock } from "./stories.ts";
 import { cursorCell } from "./table-cells.ts";
@@ -27,8 +29,8 @@ import {
 	selectedArea,
 	wholeUnit,
 } from "./table-grid.ts";
-import { MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "./table-limits.ts";
-import { readTable, withMergesMended } from "./table-parts.ts";
+import { checkSize } from "./table-limits.ts";
+import { readTable, withColumnWidths, withMergesMended } from "./table-parts.ts";
 import { twipsOf } from "./units.ts";
 import { childrenNamed, element, findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
@@ -67,19 +69,6 @@ export function tableTarget(): TableTarget | undefined {
 	const cursor = areaOfCells(table, [where]);
 	if (area === undefined || cursor === undefined) return undefined;
 	return { document, table, area, cursor, cells, ...columnsOf(table) };
-}
-
-function checkCount(count: number, most: number): void {
-	if (count > most) throw new Error(t("problem.number-between", { least: 1, most }));
-}
-
-/** Checks that a table can be as large as an insertion makes it. */
-function checkSize(rows: number, columns: number): void {
-	checkCount(columns, MOST_COLUMNS);
-	checkCount(rows, MOST_ROWS);
-	if (rows * columns > MOST_CELLS) {
-		throw new Error(t("problem.most-cells", { most: MOST_CELLS }));
-	}
 }
 
 /** The document with another table in place of one, and that table as it then is. */
@@ -158,6 +147,31 @@ export function cellsDeleted(target: TableTarget, shift: "left" | "up"): Change 
 	const changed =
 		shift === "up" ? deleteCellsUp(table, area) : deleteCellsAcross(table, area, widths);
 	return placing(target, changed, area.top, area.left);
+}
+
+/** Makes one cell of the selected ones and selects it. */
+export function cellsMerged(target: TableTarget): Change {
+	const { table, widths } = target;
+	const area = wholeCellsArea(table, target.area);
+	return selecting(target, withColumnWidths(mergeCells(table, area), widths), area);
+}
+
+/** Splits each of the selected cells, or the one that they are merged into before, and selects the parts. */
+export function cellsSplit(target: TableTarget, parts: Parts, isMerged: boolean): Change {
+	const { table, widths, cells } = target;
+	const around = isMerged ? wholeCellsArea(table, target.area) : target.area;
+	const before = isMerged ? readTable(mergeCells(table, around)) : table;
+	const areas = isMerged ? [around] : cells.flatMap((cell) => areaOfCells(table, [cell]) ?? []);
+	const split = splitCells(before, { areas, around }, { ...parts, widths });
+	return selecting(target, split.table, split.area);
+}
+
+/** Splits a table above the cursor's row and puts the cursor in the paragraph that is then between the parts, or above the table for its first row. */
+export function tableSplit({ document, table }: TableTarget): Change {
+	const cell = cursorCell();
+	if (cell === undefined) throw new Error("The cursor is in no table");
+	const { pack, paragraph } = splitAbove(document, cell, []);
+	return { pack, selection: cursorAt({ in: table.story.where, paragraph, offset: 0 }) };
 }
 
 /** Deletes a table and puts the cursor in the paragraph after it. */

@@ -1,8 +1,8 @@
 import type { PressIn, PressPlace } from "@openware/tool-sdk/headless";
 import type { Change } from "./edit-text.ts";
 import type { OpenDocument } from "./open-document.ts";
-import { withPart } from "./package.ts";
-import { isCell } from "./places.ts";
+import { type OfficePackage, withPart } from "./package.ts";
+import { isCell, tableAround } from "./places.ts";
 import { cursorAt } from "./selection.ts";
 import { replaceBlocks, type TableBlock, type TableRow } from "./stories.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
@@ -64,25 +64,41 @@ function partsOf({ element: whole, rows }: TableBlock, row: TableRow | undefined
 	};
 }
 
-/**
- * Splits the body's table that a cell is in above the cell's row, with a paragraph of `content`
- * between the parts, or before the table for its first row. The place stays where it is in its cell.
- */
-export function splitTable(
-	{ pack, body }: OpenDocument,
-	place: PressPlace & { readonly in: CellPlace },
+/** The document once one of its tables is split. */
+interface SplitTable {
+	readonly pack: OfficePackage;
+	/** The place of the cell that the table was split above. */
+	readonly cell: CellPlace;
+	/** The number of the new paragraph. */
+	readonly paragraph: number;
+}
+
+/** Splits the table that a cell is in above the cell's row, with a paragraph of `content` between the parts, or before the table for its first row. */
+export function splitAbove(
+	document: OpenDocument,
+	cell: CellPlace,
 	content: readonly XmlElement[],
-): Change & { /** The number of the new paragraph. */ readonly paragraph: number } {
-	const outer = outermostCell(place.in);
-	const table = body.tables[outer.table - 1];
-	if (table === undefined) throw new Error("The body has no such table");
-	const { upper, lower, above } = partsOf(table, table.rows[outer.row - 1]);
+): SplitTable {
+	const table = tableAround(document, cell);
+	const { story } = table;
+	const { upper, lower, above } = partsOf(table, table.rows[cell.row - 1]);
 	const parts = [...upper, element("w:p", {}, content), lower];
-	const before = body.blocks.slice(0, body.blocks.indexOf(table));
-	const moved = { ...outer, table: outer.table + upper.length, row: outer.row - above };
+	const before = story.blocks.slice(0, story.blocks.indexOf(table));
+	const root = replaceBlocks(story, new Map([[table.element, parts]]));
 	return {
-		pack: withPart(pack, body.part, replaceBlocks(body, new Map([[table.element, parts]]))),
-		selection: cursorAt({ ...place, in: withOutermost(place.in, moved) }),
+		pack: withPart(document.pack, story.part, root),
+		cell: { ...cell, table: cell.table + upper.length, row: cell.row - above },
 		paragraph: before.filter(({ kind }) => kind === "paragraph").length + 1,
 	};
+}
+
+/** Splits the body's table that a cell is in, however deep, as splitAbove does. The place stays where it is in its cell. */
+export function splitTable(
+	document: OpenDocument,
+	place: PressPlace & { readonly in: CellPlace },
+	content: readonly XmlElement[],
+): Change & Pick<SplitTable, "paragraph"> {
+	const { pack, cell, paragraph } = splitAbove(document, outermostCell(place.in), content);
+	const selection = cursorAt({ ...place, in: withOutermost(place.in, cell) });
+	return { pack, selection, paragraph };
 }

@@ -1,9 +1,10 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, wholeNumber } from "../../model/arguments.ts";
+import { changeTable, hasNoTable, tableCommand } from "../../model/change-table.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, isReadOnly, selection } from "../../model/document.ts";
+import { isReadOnly, selection } from "../../model/document.ts";
 import {
 	cellsDeleted,
 	cellsInserted,
@@ -14,9 +15,7 @@ import {
 	rowsInserted,
 	selectedUnit,
 	type TableTarget,
-	tableTarget,
 } from "../../model/edit-table.ts";
-import type { Change } from "../../model/edit-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { pointSize } from "../../model/page-scale.ts";
 import { isInBody, sameWhere } from "../../model/places.ts";
@@ -53,22 +52,6 @@ export const CELL_DIALOGS = {
 	insert: { command: INSERT_CELLS, usual: "down", shifts: INSERT_SHIFTS },
 	delete: { command: DELETE_CELLS, usual: "left", shifts: DELETE_SHIFTS },
 } as const;
-
-function isDisabled(): boolean {
-	return isReadOnly() || cursorCell() === undefined;
-}
-
-/** Changes the table with the cursor as one step, which the Undo list calls `name`. */
-function changeTable(name: () => string, change: (target: TableTarget) => Change): void {
-	const target = isDisabled() ? undefined : tableTarget();
-	if (target === undefined) return;
-	applyEdit({ ...change(target), name: name(), repeat: () => changeTable(name, change) });
-}
-
-/** A command that takes no arguments. */
-function plainCommand(name: () => string, change: (target: TableTarget) => Change): Command {
-	return { run: () => changeTable(name, change), disabled: isDisabled };
-}
 
 /** The first and the last of the rows or columns that something goes beside, from 0. */
 interface Span {
@@ -117,7 +100,7 @@ function insertRowsCommand(name: () => string, side: "before" | "after"): Comman
 	return {
 		run: (args) =>
 			changeTable(name, (target) => rowsInserted(target, besideSpan(rowSpan(target, args), side))),
-		disabled: isDisabled,
+		disabled: hasNoTable,
 	};
 }
 
@@ -127,7 +110,7 @@ function insertColumnsCommand(name: () => string, side: "before" | "after"): Com
 			changeTable(name, (target) =>
 				columnsInserted(target, besideSpan(columnSpan(target, args), side)),
 			),
-		disabled: isDisabled,
+		disabled: hasNoTable,
 	};
 }
 
@@ -155,7 +138,7 @@ const insertCells: Command = {
 			},
 		);
 	},
-	disabled: isDisabled,
+	disabled: hasNoTable,
 	dialog: (typed) => ({ shift: insertShift(typed) }),
 };
 
@@ -170,7 +153,7 @@ const deleteCells: Command = {
 			},
 		);
 	},
-	disabled: isDisabled,
+	disabled: hasNoTable,
 	dialog: (typed) => ({ shift: deleteShift(typed) }),
 };
 
@@ -180,10 +163,10 @@ export const commands: Commands = {
 	[COLUMN_LEFT]: insertColumnsCommand(() => t("table-rows.column-left"), "before"),
 	[COLUMN_RIGHT]: insertColumnsCommand(() => t("table-rows.column-right"), "after"),
 	[INSERT_CELLS]: insertCells,
-	[DELETE_ROWS]: plainCommand(() => t("table-rows.delete-rows"), rowsDeleted),
-	[DELETE_COLUMNS]: plainCommand(() => t("table-rows.delete-columns"), columnsDeleted),
+	[DELETE_ROWS]: tableCommand(() => t("table-rows.delete-rows"), rowsDeleted),
+	[DELETE_COLUMNS]: tableCommand(() => t("table-rows.delete-columns"), columnsDeleted),
 	[DELETE_CELLS]: deleteCells,
-	[DELETE_TABLE]: plainCommand(() => t("table-rows.delete-table"), deleteTable),
+	[DELETE_TABLE]: tableCommand(() => t("table-rows.delete-table"), deleteTable),
 };
 
 /** Opens the Delete Cells dialog, as Backspace does with some cells of a table selected. */

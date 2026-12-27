@@ -1,11 +1,12 @@
 import { NO_SHADING } from "./box-elements.ts";
 import type { BoxChange, BoxLook, BoxSide, SideLine, SideLook } from "./box-sides.ts";
 import { changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
+import { cellOver, type Grid, type GridCell, gridOf } from "./grid-cells.ts";
 import type { Looks } from "./looks.ts";
 import { withProperty } from "./properties.ts";
 import type { TableBlock, TableCell } from "./stories.ts";
 import { type CellFrame, readTableFrame } from "./table-frame.ts";
-import { cellOver, type Grid, type GridArea, type GridCell, gridOf } from "./table-grid.ts";
+import type { GridArea } from "./table-grid.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 type EdgeSide = "top" | "bottom" | "left" | "right";

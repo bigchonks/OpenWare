@@ -1,6 +1,7 @@
+import { cellOver, type GridCell, gridOf } from "./grid-cells.ts";
 import { moveContents } from "./move-contents.ts";
 import type { TableBlock } from "./stories.ts";
-import { cellOver, type GridArea, type GridCell, gridOf } from "./table-grid.ts";
+import type { GridArea } from "./table-grid.ts";
 import {
 	changeRows,
 	emptyCellLike,

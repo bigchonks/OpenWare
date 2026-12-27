@@ -1,6 +1,7 @@
 import { type Border, readBorder } from "./border.ts";
 import type { Diagonals } from "./border-strokes.ts";
 import { fittedColumns } from "./fitted-columns.ts";
+import { cellOver, gridOf } from "./grid-cells.ts";
 import type { Looks } from "./looks.ts";
 import { layered, type Properties, propertiesOf } from "./properties.ts";
 import { readShading, type Shading } from "./shading.ts";
@@ -195,6 +196,20 @@ class FrameReader {
 		};
 	}
 
+	/** Whether the cell over a column of a row goes on the one above it, with no line between them. */
+	private goesOn(row: number, column: number): boolean {
+		return row > 0 && (cellOver(gridOf(this.table), row, column)?.cell.continues ?? false);
+	}
+
+	/** The borders of a cell in a row, without the lines that a cell merged down goes on over. */
+	private openBorders(borders: CellFrame["borders"], row: number, column: number) {
+		return {
+			...borders,
+			top: this.goesOn(row, column) ? null : borders.top,
+			bottom: this.goesOn(row + 1, column) ? null : borders.bottom,
+		};
+	}
+
 	private row({ element, cells }: TableRow, index: number): RowFrame {
 		const height = findChild(element, "w:trPr/w:trHeight");
 		let column = numberAttribute(findChild(element, "w:trPr/w:gridBefore"), "w:val", 0);
@@ -206,8 +221,9 @@ class FrameReader {
 			},
 			cells: cells.map((cell) => {
 				const frame = this.cell(cell, column, edges);
+				const borders = this.openBorders(frame.borders, index, column);
 				column += cell.span;
-				return frame;
+				return { ...frame, borders };
 			}),
 		};
 	}

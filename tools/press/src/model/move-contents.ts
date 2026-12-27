@@ -1,6 +1,7 @@
 import { emptyParagraph } from "./edit-cells.ts";
+import { gridOf } from "./grid-cells.ts";
 import type { TableBlock, TableCell } from "./stories.ts";
-import { type GridArea, gridOf } from "./table-grid.ts";
+import type { GridArea } from "./table-grid.ts";
 import { changeRows, rowWith } from "./table-parts.ts";
 import { childElements, childrenNamed, withChildren, type XmlElement } from "./xml.ts";
 

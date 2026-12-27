@@ -2,6 +2,7 @@ import type { PressCellIn, PressIn, PressPlace, PressRange } from "@openware/too
 import { t } from "../text.ts";
 import { wholeNumber } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
+import { cellWithText } from "./grid-cells.ts";
 import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { Block, ParagraphBlock, Story, TableBlock } from "./stories.ts";
@@ -42,6 +43,16 @@ export function objectAround(where: Where): string | undefined {
 	return "object" in where ? where.object : undefined;
 }
 
+/** The text of the cell that a table, a row and a column name, in a row that a merged cell goes on in that one's. Throws when there is none. */
+function cellNamed({ tables }: Story, given: Arguments): Story {
+	const number = wholeNumber(given, "table");
+	const table = tables[number - 1];
+	if (table === undefined) throw new Error(t("problem.no-table", { number }));
+	const found = cellWithText(table, wholeNumber(given, "row"), wholeNumber(given, "column"));
+	if (found === undefined) throw new Error(t("problem.no-text"));
+	return found.cell.story;
+}
+
 /** The text that `in` names, however it was given. Throws when the document has none there. */
 function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
 	if (where === undefined || where === null) return document.body;
@@ -52,14 +63,7 @@ function findStory(document: OpenDocument, where: unknown, depth = 0): Story {
 		if (found === undefined) throw new Error(t("problem.no-text"));
 		return found;
 	}
-	const around = findStory(document, given.in, depth + 1);
-	const number = wholeNumber(given, "table");
-	const table = around.tables[number - 1];
-	if (table === undefined) throw new Error(t("problem.no-table", { number }));
-	const row = table.rows[wholeNumber(given, "row") - 1];
-	const cell = row?.cells[wholeNumber(given, "column") - 1];
-	if (cell === undefined || cell.continues) throw new Error(t("problem.no-text"));
-	return cell.story;
+	return cellNamed(findStory(document, given.in, depth + 1), given);
 }
 
 /** The text a place is in. Throws when the document has none there. */

@@ -20,6 +20,7 @@ import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { SendDialog } from "../features/send-to/index.ts";
 import { SortDialog } from "../features/sort/index.ts";
 import { PaneOptionsDialog } from "../features/styles-pane/index.ts";
+import { SplitCellsDialog } from "../features/table-merge/index.ts";
 import { CellsDialog } from "../features/table-rows/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { TabsDialog } from "../features/tabs/index.ts";
@@ -41,6 +42,7 @@ const SESSION_DIALOGS = [
 	AlignmentTabDialog,
 	InsertTableDialog,
 	CellsDialog,
+	SplitCellsDialog,
 	LinkDialog,
 	BookmarkDialog,
 	LayoutDialog,

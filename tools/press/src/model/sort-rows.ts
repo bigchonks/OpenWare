@@ -1,12 +1,13 @@
 import { t } from "../text.ts";
 import type { Change } from "./edit-text.ts";
+import { cellOver, type GridCell, gridOf } from "./grid-cells.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { withPart } from "./package.ts";
 import { isCell, storyAt } from "./places.ts";
 import type { Selection } from "./selection.ts";
 import type { RowsSource } from "./sort-source.ts";
 import { replaceBlocks, type TableBlock } from "./stories.ts";
-import { cellOver, type GridArea, type GridCell, gridOf, selectedArea } from "./table-grid.ts";
+import { type GridArea, selectedArea } from "./table-grid.ts";
 import { changeRows, rowWith } from "./table-parts.ts";
 import type { XmlElement } from "./xml.ts";
 

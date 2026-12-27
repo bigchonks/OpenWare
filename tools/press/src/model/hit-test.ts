@@ -1,12 +1,13 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { drawnObjects } from "./drawn-objects.ts";
+import { cellWithText } from "./grid-cells.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { type Line, offsetToX, type Segment, type Slot, xToOffset } from "./lines.ts";
 import { lineAt, lineEnd, linesOf } from "./movement.ts";
-import { storyAt, tableAround } from "./places.ts";
+import { lengthOf, storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./selection.ts";
-import { paragraphsWithin, type TableBlock } from "./stories.ts";
+import { paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { textCell } from "./table-grid.ts";
 import { pointWithin, type Turn } from "./turn.ts";
 
@@ -123,6 +124,25 @@ function shownText(page: LaidPage | undefined, text: "body" | HeaderSide) {
 	};
 }
 
+/** The text of the merged cell that a cell goes on, or undefined for one with a text of its own. */
+function continuedText({ table, row, column }: PlacedCell): Story | undefined {
+	const isContinued = table.rows[row - 1]?.cells[column - 1]?.continues ?? false;
+	return isContinued ? cellWithText(table, row, column)?.cell.story : undefined;
+}
+
+/** The place in a text nearest to a point, among those of its lines that a page shows, or else its end. */
+function placeInText(
+	{ where, paragraphs }: Story,
+	lines: readonly PlacedLine[],
+	point: PagePoint,
+): PressPlace | undefined {
+	const own = lines.filter(({ box }) => paragraphs.includes(box.block));
+	const line = nearestLine(own, point);
+	const last = paragraphs.at(-1);
+	if (line !== undefined) return placeInLine(line, point);
+	return last && { in: where, paragraph: last.number, offset: lengthOf(last) };
+}
+
 /** The place in a text of a page nearest to a point: in the cell under it, or else in any line. */
 export function placeAtPoint(
 	layout: Layout,
@@ -135,6 +155,8 @@ export function placeAtPoint(
 			distance(point.x, left, left + frame.width) === 0 &&
 			distance(point.y, top, top + height) === 0,
 	);
+	const continued = cell && continuedText(cell);
+	if (continued !== undefined) return placeInText(continued, lines, point);
 	const inCell = lines.filter(
 		({ left, top }) =>
 			cell !== undefined &&

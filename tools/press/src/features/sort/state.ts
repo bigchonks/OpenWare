@@ -6,6 +6,7 @@ import type { CommandState } from "../../model/command-actions.ts";
 import { languageAt } from "../../model/date-fields.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import type { Change } from "../../model/edit-text.ts";
+import { cellOver, gridOf } from "../../model/grid-cells.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import {
@@ -30,7 +31,6 @@ import {
 	type TextSource,
 } from "../../model/sort-source.ts";
 import { type ParagraphBlock, paragraphsWithin, type TableBlock } from "../../model/stories.ts";
-import { cellOver, gridOf } from "../../model/table-grid.ts";
 import { USUAL_LANGUAGE } from "../../model/text-look.ts";
 import { t } from "../../text.ts";
 import { fieldsOf } from "./logic/fields-of.ts";

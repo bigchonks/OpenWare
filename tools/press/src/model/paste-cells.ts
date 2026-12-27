@@ -1,12 +1,12 @@
 import type { PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { changeParagraphs } from "./change-paragraphs.ts";
 import type { CopiedPart } from "./copied.ts";
+import { cellOver, type Grid, gridOf } from "./grid-cells.ts";
 import { withContentOf } from "./move-contents.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isCell, storyAt, tableAround, wholeRange } from "./places.ts";
 import type { TableBlock, TableCell } from "./stories.ts";
-import { cellOver, type Grid, gridOf } from "./table-grid.ts";
 import { MOST_ROWS } from "./table-limits.ts";
 import { changeRows, readTable, rowWith, withMergesMended } from "./table-parts.ts";
 import { currentStamp } from "./tracking.ts";

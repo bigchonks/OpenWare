@@ -1,8 +1,8 @@
 import type { PressCellIn } from "@openware/tool-sdk/headless";
+import { cellOver, cellWithText, type Grid, type GridCell, gridOf } from "./grid-cells.ts";
 import { isCell } from "./places.ts";
 import type { CellSelection } from "./selection.ts";
-import type { TableBlock, TableCell } from "./stories.ts";
-import { findChild, numberAttribute } from "./xml.ts";
+import type { TableBlock } from "./stories.ts";
 
 /** What a selection of cells is made of: the cells between two corners, whole rows or columns, or the table. */
 export const CELL_UNITS = ["cell", "row", "column", "table"] as const;
@@ -17,49 +17,10 @@ export interface GridArea {
 	readonly right: number;
 }
 
-/** A cell with the columns of the grid that it covers in its row. */
-export interface GridCell {
-	readonly cell: TableCell;
-	readonly left: number;
-	readonly right: number;
-}
-
 /** How many columns or rows a step goes. */
 export interface CellStep {
 	readonly rows: -1 | 0 | 1;
 	readonly columns: -1 | 0 | 1;
-}
-
-export type Grid = readonly (readonly GridCell[])[];
-
-const grids = new WeakMap<TableBlock, Grid>();
-
-/** The cells of each row with the columns that they cover. */
-export function gridOf(table: TableBlock): Grid {
-	const known = grids.get(table);
-	if (known !== undefined) return known;
-	const grid = table.rows.map(({ element, cells }) => {
-		let left = numberAttribute(findChild(element, "w:trPr/w:gridBefore"), "w:val", 0);
-		return cells.map((cell) => {
-			const placed = { cell, left, right: left + cell.span - 1 };
-			left += cell.span;
-			return placed;
-		});
-	});
-	grids.set(table, grid);
-	return grid;
-}
-
-/** The cell of a row, from 0, that covers a column. */
-export function cellOver(grid: Grid, row: number, column: number): GridCell | undefined {
-	return grid[row]?.find(({ left, right }) => left <= column && column <= right);
-}
-
-/** The row, from 0, of the cell that holds the text of one merged down. */
-function topRow(grid: Grid, row: number, column: number): number {
-	let top = row;
-	while (cellOver(grid, top, column)?.cell.continues) top -= 1;
-	return top;
 }
 
 /** The last row, from 0, that a cell merged down goes on in. */
@@ -76,9 +37,7 @@ function placeOf(found: GridCell | undefined): PressCellIn | undefined {
 
 /** The place of the cell whose text the cell with a row and a column has, which is another one where cells are merged down. */
 export function textCell(table: TableBlock, row: number, column: number): PressCellIn | undefined {
-	const grid = gridOf(table);
-	const found = grid[row - 1]?.[column - 1];
-	return found && placeOf(cellOver(grid, topRow(grid, row - 1, found.left), found.left));
+	return placeOf(cellWithText(table, row, column));
 }
 
 /** What a cell covers of the grid, in all the rows it is merged down through. */

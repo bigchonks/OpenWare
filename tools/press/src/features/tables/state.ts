@@ -16,7 +16,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { objectAround } from "../../model/places.ts";
 import { isEmpty, rangeOf } from "../../model/selection.ts";
 import { cursorCell, goToNextCell, goToPreviousCell } from "../../model/table-cells.ts";
-import { MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "../../model/table-limits.ts";
+import { countArgument, MOST_CELLS, MOST_COLUMNS, MOST_ROWS } from "../../model/table-limits.ts";
 import { currentColumn } from "../../model/text-column.ts";
 import { applyTyping } from "../../model/typing.ts";
 import { t } from "../../text.ts";
@@ -65,14 +65,6 @@ export { insertingTable, opening };
 /** Forgets the numbers that an earlier session had remembered. */
 export function startTableChoices(): void {
 	setOpening(USUAL);
-}
-
-/** The whole number from 1 to `most` that an argument holds, or `usual` when it is left out. */
-function countArgument(value: unknown, usual: number, most: number): number {
-	if (value === undefined) return usual;
-	const isCount = typeof value === "number" && Number.isInteger(value);
-	if (isCount && value >= 1 && value <= most) return value;
-	throw new Error(t("problem.number-between", { least: 1, most }));
 }
 
 function widthArgument(value: unknown, usual: TableSettings["columnWidth"]) {

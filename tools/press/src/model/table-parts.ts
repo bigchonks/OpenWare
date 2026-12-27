@@ -1,5 +1,6 @@
 import { changeProperties } from "./change-paragraphs.ts";
 import { emptyParagraph } from "./edit-cells.ts";
+import { cellOver, type Grid, type GridCell, gridOf } from "./grid-cells.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import {
 	readStory,
@@ -8,7 +9,6 @@ import {
 	type TableRow,
 	withBlocks,
 } from "./stories.ts";
-import { cellOver, type Grid, type GridCell, gridOf } from "./table-grid.ts";
 import {
 	childElements,
 	childrenNamed,
@@ -57,7 +57,7 @@ export function changeRows(
 }
 
 /** An element with those of its children that have a name changed. */
-function changeChildren(
+export function changeChildren(
 	parent: XmlElement,
 	name: string,
 	change: (child: XmlElement) => XmlElement,
@@ -79,9 +79,18 @@ export function emptyCellLike({ element: cell, story }: TableCell): XmlElement {
 	return element("w:tc", {}, [...copiedSettings(cell, "w:tcPr"), emptyParagraph(story)]);
 }
 
-function withMerge(cell: XmlElement, merge: "restart" | "continue"): XmlElement {
+/** What a cell is of one merged down: where it starts, a row that it goes on in, or nothing. */
+export type Merge = "restart" | "continue" | undefined;
+
+/** A cell that starts a merged one, goes on the one above it, or does neither. */
+export function withMerge(cell: XmlElement, merge: Merge): XmlElement {
 	const property = element("w:vMerge", { "w:val": merge });
-	return changeProperties(cell, (own) => withProperty(own, property), "w:tcPr");
+	return changeProperties(
+		cell,
+		(own) =>
+			merge === undefined ? withoutProperties(own, "w:vMerge") : withProperty(own, property),
+		"w:tcPr",
+	);
 }
 
 /** An empty row formatted like another one, its cells that `goesOn` tells going on the merged cells above them. */
