@@ -65,6 +65,7 @@ import {
 	stylesPaneActions,
 } from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
+import { cellAlignmentActions, optionsDialog } from "../features/table-alignment/index.ts";
 import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
 import { tableSelectMenu } from "../features/table-select/index.ts";
@@ -218,9 +219,10 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const merging = tableMergeActions(session, state);
 	const sizing = tableSizeActions(session, state);
 	const { insert, menu } = tableActions(session, state);
+	const changing = [rows, merging, sizing, cellAlignmentActions(session, state)];
 	return {
 		insert,
-		menu: [tableSelectMenu(session), ...rows.menu, ...merging.menu, ...sizing.menu, ...menu],
+		menu: [tableSelectMenu(session), ...changing.flatMap((each) => each.menu), ...menu],
 		context: isInTable() ? [...rows.context(), ...merging.context, ...sizing.context] : [],
 		/** Those of a table come before those that the same keys run elsewhere. */
 		keys: isInTable() ? merging.keys : {},
@@ -282,6 +284,7 @@ function isAsking(): boolean {
 		changingCells() !== null,
 		isSplitting(),
 		isSizingCells(),
+		optionsDialog() !== null,
 	];
 	const sizing = [zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];

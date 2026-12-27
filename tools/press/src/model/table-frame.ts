@@ -1,30 +1,49 @@
 import { type Border, readBorder } from "./border.ts";
 import type { Diagonals } from "./border-strokes.ts";
+import { readCellDirection } from "./cell-direction.ts";
+import { bySide, readMargins, type Sides, sideOf } from "./cell-sides.ts";
 import { fittedColumns } from "./fitted-columns.ts";
 import { cellOver, gridOf } from "./grid-cells.ts";
 import type { Looks } from "./looks.ts";
-import { layered, type Properties, propertiesOf } from "./properties.ts";
+import { isOn, layered, type Properties, propertiesOf } from "./properties.ts";
 import { readShading, type Shading } from "./shading.ts";
 import type { TableBlock, TableCell, TableRow } from "./stories.ts";
 import { LEAST_WIDTH, MOST_WIDTH } from "./table-limits.ts";
 import type { AutoFit } from "./table-widths.ts";
+import type { TextDirection } from "./text-body.ts";
 import type { Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
+import { widenedColumns } from "./widened-columns.ts";
 import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
-
-type Side = "top" | "bottom" | "left" | "right";
-type Sides<Value> = Readonly<Record<Side, Value>>;
 
 export interface CellFrame {
 	/** From the table's left edge. */
 	readonly left: number;
 	readonly width: number;
+	/** How far its text stays from its sides, the spacing between cells included. */
 	readonly margins: Sides<number>;
+	/** The room that the spacing between cells leaves free at its sides. */
+	readonly gaps: Sides<number>;
 	readonly borders: Sides<Border | null>;
+	/** The borders of the table at its sides, where the spacing between cells parts them from its own. */
+	readonly outline: Sides<Border | null>;
 	readonly diagonals: Diagonals;
 	readonly shading: Shading | null;
 	/** Where its text stands: top, center or bottom. */
 	readonly anchor: string;
+	readonly direction: TextDirection;
+	/** Whether the characters of each paragraph fill its width. */
+	readonly fitsText: boolean;
+}
+
+/** What a cell is laid out with besides its own settings. */
+interface CellPlace {
+	/** The first column of the grid that it covers. */
+	readonly column: number;
+	/** The edges of the table that it is at. */
+	readonly edges: Sides<boolean>;
+	/** The room that it leaves free at each side. */
+	readonly spacing: number;
 }
 
 interface RowFrame {
@@ -47,8 +66,7 @@ export interface TableFrame {
 	readonly rows: readonly RowFrame[];
 }
 
-/** The names files give the left and right sides since they may also call them start and end. */
-const OTHER_NAMES: Sides<string> = { top: "top", bottom: "bottom", left: "start", right: "end" };
+const NO_EDGES: Sides<boolean> = { top: false, bottom: false, left: false, right: false };
 
 /** The room for text in a column that fits its contents and holds none. */
 const LEAST_TEXT = 6;
@@ -57,8 +75,10 @@ const LEAST_TEXT = 6;
 interface TableRoom {
 	/** The width of the column it is in. */
 	readonly width: number;
-	/** The width that the text of a cell takes when none of its lines wraps. */
-	textWidth(cell: TableCell): number;
+	/** The width that what a cell holds takes when none of its lines wraps. */
+	cellWidth(cell: TableCell): number;
+	/** The width that what a cell holds needs so that no line ends inside a word, nor anywhere in a cell whose text does not wrap. */
+	leastWidth(cell: TableCell): number;
 }
 
 /** The width of a table that is a share of its column, as part of that, or undefined for another. */
@@ -75,12 +95,25 @@ function isAutomatic(width: XmlElement | undefined): boolean {
 	return width?.attributes["w:type"] === "auto";
 }
 
-function sideOf(holder: XmlElement | undefined, side: Side): XmlElement | undefined {
-	return findChild(holder, `w:${side}`) ?? findChild(holder, `w:${OTHER_NAMES[side]}`);
+/** The most room that the spacing between cells takes at each side of one, in points. */
+const MOST_SPACING = 132;
+
+/** The room that the spacing between cells leaves at each side of one, as a w:tblCellSpacing tells. */
+export function readSpacing(spacing: XmlElement | undefined): number {
+	const points = pointsFromTwips(numberAttribute(spacing, "w:w", 0));
+	return Math.min(MOST_SPACING, Math.max(0, points));
 }
 
-function bySide<Value>(value: (side: Side) => Value): Sides<Value> {
-	return { top: value("top"), bottom: value("bottom"), left: value("left"), right: value("right") };
+/** Whether the columns of a table with the settings `properties` may get wider than they are set to. */
+export function resizesToFit(properties: Properties): boolean {
+	return properties.get("w:tblLayout")?.attributes["w:type"] !== "fixed";
+}
+
+/** What is in force of the settings of a table, its style's and its own. */
+export function tableProperties({ element }: TableBlock, looks: Looks): Properties {
+	const own = propertiesOf(findChild(element, "w:tblPr"));
+	const style = own.get("w:tblStyle")?.attributes["w:val"];
+	return layered(looks.styles.table(style, "w:tblPr"), own);
 }
 
 /** Reads the frames of one table's cells. */
@@ -91,12 +124,10 @@ class FrameReader {
 	private readonly columns: readonly number[];
 
 	constructor(table: TableBlock, looks: Looks, room: TableRoom) {
-		const own = propertiesOf(findChild(table.element, "w:tblPr"));
-		const style = own.get("w:tblStyle")?.attributes["w:val"];
 		this.table = table;
 		this.theme = looks.theme;
-		this.properties = layered(looks.styles.table(style, "w:tblPr"), own);
-		this.columns = this.fitsContents ? this.fitColumns(room) : this.readColumns(room.width);
+		this.properties = tableProperties(table, looks);
+		this.columns = this.fitsContents ? this.fitColumns(room) : this.setColumns(room);
 	}
 
 	private get cells(): TableCell[] {
@@ -105,8 +136,8 @@ class FrameReader {
 
 	/** Whether its columns are as wide as what they hold, as with AutoFit to contents. */
 	private get fitsContents(): boolean {
-		const isFixed = this.properties.get("w:tblLayout")?.attributes["w:type"] === "fixed";
-		if (isFixed || !isAutomatic(this.properties.get("w:tblW"))) return false;
+		const isAuto = isAutomatic(this.properties.get("w:tblW"));
+		if (!resizesToFit(this.properties) || !isAuto) return false;
 		return this.cells.every(({ element }) => isAutomatic(findChild(element, "w:tcPr/w:tcW")));
 	}
 
@@ -116,23 +147,36 @@ class FrameReader {
 		return shareOf(this.properties.get("w:tblW")) === undefined ? "fixed" : "window";
 	}
 
-	/** The width that a cell asks of each column it spans. */
-	private wantedBy(cell: TableCell, textWidth: TableRoom["textWidth"]): number[] {
-		const { left, right } = this.margins(cell.element);
-		const text = cell.continues ? 0 : textWidth(cell);
+	/** The width that a cell of a row asks of each column it spans, for what it holds to be as wide as `widthOf` tells. */
+	private wantedBy(cell: TableCell, spacing: number, widthOf: TableRoom["cellWidth"]): number[] {
+		const { left, right } = this.margins(cell.element, spacing);
+		const text = cell.continues ? 0 : widthOf(cell);
 		const needed = left + right + Math.max(LEAST_TEXT, text);
 		return Array.from({ length: cell.span }, () => needed / cell.span);
 	}
 
-	private fitColumns({ width, textWidth }: TableRoom): number[] {
+	/** The width that each column needs for all its cells. */
+	private wantedColumns(widthOf: TableRoom["cellWidth"]): number[] {
 		const wanted: number[] = [];
-		for (const { cells } of this.table.rows) {
-			const asked = cells.flatMap((cell) => this.wantedBy(cell, textWidth));
+		for (const { element, cells } of this.table.rows) {
+			const spacing = this.spacing(element);
+			const asked = cells.flatMap((cell) => this.wantedBy(cell, spacing, widthOf));
 			for (const [column, needed] of asked.entries()) {
 				wanted[column] = Math.max(wanted[column] ?? 0, needed);
 			}
 		}
-		return fittedColumns(wanted, width);
+		return wanted;
+	}
+
+	private fitColumns({ width, cellWidth }: TableRoom): number[] {
+		return fittedColumns(this.wantedColumns(cellWidth), width);
+	}
+
+	/** The columns as wide as they are set to, or wider where the table resizes to fit a long word. */
+	private setColumns({ width, leastWidth }: TableRoom): number[] {
+		const columns = this.readColumns(width);
+		if (!resizesToFit(this.properties)) return columns;
+		return widenedColumns(columns, this.wantedColumns(leastWidth), width);
 	}
 
 	private readColumns(width: number): number[] {
@@ -154,14 +198,22 @@ class FrameReader {
 		return this.columns.reduce((total, each) => total + each, 0);
 	}
 
-	private margins(cell: XmlElement): Sides<number> {
+	/** The room that the cells of a row leave free at each side. */
+	private spacing(row: XmlElement): number {
+		const own = findChild(row, "w:trPr/w:tblCellSpacing");
+		return readSpacing(own ?? this.properties.get("w:tblCellSpacing"));
+	}
+
+	private margins(cell: XmlElement, spacing: number): Sides<number> {
 		const own = findChild(cell, "w:tcPr/w:tcMar");
-		const shared = this.properties.get("w:tblCellMar");
-		return bySide((side) => {
-			const usual = side === "left" || side === "right" ? 5.4 : 0;
-			const margin = sideOf(own, side) ?? sideOf(shared, side);
-			return margin === undefined ? usual : pointsFromTwips(numberAttribute(margin, "w:w", 0));
-		});
+		const margins = readMargins(own, this.properties.get("w:tblCellMar"));
+		return bySide((side) => margins[side] + spacing);
+	}
+
+	/** The borders of the table at the edges that a cell is at. */
+	private outline(edges: Sides<boolean>): Sides<Border | null> {
+		const shared = this.properties.get("w:tblBorders");
+		return bySide((side) => (edges[side] ? readBorder(sideOf(shared, side), this.theme) : null));
 	}
 
 	private borders(cell: XmlElement, edges: Sides<boolean>): Sides<Border | null> {
@@ -182,26 +234,27 @@ class FrameReader {
 		};
 	}
 
-	private cell(cell: TableCell, column: number, rowEdges: { top: boolean; bottom: boolean }) {
+	private cell(cell: TableCell, { column, edges, spacing }: CellPlace): CellFrame {
 		const { element, span } = cell;
+		const own = propertiesOf(findChild(element, "w:tcPr"));
+		const isApart = spacing > 0;
 		const left = this.columns.slice(0, column).reduce((total, each) => total + each, 0);
 		const width = this.columns
 			.slice(column, column + span)
 			.reduce((total, each) => total + each, 0);
-		const edges = {
-			...rowEdges,
-			left: column === 0,
-			right: column + span >= this.columns.length,
-		};
-		const shading = findChild(element, "w:tcPr/w:shd") ?? this.properties.get("w:shd");
 		return {
 			left,
 			width: Math.max(LEAST_WIDTH, width),
-			margins: this.margins(element),
-			borders: this.borders(element, edges),
+			margins: this.margins(element, spacing),
+			gaps: bySide(() => spacing),
+			// Cells apart from each other have the inner borders all round, and the table its own round them all.
+			borders: this.borders(element, isApart ? NO_EDGES : edges),
+			outline: this.outline(isApart ? edges : NO_EDGES),
 			diagonals: this.diagonals(element),
-			shading: readShading(shading, this.theme),
-			anchor: findChild(element, "w:tcPr/w:vAlign")?.attributes["w:val"] ?? "top",
+			shading: readShading(own.get("w:shd") ?? this.properties.get("w:shd"), this.theme),
+			anchor: own.get("w:vAlign")?.attributes["w:val"] ?? "top",
+			direction: readCellDirection(element),
+			fitsText: isOn(own.get("w:tcFitText")),
 		};
 	}
 
@@ -210,29 +263,39 @@ class FrameReader {
 		return row > 0 && (cellOver(gridOf(this.table), row, column)?.cell.continues ?? false);
 	}
 
-	/** The borders of a cell in a row, without the lines that a cell merged down goes on over. */
-	private openBorders(borders: CellFrame["borders"], row: number, column: number) {
+	/** The frame of a cell in a row, without the lines and the gaps that a cell merged down goes on over. */
+	private opened(frame: CellFrame, row: number, column: number): CellFrame {
+		const top = this.goesOn(row, column) ? { borders: { top: null }, gaps: { top: 0 } } : {};
+		const bottom = this.goesOn(row + 1, column)
+			? { borders: { bottom: null }, gaps: { bottom: 0 } }
+			: {};
 		return {
-			...borders,
-			top: this.goesOn(row, column) ? null : borders.top,
-			bottom: this.goesOn(row + 1, column) ? null : borders.bottom,
+			...frame,
+			borders: { ...frame.borders, ...top.borders, ...bottom.borders },
+			gaps: { ...frame.gaps, ...top.gaps, ...bottom.gaps },
 		};
 	}
 
 	private row({ element, cells }: TableRow, index: number): RowFrame {
 		const height = findChild(element, "w:trPr/w:trHeight");
 		let column = numberAttribute(findChild(element, "w:trPr/w:gridBefore"), "w:val", 0);
-		const edges = { top: index === 0, bottom: index === this.table.rows.length - 1 };
+		const spacing = this.spacing(element);
+		const edgesOf = (span: number): Sides<boolean> => ({
+			top: index === 0,
+			bottom: index === this.table.rows.length - 1,
+			left: column === 0,
+			right: column + span >= this.columns.length,
+		});
 		return {
 			height: {
 				value: pointsFromTwips(numberAttribute(height, "w:val", 0)),
 				exact: height?.attributes["w:hRule"] === "exact",
 			},
 			cells: cells.map((cell) => {
-				const frame = this.cell(cell, column, edges);
-				const borders = this.openBorders(frame.borders, index, column);
+				const frame = this.cell(cell, { column, edges: edgesOf(cell.span), spacing });
+				const opened = this.opened(frame, index, column);
 				column += cell.span;
-				return { ...frame, borders };
+				return opened;
 			}),
 		};
 	}

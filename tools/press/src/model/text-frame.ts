@@ -40,7 +40,10 @@ function isOnSide(rotation: number): boolean {
 }
 
 /** The room that a shape, its frame given as it is turned on the page, has for its text. */
-export function textFrame(frame: TurnedFrame, body: TextBody): TextFrame {
+export function textFrame(
+	frame: TurnedFrame,
+	body: Pick<TextBody, "insets" | "direction" | "staysUpright">,
+): TextFrame {
 	const { degrees, sides } = TURNS[body.direction];
 	const { insets, staysUpright } = body;
 	const isAcross = body.direction !== "horizontal";

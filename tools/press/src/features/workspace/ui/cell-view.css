@@ -1,5 +1,8 @@
+/* Its padding is the spacing round the cell, which its fill leaves free. */
 .cell-view {
 	position: absolute;
+	box-sizing: border-box;
+	background-clip: content-box;
 }
 
 /* The lines of a cell have their places on the page, so they are measured from its corner. */

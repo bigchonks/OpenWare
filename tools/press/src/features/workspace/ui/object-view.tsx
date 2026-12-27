@@ -78,11 +78,7 @@ export function ObjectView(props: { placed: PlacedObject; lineLayer: LineLayer }
 		<DrawingView drawing={props.placed.drawing} origin={props.placed}>
 			<div class="object-view__text" style={page()}>
 				<Index each={props.placed.texts}>
-					{(text) => (
-						<div class="object-view__text" style={turnStyle(text().turn)}>
-							<PageText placed={text()} lineLayer={props.lineLayer} />
-						</div>
-					)}
+					{(text) => <PageText placed={text()} lineLayer={props.lineLayer} />}
 				</Index>
 			</div>
 		</DrawingView>

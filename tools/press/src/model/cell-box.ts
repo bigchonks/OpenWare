@@ -95,7 +95,11 @@ function edgesInside(grid: Grid, area: GridArea): CellEdge[] {
 
 /** What is drawn round each cell. The widths of the columns, which nothing asks for here, are not worked out. */
 function framesOf(table: TableBlock, looks: Looks): ReadonlyMap<TableCell, CellFrame> {
-	const { rows } = readTableFrame(table, looks, { width: 0, textWidth: () => 0 });
+	const { rows } = readTableFrame(table, looks, {
+		width: 0,
+		cellWidth: () => 0,
+		leastWidth: () => 0,
+	});
 	return new Map(
 		table.rows.flatMap(({ cells }, row) =>
 			cells.flatMap((cell, at) => {

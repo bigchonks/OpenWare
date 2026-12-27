@@ -6,6 +6,7 @@ import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
 import { floatingCorner } from "./float-position.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
 import { fontVersion } from "./fonts.ts";
+import { cellOver, gridOf } from "./grid-cells.ts";
 import type { HeaderPlace } from "./header-place.ts";
 import { alignedShare } from "./lines.ts";
 import { mirroredBy, movedLine } from "./mirrored-line.ts";
@@ -26,11 +27,17 @@ import { type PlacedWatermark, placeWatermark } from "./placed-watermark.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
-import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import {
+	type ParagraphBlock,
+	paragraphsWithin,
+	type Story,
+	type TableBlock,
+	type TableCell,
+} from "./stories.ts";
 import { tableCorner } from "./table-corner.ts";
 import type { TableFrame } from "./table-frame.ts";
 import { type TextFrame, textFrame } from "./text-frame.ts";
-import type { Turn } from "./turn.ts";
+import { pointOnPage, type Turn } from "./turn.ts";
 import { framedDocument, type ViewFrame } from "./view-frame.ts";
 
 /** A line where it stands on its page, in points from the page's top-left corner. */
@@ -84,18 +91,13 @@ export interface PlacedObject {
 	readonly lines: readonly PlacedLine[];
 	readonly cells: readonly PlacedCell[];
 	/** The same lines and cells, by the text they are of. */
-	readonly texts: readonly TurnedText[];
+	readonly texts: readonly PlacedText[];
 }
 
 /** A text where it stands on a page. */
 interface PlacedText {
 	readonly lines: readonly PlacedLine[];
 	readonly cells: readonly PlacedCell[];
-}
-
-/** The text of a shape, all of it turned as one. */
-export interface TurnedText extends PlacedText {
-	readonly turn: Turn | undefined;
 }
 
 /** An object that is to be as large as its text, on the first page that shows it. */
@@ -171,8 +173,8 @@ export interface Layout {
 	readonly objects: readonly PlacedObject[];
 	readonly fitted: readonly FittedObject[];
 	labelOf(paragraph: ParagraphBlock): string | undefined;
-	/** The width of a text's longest line when none wraps. */
-	textWidth(story: Story): number;
+	/** The width that what a cell holds takes when none of its lines wraps. */
+	cellWidth(cell: TableCell): number;
 }
 
 const PAPER = { background: "#FFFFFF", text: "#000000" };
@@ -214,7 +216,7 @@ interface Target extends DraftText {
 interface DraftObject extends PlacedObject, DraftText {
 	readonly lines: PlacedLine[];
 	readonly cells: PlacedCell[];
-	readonly texts: TurnedText[];
+	readonly texts: PlacedText[];
 }
 
 function emptyText(): DraftText {
@@ -230,6 +232,9 @@ interface Corner {
 	readonly left: number;
 	readonly top: number;
 }
+
+/** The room for the text of a cell, as it is before it is turned. */
+type CellRoom = Pick<TextFrame, "left" | "top" | "height" | "turn">;
 
 /** Places the texts and objects of a document on its pages. */
 class LayoutBuilder {
@@ -279,7 +284,7 @@ class LayoutBuilder {
 			objects: [...this.byObject.values()],
 			fitted: this.fitted,
 			labelOf: (paragraph) => flow.labelOf(paragraph),
-			textWidth: (story) => flow.textWidth(story),
+			cellWidth: (cell) => flow.cellWidth(cell),
 		};
 	}
 
@@ -363,12 +368,15 @@ class LayoutBuilder {
 	}
 
 	private placeBoxes(boxes: readonly PlacedBox[], target: Target, corner: Corner): void {
-		for (const { box, top } of boxes) {
+		for (const [at, { box, top }] of boxes.entries()) {
 			const place = { left: corner.left, top: corner.top + top };
 			if (box.kind === "line") {
 				this.placeTablesAt(box, target, place);
 				this.placeLine(this.onItsSide(box, target), target, place);
-			} else this.placeRow(box, target, { ...place, left: place.left + box.frame.left });
+			} else {
+				const start = { ...place, left: place.left + box.frame.left };
+				this.placeRow(box, target, start, (cell) => heightBelow(boxes, at, cell));
+			}
 		}
 	}
 
@@ -399,9 +407,11 @@ class LayoutBuilder {
 		for (const segment of box.line.segments) {
 			if (segment.object?.drawing === undefined) continue;
 			const anchored = this.anchored.get(block)?.find((each) => each.offset === segment.start);
-			const bottom = corner.top + box.line.baseline;
-			const place = { left: corner.left + segment.left, top: bottom - segment.object.height };
 			if (anchored === undefined) continue;
+			const place = inlineCorner(segment.object, turn, {
+				left: corner.left + segment.left,
+				top: corner.top + box.line.baseline - segment.object.height,
+			});
 			const { drawing } = anchored;
 			this.placeObject({ anchored, drawing }, target.draft, place);
 		}
@@ -418,7 +428,30 @@ class LayoutBuilder {
 		if (!heights.has(row)) heights.set(row, { height, needed });
 	}
 
-	private placeRow(box: Extract<Box, { kind: "row" }>, target: Target, corner: Corner): void {
+	/** The room for the text of a cell whose corner is at a place, with the cells that go on below it. */
+	private roomIn(
+		{ width, margins, direction }: PlacedCell["frame"],
+		{ left, top }: Corner,
+		height: number,
+		{ turn }: Target,
+	): CellRoom {
+		if (direction === "horizontal") {
+			const inner = height - margins.top - margins.bottom;
+			return { left: left + margins.left, top: top + margins.top, height: inner, turn };
+		}
+		const { x, y } = pointOnPage({ x: left + width / 2, y: top + height / 2 }, turn);
+		const rotation = turn?.degrees ?? 0;
+		const frame = { left: x - width / 2, top: y - height / 2, width, height, rotation };
+		return textFrame(frame, { insets: margins, direction, staysUpright: false });
+	}
+
+	/** Places a row, `below` telling how high the cells are that go on below the one at a place in it. */
+	private placeRow(
+		box: Extract<Box, { kind: "row" }>,
+		target: Target,
+		corner: Corner,
+		below: (cell: number) => number,
+	): void {
 		const { table, height } = box;
 		const { top } = corner;
 		this.keepRow(box, corner);
@@ -426,13 +459,13 @@ class LayoutBuilder {
 			const left = corner.left + frame.left;
 			const place = { table, row: box.row + 1, column: at + 1 };
 			target.cells.push({ ...place, frame, left, top, height, turn: target.turn });
-			const { margins, anchor } = frame;
-			const spare = height - margins.top - margins.bottom - stackHeight(boxes);
-			const lower = Math.max(0, spare) * anchoredShare(anchor);
-			this.placeBoxes(boxes, target, {
-				left: left + margins.left,
-				top: top + margins.top + lower,
-			});
+			const room = this.roomIn(frame, { left, top }, height + below(at), target);
+			const spare = Math.max(0, room.height - stackHeight(boxes));
+			this.placeBoxes(
+				boxes,
+				{ ...target, turn: room.turn },
+				{ left: room.left, top: room.top + spare * anchoredShare(frame.anchor) },
+			);
 		}
 	}
 
@@ -458,8 +491,8 @@ class LayoutBuilder {
 		const story = placed.anchored.stories.get(drawing.name);
 		if (story === undefined) return;
 		const room = textFrame(frame, drawing.textBody);
-		const text = { ...emptyText(), turn: room.turn };
-		const height = this.placeInRoom(story, room, { ...text, draft }, drawing);
+		const text = emptyText();
+		const height = this.placeInRoom(story, room, { ...text, draft, turn: room.turn }, drawing);
 		placed.lines.push(...text.lines);
 		placed.cells.push(...text.cells);
 		placed.texts.push(text);
@@ -586,6 +619,33 @@ function endOf(
 function layerOf({ drawing }: PlacedObject): number {
 	if (drawing.wrapping === "in-line") return -1;
 	return drawing.wrapping === "behind" ? drawing.order - 2 ** 33 : drawing.order;
+}
+
+/** The corner of an object in a line, given as if the text were level. In turned text it stays upright, about the same middle. */
+function inlineCorner(
+	{ width, height }: Pick<Drawing, "width" | "height">,
+	turn: Turn | undefined,
+	level: Corner,
+): Corner {
+	if (turn === undefined) return level;
+	const middle = pointOnPage({ x: level.left + width / 2, y: level.top + height / 2 }, turn);
+	return { left: middle.x - width / 2, top: middle.y - height / 2 };
+}
+
+/** How high the cells are that go on below one of a row, in the rows under it among some boxes. */
+function heightBelow(boxes: readonly PlacedBox[], at: number, cell: number): number {
+	const first = boxes[at]?.box;
+	if (first?.kind !== "row") return 0;
+	const grid = gridOf(first.table);
+	const column = grid[first.row]?.[cell]?.left ?? 0;
+	let height = 0;
+	for (let next = at + 1; next < boxes.length; next += 1) {
+		const box = boxes[next]?.box;
+		if (box?.kind !== "row" || box.table !== first.table) return height;
+		if (!cellOver(grid, box.row, column)?.cell.continues) return height;
+		height += box.height;
+	}
+	return height;
 }
 
 /** The share of the spare height that goes above text anchored so in a shape or a cell. */

@@ -10,7 +10,7 @@ import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./sel
 import { paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { readTableFloat } from "./table-float.ts";
 import { textCell } from "./table-grid.ts";
-import { pointWithin, type Turn } from "./turn.ts";
+import { pointOnPage, pointWithin, type Turn } from "./turn.ts";
 
 /** A point on a page, in points from its top-left corner. */
 export interface PagePoint {
@@ -144,6 +144,17 @@ function placeInText(
 	return last && { in: where, paragraph: last.number, offset: lengthOf(last) };
 }
 
+/** Whether a point of the page is on a cell. */
+function isOnCell({ left, top, height, frame, turn }: PlacedCell, point: PagePoint): boolean {
+	const { x, y } = pointWithin(point, turn);
+	return distance(x, left, left + frame.width) === 0 && distance(y, top, top + height) === 0;
+}
+
+/** Whether a line starts in a cell. */
+function startsIn({ page, left, top, turn }: PlacedLine, cell: PlacedCell): boolean {
+	return isOnCell(cell, pointOnPage({ page, x: left, y: top }, turn));
+}
+
 /** The place in a text of a page nearest to a point: in the cell under it, or else in any line. */
 export function placeAtPoint(
 	layout: Layout,
@@ -151,19 +162,10 @@ export function placeAtPoint(
 	text: "body" | HeaderSide,
 ): PressPlace | undefined {
 	const { lines, cells } = shownText(layout.pages[point.page], text);
-	const cell = cells.findLast(
-		({ left, top, height, frame }) =>
-			distance(point.x, left, left + frame.width) === 0 &&
-			distance(point.y, top, top + height) === 0,
-	);
+	const cell = cells.findLast((each) => isOnCell(each, point));
 	const continued = cell && continuedText(cell);
 	if (continued !== undefined) return placeInText(continued, lines, point);
-	const inCell = lines.filter(
-		({ left, top }) =>
-			cell !== undefined &&
-			distance(left, cell.left, cell.left + cell.frame.width) === 0 &&
-			distance(top, cell.top, cell.top + cell.height) === 0,
-	);
+	const inCell = lines.filter((line) => cell !== undefined && startsIn(line, cell));
 	const line = nearestLine(inCell.length > 0 ? inCell : lines, point);
 	return line && placeInLine(line, point);
 }

@@ -109,7 +109,7 @@ export function widthWriter(autofit: AutoFit): WidthWriter {
 }
 
 /** The cells of a table that reach into an area. */
-function cellsIn(table: TableBlock, area: GridArea): GridCell[] {
+export function cellsIn(table: TableBlock, area: GridArea): GridCell[] {
 	return table.rows.flatMap((_, row) => rowCellsIn(table, area, row));
 }
 

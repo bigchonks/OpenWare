@@ -1,4 +1,7 @@
+import { readCellDirection } from "./cell-direction.ts";
+import { fittedLine } from "./fit-line.ts";
 import { fontVersion } from "./fonts.ts";
+import { bottomRow, gridOf } from "./grid-cells.ts";
 import {
 	type BrokenParagraph,
 	breakLines,
@@ -7,6 +10,7 @@ import {
 	type LabelSource,
 	type Line,
 	type LineSource,
+	longestWord,
 	needsMarkRoom,
 } from "./lines.ts";
 import type { LookedPiece, Looks, ParagraphData } from "./looks.ts";
@@ -16,6 +20,7 @@ import { type PageNumbers, pageFieldText } from "./page-fields.ts";
 import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./paragraph-frame.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { objectAround } from "./places.ts";
+import { isOn, propertiesOf } from "./properties.ts";
 import {
 	type Block,
 	type ParagraphBlock,
@@ -26,7 +31,7 @@ import {
 } from "./stories.ts";
 import { type FloatingTable, floatingTables } from "./table-float.ts";
 import { type CellFrame, readTableFrame, type TableFrame } from "./table-frame.ts";
-import { childElements, textInside, type XmlElement } from "./xml.ts";
+import { childElements, findChild, textInside, type XmlElement } from "./xml.ts";
 
 /** One line of a paragraph, or one row of a table, as it stands in a column. */
 export type Box = LineBox | RowBox;
@@ -63,6 +68,8 @@ interface Surroundings {
 	readonly depth?: number;
 	/** What the fields that tell of pages read there, left out where they read as the file has them. */
 	readonly numbers?: PageNumbers | undefined;
+	/** Whether each line of its own paragraphs fills the column. */
+	readonly fitsText?: boolean;
 }
 
 export interface RowBox extends BoxPlace {
@@ -76,7 +83,7 @@ export interface RowBox extends BoxPlace {
 	readonly needed: number;
 }
 
-/** A cell with what stands in it. Lengths are points from the table's left edge and the row's top. */
+/** A cell with what stands in it. Lengths are points from the table's left edge and the row's top, and for turned text from the corner where that starts. */
 export interface CellBox {
 	readonly frame: CellFrame;
 	readonly boxes: readonly PlacedBox[];
@@ -127,8 +134,22 @@ const broken = new WeakMap<ParagraphData, readonly Broken[]>();
 /** A width at which no line wraps. */
 const UNWRAPPED = 1e6;
 
-/** The width of each paragraph's longest line when none wraps, with the fonts of a version. */
-const unwrapped = new WeakMap<ParagraphData, { version: number; width: number }>();
+/** A width of each paragraph, with the fonts of a version. */
+type KnownWidths = WeakMap<ParagraphData, { readonly version: number; readonly width: number }>;
+
+/** The width of each paragraph's longest line when none wraps, and of its longest word. */
+const unwrapped: KnownWidths = new WeakMap();
+const unbroken: KnownWidths = new WeakMap();
+
+/** A width of a paragraph, measured anew only once other fonts are loaded. */
+function knownWidth(known: KnownWidths, data: ParagraphData, measure: () => number): number {
+	const version = fontVersion();
+	const found = known.get(data);
+	if (found?.version === version) return found.width;
+	const width = measure();
+	known.set(data, { version, width });
+	return width;
+}
 
 /** Whether a paragraph's line stays on the page of the one after it: the last with the next paragraph, those beside a drop cap with each other, and without widows no line alone. */
 function keepsNext(look: ParagraphLook, at: number, last: number, { beside }: Line): boolean {
@@ -145,6 +166,48 @@ function capBelow({ beside, height }: Line): number {
 /** Where the text of a paragraph with indents starts and ends in a column, whichever of its lines goes out furthest. */
 function frameEnds({ left, right, firstLine }: ParagraphLook["indent"], width: number) {
 	return { start: left + Math.min(0, firstLine), end: width - right };
+}
+
+/** A cell with turned text. */
+interface TurnedCell {
+	readonly cell: TableCell;
+	readonly frame: CellFrame;
+	/** Its row, from 0, and its place in that. */
+	readonly row: number;
+	readonly at: number;
+	/** The last row that it goes on in. */
+	readonly last: number;
+}
+
+/** How high a row is, and how high what its cells hold asks it to be. */
+interface RowSize {
+	readonly height: number;
+	readonly needed: number;
+}
+
+/** The height of rows together, from one up to another. */
+function heightOver(sizes: readonly RowSize[], from: number, to: number): number {
+	return sizes.slice(from, to).reduce((total, { height }) => total + height, 0);
+}
+
+/** The height that a cell takes for what it holds. */
+function filledHeight({ frame: { margins }, boxes }: CellBox): number {
+	return stackHeight(boxes) + margins.top + margins.bottom;
+}
+
+/** Whether the text of a cell, a w:tc, is turned. */
+function isTurned(cell: XmlElement): boolean {
+	return readCellDirection(cell) !== "horizontal";
+}
+
+/** A paragraph in lines that end only where it has breaks, each narrowed or spread to fill the column. */
+function fitLines(source: LineSource): BrokenParagraph {
+	const { data, width } = source;
+	const { look } = data;
+	const free = { ...data, look: { ...look, align: "left" as const } };
+	const { lines, label } = breakLines({ ...source, data: free, width: UNWRAPPED });
+	const end = width - look.indent.right;
+	return { label, lines: lines.map((line) => fittedLine(line, end)) };
 }
 
 /** Breaks the texts of a document into lines and rows. */
@@ -165,6 +228,10 @@ export class Flow {
 	/** Whether each of those met so far floats, which one higher than a page does not. */
 	private readonly afloat = new Map<TableBlock, boolean>();
 	private readonly pageHeight: number;
+	/** The least height that a page has between its margins, which turned text goes on in a line for. */
+	private readonly textHeight: number;
+	/** The width that the lines of each turned text take beside each other. */
+	private readonly acrossLines = new Map<Story, number>();
 
 	/** `floats` tells whether tables that ask for text round them stand apart from it, rather than in line. */
 	constructor(document: OpenDocument, showsMarks: boolean, floats: boolean) {
@@ -181,6 +248,9 @@ export class Flow {
 		const tables = [...this.anchoredTables.values()].flat();
 		this.floatingOnes = new Set(tables.map(({ table }) => table));
 		this.pageHeight = Math.min(...document.sections.map(({ height }) => height));
+		this.textHeight = Math.min(
+			...document.sections.map(({ height, margins }) => height - margins.top - margins.bottom),
+		);
 		const next = this.looks.lists.counter();
 		for (const paragraph of document.before ?? []) this.count(paragraph, next);
 		for (const story of document.stories) {
@@ -299,20 +369,21 @@ export class Flow {
 	private breakParagraph(
 		block: ParagraphBlock,
 		width: number,
-		numbers?: PageNumbers,
+		{ numbers, fitsText = false }: Surroundings = {},
 	): BrokenParagraph {
-		const { source, key } = this.sourceOf(block, width, numbers);
+		const { source, key: own } = this.sourceOf(block, width, numbers);
 		const { data } = source;
+		const key = `${own} ${fitsText}`;
 		const kept = broken.get(data) ?? [];
 		const known = kept.find((each) => each.key === key);
 		if (known !== undefined) return known;
-		const lines = { ...breakLines(source), key };
+		const lines = { ...(fitsText ? fitLines(source) : breakLines(source)), key };
 		broken.set(data, [lines, ...kept].slice(0, MOST_BROKEN));
 		return lines;
 	}
 
 	private paragraphBoxes(block: ParagraphBlock, beside: Beside, width: number): LineBox[] {
-		const broken = this.breakParagraph(block, width, beside.numbers);
+		const broken = this.breakParagraph(block, width, beside);
 		const spacing = this.spacingOf(block, beside);
 		const frame = this.frameAround(block, beside, { ...spacing, width });
 		return this.lineBoxes(broken, {
@@ -435,57 +506,149 @@ export class Flow {
 	/** The width of a paragraph, its indents included, when none of its lines wraps. */
 	private unwrappedWidth(block: ParagraphBlock): number {
 		const data = this.looks.paragraph(block);
-		const version = fontVersion();
-		const known = unwrapped.get(data);
-		if (known?.version === version) return known.width;
-		const { left, right, firstLine } = data.look.indent;
-		const lines = this.breakParagraph(block, UNWRAPPED).lines.map((line) => line.width);
-		const width = left + right + Math.max(0, firstLine) + Math.max(0, ...lines);
-		unwrapped.set(data, { version, width });
-		return width;
+		return knownWidth(unwrapped, data, () => {
+			const { left, right, firstLine } = data.look.indent;
+			const lines = this.breakParagraph(block, UNWRAPPED).lines.map((line) => line.width);
+			return left + right + Math.max(0, firstLine) + Math.max(0, ...lines);
+		});
+	}
+
+	/** The width that a paragraph, its indents included, needs for its longest word. */
+	private unbrokenWidth(block: ParagraphBlock): number {
+		const data = this.looks.paragraph(block);
+		return knownWidth(unbroken, data, () => {
+			const { left, right, firstLine } = data.look.indent;
+			const { source } = this.sourceOf(block, UNWRAPPED);
+			return left + right + Math.max(0, firstLine) + longestWord(source);
+		});
+	}
+
+	/** The width of the widest part of a text, `widthOf` telling that of a paragraph. */
+	private widest({ blocks }: Story, widthOf: (paragraph: ParagraphBlock) => number): number {
+		const widths = blocks.map((block) =>
+			block.kind === "table" ? this.frameOf(block, 0).width : widthOf(block),
+		);
+		return Math.max(0, ...widths);
 	}
 
 	/** The width of a text's longest line when none wraps. */
-	textWidth({ blocks }: Story): number {
-		const widthOf = (block: Block): number =>
-			block.kind === "table" ? this.frameOf(block, 0).width : this.unwrappedWidth(block);
-		return Math.max(0, ...blocks.map(widthOf));
+	textWidth(story: Story): number {
+		return this.widest(story, (paragraph) => this.unwrappedWidth(paragraph));
+	}
+
+	/** The width of a text's longest word. */
+	private wordWidth(story: Story): number {
+		return this.widest(story, (paragraph) => this.unbrokenWidth(paragraph));
+	}
+
+	/** The width that the lines of a turned text take beside each other when none wraps. */
+	private widthAcross(story: Story): number {
+		const known = this.acrossLines.get(story);
+		if (known !== undefined) return known;
+		const width = stackHeight(stackBoxes(this.boxes(story, UNWRAPPED)));
+		this.acrossLines.set(story, width);
+		return width;
+	}
+
+	/** The width that what a cell holds takes when none of its lines wraps. */
+	cellWidth({ element, story }: TableCell): number {
+		return isTurned(element) ? this.widthAcross(story) : this.textWidth(story);
+	}
+
+	/** The width that what a cell holds needs. Text that is fitted into its cell needs none. */
+	private leastWidth({ element, story }: TableCell): number {
+		const settings = propertiesOf(findChild(element, "w:tcPr"));
+		if (isTurned(element)) return this.widthAcross(story);
+		if (isOn(settings.get("w:tcFitText"))) return 0;
+		return isOn(settings.get("w:noWrap")) ? this.textWidth(story) : this.wordWidth(story);
 	}
 
 	/** The frame of a table in a column `width` wide. */
 	private frameOf(table: TableBlock, width: number): TableFrame {
 		return readTableFrame(table, this.looks, {
 			width,
-			textWidth: ({ story }) => this.textWidth(story),
+			cellWidth: (cell) => this.cellWidth(cell),
+			leastWidth: (cell) => this.leastWidth(cell),
 		});
 	}
 
-	private cellBox(cell: TableCell, frame: CellFrame, around: Surroundings): CellBox {
-		if (cell.continues) return { frame, boxes: [] };
-		const { left, right } = frame.margins;
-		const boxes = this.boxes(cell.story, Math.max(1, frame.width - left - right), {
-			...around,
-			depth: (around.depth ?? 0) + 1,
-		});
+	/** A cell with its text in lines of a length. */
+	private cellBox(
+		{ story }: TableCell,
+		frame: CellFrame,
+		length: number,
+		around: Surroundings,
+	): CellBox {
+		const { fitsText } = frame;
+		const depth = (around.depth ?? 0) + 1;
+		const boxes = this.boxes(story, Math.max(1, length), { ...around, fitsText, depth });
 		return { frame, boxes: stackBoxes(boxes) };
+	}
+
+	/** A cell as far as its width alone tells how its text is laid out: one with turned text is still empty. */
+	private levelBox(cell: TableCell, frame: CellFrame, around: Surroundings): CellBox {
+		if (cell.continues || frame.direction !== "horizontal") return { frame, boxes: [] };
+		const { left, right } = frame.margins;
+		return this.cellBox(cell, frame, frame.width - left - right, around);
+	}
+
+	/** The cells of a table with turned text, and the last row that each goes on in, those that end first before the others. */
+	private turnedCells(table: TableBlock, frame: TableFrame): TurnedCell[] {
+		const grid = gridOf(table);
+		const turned = grid.flatMap((cells, row) =>
+			cells.flatMap(({ cell, left }, at): TurnedCell[] => {
+				const own = frame.rows[row]?.cells[at];
+				if (own === undefined || cell.continues || own.direction === "horizontal") return [];
+				return [{ cell, frame: own, row, at, last: bottomRow(grid, row, left) }];
+			}),
+		);
+		return turned.sort((one, other) => one.last - other.last);
+	}
+
+	/** The height that a turned text asks for: that of its longest line, up to what a page has room for. */
+	private lengthOf({ cell, frame }: TurnedCell): number {
+		const { top, bottom } = frame.margins;
+		return Math.min(this.textWidth(cell.story) + top + bottom, this.textHeight);
+	}
+
+	/** The heights of a table's rows. Turned text that is longer than its cell is high makes the last row of that higher. */
+	private rowHeights(
+		{ rows }: TableFrame,
+		level: readonly (readonly CellBox[])[],
+		turned: readonly TurnedCell[],
+	): RowSize[] {
+		const sized = (row: number, needed: number): RowSize => {
+			const { value, exact } = rows[row]?.height ?? { value: 0, exact: false };
+			return { needed, height: exact ? value : Math.max(value, needed) };
+		};
+		const sizes = level.map((cells, row) => sized(row, Math.max(0, ...cells.map(filledHeight))));
+		for (const each of turned) {
+			const needed = this.lengthOf(each) - heightOver(sizes, each.row, each.last);
+			if (needed > (sizes[each.last]?.needed ?? 0)) sizes[each.last] = sized(each.last, needed);
+		}
+		return sizes;
 	}
 
 	private rowBoxes(table: TableBlock, width: number, around: Surroundings): RowBox[] {
 		const frame = this.frameOf(table, width);
-		return table.rows.map((row, index) => {
-			const cells = row.cells.map((cell, at) => {
+		const cells = table.rows.map((row, index) =>
+			row.cells.map((cell, at) => {
 				const place = frame.rows[index]?.cells[at];
 				if (place === undefined) throw new Error("A cell has no frame");
-				return this.cellBox(cell, place, around);
-			});
-			const filled = cells.map(
-				({ frame: each, boxes }) => stackHeight(boxes) + each.margins.top + each.margins.bottom,
-			);
-			const least = frame.rows[index]?.height ?? { value: 0, exact: false };
-			const needed = Math.max(0, ...filled);
-			const height = least.exact ? least.value : Math.max(least.value, needed);
-			const place = { before: 0, skip: 0, height, after: 0, keepsNext: false };
-			return { kind: "row", table, row: index, frame, cells, needed, ...place };
+				return this.levelBox(cell, place, around);
+			}),
+		);
+		const turned = this.turnedCells(table, frame);
+		const sizes = this.rowHeights(frame, cells, turned);
+		for (const { cell, frame: own, row, at, last } of turned) {
+			const { top, bottom } = own.margins;
+			const length = heightOver(sizes, row, last + 1) - top - bottom;
+			cells[row]?.splice(at, 1, this.cellBox(cell, own, length, around));
+		}
+		const place = { before: 0, skip: 0, after: 0, keepsNext: false };
+		return cells.map((own, row) => {
+			const { height, needed } = sizes[row] ?? { height: 0, needed: 0 };
+			return { kind: "row", table, row, frame, cells: own, needed, height, ...place };
 		});
 	}
 

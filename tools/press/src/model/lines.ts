@@ -909,6 +909,18 @@ export function breakLines(source: LineSource): BrokenParagraph {
 	return { lines, label: { ...label, left: label.left + filler.firstShift } };
 }
 
+/** The width of the longest stretch of a paragraph that no line ends in. */
+export function longestWord(source: LineSource): number {
+	let longest = 0;
+	let word = 0;
+	for (const { isSpace, width, breaks } of tokensOf(source)) {
+		if (!isSpace) word += width;
+		longest = Math.max(longest, word);
+		if (breaks) word = 0;
+	}
+	return longest;
+}
+
 /** How far a place in a line is from the column's left edge. */
 export function offsetToX(line: Line, offset: number): number {
 	const segment = line.segments.findLast((each) => each.start <= offset);

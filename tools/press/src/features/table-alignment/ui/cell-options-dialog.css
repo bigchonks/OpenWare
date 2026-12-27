@@ -1,0 +1,16 @@
+.cell-options-dialog {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.cell-options-dialog__ticks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+.cell-options-dialog label:not(.field) {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}

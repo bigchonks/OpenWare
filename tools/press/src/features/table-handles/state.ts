@@ -387,7 +387,7 @@ function fitColumn(session: HeadlessSession, { table, index: at }: PointedBorder
 	const { frame } = layout.tables.get(table) ?? {};
 	const index = Math.max(1, at);
 	if (frame === undefined) return;
-	const wanted = fittedWidth(table, frame, index - 1, ({ story }) => layout.textWidth(story));
+	const wanted = fittedWidth(table, frame, index - 1, (cell) => layout.cellWidth(cell));
 	const by = wanted - (frame.columns[index - 1] ?? wanted);
 	void runCommand(session, MOVE_BORDER, { border: "column", index, by, alone: true });
 }

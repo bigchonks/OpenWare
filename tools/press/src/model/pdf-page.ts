@@ -1,12 +1,13 @@
-import { diagonalStrokes } from "./border-strokes.ts";
+import { cellBox, cellStrokes } from "./cell-drawing.ts";
 import { drawWatermark } from "./draw-watermark.ts";
-import type { LaidPage, PlacedCell, PlacedLine, PlacedObject, TurnedText } from "./layout.ts";
+import type { LaidPage, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
 import { pageBorderStrokes } from "./page-border-strokes.ts";
-import { drawBorders, drawStrokes } from "./pdf-borders.ts";
+import { drawStrokes } from "./pdf-borders.ts";
 import { turnedRound } from "./pdf-canvas.ts";
 import { drawLine } from "./pdf-line.ts";
 import { drawObject } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
+import type { Turn } from "./turn.ts";
 
 /** The width of the lines that part notes from the text and columns from each other. */
 const RULE_WIDTH = 0.75;
@@ -14,9 +15,14 @@ const RULE_WIDTH = 0.75;
 function drawCell(canvas: Surface, { frame, left, top, height }: PlacedCell): void {
 	const area = { left, top, width: frame.width, height };
 	const { hex } = frame.shading ?? { hex: null };
-	if (hex !== null) canvas.fillArea(area, { hex });
-	drawStrokes(canvas, diagonalStrokes(area, frame.diagonals));
-	drawBorders(canvas, area, frame.borders);
+	if (hex !== null) canvas.fillArea(cellBox(frame, area), { hex });
+	drawStrokes(canvas, cellStrokes(frame, area));
+}
+
+/** Draws something turned on the page as its text is. */
+function drawTurned(canvas: Surface, turn: Turn | undefined, draw: () => void): void {
+	if (turn === undefined) draw();
+	else canvas.within(turnedRound(turn.degrees, turn.x, turn.y), draw);
 }
 
 /** Draws a text of a page: the cells of its tables, those around others first, then its lines. */
@@ -25,15 +31,9 @@ function drawTexts(
 	{ lines, cells }: { lines: readonly PlacedLine[]; cells: readonly PlacedCell[] },
 ): void {
 	pen.mark(undefined, () => {
-		for (const cell of cells) drawCell(pen.canvas, cell);
+		for (const cell of cells) drawTurned(pen.canvas, cell.turn, () => drawCell(pen.canvas, cell));
 	});
-	for (const line of lines) drawLine(pen, line);
-}
-
-/** Draws the text of an object, turned as that has it. */
-function drawObjectText(pen: Pen, text: TurnedText): void {
-	const { degrees, x, y } = text.turn ?? { degrees: 0, x: 0, y: 0 };
-	pen.canvas.within(turnedRound(degrees, x, y), () => drawTexts(pen, text));
+	for (const line of lines) drawTurned(pen.canvas, line.turn, () => drawLine(pen, line));
 }
 
 /** Draws the lines that part notes from the text and columns from each other. */
@@ -68,7 +68,7 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 	const drawObjects = (objects: readonly PlacedObject[]) => {
 		for (const each of objects) {
 			drawObject(pen, each, () => {
-				for (const text of each.texts) drawObjectText(pen, text);
+				for (const text of each.texts) drawTexts(pen, text);
 			});
 		}
 	};

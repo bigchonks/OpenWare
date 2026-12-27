@@ -33,6 +33,13 @@ export function cellOver(grid: Grid, row: number, column: number): GridCell | un
 	return grid[row]?.find(({ left, right }) => left <= column && column <= right);
 }
 
+/** The last row, from 0, that a cell merged down goes on in. */
+export function bottomRow(grid: Grid, row: number, column: number): number {
+	let bottom = row;
+	while (cellOver(grid, bottom + 1, column)?.cell.continues) bottom += 1;
+	return bottom;
+}
+
 /** The row, from 0, of the cell that holds the text of one merged down. */
 function topRow(grid: Grid, row: number, column: number): number {
 	let top = row;

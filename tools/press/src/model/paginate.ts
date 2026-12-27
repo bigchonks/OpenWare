@@ -101,7 +101,9 @@ function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
 	const split = row.cells.map(({ frame, boxes }) => {
 		const inside = room - frame.margins.top - frame.margins.bottom;
 		const fits = (each: PlacedBox) => each.top + each.box.height <= inside;
-		const cut = boxes.findIndex((each) => !fits(each));
+		// The lines of turned text stand beside each other, so that text stays in one part.
+		const isLevel = frame.direction === "horizontal";
+		const cut = isLevel ? boxes.findIndex((each) => !fits(each)) : -1;
 		const at = cut < 0 ? boxes.length : Math.max(cut, boxes.length > 0 ? 1 : 0);
 		const rest = stackBoxes(boxes.slice(at).map(({ box }) => box));
 		return { first: { frame, boxes: boxes.slice(0, at) }, rest: { frame, boxes: rest } };

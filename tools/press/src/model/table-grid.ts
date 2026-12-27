@@ -1,5 +1,12 @@
 import type { PressCellIn } from "@openware/tool-sdk/headless";
-import { cellOver, cellWithText, type Grid, type GridCell, gridOf } from "./grid-cells.ts";
+import {
+	bottomRow,
+	cellOver,
+	cellWithText,
+	type Grid,
+	type GridCell,
+	gridOf,
+} from "./grid-cells.ts";
 import { isCell } from "./places.ts";
 import type { CellSelection } from "./selection.ts";
 import type { TableBlock } from "./stories.ts";
@@ -21,13 +28,6 @@ export interface GridArea {
 export interface CellStep {
 	readonly rows: -1 | 0 | 1;
 	readonly columns: -1 | 0 | 1;
-}
-
-/** The last row, from 0, that a cell merged down goes on in. */
-function bottomRow(grid: Grid, row: number, column: number): number {
-	let bottom = row;
-	while (cellOver(grid, bottom + 1, column)?.cell.continues) bottom += 1;
-	return bottom;
 }
 
 function placeOf(found: GridCell | undefined): PressCellIn | undefined {

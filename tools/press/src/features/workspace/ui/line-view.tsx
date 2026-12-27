@@ -10,6 +10,7 @@ import { featureSettings } from "../../../shared/feature-settings.ts";
 import { leaderStyle } from "../../../shared/leader-style.ts";
 import { points } from "../../../shared/points.ts";
 import { segmentStyle } from "../../../shared/segment-style.ts";
+import { turnStyle } from "../../../shared/turn-style.ts";
 import { BorderLines } from "./border-lines.tsx";
 import { ParagraphFrameView } from "./paragraph-frame-view.tsx";
 import "./line-view.css";
@@ -135,7 +136,7 @@ function isLined(segment: Segment): boolean {
 	return (underline !== "none" || strike !== "none") && shownText(segment) !== "";
 }
 
-/** A line of text in its place on the page. */
+/** A line of text in its place on the page, turned there with the rest of its text. */
 export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 	const line = () => props.placed.box.line;
 	const marked = () => line().segments.filter((segment) => segment.look.background !== null);
@@ -146,6 +147,7 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 				left: points(props.placed.left),
 				top: points(props.placed.top),
 				height: points(line().height),
+				...turnStyle(props.placed.turn, props.placed),
 			}}
 		>
 			<Show when={props.placed.box.frame}>

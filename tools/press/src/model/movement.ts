@@ -15,6 +15,7 @@ import {
 	type Where,
 } from "./places.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story } from "./stories.ts";
+import { boundsOnPage, pointOnPage, pointWithin } from "./turn.ts";
 
 /** Where a movement key takes the cursor, as text.move names it. */
 export const MOVES = [
@@ -130,20 +131,35 @@ function linesAround(journey: Journey, line: PlacedLine): PlacedLine[] {
 	return pathOf(journey, paragraph).flatMap((each) => linesOf(journey.layout, each));
 }
 
-function sideDistance({ box, left }: PlacedLine, x: number): number {
-	const { line } = box;
-	return Math.max(0, left + line.left - x, x - (left + line.left + line.width));
+/** What a line covers of its page. */
+interface Reach {
+	readonly page: number;
+	readonly left: number;
+	readonly top: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** What a line covers for one that is turned like it: its text, as if that were level. For others it is all of its column's width, on the page. */
+function reachOf({ page, left, top, box, turn }: PlacedLine, isOnPage: boolean): Reach {
+	const { line, height, columnWidth } = box;
+	if (isOnPage) return { page, ...boundsOnPage({ left, top, width: columnWidth, height }, turn) };
+	return { page, left: left + line.left, top, width: line.width, height };
+}
+
+function sideDistance({ left, width }: Reach, x: number): number {
+	return Math.max(0, left - x, x - (left + width));
 }
 
 /** Whether a line stands wholly past another one in a direction, on its page or on one further on. */
-function isPast(line: PlacedLine, from: PlacedLine, direction: Direction): boolean {
+function isPast(line: Reach, from: Reach, direction: Direction): boolean {
 	if (line.page !== from.page) return (line.page - from.page) * direction > 0;
-	const middle = line.top + line.box.height / 2;
-	return direction > 0 ? middle > from.top + from.box.height : middle < from.top;
+	const middle = line.top + line.height / 2;
+	return direction > 0 ? middle > from.top + from.height : middle < from.top;
 }
 
 /** How far past `from` a line is, pages first. */
-function depthPast(line: PlacedLine, from: PlacedLine, direction: Direction): number {
+function depthPast(line: Reach, from: Reach, direction: Direction): number {
 	return ((line.page - from.page) * 100_000 + line.top - from.top) * direction;
 }
 
@@ -151,6 +167,21 @@ function depthPast(line: PlacedLine, from: PlacedLine, direction: Direction): nu
 function areBeside(one: Where, other: Where): boolean {
 	if (!isCell(one) || !isCell(other) || one.column === other.column) return false;
 	return sameWhere({ ...one, column: 0 }, { ...other, column: 0 });
+}
+
+/** A line that a move up or down may go to from another. */
+interface Step {
+	readonly line: PlacedLine;
+	readonly reach: Reach;
+	readonly isPast: boolean;
+	readonly depth: number;
+}
+
+function stepTo(line: PlacedLine, from: PlacedLine, direction: Direction): Step {
+	const isOnPage = line.turn !== from.turn;
+	const [reach, start] = [reachOf(line, isOnPage), reachOf(from, isOnPage)];
+	const depth = depthPast(reach, start, direction);
+	return { line, reach, isPast: isPast(reach, start, direction), depth };
 }
 
 function moveLine(journey: Journey, direction: Direction): PressPlace {
@@ -161,15 +192,25 @@ function moveLine(journey: Journey, direction: Direction): PressPlace {
 	const inParagraph = beside[beside.indexOf(line) + direction];
 	if (inParagraph !== undefined) return placeOnLine(inParagraph, goal);
 	const past = linesAround(journey, line)
-		.filter((each) => isPast(each, line, direction))
-		.filter((each) => !areBeside(line.box.block.story.where, each.box.block.story.where));
+		.filter((each) => !areBeside(line.box.block.story.where, each.box.block.story.where))
+		.map((each) => stepTo(each, line, direction))
+		.filter((step) => step.isPast);
 	const nearest = past.reduce(
-		(least, each) => Math.min(least, depthPast(each, line, direction)),
+		(least, { depth }) => Math.min(least, depth),
 		Number.POSITIVE_INFINITY,
 	);
-	const row = past.filter((each) => depthPast(each, line, direction) < nearest + 4);
-	const closest = row.sort((a, b) => sideDistance(a, goal) - sideDistance(b, goal))[0];
-	return closest === undefined ? from : placeOnLine(closest, goal);
+	const middle = { x: goal, y: line.top + line.box.height / 2 };
+	const across = pointOnPage(middle, line.turn).x;
+	const goalFor = ({ line: { turn } }: Step) => (turn === line.turn ? goal : across);
+	const row = past.filter(({ depth }) => depth < nearest + 4);
+	const [closest] = row.sort(
+		(a, b) => sideDistance(a.reach, goalFor(a)) - sideDistance(b.reach, goalFor(b)),
+	);
+	if (closest === undefined) return from;
+	const { top, height } = closest.reach;
+	const point = { x: goalFor(closest), y: top + height / 2 };
+	const isTurned = closest.line.turn !== line.turn;
+	return placeOnLine(closest.line, isTurned ? pointWithin(point, closest.line.turn).x : goal);
 }
 
 /** The body's lines on a page, without those of its tables unless it has no others. None for a move in another text, which it does not leave. */

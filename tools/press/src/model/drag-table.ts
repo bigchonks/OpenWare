@@ -276,13 +276,13 @@ export function fittedWidth(
 	table: TableBlock,
 	frame: TableFrame,
 	column: number,
-	textWidth: (cell: TableBlock["rows"][number]["cells"][number]) => number,
+	cellWidth: (cell: TableBlock["rows"][number]["cells"][number]) => number,
 ): number {
 	const wanted = gridOf(table).flatMap((cells, row) =>
 		cells.map(({ cell, left, right }, at) => {
 			const margins = frame.rows[row]?.cells[at]?.margins;
 			const isOwn = left === column && right === column && !cell.continues;
-			return isOwn && margins ? margins.left + margins.right + textWidth(cell) : 0;
+			return isOwn && margins ? margins.left + margins.right + cellWidth(cell) : 0;
 		}),
 	);
 	return Math.min(frame.room, Math.max(LEAST_WIDTH, ...wanted));
