@@ -133,6 +133,18 @@ import {
 	tabsDialog,
 	textLayoutShown,
 } from "../features/text-layout/index.ts";
+import {
+	ColourSchemePicture,
+	colourChoices,
+	EffectSchemePicture,
+	effectChoices,
+	FontSchemePicture,
+	fontChoices,
+	ThemeColoursDialog,
+	ThemeFontsDialog,
+	themeColoursDialog,
+	themeFontsDialog,
+} from "../features/theme-schemes/index.ts";
 import { ThemePicture, themeChoices, variantChoices } from "../features/themes/index.ts";
 import {
 	type Host,
@@ -644,12 +656,12 @@ function caseActions(host: Host, isDisabled: (command: string) => boolean) {
 }
 
 /** The theme's, the standard and the recent colours, which every colour menu offers. `give` takes the name of the one chosen. */
-function colourGroups(give: (colour: string) => void, disabled = false): MenuEntry[] {
+function colourGroups(give: (colour: string, hex: string) => void, disabled = false): MenuEntry[] {
 	const swatch = ({ name, label, hex }: PaletteColour) => ({
 		label,
 		hex,
 		disabled,
-		run: () => give(name),
+		run: () => give(name, hex),
 	});
 	const recent = recentColours().map((hex) => swatch({ name: hex, label: hex, hex }));
 	const slide = currentSlide();
@@ -696,19 +708,29 @@ function highlightMenu({ session }: Host, isDisabled: (command: string) => boole
 	};
 }
 
-/** What the button of a colour offers in a dialog, where the colour is `current` now, as #RRGGBB. */
-function dialogColours(current: string, choose: (colour: string) => void): MenuEntry[] {
+/** The item of a dialog's colours that asks for any other, where the colour is `current` now, as #RRGGBB. */
+function moreColours(current: string, choose: (colour: string) => void): MenuAction {
 	const request = () =>
 		requestColour({
 			tool: "dialog",
 			current: { colour: current || "#000000", transparency: 0 },
 			choose: ({ colour }) => choose(colour),
 		});
+	return { label: t("colour.more"), run: request };
+}
+
+/** What the button of a colour offers in a dialog, where the colour is `current` now, as #RRGGBB. */
+function dialogColours(current: string, choose: (colour: string) => void): MenuEntry[] {
 	return [
 		{ label: t("colour.automatic"), run: () => choose(AUTOMATIC) },
 		...colourGroups(choose),
-		{ label: t("colour.more"), run: request },
+		moreColours(current, choose),
 	];
+}
+
+/** What the button of a theme's colour offers, which takes each as #RRGGBB, as it cannot follow the theme. */
+function plainColours(current: string, choose: (hex: string) => void): MenuEntry[] {
+	return [...colourGroups((_, hex) => choose(hex)), moreColours(current, choose)];
 }
 
 /** What the menus that paint the selected objects' fill or outline need to know of it. */
@@ -2230,6 +2252,65 @@ function slideSizeMenu({ session }: Host, isDisabled: (command: string) => boole
 	};
 }
 
+/** The items of a menu under Custom, or none while there are none. */
+function customItems(items: readonly MenuAction[]): MenuEntry[] {
+	return items.length === 0 ? [] : [{ heading: t("theme-schemes.custom") }, ...items];
+}
+
+/** The submenus of the Design and Slide Master menus that give the theme other colours, fonts and effects. */
+function schemeMenus({ session }: Host, isDisabled: (command: string) => boolean): Submenu[] {
+	const [colours, fonts, effects] = [colourChoices(), fontChoices(), effectChoices()];
+	const choice = (command: string, scheme: string, current: string | undefined) => ({
+		label: scheme,
+		checked: scheme === current,
+		isChoice: true,
+		run: () => runCommand(session, command, { scheme }),
+	});
+	const colourItem = (scheme: (typeof colours.custom)[number]): MenuAction => ({
+		...choice("design.colours", scheme.name, colours.current),
+		picture: () => <ColourSchemePicture colours={scheme.colours} />,
+	});
+	const fontItem = (scheme: (typeof fonts.custom)[number]): MenuAction => ({
+		...choice("design.fonts", scheme.name, fonts.current),
+		picture: () => <FontSchemePicture heading={scheme.heading} body={scheme.body} />,
+	});
+	return [
+		{
+			label: t("design.colours"),
+			disabled: isDisabled("design.colours"),
+			items: [
+				...colours.builtIn.map((scheme) => ({
+					...colourItem(scheme),
+					label: t(`theme.${scheme.name}`),
+				})),
+				...customItems(colours.custom.map(colourItem)),
+				{ label: t("theme-schemes.customise-colours"), run: themeColoursDialog.open },
+			],
+		},
+		{
+			label: t("design.fonts"),
+			disabled: isDisabled("design.fonts"),
+			items: [
+				...fonts.builtIn.map((scheme) => ({
+					...fontItem(scheme),
+					label: t(`theme.${scheme.name}`),
+				})),
+				...customItems(fonts.custom.map(fontItem)),
+				{ label: t("theme-schemes.customise-fonts"), run: themeFontsDialog.open },
+			],
+		},
+		{
+			label: t("design.effects"),
+			disabled: isDisabled("design.effects"),
+			items: effects.builtIn.map((scheme) => ({
+				...choice("design.effects", scheme, effects.current),
+				label: t(`theme-schemes.effect.${scheme}`),
+				picture: () => <EffectSchemePicture scheme={scheme} />,
+			})),
+		},
+	];
+}
+
 /** What the Design menu offers. */
 function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
 	const themes = themeChoices().map(({ name, ...choice }) =>
@@ -2261,9 +2342,7 @@ function designMenu(host: Host, isDisabled: (command: string) => boolean): MenuE
 			disabled: isDisabled("design.variant"),
 			items: variants,
 		},
-		unavailable(t("design.colours")),
-		unavailable(t("design.fonts")),
-		unavailable(t("design.effects")),
+		...schemeMenus(host, isDisabled),
 		unavailable(t("design.background-styles")),
 		unavailable(t("design.format-background")),
 		slideSizeMenu(host, isDisabled),
@@ -2482,9 +2561,7 @@ function slideMasterMenu(host: Host, isDisabled: (command: string) => boolean): 
 		unavailable(t("master.title")),
 		unavailable(t("master.footers")),
 		unavailable(t("design.themes")),
-		unavailable(t("design.colours")),
-		unavailable(t("design.fonts")),
-		unavailable(t("design.effects")),
+		...schemeMenus(host, isDisabled),
 		unavailable(t("design.background-styles")),
 		unavailable(t("master.hide-graphics")),
 		unavailable(t("design.format-background")),
@@ -2564,6 +2641,7 @@ const SETTINGS_DIALOGS = [
 	InsertLinkDialog,
 	SlideSizeDialog,
 	RenameSectionDialog,
+	ThemeFontsDialog,
 	ZoomDialog,
 ] as const;
 
@@ -2596,6 +2674,13 @@ function Dialogs(props: { host: Host }) {
 					/>
 				)}
 				onClosed={focusEdited}
+			/>
+			<ThemeColoursDialog
+				session={props.host.session}
+				colourMenu={({ label, current, choose }) => (
+					<MenuButton label={label} hasArrow entries={plainColours(current, choose)} />
+				)}
+				onClosed={focusText}
 			/>
 			<InsertSymbolDialog session={props.host.session} onClosed={focusEdited} />
 			<FooterDialogs session={props.host.session} onClosed={focusEdited} />

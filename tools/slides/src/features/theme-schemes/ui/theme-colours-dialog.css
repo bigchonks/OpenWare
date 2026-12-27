@@ -1,0 +1,42 @@
+/* The colours open past the dialog's edge. */
+.theme-colours-dialog {
+	inline-size: min(52rem, calc(100vw - 2 * var(--openware-space-4)));
+	overflow: visible;
+}
+
+.theme-colours-dialog__settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 13rem;
+	gap: var(--openware-space-4);
+}
+
+/* A problem, the name and the buttons are as wide as the dialog. */
+.theme-colours-dialog__settings > .field,
+.theme-colours-dialog__settings > .dialog-problem,
+.theme-colours-dialog__settings > .dialog-buttons {
+	grid-column: 1 / -1;
+}
+
+.theme-colours-dialog__colours {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-content: start;
+	gap: var(--openware-space-2) var(--openware-space-4);
+}
+
+/* Reset stands below the colours, as wide as its text. */
+.theme-colours-dialog__colours > button {
+	justify-self: start;
+	margin-block-start: var(--openware-space-2);
+}
+
+/* The buttons are all as wide as each other, so that the colours beside them line up. */
+.theme-colours-dialog .colour-choice > .menu {
+	flex: 1;
+}
+
+.theme-colours-dialog .colour-choice .popup-button {
+	justify-content: space-between;
+	inline-size: 100%;
+	white-space: nowrap;
+}

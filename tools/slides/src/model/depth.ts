@@ -32,9 +32,10 @@ const SOLID_ORDER = ["a:bevelT", "a:bevelB", "a:extrusionClr", "a:contourClr", "
 
 // Reading
 
-/** The bevel of an object's front, or null for one without. */
-export function bevelOf(source: XmlElement): Bevel | null {
-	return readBevel(findChild(propertiesOf(source), "a:sp3d/a:bevelT"));
+/** The bevel of an object's front, its own or that of `style`, the style of the theme's effects that it has, or null for one without. */
+export function bevelOf(source: XmlElement, style?: XmlElement): Bevel | null {
+	const solid = findChild(propertiesOf(source), "a:sp3d") ?? findChild(style, "a:sp3d");
+	return readBevel(findChild(solid, "a:bevelT"));
 }
 
 /** The angles that an a:camera has an object at: its own, or those of its preset. */

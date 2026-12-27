@@ -1,20 +1,14 @@
 import { type Component, createSignal, For } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import { keepInView } from "../../../model/keep-in-view.ts";
+import { type Pattern, patterns, selectedPattern } from "../../../model/master-view.ts";
 import { drawnPattern, type SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
 import { keyTarget } from "../../../shared/key-target.ts";
 import { SlideList } from "../../../shared/ui/slide-list.tsx";
 import { t } from "../../../text.ts";
-import {
-	masterPosition,
-	type Pattern,
-	patternName,
-	patterns,
-	patternUse,
-	selectedPattern,
-} from "../state.ts";
+import { masterPosition, patternName, patternUse } from "../state.ts";
 import "./master-pane.css";
 
 /** What a picture leaves free of the pane's width, in pixels: a master's, and a layout's, which is set in below it. */

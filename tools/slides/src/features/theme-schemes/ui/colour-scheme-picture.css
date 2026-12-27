@@ -1,0 +1,13 @@
+/* The strip is its colours, which forced colours would hide. */
+.colour-scheme-picture {
+	display: flex;
+	flex: none;
+	inline-size: 7rem;
+	block-size: 1.25rem;
+	border: 1px solid var(--openware-border-strong);
+	forced-color-adjust: none;
+}
+
+.colour-scheme-picture > span {
+	flex: 1;
+}

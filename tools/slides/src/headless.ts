@@ -51,11 +51,7 @@ import { commands as shapeEffects } from "./features/shape-effects/state.ts";
 import { commands as shapeStyles } from "./features/shape-styles/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
 import { resetShow, showCommands, showState, waitsForShow } from "./features/show/state.ts";
-import {
-	isMasterView,
-	masterState,
-	commands as slideMaster,
-} from "./features/slide-master/state.ts";
+import { masterState, commands as slideMaster } from "./features/slide-master/state.ts";
 import { commands as slideSize } from "./features/slide-size/state.ts";
 import { commands as slides } from "./features/slides/state.ts";
 import { recentSymbols, resetSymbols, commands as symbols } from "./features/symbols/state.ts";
@@ -66,6 +62,7 @@ import { commands as tables } from "./features/tables/state.ts";
 import { fitChangedText, commands as text } from "./features/text/state.ts";
 import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as textLayout } from "./features/text-layout/state.ts";
+import { customSchemeNames, commands as themeSchemes } from "./features/theme-schemes/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
 import {
@@ -78,8 +75,10 @@ import { openFile, statusText, commands as workspace } from "./features/workspac
 import { commands as zoom } from "./features/zoom/state.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, type Command, Question } from "./model/command.ts";
+import { resetCustomSchemes } from "./model/custom-schemes.ts";
 import { closePresentation, documentPackage, setProblem } from "./model/document.ts";
 import { followShapes } from "./model/follow-shapes.ts";
+import { isMasterView } from "./model/master-view.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
@@ -120,6 +119,7 @@ export type SlidesSessionState = DocumentState & {
 	/** The running slide show, or null while none runs. */
 	readonly show: SlidesShow | null;
 } & ReturnType<typeof fontState> &
+	ReturnType<typeof customSchemeNames> &
 	ReturnType<typeof masterState>;
 
 /** How Repeat runs the last command again. */
@@ -193,6 +193,7 @@ const COMMANDS = new Map<string, Command>(
 			later: order["arrange.bring-forward"],
 		}),
 		...themes,
+		...themeSchemes,
 		...slideSize,
 		...views,
 		...panes,
@@ -232,6 +233,7 @@ function state(): SlidesSessionState {
 	return {
 		...documentState(statusText()),
 		...masterState(),
+		...customSchemeNames(),
 		disabled: disabledCommands(),
 		menus: [
 			...(isMasterView() ? [t("menu.slide-master")] : []),
@@ -342,6 +344,7 @@ export function createSession(
 	resetNumbering();
 	resetColours();
 	resetSymbols();
+	resetCustomSchemes();
 	resetTaskPane();
 	resetShapes();
 	resetAlignTo();

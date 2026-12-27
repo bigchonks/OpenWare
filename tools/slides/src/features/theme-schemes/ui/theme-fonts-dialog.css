@@ -1,0 +1,24 @@
+.theme-fonts-dialog {
+	inline-size: min(28rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.theme-fonts-dialog__settings {
+	display: grid;
+	gap: var(--openware-space-4);
+}
+
+.theme-fonts-dialog__sample {
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.theme-fonts-dialog__sample > p {
+	margin: 0;
+}
+
+.theme-fonts-dialog__heading {
+	font-size: var(--openware-font-size-xl);
+	line-height: var(--openware-line-height-tight);
+}

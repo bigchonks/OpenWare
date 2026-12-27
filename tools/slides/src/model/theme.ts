@@ -7,6 +7,12 @@ export interface Theme {
 	readonly name: string;
 	readonly colours: SlidesThemeColours;
 	readonly fonts: { readonly heading: string; readonly body: string };
+	/** The names of its colour, font and effect schemes, as the Design menu checks them. */
+	readonly schemes: {
+		readonly colours: string;
+		readonly fonts: string;
+		readonly effects: string;
+	};
 	/** Which of its variants it is. */
 	readonly variant: Variant;
 	/** The theme's a:fmtScheme, which holds the fills, lines and backgrounds that shape styles name by number. */
@@ -53,6 +59,10 @@ export function fontName(typeface: string, theme: Theme): string {
 	return typeface.startsWith("+mn") ? theme.fonts.body : typeface;
 }
 
+function schemeName(root: XmlElement, scheme: string): string {
+	return findChild(root, `a:themeElements/${scheme}`)?.attributes.name ?? "";
+}
+
 const themes = new WeakMap<XmlElement, Theme>();
 
 /** Reads a theme part's root element. */
@@ -67,6 +77,11 @@ export function readTheme(root: XmlElement): Theme {
 		name: root.attributes.name ?? "",
 		colours: Object.fromEntries(colours) as Record<keyof SlidesThemeColours, string>,
 		fonts: { heading: readFont(root, "major"), body: readFont(root, "minor") },
+		schemes: {
+			colours: schemeName(root, "a:clrScheme"),
+			fonts: schemeName(root, "a:fontScheme"),
+			effects: schemeName(root, "a:fmtScheme"),
+		},
 		variant: themeVariant(root),
 		formats: findChild(root, "a:themeElements/a:fmtScheme"),
 	};

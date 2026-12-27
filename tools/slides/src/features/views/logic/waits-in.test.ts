@@ -35,3 +35,13 @@ it("keeps what gives a slide a title for the views with a slide editor", () => {
 	expect(waitsIn("slide-sorter", "review.check-accessibility")).toBe(true);
 	expect(waitsIn("slide-master", "review.check-accessibility")).toBe(true);
 });
+
+it("keeps a theme's schemes from Outline View alone, and leaves them on for the masters", () => {
+	for (const command of ["design.colours", "design.fonts", "design.create-theme-fonts"]) {
+		expect(waitsIn("outline", command), command).toBe(true);
+		expect(waitsIn("slide-master", command), command).toBe(false);
+		expect(waitsIn("notes-page", command), command).toBe(false);
+	}
+	expect(waitsIn("outline", "design.theme")).toBe(false);
+	expect(waitsIn("slide-master", "design.theme")).toBe(true);
+});

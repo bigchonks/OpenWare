@@ -19,6 +19,12 @@ export type KeptPresentation = {
 	readonly parts: Readonly<Record<string, KeptPart>>;
 };
 
+/** What a session's state holds. */
+type Kept = KeptPresentation & {
+	/** The colour and font schemes that a person made, not read yet. A state from before there were any has none. */
+	readonly schemes: unknown;
+};
+
 type Fields = Readonly<Record<string, unknown>>;
 
 function isFields(value: unknown): value is Fields {
@@ -35,10 +41,10 @@ function isParts(value: unknown): value is KeptPresentation["parts"] {
 }
 
 /** Reads the state a session was saved with. Gives undefined when it holds no presentation. */
-export function readKept(state: unknown): KeptPresentation | undefined {
+export function readKept(state: unknown): Kept | undefined {
 	if (!isFields(state)) return undefined;
-	const { name, hasFile, hasUnsavedChanges, parts } = state;
+	const { name, hasFile, hasUnsavedChanges, parts, schemes } = state;
 	if (typeof name !== "string" || !isParts(parts)) return undefined;
 	if (typeof hasFile !== "boolean" || typeof hasUnsavedChanges !== "boolean") return undefined;
-	return { name, hasFile, hasUnsavedChanges, parts };
+	return { name, hasFile, hasUnsavedChanges, parts, schemes };
 }

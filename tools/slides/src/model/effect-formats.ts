@@ -1,13 +1,20 @@
-import { element, type XmlElement } from "./xml.ts";
+import { childElements, element, withAttribute, withElements, type XmlElement } from "./xml.ts";
 
-/** The effect schemes of the built-in themes, by the names that Design > Effects gives them. */
-export type EffectScheme =
-	| "Flat"
-	| "Subtle Shadow"
-	| "Raised"
-	| "Glow"
-	| "Reflection"
-	| "Bold Lines";
+/** The effect schemes, by the names and in the order that Design > Effects gives them. */
+export const EFFECT_SCHEMES = [
+	"Flat",
+	"Subtle Shadow",
+	"Raised",
+	"Glow",
+	"Reflection",
+	"Bold Lines",
+] as const;
+
+export type EffectScheme = (typeof EFFECT_SCHEMES)[number];
+
+/** The lists of an a:fmtScheme, in order, and those of them that an effect scheme sets. */
+const FORMAT_LISTS = ["a:fillStyleLst", "a:lnStyleLst", "a:effectStyleLst", "a:bgFillStyleLst"];
+const EFFECT_LISTS = ["a:lnStyleLst", "a:effectStyleLst"];
 
 const PASSED = element("a:schemeClr", { val: "phClr" });
 const SOLID = element("a:solidFill", {}, [PASSED]);
@@ -117,4 +124,15 @@ export function effectFormats(scheme: EffectScheme): XmlElement {
 		element("a:effectStyleLst", {}, effectStyles(scheme)),
 		element("a:bgFillStyleLst", {}, [SOLID, linear, radial]),
 	]);
+}
+
+/** A theme's a:fmtScheme with the lines and effects of `scheme` in place of its own. Its fills stay. */
+export function withEffects(formats: XmlElement | undefined, scheme: EffectScheme): XmlElement {
+	const usual = effectFormats(scheme);
+	if (formats === undefined) return usual;
+	return withElements(withAttribute(formats, "name", scheme), {
+		order: FORMAT_LISTS,
+		replaced: EFFECT_LISTS,
+		added: childElements(usual).filter(({ name }) => EFFECT_LISTS.includes(name)),
+	});
 }

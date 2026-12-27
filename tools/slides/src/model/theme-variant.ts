@@ -96,6 +96,13 @@ export function inVariant(root: XmlElement, variant: Variant): XmlElement {
 	return replaceElement(marked, scheme, moved);
 }
 
+/** A theme part told to be the variant that differs from its own only in having no accents moved, as one that is given new colours is. */
+export function withAccentsInPlace(root: XmlElement): XmlElement {
+	const variant = themeVariant(root);
+	if (!isShifted(variant)) return root;
+	return markedAs(root, isSwapped(variant) ? 2 : 1);
+}
+
 /** The colour map of a master whose dark and light colours have changed places. */
 export function swappedMap(map: ColourMap): ColourMap {
 	const { bg1 = "lt1", tx1 = "dk1", bg2 = "lt2", tx2 = "dk2" } = map;

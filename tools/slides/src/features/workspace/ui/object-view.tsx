@@ -1,5 +1,5 @@
 import { createMemo, createUniqueId, Index, type JSX, Show } from "solid-js";
-import { bevelOf, depthView } from "../../../model/depth.ts";
+import { depthView } from "../../../model/depth.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
 import { croppedPicture, editedObject } from "../../../model/object-selection.ts";
@@ -144,8 +144,7 @@ export function ObjectView(props: ViewProps) {
 	const turn = () => [props.object, ...groups()].reduce((sum, { rotation }) => sum + rotation, 0);
 	/** In crop mode the slide editor draws the picture over the slide, with what the crop cuts off. */
 	const isCropped = () => props.editing && props.object === croppedPicture();
-	const bevel = createMemo(() => bevelOf(props.object.source));
-	const isLit = () => isFiltered(props.object) || bevel() !== null;
+	const isLit = () => isFiltered(props.object) || props.object.bevel !== null;
 	const view = createMemo(() => depthView(props.object.source));
 	const flatPlace = () => objectPlace(props.object, groups()[0]);
 	const turnedPlace = () => {
@@ -192,7 +191,7 @@ export function ObjectView(props: ViewProps) {
 						<EffectFilter
 							id={filter}
 							effects={props.object.effects}
-							bevel={bevel()}
+							bevel={props.object.bevel}
 							turn={turn()}
 							width={props.object.width}
 							height={props.object.height}

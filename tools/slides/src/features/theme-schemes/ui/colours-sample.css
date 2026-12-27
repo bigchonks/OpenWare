@@ -1,0 +1,22 @@
+/* The samples are their colours, which forced colours would hide. */
+.colours-sample {
+	display: grid;
+	align-content: start;
+	gap: var(--openware-space-3);
+	forced-color-adjust: none;
+}
+
+.colours-sample__page {
+	display: block;
+	inline-size: 100%;
+	outline: 1px solid var(--openware-border-strong);
+}
+
+.colours-sample__title {
+	font-size: var(--openware-font-size-xl);
+}
+
+.colours-sample__link {
+	font-size: var(--openware-font-size-sm);
+	text-decoration: underline;
+}

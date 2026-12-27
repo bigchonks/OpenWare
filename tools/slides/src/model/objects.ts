@@ -1,7 +1,9 @@
 import type { SlidesObjectKind } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
+import type { Bevel } from "./bevel.ts";
 import type { DrawingContext } from "./colour.ts";
 import { type Crop, readCrop } from "./crop.ts";
+import { bevelOf } from "./depth.ts";
 import { type DrawnFill, imageOf, NO_FILL, referencedFill, shapeFill } from "./fill.ts";
 import { type DrawnLine, readLine } from "./line.ts";
 import {
@@ -27,7 +29,12 @@ import {
 } from "./read-transform.ts";
 import { type DrawnTable, readTable } from "./table.ts";
 import { type DrawnText, fontReferenceStyle, readText } from "./text.ts";
-import { type DrawnEffects, effectsOfObject, readEffects } from "./visual-effects.ts";
+import {
+	type DrawnEffects,
+	effectStyleOf,
+	effectsOfObject,
+	readEffects,
+} from "./visual-effects.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -56,6 +63,8 @@ export interface DrawnObject extends Frame, Turn {
 	readonly fill: DrawnFill;
 	readonly line: DrawnLine;
 	readonly effects: DrawnEffects;
+	/** The bevel of its front, or null for one without. */
+	readonly bevel: Bevel | null;
 	readonly text: DrawnText | null;
 	readonly children: readonly DrawnObject[];
 	/** What a table holds; null for any other object. */
@@ -183,6 +192,7 @@ export function withLookOf(
 		geometry: readGeometry([source]),
 		line: readLine(line, findChild(source, "p:style/a:lnRef"), context),
 		effects: effectsOfObject([source], context),
+		bevel: bevelOf(source, effectStyleOf(source, context)),
 	};
 }
 
@@ -275,6 +285,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 			table === null
 				? effectsOfObject(followed, sheet.context)
 				: readEffects(table.effects, sheet.context),
+		bevel: bevelOf(shape, effectStyleOf(shape, sheet.context)),
 		text: textOf(followed, placeholder, sheet),
 		children: members.map((member) => readObject(member, sheet, inside)),
 		table,

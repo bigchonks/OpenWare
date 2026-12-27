@@ -1,6 +1,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { createSession } from "../../headless.ts";
-import { patterns, patternUse } from "./state.ts";
+import { patterns } from "../../model/master-view.ts";
+import { patternUse } from "./state.ts";
 
 let session = createSession();
 

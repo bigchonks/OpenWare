@@ -1,4 +1,5 @@
 import type { HeadlessPlatform } from "@openware/tool-sdk/headless";
+import { customSchemes, restoreCustomSchemes } from "../../model/custom-schemes.ts";
 import {
 	documentName,
 	documentPackage,
@@ -151,7 +152,9 @@ async function saveSnapshot(host: HeadlessPlatform, now: Snapshot): Promise<void
 	const { name, hasFile, hasUnsavedChanges } = now;
 	const parts = await keepParts(host, withSavedView(now.pack, now.view));
 	const kept: KeptPresentation = { name, hasFile, hasUnsavedChanges, parts };
-	await host.session.save(kept, { title: name.slice(0, LONGEST_TITLE) });
+	const { colours, fonts } = customSchemes();
+	const schemes = { colours: [...colours], fonts: [...fonts] };
+	await host.session.save({ ...kept, schemes }, { title: name.slice(0, LONGEST_TITLE) });
 }
 
 /** Saves the presentation unless the session holds it as it is. After a failure, which the shell tells of, the next command tries again. */
@@ -209,6 +212,7 @@ async function reopen(host: HeadlessPlatform, state: unknown): Promise<void> {
 	if (kept === undefined) throw new Error("The session holds no presentation");
 	const { pack, missing } = await readParts(host, kept.parts);
 	openPresentation(kept.name, pack, kept.hasFile ? "file" : "new");
+	restoreCustomSchemes(kept.schemes);
 	if (kept.hasUnsavedChanges) markUnsaved();
 	saved = snapshotNow();
 	if (missing.size === 0) return;

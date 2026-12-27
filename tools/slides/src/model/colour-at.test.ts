@@ -44,6 +44,7 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 			colourElement: undefined,
 		},
 		effects: { list: undefined, shadow: null, reflection: null, glow: null, softEdge: 0 },
+		bevel: null,
 		text: null,
 		children: [],
 		table: null,

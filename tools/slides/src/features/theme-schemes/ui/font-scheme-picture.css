@@ -1,0 +1,12 @@
+.font-scheme-picture {
+	display: grid;
+	flex: none;
+	inline-size: 9.5rem;
+	font-size: var(--openware-font-size-sm);
+	line-height: var(--openware-line-height-tight);
+	text-align: start;
+}
+
+.font-scheme-picture__heading {
+	font-size: var(--openware-font-size-md);
+}

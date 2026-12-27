@@ -119,7 +119,7 @@ type MasterNow = Omit<
 	SlidesMaster,
 	"theme" | "objects" | "layouts" | "name" | "preserved" | "backgroundStyle"
 > & {
-	readonly theme: Pick<SlidesTheme, "name" | "colours" | "fonts">;
+	readonly theme: Pick<SlidesTheme, "name" | "colours" | "fonts" | "colourScheme" | "effects">;
 	readonly objects: readonly ObjectNow[];
 	readonly layouts: readonly LayoutNow[];
 };
@@ -255,9 +255,9 @@ function layoutState({ name, objects }: Layout): LayoutNow {
 }
 
 function masterState({ theme, objects, layouts }: Master): MasterNow {
-	const { name, colours, fonts } = theme;
+	const { name, colours, fonts, schemes } = theme;
 	return {
-		theme: { name, colours, fonts },
+		theme: { name, colours, fonts, colourScheme: schemes.colours, effects: schemes.effects },
 		objects: objectsState(objects),
 		layouts: layouts.map(layoutState),
 	};

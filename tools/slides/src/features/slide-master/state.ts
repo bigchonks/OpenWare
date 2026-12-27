@@ -1,48 +1,22 @@
 import type { SlidesMasterSelection } from "@openware/tool-sdk/headless";
-import { batch, createSignal } from "solid-js";
+import { batch } from "solid-js";
 import { numberFrom, optionalText } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentMaster, currentSlide, presentation, slides } from "../../model/document.ts";
+import {
+	isMasterView,
+	type Pattern,
+	patterns,
+	selectedPattern,
+	selectPatternAt,
+} from "../../model/master-view.ts";
 import { namedLayout } from "../../model/named-layout.ts";
-import type { Layout, Master } from "../../model/presentation.ts";
 import { switchView } from "../../model/switch-view.ts";
 import { type View, view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
-/** What the thumbnail pane of Slide Master view shows: a slide master, or with `layout` one of its layouts. */
-export interface Pattern {
-	readonly master: Master;
-	readonly layout: Layout | undefined;
-}
-
-/** The path of the part that is selected in Slide Master view. */
-const [selectedPath, setSelectedPath] = createSignal("");
 /** The view that Close Master View goes back to. */
 let viewBefore: View = "normal";
-
-/** Whether Slide Master view shows. */
-export function isMasterView(): boolean {
-	return view() === "slide-master";
-}
-
-/** Every slide master, each followed by its layouts. */
-export function patterns(): Pattern[] {
-	const masters = presentation()?.masters ?? [];
-	return masters.flatMap((master) => [
-		{ master, layout: undefined },
-		...master.layouts.map((layout) => ({ master, layout })),
-	]);
-}
-
-function pathOf({ master, layout }: Pattern): string {
-	return (layout ?? master).path;
-}
-
-/** The slide master or layout that is selected, or the first master where that one is gone. */
-export function selectedPattern(): Pattern | undefined {
-	const all = patterns();
-	return all.find((pattern) => pathOf(pattern) === selectedPath()) ?? all[0];
-}
 
 /** What the thumbnail pane calls a slide master or layout. */
 export function patternName({ master, layout }: Pattern): string {
@@ -87,7 +61,7 @@ function openMasterView(): void {
 	if (isMasterView()) return;
 	viewBefore = view();
 	batch(() => {
-		setSelectedPath((currentSlide()?.layout ?? currentMaster())?.path ?? "");
+		selectPatternAt((currentSlide()?.layout ?? currentMaster())?.path ?? "");
 		switchView("slide-master");
 	});
 }
@@ -103,7 +77,7 @@ function selectPattern(args: Arguments): void {
 	const name = optionalText(args, "layout");
 	const master = masters[position - 1];
 	if (master === undefined) return;
-	setSelectedPath((name === undefined ? master : namedLayout(master.layouts, name)).path);
+	selectPatternAt((name === undefined ? master : namedLayout(master.layouts, name)).path);
 }
 
 /** A command that only Slide Master view has a use for. */

@@ -1,8 +1,8 @@
 import { type Component, Show } from "solid-js";
+import { selectedPattern } from "../../../model/master-view.ts";
 import { drawnPattern, type SlideDrawing } from "../../../model/presentation.ts";
 import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
-import { selectedPattern } from "../state.ts";
 import "./master-editor.css";
 
 /** The room left free on each side of the page, in pixels. */

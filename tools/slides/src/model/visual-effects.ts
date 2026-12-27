@@ -132,14 +132,25 @@ export function readEffects(list: XmlElement | undefined, context: DrawingContex
 	};
 }
 
+/** The style of the theme's effects that an a:effectRef names. */
+function referencedStyle(
+	reference: XmlElement | undefined,
+	{ theme }: DrawingContext,
+): XmlElement | undefined {
+	return themeFormat(theme, "a:effectStyleLst", numberAttribute(reference, "idx", 0));
+}
+
+/** The style of the theme's effects that an object has, or undefined for one without. */
+export function effectStyleOf(source: XmlElement, context: DrawingContext): XmlElement | undefined {
+	return referencedStyle(findChild(source, "p:style/a:effectRef"), context);
+}
+
 /** The effects of the theme that a style's a:effectRef names, in the style's colour. */
 export function referencedEffects(
 	reference: XmlElement | undefined,
 	context: DrawingContext,
 ): XmlElement | undefined {
-	const index = numberAttribute(reference, "idx", 0);
-	const format = themeFormat(context.theme, "a:effectStyleLst", index);
-	const list = findChild(format, "a:effectLst");
+	const list = findChild(referencedStyle(reference, context), "a:effectLst");
 	const [passed] = childElements(reference);
 	return list === undefined || passed === undefined ? list : withPassedColour(list, passed);
 }
