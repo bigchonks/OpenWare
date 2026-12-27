@@ -9,10 +9,9 @@ import {
 import { BEVEL_PRESETS, NO_BEVEL } from "../../model/bevel-presets.ts";
 import { CAMERA_PRESETS, NO_CAMERA } from "../../model/camera-presets.ts";
 import { withLineColour, withLineSettings, withoutLineColour } from "../../model/change-line.ts";
-import { changeObjects } from "../../model/change-objects.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
+import { changePictures, onPictures, previewWith } from "../../model/change-pictures.ts";
+import type { Arguments, Commands } from "../../model/command.ts";
 import { turnedCamera, withBevel, withCamera } from "../../model/depth.ts";
-import { currentSlide } from "../../model/document.ts";
 import { COMBINATION_PRESETS, NO_COMBINATION } from "../../model/effect-combinations.ts";
 import {
 	EFFECT_GALLERIES,
@@ -32,7 +31,7 @@ import {
 	WIDEST_LINE,
 } from "../../model/line-settings.ts";
 import { selectedPictures } from "../../model/object-selection.ts";
-import { type DrawnObject, withLookOf } from "../../model/objects.ts";
+import type { DrawnObject } from "../../model/objects.ts";
 import { PICTURE_STYLES, type PictureStyle } from "../../model/picture-styles.ts";
 import { propertiesOf } from "../../model/read-transform.ts";
 import {
@@ -47,25 +46,6 @@ import { emuOf } from "../../model/units.ts";
 import { childElements, element, findChild, type XmlElement } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
-
-/** Changes the element of each selected picture. */
-function changePictures(change: (picture: DrawnObject) => XmlElement): void {
-	const items = selectedPictures().map((object) => ({ object }));
-	changeObjects(items, (_, { object }) => change(object));
-}
-
-/** A command that acts on the selected pictures, and so is disabled while none is. */
-function onPictures(run: Command["run"]): Command {
-	return { run, disabled: () => selectedPictures().length === 0 };
-}
-
-/** The first selected picture as it would look with another element, or undefined while none is selected. */
-function previewWith(change: (picture: DrawnObject) => XmlElement): DrawnObject | undefined {
-	const [picture] = selectedPictures();
-	const colours = currentSlide()?.colours;
-	if (picture === undefined || colours === undefined) return undefined;
-	return withLookOf(picture, change(picture), colours);
-}
 
 // Styles
 

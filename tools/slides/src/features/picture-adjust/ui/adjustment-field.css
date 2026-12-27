@@ -1,0 +1,14 @@
+.adjustment-field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 7.5rem;
+	align-items: end;
+	gap: var(--openware-space-3);
+	max-inline-size: 24rem;
+}
+
+/* As high as the number beside it, whose name stands above both. */
+.adjustment-field__slider {
+	inline-size: 100%;
+	block-size: var(--openware-control-height);
+	margin: 0;
+}

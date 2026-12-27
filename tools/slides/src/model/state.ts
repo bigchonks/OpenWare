@@ -64,7 +64,7 @@ type TextNow = Omit<SlidesText, "paragraphs"> & {
 	readonly paragraphs: readonly Pick<SlidesParagraph, "runs" | "level" | "end" | "label">[];
 };
 
-type PictureNow = Pick<SlidesPicture, "image" | "cropping" | "pictureWidth">;
+type PictureNow = Omit<SlidesPicture, "artisticEffect">;
 
 type CellNow = Omit<SlidesTableCell, "text"> & { readonly text: TextNow };
 
@@ -159,11 +159,17 @@ function textState(text: DrawnText): TextNow {
 }
 
 function pictureState(object: DrawnObject): PictureNow | null {
-	const { kind, image: path, crop } = object;
+	const { kind, image: path, crop, imageAdjustments } = object;
 	const image = kind === "picture" && path !== null ? imageState(path) : undefined;
 	if (image === undefined) return null;
 	const { width } = wholePicture(object, crop);
-	return { image, cropping: object === croppedPicture(), pictureWidth: width };
+	const { recolour: _, clearColour: _clear, isCorrected: _is, ...adjustments } = imageAdjustments;
+	return {
+		image,
+		cropping: object === croppedPicture(),
+		pictureWidth: width,
+		...adjustments,
+	};
 }
 
 /** How the state names the alignments of a cell's paragraphs, and the places of its text. Any other is as for a new table. */

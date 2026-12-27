@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
-import { imageUrl } from "../../../model/image-url.ts";
 import { listen } from "../../../model/listen.ts";
 import { croppedPicture } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
@@ -65,11 +64,13 @@ function CroppedImage(props: { object: DrawnObject; view: CropView; path: string
 		const { width, height } = props.view.frame;
 		return { ...props.object, width, height, crop: props.view.crop };
 	};
-	const whole = () => {
+	const whole = createMemo(() => {
 		const { width, height } = props.view.frame;
-		const frame = { left: 0, top: 0, width, height };
-		const { left, top, ...size } = wholePicture(frame, props.view.crop);
-		return { x: left, y: top, ...size };
+		return wholePicture({ left: 0, top: 0, width, height }, props.view.crop);
+	});
+	const uncropped = (): DrawnObject => {
+		const { width, height } = whole();
+		return { ...props.object, width, height, crop: { left: 0, top: 0, right: 0, bottom: 0 } };
 	};
 	const flips = () => `scale(${props.object.flipH ? -1 : 1}, ${props.object.flipV ? -1 : 1})`;
 	return (
@@ -80,8 +81,15 @@ function CroppedImage(props: { object: DrawnObject; view: CropView; path: string
 			preserveAspectRatio="none"
 			style={{ transform: flips() }}
 		>
-			<image href={imageUrl(props.path)} {...whole()} preserveAspectRatio="none" />
-			<rect class="crop-layer__veil" {...whole()} />
+			<g transform={`translate(${whole().left} ${whole().top})`}>
+				<ObjectImage
+					object={uncropped()}
+					path={props.path}
+					parts={presetOutline({ preset: "rect", adjustments: {}, ...uncropped() })}
+					paint="none"
+				/>
+				<rect class="crop-layer__veil" width={whole().width} height={whole().height} />
+			</g>
 			<ObjectImage
 				object={cropped()}
 				path={props.path}

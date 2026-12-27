@@ -2,6 +2,7 @@ import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { DrawnFill } from "./fill.ts";
 import type { FillTile } from "./fill-tile.ts";
 import type { GradientArea } from "./gradient-span.ts";
+import type { ImageStep } from "./image-steps.ts";
 import type { Piece } from "./laid-pieces.ts";
 import type { Matrix } from "./matrix.ts";
 import { type OutlinePath, Pen } from "./outline-path.ts";
@@ -21,6 +22,15 @@ export interface Stroke {
 /** A rectangle, in points. */
 export type Rectangle = Omit<GradientArea, "isPage" | "turn">;
 
+/** How an image is drawn: as transparent as given in percent, with its pixels changed. */
+export interface ImageLook {
+	readonly transparency: number;
+	readonly steps: readonly ImageStep[];
+}
+
+/** An image drawn as it is. */
+export const PLAIN_IMAGE: ImageLook = { transparency: 0, steps: [] };
+
 /** What a page is drawn on, in points across and down from its top left: a page of a PDF, or its preview on the screen. */
 export interface SheetCanvas {
 	/** Draws with transforms, clips and paints that end with it. */
@@ -39,8 +49,8 @@ export interface SheetCanvas {
 	stroke(path: OutlinePath, paint: Paint, area: GradientArea, line: Stroke): void;
 	/** The size of the image at a path of the presentation, or undefined for one that cannot be read. */
 	imageSize(path: string): Promise<{ readonly width: number; readonly height: number } | undefined>;
-	/** Draws the image at a path of the presentation over a rectangle, as transparent as given in percent. One that cannot be read shows nothing. */
-	image(path: string, area: Rectangle, transparency?: number): Promise<void>;
+	/** Draws the image at a path of the presentation over a rectangle. One that cannot be read shows nothing. */
+	image(path: string, area: Rectangle, look?: ImageLook): Promise<void>;
 	/** Fills a path with what a fill repeats. */
 	tile(path: OutlinePath, tile: FillTile): Promise<void>;
 	/** Writes a piece of text with its baseline starting at `x`, `y`. */

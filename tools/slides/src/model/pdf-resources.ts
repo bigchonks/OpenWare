@@ -1,28 +1,18 @@
 import fontkit from "@pdf-lib/fontkit";
 import type { PDFDocument, PDFFont, PDFImage } from "pdf-lib";
-import { canDraw, drawPicture, loadPicture } from "./draw-picture.ts";
+import { canDraw, drawPicture } from "./draw-picture.ts";
 import { withEvenGlyphs } from "./even-glyphs.ts";
+import type { ImageStep } from "./image-steps.ts";
 import type { OfficePackage } from "./package.ts";
-import { pictureSize } from "./picture-size.ts";
+import { adjustedPicture, drawablePicture } from "./picture-pixels.ts";
 import { type PictureType, pictureType } from "./picture-type.ts";
-import { sizedSvg } from "./svg-root.ts";
 import { PLAIN_LETTERS, type TextFace } from "./text-faces.ts";
 
-/** The longest side in pixels of an SVG picture drawn for a PDF. */
-const DRAWN_SIDE = 2400;
-
 /** The picture as PNG, for the kinds that a PDF cannot hold. Rejects outside of a browser. */
-async function asPng(
-	bytes: Uint8Array,
-	{ extension, mediaType }: PictureType,
-): Promise<Uint8Array> {
+async function asPng(bytes: Uint8Array, type: PictureType): Promise<Uint8Array> {
 	if (!canDraw()) throw new Error("Only a browser draws this kind of picture");
-	const isSvg = extension === ".svg";
-	const image = await loadPicture(isSvg ? sizedSvg(bytes) : bytes, mediaType);
-	const usual = { width: image.naturalWidth, height: image.naturalHeight };
-	const { width, height } = pictureSize(bytes, extension) ?? usual;
-	const scale = isSvg ? DRAWN_SIDE / Math.max(width, height) : 1;
-	return drawPicture(image, { width: width * scale, height: height * scale }, "image/png");
+	const { image, size } = await drawablePicture(bytes, type);
+	return drawPicture(image, size, "image/png");
 }
 
 /** The fonts and images of a PDF, each put into it once however often its pages show it. */
@@ -48,19 +38,25 @@ export class PdfResources {
 		return embedding;
 	}
 
-	/** The image at a path of the presentation, or undefined for one that cannot be read, which shows nothing. */
-	image(path: string): Promise<PDFImage | undefined> {
-		const known = this.images.get(path);
+	/** The image at a path of the presentation with its pixels changed by `steps`, or undefined for one that cannot be read, which shows nothing. */
+	image(path: string, steps: readonly ImageStep[] = []): Promise<PDFImage | undefined> {
+		const key = JSON.stringify([path, steps]);
+		const known = this.images.get(key);
 		if (known !== undefined) return known;
-		const embedding = this.embedImage(path).catch(() => undefined);
-		this.images.set(path, embedding);
+		const embedding = this.embedImage(path, steps).catch(() => undefined);
+		this.images.set(key, embedding);
 		return embedding;
 	}
 
-	private async embedImage(path: string): Promise<PDFImage | undefined> {
+	private async embedImage(
+		path: string,
+		steps: readonly ImageStep[],
+	): Promise<PDFImage | undefined> {
 		const bytes = this.pack.parts.get(path);
 		const type = bytes instanceof Uint8Array ? pictureType(bytes) : undefined;
 		if (!(bytes instanceof Uint8Array) || type === undefined) return undefined;
+		const adjusted = steps.length === 0 ? undefined : await adjustedPicture(bytes, steps);
+		if (adjusted !== undefined) return this.document.embedPng(adjusted);
 		if (type.extension === ".jpeg") return this.document.embedJpg(bytes);
 		const png = type.extension === ".png" ? bytes : await asPng(bytes, type);
 		return this.document.embedPng(png);

@@ -8,6 +8,7 @@ import { LinesLayer } from "../features/lines/index.ts";
 import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
+import { TransparentColourLayer } from "../features/picture-adjust/index.ts";
 import { PlaceholderPictures } from "../features/pictures/index.ts";
 import { RotationDrag } from "../features/rotate/index.ts";
 import { SelectionLayer } from "../features/selection/index.ts";
@@ -155,6 +156,7 @@ export function EditorPane(props: {
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<LinesLayer session={props.session} region={region()} scale={scale()} />
 						<PainterCursor />
+						<TransparentColourLayer session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />
 					</>
 				)}

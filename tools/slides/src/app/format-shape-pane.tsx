@@ -15,6 +15,7 @@ import { shapeFill } from "../features/fill-effects/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
+import { AdjustmentSection } from "../features/picture-adjust/index.ts";
 import { EffectSection } from "../features/shape-effects/index.ts";
 import { TextLayoutFields } from "../features/text-layout/index.ts";
 import type { EffectName } from "../model/effect-galleries.ts";
@@ -76,6 +77,10 @@ export interface PaneMenus {
 	/** The Presets of an effect, and its Colour. */
 	readonly effectPresets: (name: EffectName) => readonly MenuEntry[];
 	readonly effectColours: (name: EffectName) => readonly MenuEntry[];
+	/** The Presets of a picture's settings, and its Recolour. */
+	readonly pictures: Readonly<
+		Record<"corrections" | "colour" | "recolour" | "transparency", () => readonly MenuEntry[]>
+	>;
 }
 
 interface PaneProps {
@@ -145,6 +150,39 @@ function Fill(props: PaneProps) {
 	);
 }
 
+/** The sections of the page for pictures alone: how the image is adjusted, and how it is cropped. */
+function PictureSections(props: PaneProps) {
+	const presets = (name: "corrections" | "colour" | "transparency") => (
+		<MenuButton
+			label={t("shape-effects.presets")}
+			hasArrow
+			entries={props.menus.pictures[name]()}
+		/>
+	);
+	return (
+		<>
+			<AdjustmentSection
+				session={props.session}
+				name="picture-corrections"
+				presets={presets("corrections")}
+			/>
+			<AdjustmentSection session={props.session} name="picture-colour" presets={presets("colour")}>
+				<MenuButton
+					label={t("picture.recolour")}
+					hasArrow
+					entries={props.menus.pictures.recolour()}
+				/>
+			</AdjustmentSection>
+			<AdjustmentSection
+				session={props.session}
+				name="picture-transparency"
+				presets={presets("transparency")}
+			/>
+			<CropSection session={props.session} />
+		</>
+	);
+}
+
 /** The sections of the page that shows. */
 function PageSections(props: PaneProps) {
 	const isUnplaced = () => props.isDisabled("object.size");
@@ -172,7 +210,7 @@ function PageSections(props: PaneProps) {
 				</PaneSection>
 			</Match>
 			<Match when={shownPage() === PICTURE_PAGE}>
-				<CropSection session={props.session} />
+				<PictureSections {...props} />
 			</Match>
 			<Match when={shownPage() === "text-fill-outline"}>
 				<PaneSection name="fill" title={t("format-shape.text-fill")} disabled />

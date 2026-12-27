@@ -5,6 +5,7 @@ import type { DrawingContext } from "./colour.ts";
 import { type Crop, readCrop } from "./crop.ts";
 import { bevelOf } from "./depth.ts";
 import { type DrawnFill, imageOf, NO_FILL, referencedFill, shapeFill } from "./fill.ts";
+import { type ImageAdjustments, readImageAdjustments } from "./image-adjustments.ts";
 import { type DrawnLine, readLine } from "./line.ts";
 import {
 	identityOf,
@@ -74,6 +75,8 @@ export interface DrawnObject extends Frame, Turn {
 	readonly image: string | null;
 	/** How a picture's image is cropped. */
 	readonly crop: Crop;
+	/** How a picture's image is changed as it is drawn. */
+	readonly imageAdjustments: ImageAdjustments;
 }
 
 /** A slide, layout or master part with what its objects take their formatting from. */
@@ -179,7 +182,7 @@ function lineOf(followed: readonly XmlElement[], sheet: Sheet): DrawnLine {
 	return readLine(own ?? usual, reference, sheet.context);
 }
 
-/** An object as it is drawn once its element is `source`, which has another shape, outline or effects of its own. */
+/** An object as it is drawn once its element is `source`, which has another shape, outline or effects of its own, or changes its image in another way. */
 export function withLookOf(
 	object: DrawnObject,
 	source: XmlElement,
@@ -193,6 +196,7 @@ export function withLookOf(
 		line: readLine(line, findChild(source, "p:style/a:lnRef"), context),
 		effects: effectsOfObject([source], context),
 		bevel: bevelOf(source, effectStyleOf(source, context)),
+		imageAdjustments: readImageAdjustments(findChild(source, "p:blipFill"), context),
 	};
 }
 
@@ -292,6 +296,7 @@ function readObject(given: XmlElement, sheet: Sheet, mapping: Mapping): DrawnObj
 		geometry: readGeometry(followed),
 		image: imageOf(picture, sheet.context),
 		crop: readCrop(picture),
+		imageAdjustments: readImageAdjustments(picture, sheet.context),
 	};
 }
 

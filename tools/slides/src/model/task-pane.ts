@@ -34,8 +34,16 @@ const TABLE_SECTIONS = ["cell-size", "table-size", "cell-margins"] as const;
 /** The section of the Format Background pane, which has no pages either. */
 const BACKGROUND_SECTION = "background-fill";
 
-/** The sections of the Format Shape pane, with the one that it has for pictures alone. */
-type ShapeSectionName = (typeof PANE_SECTIONS)[number] | "crop";
+/** The sections that the Format Shape pane has for pictures alone. */
+const PICTURE_SECTIONS = [
+	"picture-corrections",
+	"picture-colour",
+	"picture-transparency",
+	"crop",
+] as const;
+
+/** The sections of the Format Shape pane, with those that it has for pictures alone. */
+type ShapeSectionName = (typeof PANE_SECTIONS)[number] | (typeof PICTURE_SECTIONS)[number];
 
 export type PaneSectionName =
 	| ShapeSectionName
@@ -68,15 +76,24 @@ const PAGE_OF: Readonly<Record<ShapeSectionName, PanePage>> = {
 	position: "size-properties",
 	"alt-text": "size-properties",
 	"text-box": "text-box",
+	"picture-corrections": PICTURE_PAGE,
+	"picture-colour": PICTURE_PAGE,
+	"picture-transparency": PICTURE_PAGE,
 	crop: PICTURE_PAGE,
 };
 
 /** The first section of each page of the Format Shape pane. */
-const FIRST_SECTIONS: readonly ShapeSectionName[] = ["fill", "size", "text-box", "crop"];
+const FIRST_SECTIONS: readonly ShapeSectionName[] = [
+	"fill",
+	"size",
+	"text-box",
+	"picture-corrections",
+];
 
 /** The sections that are open until a person closes them. */
 const FIRST_OPEN: readonly PaneSectionName[] = [
 	...FIRST_SECTIONS,
+	...PICTURE_SECTIONS,
 	...TABLE_SECTIONS,
 	BACKGROUND_SECTION,
 ];

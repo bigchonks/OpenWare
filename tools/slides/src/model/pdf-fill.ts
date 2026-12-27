@@ -10,12 +10,12 @@ export async function drawPlacedImage(
 	canvas: SheetCanvas,
 	outline: OutlinePath,
 	path: string,
-	{ area, matrix, transparency }: PlacedImage,
+	{ area, matrix, transparency, steps }: PlacedImage,
 ): Promise<void> {
 	await canvas.apart(async () => {
 		canvas.clip(outline);
 		canvas.transform(matrix);
-		await canvas.image(path, area, transparency);
+		await canvas.image(path, area, { transparency, steps });
 	});
 }
 

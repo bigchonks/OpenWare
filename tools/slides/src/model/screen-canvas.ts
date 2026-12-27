@@ -15,9 +15,11 @@ import type { Sheet } from "./pdf-sheet.ts";
 import type { TagKind } from "./pdf-tags.ts";
 import { screenPicture } from "./screen-pictures.ts";
 import {
+	type ImageLook,
 	isPainted,
 	MITRE_LIMIT,
 	type Paint,
+	PLAIN_IMAGE,
 	type Rectangle,
 	type SheetCanvas,
 	type Stroke,
@@ -220,9 +222,9 @@ class ScreenCanvas implements SheetCanvas {
 	async image(
 		path: string,
 		{ left, top, width, height }: Rectangle,
-		transparency = 0,
+		{ transparency, steps }: ImageLook = PLAIN_IMAGE,
 	): Promise<void> {
-		const picture = await screenPicture(this.source.pack, path);
+		const picture = await screenPicture(this.source.pack, path, steps);
 		if (picture === undefined) return;
 		const { context } = this;
 		context.save();

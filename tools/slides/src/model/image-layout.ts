@@ -92,12 +92,17 @@ function readInset(fill: XmlElement): Crop {
 	return { left: share("l"), top: share("t"), right: share("r"), bottom: share("b") };
 }
 
+/** How transparent an a:blipFill or p:blipFill makes its image, a share of 100 percent. */
+export function readTransparency(fill: XmlElement): number {
+	const opacity = numberAttribute(findChild(fill, `a:blip/${OPACITY}`), "amt", 100 * PERCENT);
+	return Math.min(100, Math.max(0, 100 - opacity / PERCENT));
+}
+
 /** How an a:blipFill lays its image. */
 export function readImageLayout(fill: XmlElement): ImageLayout {
 	const tile = findChild(fill, "a:tile");
-	const opacity = numberAttribute(findChild(fill, `a:blip/${OPACITY}`), "amt", 100 * PERCENT);
 	return {
-		transparency: Math.min(100, Math.max(0, 100 - opacity / PERCENT)),
+		transparency: readTransparency(fill),
 		crop: readCrop(fill),
 		inset: readInset(fill),
 		tile: tile === undefined ? null : readTile(tile),
@@ -116,7 +121,8 @@ function tileElement(tile: TileSettings): XmlElement {
 	});
 }
 
-function withTransparency(blip: XmlElement, transparency: number): XmlElement {
+/** An a:blip whose image is as transparent as given. */
+export function withTransparency(blip: XmlElement, transparency: number): XmlElement {
 	const kept = childElements(blip).filter(({ name }) => name !== OPACITY);
 	const opacity = element(OPACITY, { amt: Math.round((100 - transparency) * PERCENT) });
 	return withChildren(blip, transparency === 0 ? kept : [opacity, ...kept]);

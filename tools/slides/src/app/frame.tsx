@@ -75,6 +75,15 @@ import {
 	paragraphDialog,
 } from "../features/paragraph/index.ts";
 import {
+	type AdjustmentSectionName,
+	adjustmentPreview,
+	adjustmentsShown,
+	PRESET_VALUES,
+	recolourPreview,
+	recolourShown,
+	setPickingColour,
+} from "../features/picture-adjust/index.ts";
+import {
 	borderArguments,
 	effectPreview,
 	PICTURE_EFFECTS,
@@ -177,6 +186,7 @@ import { PRESET_ACCENTS, PRESET_KINDS, presetName } from "../model/gradient-sett
 import { VARIATION_NAMES } from "../model/gradient-variations.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
+import { THEME_COLOURS } from "../model/named-colour.ts";
 import {
 	croppedPicture,
 	editedText,
@@ -195,6 +205,7 @@ import {
 } from "../model/palette.ts";
 import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
+import { RECOLOURS, type RecolourChoice } from "../model/recolour.ts";
 import { runCommand } from "../model/session.ts";
 import { AREA_SHAPES, GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { STYLE_GROUPS } from "../model/table-styles.ts";
@@ -1078,6 +1089,12 @@ function paintMenus(host: Host, isDisabled: (command: string) => boolean): Paint
 		},
 		effectPresets: (name) => effectPresets(name, shapeEffectGiver(host)),
 		effectColours: (name) => effectColours(host, name),
+		pictures: {
+			corrections: () => correctionGalleries(host),
+			colour: () => colourGalleries(host),
+			recolour: () => recolourMenu(host),
+			transparency: () => transparencyGallery(host),
+		},
 	};
 }
 
@@ -2104,6 +2121,171 @@ function PicturePreview(props: { object: DrawnObject | undefined }) {
 	return <Show when={props.object}>{(object) => <ObjectPicture object={object()} />}</Show>;
 }
 
+/** A percentage as the names of corrections write it, such as +20. */
+function signed(value: number): string {
+	return value > 0 ? `+${value}` : String(value);
+}
+
+/** What the label of a value of sharpness calls it. */
+function sharpnessLabel(sharpness: number): string {
+	const percent = Math.abs(sharpness);
+	return t(sharpness < 0 ? "picture.soften" : "picture.sharpen", { percent });
+}
+
+/** Makes the choices of a gallery that `command` gives the selected pictures, each drawn on the first of them. */
+function adjustmentChoices({ session }: Host, command: string) {
+	const hex = backgroundHex();
+	const shown: Readonly<Record<string, number>> = { ...adjustmentsShown() };
+	return (label: string, given: Parameters<typeof adjustmentPreview>[0]) => ({
+		label,
+		hex,
+		checked: Object.entries(given).every(([name, value]) => shown[name] === value),
+		picture: () => <PicturePreview object={adjustmentPreview(given)} />,
+		run: () => runCommand(session, command, { ...given }),
+	});
+}
+
+/** The galleries of Corrections: how sharp a picture is, and its brightness beside its contrast. */
+function correctionGalleries(host: Host): MenuEntry[] {
+	const choice = adjustmentChoices(host, "picture.corrections");
+	const lights = PRESET_VALUES.contrast.map((contrast) =>
+		PRESET_VALUES.brightness.map((brightness) => {
+			const label = t("picture.brightness-contrast-preset", {
+				brightness: signed(brightness),
+				contrast: signed(contrast),
+			});
+			return choice(label, { brightness, contrast });
+		}),
+	);
+	return [
+		{
+			label: t("picture.sharpen-soften"),
+			rows: [
+				PRESET_VALUES.sharpness.map((sharpness) =>
+					choice(sharpnessLabel(sharpness), { sharpness }),
+				),
+			],
+		},
+		{ label: t("picture.brightness-contrast"), rows: lights },
+	];
+}
+
+/** The galleries of Colour that change a picture's own colours. */
+function colourGalleries(host: Host): MenuEntry[] {
+	const choice = adjustmentChoices(host, "picture.colour");
+	const saturations = PRESET_VALUES.saturation.map((saturation) =>
+		choice(t("picture.saturation-preset", { percent: saturation }), { saturation }),
+	);
+	const tones = PRESET_VALUES.temperature.map((temperature) =>
+		choice(t("picture.temperature-preset", { kelvin: temperature }), { temperature }),
+	);
+	// In one row the tones would be wider than the room beside the menu that holds them.
+	const across = saturations.length;
+	const toneRows = [tones.slice(0, across), tones.slice(across)];
+	return [
+		{ label: t("picture.colour-saturation"), rows: [saturations] },
+		{ label: t("picture.colour-tone"), rows: toneRows },
+	];
+}
+
+/** The gallery of transparencies. */
+function transparencyGallery(host: Host): MenuEntry[] {
+	const choice = adjustmentChoices(host, "picture.transparency");
+	const rows = [
+		PRESET_VALUES.transparency.map((transparency) =>
+			choice(t("picture.transparency-preset", { percent: transparency }), { transparency }),
+		),
+	];
+	return [{ label: t("picture.transparency"), rows }];
+}
+
+/** What the gallery calls a recolour. */
+function recolourLabel(look: RecolourChoice["look"]): string {
+	switch (look.kind) {
+		case "none":
+			return t("picture.no-recolour");
+		case "black-and-white":
+			return t("picture.black-and-white", { percent: look.percent });
+		case "dark":
+		case "light":
+			return t(`picture.recolour-${look.kind}`, { colour: t(THEME_COLOURS[look.colour].label) });
+		default:
+			return t(`picture.${look.kind}`);
+	}
+}
+
+/** The gallery of recolours, and the colours of which a picture can take the shades. */
+function recolourMenu({ session }: Host): MenuEntry[] {
+	const hex = backgroundHex();
+	const shown = recolourShown();
+	const rows = RECOLOURS.map((row) =>
+		row.map(({ name, look, element }) => ({
+			label: recolourLabel(look),
+			hex,
+			checked: shown === name,
+			picture: () => <PicturePreview object={recolourPreview(element)} />,
+			run: () => runCommand(session, "picture.recolour", { recolour: name }),
+		})),
+	);
+	const choose = ({ colour }: ChosenColour) =>
+		runCommand(session, "picture.recolour", { recolour: "More Variations", colour });
+	return [
+		{ label: t("picture.recolour"), rows },
+		{
+			label: t("picture.more-variations"),
+			items: settingColours(() => ({ colour: "#FFFFFF", transparency: 0 }), choose),
+		},
+	];
+}
+
+/** The submenus of the Picture menu that adjust the image, by name. */
+function pictureAdjustMenus(host: Host, isDisabled: (command: string) => boolean) {
+	const options = (label: string, section: AdjustmentSectionName): MenuAction => ({
+		label,
+		run: () => openTaskPane("format-shape", section),
+	});
+	const setTransparent: MenuAction = {
+		label: t("picture.set-transparent-colour"),
+		disabled: isDisabled("picture.set-transparent-colour"),
+		run: () => setPickingColour(true),
+	};
+	const corrections: Submenu = {
+		label: t("picture.corrections"),
+		disabled: isDisabled("picture.corrections"),
+		items: [
+			...correctionGalleries(host),
+			options(t("picture.corrections-options"), "picture-corrections"),
+		],
+	};
+	const colour: Submenu = {
+		label: t("picture.colour"),
+		disabled: isDisabled("picture.colour"),
+		items: [
+			...colourGalleries(host),
+			...recolourMenu(host),
+			setTransparent,
+			options(t("picture.colour-options"), "picture-colour"),
+		],
+	};
+	const transparency: Submenu = {
+		label: t("picture.transparency"),
+		disabled: isDisabled("picture.transparency"),
+		items: [
+			...transparencyGallery(host),
+			options(t("picture.transparency-options"), "picture-transparency"),
+		],
+	};
+	return { corrections, colour, transparency };
+}
+
+/** The action that opens the Format Picture pane, or closes it. */
+function formatPictureAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("picture.format"),
+		...commandRunner(host, isDisabled)("picture.format-pane"),
+	};
+}
+
 /** The gallery of picture styles, each drawn on the selected picture. */
 function pictureStyleMenu({ session }: Host, isDisabled: (command: string) => boolean): Submenu {
 	const hex = backgroundHex();
@@ -2195,11 +2377,12 @@ function pictureMenu(
 	{ change, reset }: ReturnType<typeof pictureActions>,
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
+	const { corrections, colour, transparency } = pictureAdjustMenus(host, isDisabled);
 	return [
-		unavailable(t("picture.corrections")),
-		unavailable(t("picture.colour")),
+		corrections,
+		colour,
 		unavailable(t("picture.artistic-effects")),
-		unavailable(t("picture.transparency")),
+		transparency,
 		unavailable(t("picture.compress")),
 		change,
 		reset,
@@ -2208,7 +2391,7 @@ function pictureMenu(
 		pictureEffectsMenu(host, isDisabled),
 		unavailable(t("picture.layout")),
 		cropMenu(host, isDisabled),
-		unavailable(t("picture.format")),
+		formatPictureAction(host, isDisabled),
 	];
 }
 
@@ -2269,7 +2452,7 @@ function pictureContextMenu(
 		unavailable(t("picture.save-as")),
 		altTextAction(host, isDisabled),
 		paneActions(host, isDisabled).size,
-		unavailable(t("picture.format")),
+		formatPictureAction(host, isDisabled),
 		unavailable(t("review.new-comment")),
 	];
 }

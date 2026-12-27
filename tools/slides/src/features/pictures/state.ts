@@ -3,15 +3,16 @@ import { batch } from "solid-js";
 import { freeNumber } from "../../model/add-object.ts";
 import { addReadyPicture } from "../../model/add-ready-picture.ts";
 import { optionalText } from "../../model/arguments.ts";
-import { changeObjects } from "../../model/change-objects.ts";
+import { changePictures, onPictures } from "../../model/change-pictures.ts";
 import { changeTransforms } from "../../model/change-transforms.ts";
 import { choosePictures, PICTURE_FILES, PICTURES } from "../../model/choose-pictures.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
+import type { Arguments, Commands } from "../../model/command.ts";
 import { changeSlide, changeSlides, currentSlide, documentPackage } from "../../model/document.ts";
 import { fittedFrame } from "../../model/fit-to-place.ts";
 import { insertPicture, PICTURE_NAME } from "../../model/insert-picture.ts";
 import { findObject, selectedPictures, selectObjects } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
+import { withOriginalImage } from "../../model/original-image.ts";
 import { ownSize } from "../../model/own-size.ts";
 import { readPart, withPart } from "../../model/package.ts";
 import { pictureArgument, pictureArguments } from "../../model/picture-file.ts";
@@ -24,7 +25,7 @@ import { runCommand, type Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { withSlideRoot } from "../../model/slide-root.ts";
 import { view } from "../../model/view.ts";
-import { replaceElement } from "../../model/xml.ts";
+import { replaceElement, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
 /** The empty placeholder of the current slide that a picture is to go in. Throws when none that takes one has the name. */
@@ -99,21 +100,16 @@ async function change(args: Arguments): Promise<void> {
 	});
 }
 
-function reset(): void {
-	changeObjects(
-		selectedPictures().map((object) => ({ object })),
-		plainPicture,
-	);
+/** A picture's element as it was inserted, but for its place and its crop. */
+function resetPicture({ source }: DrawnObject): XmlElement {
+	return plainPicture(withOriginalImage(source));
 }
 
 /** Resets the selected pictures and gives each its whole image, upright and at its own size, with its top-left corner where it was. */
 function resetSize(): void {
 	const places = new Map(selectedPictures().map((each) => [each.name, placeOnSlide(each)]));
 	batch(() => {
-		changeObjects(
-			selectedPictures().map((object) => ({ object })),
-			(source) => uncropped(plainPicture(source)),
-		);
+		changePictures((picture) => uncropped(resetPicture(picture)));
 		changeTransforms(selectedPictures(), () => (transform) => {
 			const { rot: _, flipH: _h, flipV: _v, ...attributes } = transform.attributes;
 			return { ...transform, attributes };
@@ -125,16 +121,11 @@ function resetSize(): void {
 	});
 }
 
-/** A command that acts on the selected pictures, and so is disabled while none is. */
-function onPictures(run: Command["run"]): Command {
-	return { run, disabled: () => selectedPictures().length === 0 };
-}
-
 export const commands: Commands = {
 	// Again, a picture goes in no placeholder, as the first one filled it.
 	"insert.pictures": { ...onSlide(insert), repeats: ({ files }) => ({ files }) },
 	"picture.change": { run: change, disabled: () => selectedPictures().length !== 1 },
-	"picture.reset": onPictures(reset),
+	"picture.reset": onPictures(() => changePictures(resetPicture)),
 	"picture.reset-size": onPictures(resetSize),
 };
 

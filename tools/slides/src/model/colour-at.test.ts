@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { colourAt } from "./colour-at.ts";
 import { type DrawnFill, type Gradient, NO_FILL } from "./fill.ts";
+import { NO_ADJUSTMENTS } from "./image-adjustments.ts";
 import type { DrawnObject } from "./objects.ts";
 
 const solid = (hex: string): DrawnFill => ({
@@ -51,6 +52,7 @@ function shape(fill: DrawnFill, changes: Partial<DrawnObject> = {}): DrawnObject
 		geometry: { preset: "rect", adjustments: {} },
 		image: null,
 		crop: { left: 0, top: 0, right: 0, bottom: 0 },
+		imageAdjustments: NO_ADJUSTMENTS,
 		...changes,
 	};
 }

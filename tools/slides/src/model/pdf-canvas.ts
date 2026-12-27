@@ -49,9 +49,11 @@ import type { PdfResources } from "./pdf-resources.ts";
 import type { PdfTags, TagKind } from "./pdf-tags.ts";
 import { tilePattern } from "./pdf-tile.ts";
 import {
+	type ImageLook,
 	isPainted,
 	MITRE_LIMIT,
 	type Paint,
+	PLAIN_IMAGE,
 	type Rectangle,
 	rectanglePath,
 	type SheetCanvas,
@@ -277,9 +279,9 @@ export class PdfCanvas implements SheetCanvas {
 	async image(
 		path: string,
 		{ left, top, width, height }: Rectangle,
-		transparency = 0,
+		{ transparency, steps }: ImageLook = PLAIN_IMAGE,
 	): Promise<void> {
-		const image = await this.resources.image(path);
+		const image = await this.resources.image(path, steps);
 		if (image === undefined) return;
 		const name = PDFName.of(`Image${image.ref.objectNumber}`);
 		this.page.node.setXObject(name, image.ref);

@@ -14,13 +14,14 @@ beforeEach(async () => {
 	await session.run("table.insert", { columns: 3, rows: 4 });
 });
 
-it("gives a table each style of the gallery, by its name", async () => {
+it("offers 74 different styles", () => {
 	expect(TABLE_STYLES).toHaveLength(74);
 	expect(new Set(TABLE_STYLES.map(({ id }) => id)).size).toBe(74);
-	for (const { name } of TABLE_STYLES) {
-		await session.run("table.style", { style: name });
-		expect(table()?.style).toBe(name);
-	}
+});
+
+it.each(TABLE_STYLES)("gives a table the style $name", async ({ name }) => {
+	await session.run("table.style", { style: name });
+	expect(table()?.style).toBe(name);
 });
 
 it("draws the parts of a style", async () => {
