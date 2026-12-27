@@ -1,4 +1,6 @@
 import { t } from "../text.ts";
+import { givenText } from "./arguments.ts";
+import type { Arguments } from "./command.ts";
 import type { Preset } from "./preset-outline.ts";
 
 /** How a line ends: with nothing, or with an arrow at its end or at both ends. */
@@ -250,6 +252,20 @@ export function galleryShape(id: ShapeId): GalleryShape {
 /** The shape that the gallery shows as `name`, or undefined when it holds none that can be drawn. */
 export function shapeNamed(name: string): ShapeId | undefined {
 	return GALLERY.flatMap(({ shapes }) => shapes).find((id) => galleryName(id) === name);
+}
+
+/** The categories of the gallery whose shapes hold something, so all but its lines. */
+export const AREA_SHAPES = GALLERY.filter(({ name }) => name !== "lines");
+
+/** The shape that the `shape` argument names. Throws when it is none of those in `categories`. */
+export function givenShapeOf(
+	args: Arguments,
+	categories: readonly Pick<GalleryCategory, "shapes">[],
+): ShapeId {
+	const name = givenText(args, "shape");
+	const id = shapeNamed(name);
+	if (id !== undefined && categories.some(({ shapes }) => shapes.includes(id))) return id;
+	throw new Error(t("problem.no-shape", { name }));
 }
 
 /** What the names of some shapes on a slide start with, where that is not the gallery's name. */

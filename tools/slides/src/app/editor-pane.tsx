@@ -1,5 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
+import { ChangeShapeLayer } from "../features/change-shape/index.ts";
 import { CropKeys, CropLayer } from "../features/crop/index.ts";
 import { Eyedropper } from "../features/font/index.ts";
 import { LinesLayer } from "../features/lines/index.ts";
@@ -36,7 +37,7 @@ export type OrderActions = Readonly<
 export type ClipboardActions = Readonly<Record<"cut" | "copy" | "paste", MenuAction>>;
 
 /** What a right-click in the slide editor falls on. */
-type Place = "text" | "cell" | "object" | "slide";
+type Place = "text" | "cell" | "object" | "point" | "slide";
 
 /** An item whose feature Slides does not have yet, so it never applies. */
 function unavailable(label: string): MenuAction {
@@ -83,7 +84,8 @@ function pickCell(session: Session, target: Element): boolean {
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of a table's cells, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
  * and numbering and `links` for links, `picture` what a picture's menu holds, `cell` what a cell's
- * does before what is for its text, and `object` what any other object's does.
+ * does before what is for its text,, `object` what any other object's does and `point` what that of an
+ * outline whose points are edited does.
  */
 export function EditorPane(props: {
 	openware: Openware;
@@ -94,12 +96,14 @@ export function EditorPane(props: {
 	picture: readonly MenuEntry[];
 	object: readonly MenuEntry[];
 	cell: readonly MenuEntry[];
+	point: readonly MenuEntry[];
 }) {
 	const [place, setPlace] = createSignal<Place>("slide");
 	let editor: HTMLElement | null = null;
 	const opensAt = (target: Element) => {
 		editor = target.closest("section");
-		if (pickCell(props.session, target)) setPlace("cell");
+		if (target.closest("[data-outline]") !== null) setPlace("point");
+		else if (pickCell(props.session, target)) setPlace("cell");
 		else if (target.closest("[contenteditable]") !== null) setPlace("text");
 		else if (pickObject(props.session, target)) setPlace("object");
 		else {
@@ -119,6 +123,8 @@ export function EditorPane(props: {
 				return [...clipboard, ...textActions(props.lists, props.links)];
 			case "cell":
 				return [...clipboard, ...props.cell, ...textActions(props.lists, props.links)];
+			case "point":
+				return props.point;
 			case "slide":
 				return [props.clipboard.paste];
 			default:
@@ -142,6 +148,7 @@ export function EditorPane(props: {
 						<MoveResize session={props.session} region={region()} scale={scale()} />
 						<RotationDrag session={props.session} region={region()} scale={scale()} />
 						<CropLayer session={props.session} region={region()} scale={scale()} />
+						<ChangeShapeLayer session={props.session} region={region()} scale={scale()} />
 						<ShapeDrawing session={props.session} region={region()} scale={scale()} />
 						<LinesLayer session={props.session} region={region()} scale={scale()} />
 						<Eyedropper region={region()} scale={scale()} />

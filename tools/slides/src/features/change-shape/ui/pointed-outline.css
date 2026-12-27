@@ -1,0 +1,41 @@
+.pointed-outline {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: visible;
+	fill: none;
+}
+
+.pointed-outline__line {
+	stroke: var(--openware-accent);
+	stroke-width: 1.5px;
+}
+
+/* Room along the outline that takes a click which adds a point. */
+.pointed-outline__reach {
+	stroke: transparent;
+	stroke-width: 10px;
+	cursor: copy;
+	pointer-events: stroke;
+}
+
+.pointed-outline__point,
+.pointed-outline__handle {
+	position: absolute;
+	inline-size: 0.625rem;
+	block-size: 0.625rem;
+	translate: -50% -50%;
+	background: var(--openware-surface);
+	border: 1px solid var(--openware-accent);
+	cursor: move;
+	pointer-events: auto;
+}
+
+.pointed-outline__point--chosen {
+	background: var(--openware-accent);
+	border-color: var(--openware-surface);
+}
+
+.pointed-outline__handle {
+	border-radius: var(--openware-radius-full);
+}

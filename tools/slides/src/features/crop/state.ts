@@ -3,23 +3,23 @@ import {
 	givenChoice,
 	optionalFlag,
 	optionalNumberFrom,
-	optionalText,
 	SLIDE_REACH,
 } from "../../model/arguments.ts";
+import { changeInFrame } from "../../model/change-in-frame.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type Crop, cropElement } from "../../model/crop.ts";
 import { cropMode, setCropMode } from "../../model/crop-mode.ts";
 import { fittedFrame } from "../../model/fit-to-place.ts";
 import type { Frame } from "../../model/object-frame.ts";
-import { findObject, onlyPicture, selectedPictures } from "../../model/object-selection.ts";
+import { onlyPicture, selectedPictures } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { ownSize } from "../../model/own-size.ts";
-import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
+import { type Place, placeOnSlide, turnedFrame } from "../../model/place-on-slide.ts";
 import { uncropped } from "../../model/plain-picture.ts";
-import { LONGEST_SIDE, resizeObjects } from "../../model/resize-objects.ts";
+import { LONGEST_SIDE } from "../../model/resize-objects.ts";
 import { withPresetShape } from "../../model/shape-fill.ts";
-import { GALLERY, galleryShape, type ShapeId, shapeNamed } from "../../model/shape-gallery.ts";
+import { AREA_SHAPES, galleryShape, givenShapeOf } from "../../model/shape-gallery.ts";
 import { centreOf, turnPoint } from "../../model/turn-point.ts";
 import { wholePicture } from "../../model/whole-picture.ts";
 import {
@@ -70,12 +70,6 @@ function checkPlaces({ frame, picture }: CropPlaces): void {
 	checkLength("picture.height", picture.height, leastPicture(frame.height));
 }
 
-/** Where a frame lies that was made from the parts of one turned about its own centre, so that what it shows stays where it was. */
-function turnedFrame(frame: Place, before: Place): Place {
-	const centre = turnPoint(centreOf(frame), centreOf(before), before.rotation);
-	return { ...frame, left: centre.x - frame.width / 2, top: centre.y - frame.height / 2 };
-}
-
 /** A picture's element with another crop. One that cuts nothing off is left out. */
 function withCrop(source: XmlElement, crop: Crop): XmlElement {
 	const plain = uncropped(source);
@@ -92,13 +86,7 @@ function setPlaces(object: DrawnObject, places: CropPlaces): void {
 	checkPlaces(places);
 	const crop = mirroredCrop(cropBetween(places.frame, places.picture), object);
 	const frame = turnedFrame(places.frame, placeOnSlide(object));
-	batch(() => {
-		resizeObjects(new Map([[object, { ...frame, flipsH: false, flipsV: false }]]));
-		// Asked for anew, as the change before made a new one.
-		const resized = findObject(object.name);
-		if (resized === undefined) return;
-		changeObjects([{ object: resized }], (source) => withCrop(source, crop));
-	});
+	changeInFrame(object, frame, (source) => withCrop(source, crop));
 }
 
 // Edges
@@ -271,22 +259,14 @@ export function cropView(object: DrawnObject, change: CropChange | null): CropVi
 
 // Shapes and proportions
 
-/** The shapes that Crop to Shape offers, by category: those that hold something, so no lines. A text box is a rectangle too. */
-export const CROP_SHAPES = GALLERY.filter(({ name }) => name !== "lines").map(
-	({ name, shapes }) => ({ name, shapes: shapes.filter((id) => !galleryShape(id).isTextBox) }),
-);
-
-/** The shape that the `shape` argument names. Throws when Crop to Shape does not offer it. */
-function givenShape(args: Arguments): ShapeId {
-	const name = optionalText(args, "shape");
-	if (name === undefined) throw new Error(t("problem.text", { name: "shape" }));
-	const id = shapeNamed(name);
-	if (id !== undefined && CROP_SHAPES.some(({ shapes }) => shapes.includes(id))) return id;
-	throw new Error(t("problem.no-shape", { name }));
-}
+/** The shapes that Crop to Shape offers, by category. A text box is a rectangle too. */
+export const CROP_SHAPES = AREA_SHAPES.map(({ name, shapes }) => ({
+	name,
+	shapes: shapes.filter((id) => !galleryShape(id).isTextBox),
+}));
 
 function cropToShape(args: Arguments): void {
-	const { preset } = galleryShape(givenShape(args));
+	const { preset } = galleryShape(givenShapeOf(args, CROP_SHAPES));
 	const items = selectedPictures().map((object) => ({ object }));
 	changeObjects(items, (source) => withPresetShape(source, preset));
 }

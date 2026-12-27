@@ -4,7 +4,8 @@ import { currentSlide } from "./document.ts";
 import type { Glue } from "./glue.ts";
 import type { DrawnObject } from "./objects.ts";
 import { type PlacedObject, placedObjects } from "./placed-objects.ts";
-import { centreOf, type Point, turnPoint } from "./turn-point.ts";
+import { ontoSlide } from "./shape-space.ts";
+import type { Point } from "./turn-point.ts";
 
 /** How near a connection site, in points, the end of a line is glued to it. */
 const REACH = 6;
@@ -29,20 +30,17 @@ function isUpright(from: Point, size: Pick<DrawnObject, "width" | "height">, rot
 	return isOnItsSide ? across > down : down > across;
 }
 
-function sitesOf({ object, place }: PlacedObject): Site[] {
-	const { width, height, flipH, flipV } = object;
-	const [id, centre] = [idOf(object), centreOf(place)];
+/** The connection sites of an object, in the order in which files count them. */
+export function sitesOf({ object, place }: PlacedObject): Site[] {
+	const { width, height } = object;
+	const id = idOf(object);
 	return connectionSites(object).map(([x, y], site) => {
-		const from = {
-			x: (x - width / 2) * (flipH ? -1 : 1),
-			y: (y - height / 2) * (flipV ? -1 : 1),
-		};
-		const point = { x: centre.x + from.x, y: centre.y + from.y };
+		const from = { x: x - width / 2, y: y - height / 2 };
 		return {
 			id,
 			site,
 			object,
-			point: turnPoint(point, centre, place.rotation),
+			point: ontoSlide([x, y], object, place),
 			isUpright: isUpright(from, object, place.rotation),
 		};
 	});
@@ -56,17 +54,32 @@ function sitesOnSlide(): Site[] {
 		.filter(({ point }) => Number.isFinite(point.x) && Number.isFinite(point.y));
 }
 
+/** The connection sites of the object with an id, on the current slide. */
+export function sitesWithId(id: string): Site[] {
+	return sitesOnSlide().filter((site) => site.id === id);
+}
+
 /** The connection sites of the object named, on the current slide. */
 export function sitesOfObject(name: string): Site[] {
 	return sitesOnSlide().filter(({ object }) => object.name === name);
 }
 
-/** The connection site that a line's end dropped at a point of the current slide is glued to: the nearest one in reach, or of equally near ones the frontmost. */
-export function nearestSite({ x, y }: Point): Site | undefined {
-	const distanceTo = ({ point }: Site) => Math.hypot(point.x - x, point.y - y);
-	const inReach = sitesOnSlide().filter((site) => distanceTo(site) <= REACH);
-	return inReach.reduce<Site | undefined>((nearest, site) => {
-		const isNearer = nearest === undefined || distanceTo(site) <= distanceTo(nearest);
+function distanceTo({ point }: Site, { x, y }: Point): number {
+	return Math.hypot(point.x - x, point.y - y);
+}
+
+/** The site nearest to a point, or of equally near ones the last. */
+export function nearestOf(sites: readonly Site[], point: Point): Site | undefined {
+	return sites.reduce<Site | undefined>((nearest, site) => {
+		const isNearer = nearest === undefined || distanceTo(site, point) <= distanceTo(nearest, point);
 		return isNearer ? site : nearest;
 	}, undefined);
+}
+
+/** The connection site that a line's end dropped at a point of the current slide is glued to: the nearest one in reach, or of equally near ones the frontmost. */
+export function nearestSite(point: Point): Site | undefined {
+	return nearestOf(
+		sitesOnSlide().filter((site) => distanceTo(site, point) <= REACH),
+		point,
+	);
 }

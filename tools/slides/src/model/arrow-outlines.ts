@@ -25,7 +25,7 @@ function symmetrical(h: number, upper: readonly PathPoint[]): PathPoint[] {
 }
 
 /** Half the thickness of a shaft and half the width of the head on it, both shares of the shorter side. */
-function headSizes({ s, share }: ShapeBox, usual: number, most: number) {
+export function headSizes({ s, share }: ShapeBox, usual: number, most: number) {
 	const head = share("adj2", usual, most);
 	return { head: s * head, shaft: (s * share("adj1", usual, 2 * head)) / 2 };
 }

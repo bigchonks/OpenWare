@@ -19,6 +19,7 @@ import {
 	galleryStyles,
 	shownList,
 } from "../features/bullets/index.ts";
+import { pointTarget } from "../features/change-shape/index.ts";
 import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { CROP_SHAPES, RATIOS } from "../features/crop/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
@@ -139,6 +140,7 @@ import { chosenShape, recentShapes } from "../model/chosen-shape.ts";
 import { type ChosenColour, type ColourRequest, requestColour } from "../model/colour-request.ts";
 import type { Arguments } from "../model/command.ts";
 import { currentSlide, documentName, notesSelection, sections } from "../model/document.ts";
+import { pointedShape } from "../model/edited-points.ts";
 import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
 import type { EffectPreset } from "../model/effect-preset.ts";
 import { formatsNow } from "../model/format-text.ts";
@@ -163,7 +165,7 @@ import {
 import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { runCommand } from "../model/session.ts";
-import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
+import { AREA_SHAPES, GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { openTaskPane, type PaneSectionName, taskPane } from "../model/task-pane.ts";
 import { DIRECTION_NAMES } from "../model/text-direction.ts";
 import { TEXTURE_NAMES } from "../model/textures.ts";
@@ -1215,6 +1217,69 @@ function paneActions({ session }: Host, isDisabled: (command: string) => boolean
 	return { size, format };
 }
 
+/** Some categories of the Shapes gallery, each shape of which runs `command` with its name. */
+function shapeChoices(
+	{ session }: Host,
+	categories: typeof AREA_SHAPES,
+	command: "shape.change" | "picture.crop-to-shape",
+): Submenu[] {
+	const choice = (id: ShapeId): MenuAction => {
+		const label = galleryName(id);
+		return {
+			label,
+			picture: () => <ShapePicture id={id} />,
+			run: () => runCommand(session, command, { shape: label }),
+		};
+	};
+	return categories.map(({ name, shapes }) => ({
+		label: t(`shapes.${name}`),
+		items: shapes.map(choice),
+	}));
+}
+
+/** The shapes that the selected ones can become. */
+function changeShapeMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	return {
+		label: t("shape.change"),
+		disabled: isDisabled("shape.change"),
+		items: shapeChoices(host, AREA_SHAPES, "shape.change"),
+	};
+}
+
+/** The action that starts and ends editing the points of the selected shape. */
+function editPointsAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("shape.edit-points"),
+		checked: pointedShape() !== undefined,
+		...commandRunner(host, isDisabled)("shape.edit-points"),
+	};
+}
+
+/** What a right-click on the outline of a shape whose points are edited offers: for the point there, or between points only adding one. */
+function pointMenu({ session }: Host): MenuEntry[] {
+	const target = pointTarget();
+	const onPoint = (label: string, command: string, args: Arguments = {}): MenuAction => ({
+		label,
+		disabled: target === null || target.point === null,
+		run: () => runCommand(session, command, { point: target?.point, ...args }),
+	});
+	return [
+		{
+			label: t("shape.add-point"),
+			disabled: target === null,
+			run: () => runCommand(session, "shape.add-point", { ...target?.adds }),
+		},
+		onPoint(t("shape.delete-point"), "shape.delete-point"),
+		onPoint(t("shape.smooth-point"), "shape.point-type", { type: "smooth" }),
+		onPoint(t("shape.straight-point"), "shape.point-type", { type: "straight" }),
+		onPoint(t("shape.corner-point"), "shape.point-type", { type: "corner" }),
+		{
+			label: t("shape.exit-edit-points"),
+			run: () => runCommand(session, "shape.edit-points", { on: false }),
+		},
+	];
+}
+
 /** What the Format menu offers for shapes, last in it. */
 function shapeFormats(
 	host: Host,
@@ -1227,9 +1292,9 @@ function shapeFormats(
 		{ label: t("fill.shape"), items: fills },
 		{ label: t("outline.shape"), disabled: isDisabled("shape.outline"), items: outlines },
 		effectsMenu(host, isDisabled),
-		unavailable(t("shape.change")),
-		unavailable(t("shape.edit-points")),
-		unavailable(t("shape.reroute")),
+		changeShapeMenu(host, isDisabled),
+		editPointsAction(host, isDisabled),
+		{ label: t("shape.reroute"), ...commandRunner(host, isDisabled)("shape.reroute") },
 		unavailable(t("shape.merge")),
 		...Object.values(paneActions(host, isDisabled)),
 	];
@@ -1707,14 +1772,6 @@ function pictureActions(host: Host, isDisabled: (command: string) => boolean) {
 /** The ways to crop the selected picture, as the Picture menu offers them. */
 function cropMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
 	const action = commandRunner(host, isDisabled);
-	const shape = (id: ShapeId): MenuAction => {
-		const label = galleryName(id);
-		return {
-			label,
-			picture: () => <ShapePicture id={id} />,
-			run: () => runCommand(host.session, "picture.crop-to-shape", { shape: label }),
-		};
-	};
 	const ratio = (label: string): MenuAction => ({
 		label,
 		run: () => runCommand(host.session, "picture.aspect-ratio", { ratio: label }),
@@ -1730,10 +1787,7 @@ function cropMenu(host: Host, isDisabled: (command: string) => boolean): Submenu
 			},
 			{
 				label: t("picture.crop-to-shape"),
-				items: CROP_SHAPES.map(({ name, shapes }) => ({
-					label: t(`shapes.${name}`),
-					items: shapes.map(shape),
-				})),
+				items: shapeChoices(host, CROP_SHAPES, "picture.crop-to-shape"),
 			},
 			{
 				label: t("picture.aspect-ratio"),
@@ -1902,7 +1956,7 @@ function objectContextMenu(
 ): MenuEntry[] {
 	return [
 		...Object.values(actions.edits().clipboard),
-		unavailable(t("shape.edit-points")),
+		editPointsAction(host, isDisabled),
 		...placingMenus(actions.arranging()),
 		...actions.links().context,
 		unavailable(t("shape.set-default")),
@@ -2691,6 +2745,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						picture={pictureContextMenu(host, actions, isDisabled)}
 						object={objectContextMenu(host, actions, isDisabled)}
 						cell={cellContextMenu(host, isDisabled)}
+						point={pointMenu(host)}
 						clipboard={edits().clipboard}
 						paints={paints()}
 						isDisabled={isDisabled}

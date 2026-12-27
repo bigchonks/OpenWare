@@ -25,6 +25,12 @@ const BRIGHTNESS: Readonly<Record<string, number>> = {
 	lightenLess: SHADES.light,
 };
 
+/** What a part of a custom shape writes as its fill, or undefined for one that is filled as the shape is. */
+export function fillMode({ isFilled, brightness }: OutlinePart): string | undefined {
+	if (!isFilled) return "none";
+	return Object.keys(BRIGHTNESS).find((mode) => BRIGHTNESS[mode] === brightness);
+}
+
 function pointsIn(step: XmlElement, read: GuideReader): PathPoint[] {
 	return childrenNamed(step, "a:pt").map(({ attributes }) => [
 		read(attributes.x),

@@ -38,6 +38,8 @@ export function Workspace(props: {
 	object: readonly MenuEntry[];
 	/** What a right-click on a table's cell offers besides what one on any text does. */
 	cell: readonly MenuEntry[];
+	/** What a right-click on the outline of a shape whose points are edited offers. */
+	point: readonly MenuEntry[];
 	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
@@ -113,6 +115,7 @@ export function Workspace(props: {
 							picture={props.picture}
 							object={props.object}
 							cell={props.cell}
+							point={props.point}
 							links={props.links}
 						/>
 						<Show when={hasNotesPane()}>

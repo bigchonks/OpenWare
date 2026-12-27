@@ -76,10 +76,22 @@ export function withDepthElements(object: XmlElement, added: readonly XmlElement
 	return withProperties(object, { replaced: DEPTH_ELEMENTS, added });
 }
 
-/** An object's element in a preset shape, such as ellipse, in place of its own. */
-export function withPresetShape(object: XmlElement, preset: string): XmlElement {
-	const outline = element("a:prstGeom", { prst: preset }, [element("a:avLst")]);
-	return withProperties(object, { replaced: GEOMETRIES, added: [outline] });
+/** An object's element with an a:prstGeom or an a:custGeom as its shape, in place of its own. */
+export function withGeometry(object: XmlElement, geometry: XmlElement): XmlElement {
+	return withProperties(object, { replaced: GEOMETRIES, added: [geometry] });
+}
+
+/** An object's element in a preset shape, such as ellipse, in place of its own. An adjustment not given is as usual for the shape. */
+export function withPresetShape(
+	object: XmlElement,
+	preset: string,
+	adjustments: Readonly<Record<string, number>> = {},
+): XmlElement {
+	const values = Object.entries(adjustments).map(([name, value]) =>
+		element("a:gd", { name, fmla: `val ${value}` }),
+	);
+	const outline = element("a:prstGeom", { prst: preset }, [element("a:avLst", {}, values)]);
+	return withGeometry(object, outline);
 }
 
 /** The elements of a p:spPr that give an object effects or draw it in three dimensions. */

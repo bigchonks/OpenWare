@@ -42,23 +42,26 @@ const mathMinus: ShapeDrawing = (box) => {
 	return [whole(bar(new Pen(), box, box.h / 2 - half, box.h / 2 + half))];
 };
 
-const mathMultiply = polygonShape(({ w, h, s, share }) => {
+/** The upper right arm of a multiplication sign, from the sign's middle: its upper and lower corners, the inner corner after them, and the one at the top between two arms. */
+export function multiplyArm({ w, h, s, share }: ShapeBox) {
 	const half = (s * share("adj1", 0.2352, 0.51965)) / 2;
 	const length = Math.hypot(w, h);
 	const [cosine, sine] = [w / length, h / length];
 	const reach = 0.2598 * length;
-	/** The upper right arm: its upper corner, its lower one, and the inner corner after it. */
-	const arm: PathPoint[] = [
-		[cosine * reach - sine * half, -sine * reach - cosine * half],
-		[cosine * reach + sine * half, -sine * reach + cosine * half],
-		[half / sine, 0],
-	];
-	const [upper, lower, inner] = arm as [PathPoint, PathPoint, PathPoint];
+	const upper: PathPoint = [cosine * reach - sine * half, -sine * reach - cosine * half];
+	const lower: PathPoint = [cosine * reach + sine * half, -sine * reach + cosine * half];
+	const inner: PathPoint = [half / sine, 0];
+	const top: PathPoint = [0, -half / cosine];
+	return { upper, lower, inner, top };
+}
+
+const mathMultiply = polygonShape((box) => {
+	const { w, h } = box;
+	const { upper, lower, inner, top } = multiplyArm(box);
 	const quarter = ([x, y]: PathPoint, signX: number, signY: number): PathPoint => [
 		w / 2 + x * signX,
 		h / 2 + y * signY,
 	];
-	const top: PathPoint = [0, -half / cosine];
 	return [
 		quarter(top, 1, 1),
 		quarter(upper, 1, 1),
@@ -79,7 +82,7 @@ const mathDivide: ShapeDrawing = (box) => {
 	const { w, h, share } = box;
 	const half = (h * share("adj1", 0.2352, 0.36745)) / 2;
 	const radius = Math.min(h * share("adj3", 0.1176, 0.25), w * REACH);
-	const away = half + h * share("adj2", 0.0588, 0.25) + radius;
+	const away = half + h * share("adj2", 0.0588, 0.7349) + radius;
 	const pen = bar(new Pen(), box, h / 2 - half, h / 2 + half)
 		.ellipse([w / 2, h / 2 - away], radius, radius)
 		.ellipse([w / 2, h / 2 + away], radius, radius);
@@ -87,7 +90,7 @@ const mathDivide: ShapeDrawing = (box) => {
 };
 
 /** How far from the middle the two bars of an equals sign begin and end. */
-function equalBars({ h, share }: ShapeBox, gapName: string) {
+export function equalBars({ h, share }: ShapeBox, gapName: string) {
 	const inner = (h * share(gapName, 0.1176)) / 2;
 	const outer = Math.min(h / 2, inner + h * share("adj1", 0.2352, 0.36745));
 	return { inner, outer };

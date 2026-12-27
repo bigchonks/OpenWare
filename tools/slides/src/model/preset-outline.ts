@@ -26,7 +26,7 @@ const DRAWINGS = {
 /** The name in a:prstGeom of a shape that Slides draws. */
 export type Preset = keyof typeof DRAWINGS;
 
-interface PresetShape {
+export interface PresetShape {
 	/** The a:custGeom of a shape that is none of the presets. */
 	readonly custom?: XmlElement | undefined;
 	/** Its preset geometry's name, such as roundRect. */
@@ -38,12 +38,13 @@ interface PresetShape {
 }
 
 /** What an adjustment's units are of a whole share, and of a degree. */
-const UNITS = { share: 100_000, angle: 60_000 };
+export const UNITS = { share: 100_000, angle: 60_000 };
 
 /** A side as long as drawing takes, which a side of no length would leave without a scale. */
 const LEAST_SIDE = 0.001;
 
-function boxOf({ adjustments, width, height }: PresetShape): ShapeBox {
+/** What a preset shape is drawn in. */
+export function boxOf({ adjustments, width, height }: PresetShape): ShapeBox {
 	const [w, h] = [Math.max(width, LEAST_SIDE), Math.max(height, LEAST_SIDE)];
 	const value = (name: string, usual: number, unit: number) =>
 		Object.hasOwn(adjustments, name) ? (adjustments[name] ?? 0) / unit : usual;

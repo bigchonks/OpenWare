@@ -1,0 +1,6 @@
+.edit-points {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}

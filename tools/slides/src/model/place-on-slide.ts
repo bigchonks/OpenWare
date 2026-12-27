@@ -16,6 +16,12 @@ export function turnedWith(place: Place, group: Place): Place {
 	};
 }
 
+/** Where a frame lies that was made from the parts of one turned about its own centre, so that what it shows stays where it was. */
+export function turnedFrame(frame: Place, before: Place): Place {
+	const centre = turnPoint(centreOf(frame), centreOf(before), before.rotation);
+	return { ...frame, left: centre.x - frame.width / 2, top: centre.y - frame.height / 2 };
+}
+
 /** Where an object of the current slide lies on it, with the turns of the groups holding it. */
 export function placeOnSlide(object: DrawnObject): Place {
 	const { left, top, width, height, rotation } = object;

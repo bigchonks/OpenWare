@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { pointedShape } from "../../../model/edited-points.ts";
 import { croppedPicture } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { placeOnSlide } from "../../../model/place-on-slide.ts";
@@ -48,6 +49,11 @@ function SizingHandles(props: { object: DrawnObject; scale: number }) {
 	);
 }
 
+/** Whether what goes on with an object shows other handles on it. */
+function hasOwnHandles(object: DrawnObject): boolean {
+	return object === croppedPicture() || object === pointedShape();
+}
+
 /** The frames and handles of the selected objects among `objects` and inside the groups among them, with the dashed frames of the groups around those. */
 export function ObjectFrames(props: {
 	objects: readonly DrawnObject[];
@@ -69,8 +75,8 @@ export function ObjectFrames(props: {
 					}}
 					style={objectPlace(object, props.origin, props.scale)}
 				>
-					{/* A picture in crop mode has its crop handles instead. */}
-					<Show when={props.selected.has(object.name) && object !== croppedPicture()}>
+					{/* A picture in crop mode has its crop handles instead, and an edited outline its points. */}
+					<Show when={props.selected.has(object.name) && !hasOwnHandles(object)}>
 						<SizingHandles object={object} scale={props.scale} />
 						<Show when={canTurn(object)}>
 							<span

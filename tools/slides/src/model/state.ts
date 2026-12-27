@@ -34,6 +34,7 @@ import {
 	slides,
 	type TextRange,
 } from "./document.ts";
+import { editedPoints } from "./edited-points.ts";
 import { type Glue, gluesOf } from "./glue.ts";
 import type { NotesPage } from "./notes-page.ts";
 import {
@@ -135,7 +136,7 @@ type SelectionNow = Pick<
 /** The state of the presentation, without what the session knows of its commands. */
 export type DocumentState = Pick<
 	SlidesState,
-	"current" | "view" | "problem" | "sections" | "taskPane" | "taskPaneTab" | "status"
+	"current" | "view" | "problem" | "sections" | "taskPane" | "taskPaneTab" | "status" | "editPoints"
 > & {
 	readonly presentation: PresentationNow;
 	readonly slides: readonly SlideNow[];
@@ -342,6 +343,7 @@ export function documentState(status: string): DocumentState {
 			cell: cell === undefined ? null : positionState(cell),
 			cells: selectedCells().map(positionState),
 		},
+		editPoints: editedPoints(),
 		view: view(),
 		problem: problem(),
 		taskPane: taskPaneName(),

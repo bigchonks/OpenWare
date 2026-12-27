@@ -1,0 +1,24 @@
+.adjust-handles {
+	position: absolute;
+	inset: 0;
+	direction: ltr;
+	pointer-events: none;
+}
+
+/* While a handle is dragged, the pointer keeps its cursor wherever it is over the slide. */
+.adjust-handles--active {
+	pointer-events: auto;
+	cursor: default;
+}
+
+.adjust-handles__handle {
+	position: absolute;
+	inline-size: 0.6875rem;
+	block-size: 0.6875rem;
+	translate: -50% -50%;
+	background: var(--openware-warning);
+	border: 1px solid var(--openware-surface);
+	border-radius: var(--openware-radius-full);
+	cursor: default;
+	pointer-events: auto;
+}

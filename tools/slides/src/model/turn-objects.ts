@@ -25,9 +25,12 @@ function withDegrees(transform: XmlElement, degrees: number): XmlElement {
 	return withAttribute(transform, "rot", String(angleUnits(degrees)));
 }
 
-/** Turns each selected object about its centre, by the degrees clockwise that `turnOf` gives for it. */
-export function turnObjects(turnOf: (object: DrawnObject) => number): void {
-	changeTransforms(turningObjects(), (object) => {
+/** Turns each of the objects, the selected ones unless given, about its centre by the degrees clockwise that `turnOf` gives for it. */
+export function turnObjects(
+	turnOf: (object: DrawnObject) => number,
+	objects: readonly DrawnObject[] = turningObjects(),
+): void {
+	changeTransforms(objects, (object) => {
 		const turn = object.isMirrored ? -turnOf(object) : turnOf(object);
 		return (transform) => withDegrees(transform, degreesOf(transform) + turn);
 	});

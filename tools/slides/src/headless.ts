@@ -14,6 +14,7 @@ import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./featur
 import { commands as altText } from "./features/alt-text/state.ts";
 import { commands as animations } from "./features/animations/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
+import { commands as changeShape } from "./features/change-shape/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
 import { commands as crop } from "./features/crop/state.ts";
 import { exportPdf } from "./features/export-pdf/state.ts";
@@ -175,6 +176,7 @@ const COMMANDS = new Map<string, Command>(
 		...align,
 		...shapes,
 		...lines,
+		...changeShape,
 		...pictures,
 		...crop,
 		...pictureStyles,

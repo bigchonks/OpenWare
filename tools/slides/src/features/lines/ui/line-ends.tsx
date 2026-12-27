@@ -1,28 +1,15 @@
 import { createSignal, For, Show } from "solid-js";
 import { frameBetween } from "../../../model/connector-ends.ts";
 import { ENDS, type End } from "../../../model/glue.ts";
-import { listen } from "../../../model/listen.ts";
+import { followHandles } from "../../../model/handle-drag.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { placeOnSlide } from "../../../model/place-on-slide.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
-import { isDrag } from "../../../shared/is-drag.ts";
-import { pointOnLayer } from "../../../shared/point-on-layer.ts";
 import { FrameOutline } from "../../../shared/ui/frame-outline.tsx";
 import { endsOf, endsWith, isGlued, selectedLine } from "../state.ts";
 import { ConnectionDots } from "./connection-dots.tsx";
 import "./line-ends.css";
-
-/** An end handle that is pressed. */
-interface Drag {
-	readonly end: End;
-	/** Where it was pressed in the window. */
-	readonly pressed: Point;
-	/** Where the end is on the slide, or null until the pointer goes far enough for a drag. */
-	readonly point: Point | null;
-}
-
-const NO_DRAG: Omit<Drag, "pressed"> = { end: "start", point: null };
 
 /** The handle at an end of the selected line: filled where the end is glued. */
 function EndHandle(props: { end: End; at: Point; isGlued: boolean; scale: number }) {
@@ -37,8 +24,8 @@ function EndHandle(props: { end: End; at: Point; isGlued: boolean; scale: number
 }
 
 /** The end whose handle a press falls on, or undefined for any other press. */
-function pressedEnd({ button, target }: MouseEvent): End | undefined {
-	if (button !== 0 || !(target instanceof Element)) return undefined;
+function pressedEnd({ target }: MouseEvent): End | undefined {
+	if (!(target instanceof Element)) return undefined;
 	const name = target.closest<HTMLElement>("[data-line-end]")?.dataset.lineEnd;
 	return ENDS.find((end) => end === name);
 }
@@ -91,42 +78,22 @@ export function LineEnds(props: {
 	region: HTMLElement | undefined;
 	scale: number;
 }) {
-	let layer!: HTMLDivElement;
-	const [drag, setDrag] = createSignal<Drag | null>(null);
-	const press = (event: MouseEvent) => {
-		const end = pressedEnd(event);
-		if (end === undefined) return;
-		event.preventDefault();
-		// The slide editor would select what is under the pointer.
-		event.stopPropagation();
-		props.region?.focus({ preventScroll: true });
-		setDrag({ end, pressed: { x: event.clientX, y: event.clientY }, point: null });
-	};
-	const follow = (event: MouseEvent) => {
-		const now = drag();
-		if (now === null) return;
-		const isStill = !isDrag(now.pressed, { x: event.clientX, y: event.clientY });
-		if (now.point === null && isStill) return;
-		setDrag({ ...now, point: pointOnLayer(event, layer, props.scale) });
-	};
+	const [layer, setLayer] = createSignal<HTMLElement>();
+	const drag = followHandles<End>({
+		layer,
+		region: () => props.region,
+		scale: () => props.scale,
+		gripAt: pressedEnd,
+		onDrop: (end, point) => runCommand(props.session, "shape.move-end", { end, ...point }),
+	});
 	/** The end that is dragged, once the pointer went far enough. */
 	const moved = (): MovedEnd | undefined => {
-		const { end, point } = drag() ?? NO_DRAG;
-		return point === null ? undefined : { end, point };
+		const now = drag();
+		return now && { end: now.grip, point: now.point };
 	};
-	const release = (event: MouseEvent) => {
-		follow(event);
-		const dropped = moved();
-		setDrag(null);
-		if (dropped === undefined) return;
-		runCommand(props.session, "shape.move-end", { end: dropped.end, ...dropped.point });
-	};
-	listen(() => layer, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
 	return (
 		<div
-			ref={layer}
+			ref={setLayer}
 			class="lines-layer"
 			classList={{ "lines-layer--active": moved() !== undefined }}
 			aria-hidden="true"

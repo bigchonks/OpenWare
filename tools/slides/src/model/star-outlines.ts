@@ -39,10 +39,19 @@ export function regularPolygon(ring: Ring): ShapeDrawing {
 	return polygonShape((box) => ringPoints(box, ring));
 }
 
-/** A star whose inner points lie at an adjustable share of the outer ones' distance. */
-function star(ring: Ring, usual: number): ShapeDrawing {
+/** A star's outer points, and at what share of their distance its inner ones usually lie. */
+interface Star extends Ring {
+	readonly usual: number;
+}
+
+/** The inner points of a star, which lie at an adjustable share of the outer ones' distance. */
+export function innerPoints(box: ShapeBox, star: Star): PathPoint[] {
+	return ringPoints(box, star, box.share("adj", star.usual, 0.5) * 2, 0.5);
+}
+
+function star(ring: Star): ShapeDrawing {
 	return polygonShape((box) => {
-		const inner = ringPoints(box, ring, box.share("adj", usual, 0.5) * 2, 0.5);
+		const inner = innerPoints(box, ring);
 		return ringPoints(box, ring).flatMap((point, index) => [point, inner[index] ?? point]);
 	});
 }
@@ -243,20 +252,34 @@ function wave(count: number, usual: number, most: number): ShapeDrawing {
 const risingRibbon = ribbon(0.16667, 0);
 const risingCurvedRibbon = ribbon(0.25, 0.125);
 
+/** How the points of the stars lie. */
+export const STAR_RINGS = {
+	star4: { count: 4, usual: 0.125 },
+	star5: { count: 5, stretchX: 1.05146, stretchY: 1.10557, hangs: true, usual: 0.19098 },
+	star6: { count: 6, stretchX: 1.1547, usual: 0.28868 },
+	star7: { count: 7, stretchX: 1.02572, stretchY: 1.0521, hangs: true, usual: 0.34601 },
+	star8: { count: 8, usual: 0.375 },
+	star10: { count: 10, stretchX: 1.05146, usual: 0.42533 },
+	star12: { count: 12, usual: 0.375 },
+	star16: { count: 16, usual: 0.375 },
+	star24: { count: 24, usual: 0.375 },
+	star32: { count: 32, usual: 0.375 },
+} satisfies Record<string, Star>;
+
 /** The stars and banners of the gallery, by their a:prstGeom names. */
 export const STARS = {
 	irregularSeal1: gridShape(EIGHT_POINTS, 21_600),
 	irregularSeal2: gridShape(FOURTEEN_POINTS, 21_600),
-	star4: star({ count: 4 }, 0.125),
-	star5: star({ count: 5, stretchX: 1.05146, stretchY: 1.10557, hangs: true }, 0.19098),
-	star6: star({ count: 6, stretchX: 1.1547 }, 0.28868),
-	star7: star({ count: 7, stretchX: 1.02572, stretchY: 1.0521, hangs: true }, 0.34601),
-	star8: star({ count: 8 }, 0.375),
-	star10: star({ count: 10, stretchX: 1.05146 }, 0.42533),
-	star12: star({ count: 12 }, 0.375),
-	star16: star({ count: 16 }, 0.375),
-	star24: star({ count: 24 }, 0.375),
-	star32: star({ count: 32 }, 0.375),
+	star4: star(STAR_RINGS.star4),
+	star5: star(STAR_RINGS.star5),
+	star6: star(STAR_RINGS.star6),
+	star7: star(STAR_RINGS.star7),
+	star8: star(STAR_RINGS.star8),
+	star10: star(STAR_RINGS.star10),
+	star12: star(STAR_RINGS.star12),
+	star16: star(STAR_RINGS.star16),
+	star24: star(STAR_RINGS.star24),
+	star32: star(STAR_RINGS.star32),
 	ribbon2: risingRibbon,
 	ribbon: upended(risingRibbon),
 	ellipseRibbon2: risingCurvedRibbon,
