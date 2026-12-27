@@ -1,25 +1,15 @@
 import type { PressHeaderKind, PressMargins, PressSection } from "@openware/tool-sdk/headless";
+import { type ColumnSetup, readColumns } from "./columns.ts";
 import { type PageNumbering, readPageNumbering } from "./page-numbering.ts";
 import { isOn } from "./properties.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { pointsFromTwips } from "./units.ts";
-import {
-	booleanAttribute,
-	childrenNamed,
-	findChild,
-	numberAttribute,
-	type XmlElement,
-} from "./xml.ts";
-
-/** A column of a section, in points from the left margin. */
-interface Column {
-	readonly left: number;
-	readonly width: number;
-}
+import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
 /** A section's page setup and which of the body's paragraphs are in it. */
 export interface Section
-	extends Pick<PressSection, "width" | "height" | "orientation" | "margins"> {
+	extends Pick<PressSection, "width" | "height" | "orientation" | "margins">,
+		ColumnSetup {
 	/** The w:sectPr that holds its page setup, or undefined for a body without one. */
 	readonly element: XmlElement | undefined;
 	/** The number of its last paragraph, infinity for the last section. */
@@ -28,7 +18,6 @@ export interface Section
 	readonly start: string;
 	/** How far its headers and footers are from the page's edges. */
 	readonly distance: { readonly header: number; readonly footer: number };
-	readonly columns: readonly Column[];
 	/** How its pages are numbered. */
 	readonly numbering: PageNumbering;
 	/** Whether its first page has a header and footer of its own. */
@@ -60,23 +49,9 @@ function references(section: XmlElement | undefined, name: string) {
 	);
 }
 
-function readColumns(cols: XmlElement | undefined, width: number): Column[] {
-	const own = childrenNamed(cols, "w:col");
-	const count = Math.min(45, Math.max(1, numberAttribute(cols, "w:num", 1)));
-	const space = points(cols, "w:space", 720);
-	if (booleanAttribute(cols, "w:equalWidth") === false && own.length > 0) {
-		let left = 0;
-		return own.map((col) => {
-			const column = { left, width: Math.max(LEAST_WIDTH, points(col, "w:w", 0)) };
-			left += column.width + points(col, "w:space", 0);
-			return column;
-		});
-	}
-	const each = Math.max(LEAST_WIDTH, (width - space * (count - 1)) / count);
-	return Array.from({ length: count }, (_, index) => ({
-		left: index * (each + space),
-		width: each,
-	}));
+/** The width between the margins of a section's pages. */
+export function textWidthOf({ width, margins }: Pick<Section, "width" | "margins">): number {
+	return Math.max(LEAST_WIDTH, width - margins.left - margins.right);
 }
 
 function readSection(section: XmlElement | undefined, last: number): Section {
@@ -91,7 +66,6 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 		left: side("w:left"),
 		right: side("w:right"),
 	};
-	const text = Math.max(LEAST_WIDTH, width - margins.left - margins.right);
 	return {
 		element: section,
 		width,
@@ -101,7 +75,7 @@ function readSection(section: XmlElement | undefined, last: number): Section {
 		last,
 		start: findChild(section, "w:type")?.attributes["w:val"] ?? "nextPage",
 		distance: { header: points(margin, "w:header", 720), footer: points(margin, "w:footer", 720) },
-		columns: readColumns(findChild(section, "w:cols"), text),
+		...readColumns(section, textWidthOf({ width, margins })),
 		numbering: readPageNumbering(section),
 		firstDiffers: isOn(findChild(section, "w:titlePg")),
 		headers: references(section, "w:headerReference"),

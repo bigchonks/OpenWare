@@ -10,8 +10,13 @@
 	opacity: 0.8;
 }
 
-/* The line that parts notes from the text, in the colour of that. */
-.page-view__rule {
+/* The lines that part notes from the text and columns from each other, in the colour of the text. */
+.page-view__line {
 	position: absolute;
 	border-block-start: 1px solid;
+}
+
+.page-view__line--upright {
+	border-block-start: 0;
+	border-inline-start: 1px solid;
 }

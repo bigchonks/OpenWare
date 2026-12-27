@@ -1,5 +1,6 @@
 import type { PressMargins } from "@openware/tool-sdk/headless";
 import { alignEdges } from "./align-edges.ts";
+import type { ColumnLine } from "./column-lines.ts";
 import type { Drawing } from "./drawing.ts";
 import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
 import { floatingCorner } from "./float-position.ts";
@@ -128,6 +129,7 @@ export interface LaidPage extends PlacedText {
 	/** Its endnotes and then its footnotes, and the lines above them. */
 	readonly notes: readonly PlacedNote[];
 	readonly rules: readonly PlacedRule[];
+	readonly columnLines: readonly ColumnLine[];
 	readonly header: PlacedHeader;
 	readonly footer: PlacedHeader;
 	/** Where the room for the text starts below the header, and where it ends above the footer. */
@@ -176,6 +178,7 @@ interface DraftPage {
 	readonly body: DraftText;
 	readonly notes: PlacedNote[];
 	readonly rules: PlacedRule[];
+	readonly columnLines: readonly ColumnLine[];
 	readonly header: DraftText & PlacedHeader;
 	readonly footer: DraftText & PlacedHeader;
 	readonly top: number;
@@ -263,14 +266,14 @@ class LayoutBuilder {
 
 	private addPage(
 		section: OpenSection,
-		{ section: at, top, bottom }: TextPage,
+		{ section: at, top, bottom, columnLines }: TextPage,
 		numbers: PageNumbers,
 	): DraftPage {
 		const number = at + 1;
 		const isFirst = !this.drafts.some((each) => each.number === number);
 		const kind = this.headerKind(section, isFirst, numbers);
 		const draft: DraftPage = {
-			...{ section, number, isFirst, top, bottom, objects: [], numbers },
+			...{ section, number, isFirst, top, bottom, columnLines, objects: [], numbers },
 			margins: drawnMargins(section.margins, numbers.page, this.document.mirrorMargins),
 			...{ body: emptyText(), notes: [], rules: [] },
 			header: { ...emptyText(), place: { side: "header", kind, section: number } },

@@ -260,11 +260,15 @@ export class Flow {
 		});
 	}
 
-	/** Some lines of a paragraph once they are broken anew in the room that objects leave, or as they are where none are near. The rest of the paragraph has been placed before them. */
-	linesAround(lines: readonly LineBox[], room: LineSource["room"] | undefined): LineBox[] {
+	/** Some lines of a paragraph once they are broken anew in the room that objects leave, or as they are where none are near, in a column `width` wide. The rest of the paragraph has been placed before them. */
+	linesAround(
+		lines: readonly LineBox[],
+		room: LineSource["room"] | undefined,
+		width = lines[0]?.columnWidth ?? 0,
+	): LineBox[] {
 		const [first, last] = [lines[0], lines.at(-1)];
 		if (first === undefined || last === undefined) return [];
-		const { block, columnWidth: width, before, frame: top } = first;
+		const { block, before, frame: top } = first;
 		const from = first.line.start;
 		const { source } = this.sourceOf(block, width);
 		const isWhole = from === 0 && room === undefined;
@@ -275,10 +279,25 @@ export class Flow {
 					...(from > 0 && { beside: first.line.beside }),
 					...(room && { room }),
 				});
-		const frame = top && last.frame && { ...last.frame, top: top.top, above: top.above };
+		const frame = top &&
+			last.frame && {
+				...{ ...last.frame, top: top.top, above: top.above },
+				end: last.frame.end + width - last.columnWidth,
+			};
 		return this.lineBoxes(broken, {
 			...{ block, width, frame, before },
 			after: last.after - capBelow(last.line),
+		});
+	}
+
+	/** Lines and rows as they are in a column `width` wide. A table that has started before them goes on as wide as it did. */
+	boxesIn(boxes: readonly Box[], width: number): Box[] {
+		const blocks = Map.groupBy(boxes, blockOf).values();
+		return [...blocks].flatMap((own): Box[] => {
+			const [first] = own;
+			if (first === undefined || own.every((box) => widthOf(box) === width)) return own;
+			if (first.kind === "line") return this.linesAround(own.filter(isLine), undefined, width);
+			return first.row > 0 ? own : this.rowBoxes(first.table, width, {});
 		});
 	}
 
@@ -420,6 +439,20 @@ export class Flow {
 				: this.rowBoxes(block, width, around),
 		);
 	}
+}
+
+export function isLine(box: Box): box is LineBox {
+	return box.kind === "line";
+}
+
+/** The paragraph or table that a box is a part of. */
+export function blockOf(box: Box): Block {
+	return isLine(box) ? box.block : box.table;
+}
+
+/** The width of the column that a box was laid out in. */
+export function widthOf(box: Box): number {
+	return isLine(box) ? box.columnWidth : box.frame.room;
 }
 
 /** The text of an equation in one line. */

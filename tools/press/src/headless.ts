@@ -14,6 +14,7 @@ import { commands as boxingIn, startBoxChoices } from "./features/borders-shadin
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
 import { commands as clipping, startClipboard } from "./features/clipboard/state.ts";
+import { commands as settingColumns } from "./features/columns/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
 import { commands as dropping } from "./features/drop-cap/state.ts";
@@ -168,6 +169,7 @@ const COMMANDS = new Map<string, Command>(
 		...numberingPages,
 		...formattingNumbers,
 		...pageSetup,
+		...settingColumns,
 		...borderingPages,
 		...tables,
 		...picturing,

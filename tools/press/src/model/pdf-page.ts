@@ -7,7 +7,7 @@ import { drawLine } from "./pdf-line.ts";
 import { drawObject } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
 
-/** The width of the line that parts notes from the text. */
+/** The width of the lines that part notes from the text and columns from each other. */
 const RULE_WIDTH = 0.75;
 
 function drawCell(canvas: Surface, { frame, left, top, height }: PlacedCell): void {
@@ -35,11 +35,15 @@ function drawObjectText(pen: Pen, text: TurnedText): void {
 	pen.canvas.within(turnedRound(degrees, x, y), () => drawTexts(pen, text));
 }
 
-function drawRules(pen: Pen, { rules, paper }: LaidPage): void {
+/** Draws the lines that part notes from the text and columns from each other. */
+function drawRules(pen: Pen, { rules, columnLines, paper }: LaidPage): void {
+	const stroke = { paint: { hex: paper.text }, width: RULE_WIDTH };
 	pen.mark(undefined, () => {
 		for (const { left, top, width } of rules) {
-			const paint = { hex: paper.text };
-			pen.canvas.line({ left, top }, { left: left + width, top }, { paint, width: RULE_WIDTH });
+			pen.canvas.line({ left, top }, { left: left + width, top }, stroke);
+		}
+		for (const { left, top, height } of columnLines) {
+			pen.canvas.line({ left, top }, { left, top: top + height }, stroke);
 		}
 	});
 }

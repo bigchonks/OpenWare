@@ -55,6 +55,11 @@ export function changeSections(
 	return withSetups(document, new Map(setups));
 }
 
+/** A section's setup, a w:sectPr, that starts as `start` says, a value of w:type. */
+export function withStart(setup: XmlElement, start: string): XmlElement {
+	return withProperty(setup, element("w:type", { "w:val": start }));
+}
+
 /** The setup of a section that goes on after one with `setup`: its headers linked to that one's and its page numbers going on. */
 function followingSetup(setup: XmlElement, start: string): XmlElement {
 	const own = childElements(setup).filter(

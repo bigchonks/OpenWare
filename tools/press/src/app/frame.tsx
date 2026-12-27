@@ -12,6 +12,7 @@ import { boxActions } from "../features/borders-shading/index.ts";
 import { breakActions } from "../features/breaks/index.ts";
 import { bulletActions, definingBullet } from "../features/bullets/index.ts";
 import { clipboardActions } from "../features/clipboard/index.ts";
+import { columnsAction, isSettingColumns } from "../features/columns/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
 import { dropCapActions, isDropping } from "../features/drop-cap/index.ts";
@@ -230,7 +231,10 @@ function headerMenus(session: HeadlessSession, state: PressSessionState) {
 
 /** The items of Layout that set pages up, and that of Design for the border round them. */
 function pageActions(session: HeadlessSession, state: PressSessionState) {
-	return { setup: pageSetupActions(session, state), borders: pageBordersAction(state) };
+	return {
+		setup: [...pageSetupActions(session, state), columnsAction(session, state)],
+		borders: pageBordersAction(state),
+	};
 }
 
 function selectAllAction(session: HeadlessSession): MenuAction {
@@ -251,7 +255,7 @@ function isAsking(): boolean {
 	const isFormatting = isFontOpen() || paragraphTab() !== null || openTabs() !== null;
 	const isListing = listDialog() !== null || isSorting() || isSettingPane() || isNumberingPages();
 	const isBeside = findTab() !== null || symbolTab() !== null || isApplying();
-	const isDrawnIn = bordersTab() !== null || isDropping();
+	const isDrawnIn = bordersTab() !== null || isDropping() || isSettingColumns();
 	const isSetting =
 		isSizing || isChanging || isLinking || isDefining || isFormatting || isListing || isDrawnIn;
 	return isWriting || isSetting || isBeside;

@@ -23,7 +23,8 @@ function framedSection(section: OpenSection, frame: ViewFrame): OpenSection {
 		...{ width, height, margins },
 		start: "continuous",
 		distance: { header: 0, footer: 0 },
-		columns: [{ left: 0, width: textWidth ?? own }],
+		columns: [{ left: 0, width: textWidth ?? own, spacing: 0 }],
+		hasLineBetween: false,
 		firstDiffers: false,
 		shown: { header: {}, footer: {} },
 	};

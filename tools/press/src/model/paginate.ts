@@ -1,14 +1,19 @@
+import { type ColumnLine, columnLines } from "./column-lines.ts";
 import {
 	type Box,
+	blockOf,
 	type CellBox,
 	type Flow,
+	isLine,
 	type LineBox,
 	type PlacedBox,
 	type RowBox,
 	stackBoxes,
 	stackHeight,
+	widthOf,
 } from "./flow.ts";
 import type { HeaderSide } from "./header-place.ts";
+import { levelColumns, startsPage, staysWith } from "./level-columns.ts";
 import { mirroredBy, movedLine } from "./mirrored-line.ts";
 import { type NoteBoxes, NoteFoot, type NoteRule, noteRule, RULE_ROOM } from "./note-foot.ts";
 import type { Note } from "./notes.ts";
@@ -35,6 +40,8 @@ interface Region {
 interface DraftRegion extends Pick<Region, "left" | "top" | "width"> {
 	/** The place of its section, from 0. */
 	readonly section: number;
+	/** The place of the section that starts the band of the page it is in, whose columns stand side by side. */
+	readonly band: number;
 	readonly boxes: PlacedBox[];
 	readonly endnotes: { readonly note: Note; readonly boxes: PlacedBox[] }[];
 	/** The line above the first endnote. */
@@ -47,12 +54,14 @@ export interface TextPage {
 	/** The place of its section, from 0. */
 	readonly section: number;
 	readonly regions: readonly Region[];
+	/** The lines down the middle of the spaces between columns. */
+	readonly columnLines: readonly ColumnLine[];
 	/** Where the room for the text starts below the header, and where it ends above the footer. */
 	readonly top: number;
 	readonly bottom: number;
 }
 
-interface DraftPage extends Omit<TextPage, "regions"> {
+interface DraftPage extends Omit<TextPage, "regions" | "columnLines"> {
 	readonly regions: DraftRegion[];
 }
 
@@ -71,69 +80,6 @@ const LEAST_HEIGHT = 24;
 /** The width of the text of a section that tells of no columns. */
 const LEAST_WIDTH = 24;
 
-/** Whether a page has to end before a box, and whether it may. */
-function startsPage(box: Box | undefined): boolean {
-	return box?.kind === "line" && box.startsPage;
-}
-
-/** Whether a box stays on the page of the one after it, which the last one has none of. */
-function staysWith(box: Box | undefined, next: Box | undefined): boolean {
-	return box?.keepsNext === true && next !== undefined && !startsPage(next);
-}
-
-/** Boxes that stay on one page, as far as one holds them. */
-function groupBoxes(boxes: readonly Box[]): Box[][] {
-	const groups: Box[][] = [[]];
-	for (const box of boxes) {
-		const group = groups.at(-1);
-		const last = group?.at(-1);
-		if (last === undefined || staysWith(last, box)) group?.push(box);
-		else groups.push([box]);
-	}
-	return groups;
-}
-
-/** Boxes in columns of a height, those that stay together in one, or undefined when they take more columns or height. */
-function fillColumns(
-	boxes: readonly Box[],
-	{ count, height }: { count: number; height: number },
-): Box[][] | undefined {
-	const fits = (column: readonly Box[]) =>
-		stackHeight(stackBoxes(column)) - (column.at(-1)?.after ?? 0) <= height + 0.01;
-	const columns: Box[][] = [];
-	for (const group of groupBoxes(boxes)) {
-		const joined = [...(columns.at(-1) ?? []), ...group];
-		if (columns.length > 0 && fits(joined)) columns[columns.length - 1] = joined;
-		else if (columns.length < count && fits(group)) columns.push(group);
-		else return undefined;
-	}
-	return columns;
-}
-
-/** How often the height of level columns is halved in on, to less than a tenth of a point on any page. */
-const LEVEL_STEPS = 16;
-
-/** Boxes in the lowest columns that hold them, or undefined when none within `height` do. */
-function levelColumns(
-	boxes: readonly Box[],
-	{ count, height }: { count: number; height: number },
-): Box[][] | undefined {
-	let level = fillColumns(boxes, { count, height });
-	let [low, high] = [0, height];
-	for (let step = 0; step < LEVEL_STEPS && level !== undefined; step += 1) {
-		const middle = (low + high) / 2;
-		const lower = fillColumns(boxes, { count, height: middle });
-		if (lower === undefined) low = middle;
-		else [level, high] = [lower, middle];
-	}
-	return level;
-}
-
-/** The paragraph or table that a box is a part of. */
-function blockOf(box: Box): Block {
-	return box.kind === "line" ? box.block : box.table;
-}
-
 /** Puts boxes back before those still to be placed, which stand in reverse. */
 function putBack(pending: Box[], boxes: readonly Box[]): void {
 	for (const box of boxes.toReversed()) pending.push(box);
@@ -146,10 +92,6 @@ function takeBlock(pending: Box[]): Box[] {
 	const block = blockOf(next);
 	const start = pending.findLastIndex((box) => blockOf(box) !== block) + 1;
 	return pending.splice(start).reverse();
-}
-
-function isLine(box: Box): box is LineBox {
-	return box.kind === "line";
 }
 
 /** The part of a row's cells that fits in `room`, and the rest. */
@@ -175,7 +117,7 @@ function cutRow(row: RowBox, room: number): [RowBox, RowBox | undefined] {
 	return [first, part(rest, Math.max(...heights))];
 }
 
-/** The height that the footnotes of a section take of a page, which is that of its fullest column. */
+/** The height that the footnotes of a band take of a page, which is that of its fullest column. */
 function footHeight(regions: readonly DraftRegion[]): number {
 	return Math.max(0, ...regions.map(({ foot }) => foot.height));
 }
@@ -191,15 +133,21 @@ function finishRegion(region: DraftRegion, bottom: number): Region {
 	};
 }
 
-/** A page with the footnotes at its foot, those of its last section the lowest. */
-function finishPage(page: DraftPage): TextPage {
-	const sections = [...Map.groupBy(page.regions, ({ section }) => section).values()];
+/** The regions of a page by the bands that they stand side by side in, from the top down. */
+function bandsOf({ regions }: DraftPage): DraftRegion[][] {
+	return [...Map.groupBy(regions, ({ band }) => band).values()];
+}
+
+/** A page with the footnotes at its foot, those of its last band the lowest. */
+function finishPage(page: DraftPage): Omit<TextPage, "columnLines"> {
 	let { bottom } = page;
-	const finished = sections.reverse().map((regions) => {
-		const placed = regions.map((region) => finishRegion(region, bottom));
-		bottom -= footHeight(regions);
-		return placed;
-	});
+	const finished = bandsOf(page)
+		.reverse()
+		.map((regions) => {
+			const placed = regions.map((region) => finishRegion(region, bottom));
+			bottom -= footHeight(regions);
+			return placed;
+		});
 	return { ...page, regions: finished.reverse().flat() };
 }
 
@@ -221,8 +169,10 @@ class Paginator {
 	private readonly laid: DraftPage[] = [];
 	private section = 0;
 	private column = 0;
-	/** The place of the section's first region on the page. */
+	/** The place of the first region of the section's band on the page. */
 	private firstRegion = 0;
+	/** The place of the section that starts the band of the page the section is in. */
+	private band = 0;
 	/** Where the columns of the section start on the page, below what is on it already. */
 	private top = 0;
 	private bottom = 0;
@@ -252,14 +202,27 @@ class Paginator {
 		});
 		this.addEndnotes();
 		while (this.leftNotes.length > 0 && this.laid.length < MOST_PAGES) this.nextColumn();
-		return this.laid.map((page) => finishPage(this.withEnd(page)));
+		return this.laid.map((page, at) => ({
+			...finishPage(this.withEnd(page)),
+			columnLines: this.columnLinesOn(page, at + 1),
+		}));
+	}
+
+	/** The lines between the columns of the sections on a page, by its number from 1. */
+	private columnLinesOn({ regions }: DraftPage, number: number): ColumnLine[] {
+		const sections = Map.groupBy(regions, ({ section }) => section);
+		return [...sections].flatMap(([at, own]) => {
+			const setup = this.document.sections[at];
+			if (!setup?.hasLineBetween) return [];
+			const { left } = drawnMargins(setup.margins, number, this.document.mirrorMargins);
+			return columnLines(setup.columns, own, left);
+		});
 	}
 
 	/** A page that ends below its text and footnotes where a view shows them all on one. */
 	private withEnd(page: DraftPage): DraftPage {
 		if (!this.frame?.isEndless) return page;
-		const sections = Map.groupBy(page.regions, ({ section }) => section).values();
-		const notesHeight = [...sections].reduce((sum, regions) => sum + footHeight(regions), 0);
+		const notesHeight = bandsOf(page).reduce((sum, regions) => sum + footHeight(regions), 0);
 		return { ...page, bottom: this.lowest + notesHeight };
 	}
 
@@ -277,9 +240,9 @@ class Paginator {
 		return this.bottom - (this.region?.foot.height ?? 0);
 	}
 
-	/** The width that text is laid out in: each column has that of the first one. */
+	/** The width of the column that is filled. */
 	private get textWidth(): number {
-		return this.setup.columns[0]?.width ?? LEAST_WIDTH;
+		return this.setup.columns[this.column]?.width ?? LEAST_WIDTH;
 	}
 
 	private get setup(): OpenSection {
@@ -301,12 +264,27 @@ class Paginator {
 			this.continuePage();
 			return;
 		}
+		if (this.continuesBeside(setup)) return;
 		const parity = { evenPage: 0, oddPage: 1 }[setup.start];
 		if (this.laid.length > 0 && parity !== undefined && (this.laid.length + 1) % 2 !== parity) {
 			const before = this.document.sections[this.section - 1] ?? setup;
 			this.laid.push({ section: this.section - 1, regions: [], ...this.textRoom(before) });
 		}
 		this.newPage();
+	}
+
+	/** Starts a section that asks for a new column in the first of its columns right of the one before it, on the same page. Tells whether there is one. */
+	private continuesBeside(setup: OpenSection): boolean {
+		const before = this.document.sections[this.section - 1];
+		if (setup.start !== "nextColumn" || before === undefined) return false;
+		if (before.width !== setup.width || before.height !== setup.height) return false;
+		const { left = 0, width = 0 } = before.columns[this.column] ?? {};
+		const end = before.margins.left + left + width;
+		const next = setup.columns.findIndex((each) => setup.margins.left + each.left >= end);
+		if (next < 0) return false;
+		this.column = next;
+		this.openRegion();
+		return true;
 	}
 
 	/** Starts the section below the one before it and above the footnotes of that, or on a new page where those leave no room. */
@@ -320,6 +298,7 @@ class Paginator {
 		this.bottom -= notesHeight;
 		this.top = this.lowest;
 		this.column = 0;
+		this.band = this.section;
 		this.firstRegion = regions.length;
 		this.openRegion();
 	}
@@ -366,12 +345,17 @@ class Paginator {
 		const regions = this.laid.at(-1)?.regions ?? [];
 		const own = regions.slice(this.firstRegion);
 		const boxes = own.flatMap((region) => region.boxes.map(({ box }) => box));
+		if (this.band !== this.section) return;
 		if (boxes.some((box) => box.kind === "line" && box.line.ended === "column")) return;
 		if (this.leftNotes.length > 0 || own.some(({ foot }) => foot.continues)) return;
 		if (this.obstacles.on(this.laid.length - 1).length > 0) return;
-		const count = this.setup.columns.length;
+		const widths = this.setup.columns.map(({ width }) => width);
 		const notesHeight = own.reduce((sum, { foot }) => sum + foot.height, 0);
-		const level = levelColumns(boxes, { count, height: this.bottom - this.top - notesHeight });
+		const level = levelColumns(boxes, {
+			widths,
+			height: this.bottom - this.top - notesHeight,
+			fit: (each, width) => this.flow.boxesIn(each, width),
+		});
 		if (level === undefined) return;
 		regions.splice(this.firstRegion);
 		this.lowest = this.top;
@@ -411,6 +395,7 @@ class Paginator {
 
 	/** Has the text that comes next go round the objects near it, below the boxes of its group before it. */
 	private fitNext(pending: Box[], group: readonly Box[]): void {
+		this.fitWidth(pending);
 		const next = pending.at(-1);
 		if (next === undefined || !this.obstacles.hasAny) return;
 		const [block, { region }] = [blockOf(next), this];
@@ -421,6 +406,15 @@ class Paginator {
 		const lines = boxes.filter(isLine);
 		const fitted = lines.length > 0 ? this.fitLines(lines, top) : this.fitRows(boxes, top);
 		putBack(pending, fitted);
+	}
+
+	/** Breaks the paragraph or table that comes next anew where its column is wider or narrower than the one it was broken for. */
+	private fitWidth(pending: Box[]): void {
+		const [next, { region }] = [pending.at(-1), this];
+		if (next === undefined || region === undefined || widthOf(next) === region.width) return;
+		// A table goes on as wide as it started.
+		if (next.kind === "row" && next.row > 0) return;
+		putBack(pending, this.flow.boxesIn(takeBlock(pending), region.width));
 	}
 
 	/** The lines left of a paragraph as they go round the objects near them, from a height of the page on. */
@@ -500,11 +494,18 @@ class Paginator {
 		let { region } = this;
 		for (const [at, box] of group.entries()) {
 			if (this.isFull(box)) this.nextColumn();
-			if (this.region !== region && this.obstacles.hasAny) return group.slice(at);
+			if (this.breaksAnew(region)) return group.slice(at);
 			region = this.region;
 			this.addBox(box);
 		}
 		return [];
+	}
+
+	/** Whether the text that goes on in the column after `before` is broken anew for that. */
+	private breaksAnew(before: DraftRegion | undefined): boolean {
+		const { region } = this;
+		if (region === before) return false;
+		return this.obstacles.hasAny || region?.width !== before?.width;
 	}
 
 	private footnotesOf(box: Box): NoteBoxes[] {
@@ -603,12 +604,15 @@ class Paginator {
 		const { margins, columns } = this.setup;
 		const drawn = drawnMargins(margins, this.laid.length, this.document.mirrorMargins);
 		const left = drawn.left + (columns[this.column]?.left ?? 0);
-		const { top, section, textWidth: width } = this;
+		const { top, section, band, textWidth: width } = this;
 		const foot = new NoteFoot(this.leftNotes.length > 0);
 		this.y = top;
-		this.laid
-			.at(-1)
-			?.regions.push({ left, top, width, section, boxes: [], endnotes: [], rules: [], foot });
+		const place = { left, top, width, section, band };
+		this.laid.at(-1)?.regions.push({ ...place, boxes: [], endnotes: [], rules: [], foot });
+		this.leftNotes = this.leftNotes.map(({ note, boxes }) => ({
+			note,
+			boxes: this.flow.boxesIn(boxes, width),
+		}));
 		this.leftNotes = this.continueNotes(foot);
 	}
 
@@ -624,6 +628,7 @@ class Paginator {
 		const { top, bottom } = this.textRoom(this.setup);
 		this.laid.push({ section: this.section, regions: [], top, bottom });
 		this.column = 0;
+		this.band = this.section;
 		this.firstRegion = 0;
 		this.top = top;
 		this.bottom = bottom;

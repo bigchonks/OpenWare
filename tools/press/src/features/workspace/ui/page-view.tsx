@@ -70,6 +70,24 @@ function PageBorderLines(props: { page: LaidPage; isInFront: boolean }) {
 	);
 }
 
+/** A line that parts notes from the text, as wide as told, or two columns, as high as told. */
+function PartingLine(props: {
+	line: { left: number; top: number; width?: number; height?: number };
+}) {
+	return (
+		<span
+			class="page-view__line"
+			classList={{ "page-view__line--upright": props.line.height !== undefined }}
+			style={{
+				left: points(props.line.left),
+				top: points(props.line.top),
+				width: points(props.line.width ?? 0),
+				height: points(props.line.height ?? 0),
+			}}
+		/>
+	);
+}
+
 /** The texts and objects of a page, those behind the text first. */
 function PageContent(props: PageProps) {
 	const isBehind = ({ drawing }: PlacedObject) => drawing.wrapping === "behind";
@@ -85,18 +103,8 @@ function PageContent(props: PageProps) {
 			<PageObjects objects={behind()} lineLayer={props.lineLayer} edited={props.edited} />
 			<div classList={{ "page-view__dimmed": props.edited !== undefined }}>
 				<PageText placed={props.page.body} lineLayer={props.lineLayer} />
-				<Index each={props.page.rules}>
-					{(rule) => (
-						<span
-							class="page-view__rule"
-							style={{
-								left: points(rule().left),
-								top: points(rule().top),
-								width: points(rule().width),
-							}}
-						/>
-					)}
-				</Index>
+				<Index each={props.page.rules}>{(rule) => <PartingLine line={rule()} />}</Index>
+				<Index each={props.page.columnLines}>{(line) => <PartingLine line={line()} />}</Index>
 				<Index each={props.page.notes}>
 					{(note) => <NoteView placed={note()} lineLayer={props.lineLayer} />}
 				</Index>

@@ -1,0 +1,19 @@
+/* Many columns scroll, so that the buttons below stay in the window. */
+.column-rows {
+	display: grid;
+	gap: var(--openware-space-2);
+	max-block-size: 11rem;
+	overflow-y: auto;
+}
+
+.column-rows__row {
+	display: grid;
+	grid-template-columns: 4rem repeat(2, minmax(0, 1fr));
+	align-items: center;
+	gap: var(--openware-space-3);
+}
+
+.column-rows__head {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}

@@ -193,6 +193,7 @@ export function linkedKinds(
 function sectionStates({ body, sections }: OpenDocument) {
 	return sections.map(({ width, height, orientation, margins, last, ...section }, index) => ({
 		...{ width, height, orientation, margins },
+		columns: section.columns.map(({ width: own, spacing }) => ({ width: own, spacing })),
 		first: (sections[index - 1]?.last ?? 0) + 1,
 		last: Math.min(last, body.paragraphs.length),
 		linkedHeaders: linkedKinds(section, index + 1, "header"),
