@@ -77,7 +77,8 @@ function switches({ bold, italic, smallCaps }: StyleLook): XmlElement[] {
 	];
 }
 
-function textProperties(look: StyleLook, theme: Theme): XmlElement {
+/** The w:rPr of a style that looks some way. */
+export function textProperties(look: StyleLook, theme: Theme): XmlElement {
 	const { spread, kerned, size, underlined, superscript } = look;
 	return element("w:rPr", {}, [
 		...fonts(look),

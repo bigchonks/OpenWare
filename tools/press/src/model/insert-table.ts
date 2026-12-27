@@ -5,7 +5,8 @@ import { withPart } from "./package.ts";
 import { paragraphIn, storyAt } from "./places.ts";
 import { cursorAt } from "./selection.ts";
 import { replaceBlocks } from "./stories.ts";
-import { withTableGrid } from "./table-grid-style.ts";
+import { lookElement, NEW_TABLE_OPTIONS } from "./table-options.ts";
+import { withTableGrid } from "./table-styles.ts";
 import { type AutoFit, widthElement } from "./table-widths.ts";
 import { twipsOf } from "./units.ts";
 import { element, type XmlElement } from "./xml.ts";
@@ -20,17 +21,6 @@ export interface NewTable {
 	/** The width between the margins, or that of the cell it goes in. */
 	readonly room: number;
 }
-
-/** The parts of the style a new table shows: its header row, first column and banded rows. */
-const LOOK = {
-	"w:val": "04A0",
-	"w:firstRow": 1,
-	"w:lastRow": 0,
-	"w:firstColumn": 1,
-	"w:lastColumn": 0,
-	"w:noHBand": 0,
-	"w:noVBand": 1,
-};
 
 /** The columns' widths in twentieths of a point, which add up to the width that they share. */
 function columnWidths({ columns, columnWidth, room }: NewTable): number[] {
@@ -51,7 +41,7 @@ export function tableElement(
 		element("w:tblStyle", { "w:val": style }),
 		widthElement("w:tblW", autofit, { share: 1 }),
 		...(autofit === "fixed" ? [element("w:tblLayout", { "w:type": "fixed" })] : []),
-		element("w:tblLook", LOOK),
+		lookElement(NEW_TABLE_OPTIONS),
 	]);
 	const settings = widths.map((twips) =>
 		element("w:tcPr", {}, [widthElement("w:tcW", autofit, { twips, share: 1 / columns })]),

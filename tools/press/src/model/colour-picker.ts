@@ -1,4 +1,5 @@
 import { t } from "../text.ts";
+import { NO_COLOUR } from "./box-elements.ts";
 import { askColour } from "./colour-request.ts";
 import type { MenuAction } from "./menu-action.ts";
 import {
@@ -22,7 +23,7 @@ function shadeLabel({ base, change, percent }: ThemeShade): string {
 /** The name of a colour that a command takes, in the language of the interface. A colour of its own reads as it is written. */
 export function colourLabel(name: string, theme: Theme): string {
 	if (name === "Automatic") return t("colour.automatic");
-	if (name === "No Colour") return t("colour.none");
+	if (name === NO_COLOUR) return t("colour.none");
 	const standard = STANDARD.find((each) => each === name || STANDARD_COLOURS[each] === name);
 	if (standard !== undefined) return t(`colour.${standard}`);
 	const shade = pickerShades(theme).find((each) => shadeName(each) === name);
@@ -45,6 +46,24 @@ export function pickerColours(theme: Theme, choose: (name: string) => void): Men
 			label: t("colour.standard"),
 			colours: STANDARD.map((name) => item(name, t(`colour.${name}`))),
 		},
+	];
+}
+
+/** What the colours that fill something need. */
+interface FillPicker {
+	readonly theme: Theme;
+	/** The colour that fills it now, as #RRGGBB, or undefined for none. */
+	current(): string | null | undefined;
+	/** Takes the name of a colour, or No Colour. */
+	choose(name: string): void;
+}
+
+/** The colours that fill something as items of a menu: the picker's, none and any other. */
+export function fillColours({ theme, current, choose }: FillPicker): MenuAction[] {
+	return [
+		...pickerColours(theme, choose),
+		{ label: t("colour.none"), run: () => choose(NO_COLOUR) },
+		moreColours(() => current() ?? "#FFFFFF", choose),
 	];
 }
 

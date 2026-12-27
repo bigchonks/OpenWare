@@ -13,8 +13,11 @@ import type {
 	PressRow,
 	PressRun,
 	PressTable,
+	PressTableBorder,
 } from "@openware/tool-sdk/headless";
 import { bookmarkRange, bookmarksIn } from "./bookmarks.ts";
+import type { Border } from "./border.ts";
+import { lineStyleOf } from "./box-elements.ts";
 import { changesIn } from "./changes.ts";
 import { commentStates, threadOfText } from "./commented-text.ts";
 import {
@@ -46,7 +49,9 @@ import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangesOf, type Selection } from "./selection.ts";
 import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
 import { readTableFloat } from "./table-float.ts";
+import type { CellFrame } from "./table-frame.ts";
 import { tableOptions } from "./table-options.ts";
+import { listedTableStyles, tableStyleName } from "./table-styles.ts";
 import { type TextFormat, textFormat } from "./text-look.ts";
 
 // The state as this build answers it: the core's fields, without those that features still to come add.
@@ -81,7 +86,7 @@ interface RowState extends Pick<PressRow, "height"> {
 	readonly cells: readonly CellState[];
 }
 
-interface CellState extends Pick<PressCell, "width"> {
+interface CellState extends Pick<PressCell, "width" | "fill" | "borders"> {
 	readonly blocks: readonly BlockState[];
 }
 
@@ -162,19 +167,43 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 	};
 }
 
+function borderState(border: Border | null): PressTableBorder | null {
+	if (border === null) return null;
+	const { style, lineWidth, colour, colourName } = border;
+	const theme = colourName.startsWith("#") ? null : colourName;
+	return { style: lineStyleOf(style) ?? style, width: lineWidth, colour: { hex: colour, theme } };
+}
+
+/** The fill of a cell and the lines round and across it. */
+function cellLook(frame: CellFrame | undefined): Pick<CellState, "fill" | "borders"> {
+	const { shading = null, borders, diagonals } = frame ?? {};
+	const hex = shading?.hex ?? null;
+	return {
+		fill: hex === null ? null : { hex, theme: shading?.fill?.theme ?? null },
+		borders: {
+			top: borderState(borders?.top ?? null),
+			bottom: borderState(borders?.bottom ?? null),
+			left: borderState(borders?.left ?? null),
+			right: borderState(borders?.right ?? null),
+			diagonalDown: borderState(diagonals?.down ?? null),
+			diagonalUp: borderState(diagonals?.up ?? null),
+		},
+	};
+}
+
 function tableState(layout: Layout, table: TableBlock): TableState {
 	const { styles } = layout.document.looks;
 	const [first] = table.rows.flatMap((row) => row.cells);
-	const name = styles.nameOf(first?.story.tableStyle);
 	const { left = 0, top = 0, frame, heights } = layout.tables.get(table) ?? {};
 	return {
 		kind: "table",
-		style: name === undefined || name === "Normal Table" ? "Table Normal" : name,
+		style: tableStyleName(styles, first?.story.tableStyle?.id),
 		rows: table.rows.map((row, index) => ({
 			height: heights?.get(index)?.height ?? 0,
 			cells: row.cells.map((cell, at) => ({
 				blocks: cell.continues ? [] : blockStates(layout, cell.story),
 				width: frame?.rows[index]?.cells[at]?.width ?? 0,
+				...cellLook(frame?.rows[index]?.cells[at]),
 			})),
 		})),
 		page: pageOf(layout, first?.story.paragraphs[0]),
@@ -402,6 +431,7 @@ export function documentState() {
 		fields: fieldStates(document),
 		footnotes: noteStates(layout, document.notes.footnote),
 		endnotes: noteStates(layout, document.notes.endnote),
+		tableStyles: listedTableStyles(document.looks.styles),
 		selection: selectionState(layout, selection()),
 		changes: changesIn(document),
 		comments: commentStates(document),

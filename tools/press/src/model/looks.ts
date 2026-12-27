@@ -94,7 +94,8 @@ class DocumentLooks implements Looks {
 
 	paragraph(block: ParagraphBlock): ParagraphData {
 		const { tableStyle, automatic } = block.story;
-		const key = `${tableStyle} ${automatic?.hex} ${this.cellFill(block.story)}`;
+		const parts = this.styles.partsOf(tableStyle).map(({ name }) => name);
+		const key = `${tableStyle?.id} ${parts} ${automatic?.hex} ${this.cellFill(block.story)}`;
 		const known = this.paragraphs.get(key) ?? new WeakMap<XmlElement, ParagraphData>();
 		this.paragraphs.set(key, known);
 		const data = known.get(block.element) ?? this.readParagraph(block);
@@ -180,11 +181,13 @@ class DocumentLooks implements Looks {
 		return { list, properties: this.styles.paragraph(own, { table: tableStyle, level }) };
 	}
 
-	/** The colour of the shading of the cell that a text is in, or null outside tables and for a cell with none of its own. */
-	private cellFill({ trail }: Story): string | null {
+	/** The colour of the shading of the cell that a text is in, its own or its table's style's, or null outside tables and for a cell with none. */
+	private cellFill({ trail, tableStyle }: Story): string | null {
 		const holder = trail.at(-1);
 		if (holder?.name !== "w:tc") return null;
-		return readShading(findChild(holder, "w:tcPr/w:shd"), this.theme)?.hex ?? null;
+		const own = findChild(holder, "w:tcPr/w:shd");
+		const shading = own ?? this.styles.cell(tableStyle, "w:tcPr").get("w:shd");
+		return readShading(shading, this.theme)?.hex ?? null;
 	}
 
 	private textLook(own: Properties, { styleId, frame, story }: TextPlace): TextLook {

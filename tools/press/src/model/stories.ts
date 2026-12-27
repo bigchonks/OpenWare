@@ -1,5 +1,7 @@
 import type { PressColour, PressIn } from "@openware/tool-sdk/headless";
-import { childElements, findChild, withChildren, type XmlElement } from "./xml.ts";
+import { tableOptions } from "./table-options.ts";
+import type { CellStyle } from "./table-style-parts.ts";
+import { childElements, findChild, numberAttribute, withChildren, type XmlElement } from "./xml.ts";
 
 /** A text of the document: its body, a cell, a header, a footer or an object's text. */
 export interface Story {
@@ -9,8 +11,8 @@ export interface Story {
 	readonly part: string;
 	/** The elements from the part's root down to the one that holds the text. */
 	readonly trail: readonly XmlElement[];
-	/** The id of the style of the table it is a cell of. */
-	readonly tableStyle: string | undefined;
+	/** The style of the table it is a cell of, and where in that it is. */
+	readonly tableStyle: CellStyle | undefined;
 	/** The colour of its automatic text, or undefined for black. */
 	readonly automatic: PressColour | undefined;
 	/** The name of the style of a header or footer that the file has none of yet, whose part is "". */
@@ -95,35 +97,66 @@ function storyElement({ trail }: Pick<Story, "trail">): XmlElement {
 	return last;
 }
 
-function readCell(found: Found, table: TableBlock, place: { row: number; column: number }) {
-	const { element, within } = found;
+/** How many columns a cell spans, as its w:tcPr tells. */
+function spanOf(cell: XmlElement): number {
+	const written = findChild(cell, "w:tcPr/w:gridSpan")?.attributes["w:val"] ?? "1";
+	return Math.min(63, Math.max(1, Number.parseInt(written, 10) || 1));
+}
+
+/** A row as it is found, its cells with the columns of the grid that they cover. */
+interface FoundRow extends Found {
+	readonly cells: readonly (Found & Pick<CellStyle, "left" | "right">)[];
+	/** The column after its last cell. */
+	readonly end: number;
+}
+
+function findRow(row: Found): FoundRow {
+	let end = numberAttribute(findChild(row.element, "w:trPr/w:gridBefore"), "w:val", 0);
+	const cells = blocksInside(row.element, ["w:tc"]).map((cell) => {
+		const left = end;
+		end += spanOf(cell.element);
+		return { ...cell, left, right: end - 1 };
+	});
+	return { ...row, cells, end };
+}
+
+function readCell(
+	{ element, within }: Found,
+	table: TableBlock,
+	place: { row: number; column: number; style: CellStyle },
+): TableCell {
 	const { story, number } = table;
+	const { style, row, column } = place;
 	const merge = findChild(element, "w:tcPr/w:vMerge");
-	const inside = { table: number, ...place };
-	const span = Number.parseInt(
-		findChild(element, "w:tcPr/w:gridSpan")?.attributes["w:val"] ?? "1",
-		10,
-	);
+	const inside = { table: number, row, column };
 	return {
 		element,
-		span: Math.min(63, Math.max(1, span || 1)),
+		span: spanOf(element),
 		continues: merge !== undefined && merge.attributes["w:val"] !== "restart",
 		story: readStory({
 			...story,
 			where: story.where === null ? inside : { ...inside, in: story.where },
 			trail: [...story.trail, ...within, element],
-			tableStyle: findChild(table.element, "w:tblPr/w:tblStyle")?.attributes["w:val"],
+			tableStyle: style,
 		}),
 	};
 }
 
 function readRows(table: TableBlock, within: readonly XmlElement[]): TableRow[] {
-	return blocksInside(table.element, ["w:tr"]).map((row, index) => {
+	const rows = blocksInside(table.element, ["w:tr"]).map(findRow);
+	const shared = {
+		id: findChild(table.element, "w:tblPr/w:tblStyle")?.attributes["w:val"],
+		options: tableOptions(table.element),
+		rows: rows.length,
+		columns: Math.max(0, ...rows.map(({ end }) => end)),
+	};
+	return rows.map((row, index) => {
 		const outside = [...within, table.element, ...row.within, row.element];
-		const cells = blocksInside(row.element, ["w:tc"]).map((cell, at) =>
+		const cells = row.cells.map(({ left, right, ...cell }, at) =>
 			readCell({ element: cell.element, within: [...outside, ...cell.within] }, table, {
 				row: index + 1,
 				column: at + 1,
+				style: { ...shared, row: index, left, right },
 			}),
 		);
 		return { element: row.element, cells };

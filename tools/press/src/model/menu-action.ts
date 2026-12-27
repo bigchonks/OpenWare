@@ -1,4 +1,5 @@
 import type { LineDrawing } from "./shape-icon.ts";
+import type { SketchedSheet } from "./sketch-sheet.ts";
 
 /** An action of the menus and toolbars. */
 export interface MenuAction {
@@ -24,13 +25,19 @@ export interface MenuAction {
 	readonly sizes?: readonly MenuAction[];
 	/** The drawing it shows as in a grid of drawings. */
 	readonly drawing?: LineDrawing;
+	/** The picture in colours that it shows as in a grid of drawings. */
+	readonly sketch?: SketchedSheet;
 	/** What a right-click on it offers instead. */
 	readonly others?: readonly MenuAction[];
 	/** The actions of the grid of drawings it only names. */
 	readonly drawn?: readonly MenuAction[];
+	/** How many of these stand in a row, eight where it does not tell. */
+	readonly drawnInRow?: number;
 	/** The actions of the group it only names, one below another. */
 	readonly group?: readonly MenuAction[];
 	/** The actions of the submenu it opens instead of running. */
 	readonly submenu?: readonly MenuAction[];
+	/** Shows what it would do while it is pointed at in a grid of drawings, and no longer once it is not. */
+	preview?(isPointedAt: boolean): void;
 	run?(): void;
 }

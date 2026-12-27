@@ -11,7 +11,7 @@ import {
 	type SharedBox,
 } from "../../model/box-settings.ts";
 import { BOX_SIDES, type BoxLook, type BoxSide } from "../../model/box-sides.ts";
-import { moreColours, pickerColours } from "../../model/colour-picker.ts";
+import { fillColours } from "../../model/colour-picker.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { currentDocument } from "../../model/document.ts";
@@ -186,17 +186,11 @@ export const commands: Commands = {
 
 /** The colours of Shading, each running its command. */
 function shadingItems(session: HeadlessSession): MenuAction[] {
-	const { theme } = currentDocument().looks;
-	const choose = (colour: string) => void runCommand(session, SHADING, { colour });
-	const current = () => {
-		const [look] = boxLooks(usualScope());
-		return look?.shading?.hex ?? "#FFFFFF";
-	};
-	return [
-		...pickerColours(theme, choose),
-		{ label: t("colour.none"), run: () => choose(NO_COLOUR) },
-		moreColours(current, choose),
-	];
+	return fillColours({
+		theme: currentDocument().looks.theme,
+		current: () => boxLooks(usualScope())[0]?.shading?.hex,
+		choose: (colour) => void runCommand(session, SHADING, { colour }),
+	});
 }
 
 /** The items of Borders, each checked while all that is selected has its borders. */

@@ -1,6 +1,8 @@
 import { currentDocument } from "./document.ts";
 import { formattingMarks } from "./formatting-marks.ts";
 import { type Layout, layOut } from "./layout.ts";
+import type { OpenDocument } from "./open-document.ts";
+import { previewedDocument } from "./previewed-document.ts";
 import { roomInPoints, shrinksToWindow } from "./shown-zoom.ts";
 import { currentLayout } from "./state.ts";
 import { isReading, type ReadingSettings, readingSettings, view } from "./view.ts";
@@ -59,11 +61,18 @@ function shownFrame(): ViewFrame | undefined {
 	}
 }
 
+function layoutInView(document: OpenDocument): Layout {
+	return layOut(document, formattingMarks(), shownFrame());
+}
+
 /** The layout of the document as the view that is shown draws it. */
 export function shownLayout(): Layout {
-	const frame = shownFrame();
-	if (frame === undefined) return currentLayout();
-	return layOut(currentDocument(), formattingMarks(), frame);
+	return layoutInView(currentDocument());
+}
+
+/** The layout that the pages are drawn from: that of what is previewed while something is, or else that of the document. */
+export function pageLayout(): Layout {
+	return layoutInView(previewedDocument() ?? currentDocument());
 }
 
 /** The pages that floating objects are drawn on: those shown, or for Draft, which shows none, those of Print Layout. */

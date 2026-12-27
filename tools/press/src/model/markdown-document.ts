@@ -23,7 +23,7 @@ import type { OpenDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { NO_PROPERTIES, paragraphWith } from "./paragraph-parts.ts";
 import { withProperty } from "./properties.ts";
-import { withTableGrid } from "./table-grid-style.ts";
+import { withTableGrid } from "./table-styles.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 /** How many levels a list has. */

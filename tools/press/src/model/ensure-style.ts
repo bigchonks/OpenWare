@@ -9,6 +9,8 @@ export interface NeededStyle {
 	/** Its name as the state and files write it. */
 	readonly name: string;
 	readonly type: "paragraph" | "character" | "table";
+	/** The id that files give it, where that is not its name without spaces. */
+	readonly id?: string;
 	/** Writes it with an id, based on the style with the id `base`, if any. */
 	write(id: string, base: string | undefined): XmlElement;
 }
@@ -32,14 +34,14 @@ export function freeId(styles: readonly XmlElement[], name: string): string {
 /** The id of a style, and the document's package, with the style where it had none. */
 export function ensureStyle(
 	{ pack, main, looks }: Pick<OpenDocument, "pack" | "main" | "looks">,
-	{ name, type, write }: NeededStyle,
+	{ name, type, id: usual, write }: NeededStyle,
 ): { readonly pack: OfficePackage; readonly id: string } {
-	const known = looks.styles.idNamed(name);
-	if (known !== undefined) return { pack, id: known };
+	const known = looks.styles.entries.find((each) => each.type === type && each.name === name);
+	if (known !== undefined) return { pack, id: known.id };
 	const { pack: holder, path } = ensurePart(pack, main, "styles");
 	const root = readPart(holder, path);
 	const styles = childrenNamed(root, "w:style");
-	const id = freeId(styles, name);
+	const id = freeId(styles, usual ?? name);
 	const added = write(id, defaultStyle(styles, type));
 	return { pack: withPart(holder, path, withChildren(root, [...root.children, added])), id };
 }

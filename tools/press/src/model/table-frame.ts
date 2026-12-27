@@ -1,9 +1,10 @@
 import { type Border, readBorder } from "./border.ts";
 import type { Diagonals } from "./border-strokes.ts";
+import { cellBorders } from "./cell-borders.ts";
 import { readCellDirection } from "./cell-direction.ts";
 import { bySide, readMargins, type Sides, sideOf } from "./cell-sides.ts";
 import { fittedColumns } from "./fitted-columns.ts";
-import { cellOver, gridOf } from "./grid-cells.ts";
+import { cellOver, cellWithText, gridOf } from "./grid-cells.ts";
 import type { Looks } from "./looks.ts";
 import { isOn, layered, type Properties, propertiesOf } from "./properties.ts";
 import { readShading, type Shading } from "./shading.ts";
@@ -11,7 +12,6 @@ import type { TableBlock, TableCell, TableRow } from "./stories.ts";
 import { LEAST_WIDTH, MOST_WIDTH } from "./table-limits.ts";
 import type { AutoFit } from "./table-widths.ts";
 import type { TextDirection } from "./text-body.ts";
-import type { Theme } from "./theme.ts";
 import { pointsFromTwips } from "./units.ts";
 import { widenedColumns } from "./widened-columns.ts";
 import { childrenNamed, findChild, numberAttribute, type XmlElement } from "./xml.ts";
@@ -44,6 +44,8 @@ interface CellPlace {
 	readonly edges: Sides<boolean>;
 	/** The room that it leaves free at each side. */
 	readonly spacing: number;
+	/** The lines round it. */
+	readonly borders: Sides<Border | null>;
 }
 
 interface RowFrame {
@@ -71,6 +73,7 @@ export interface TableFrame {
 }
 
 const NO_EDGES: Sides<boolean> = { top: false, bottom: false, left: false, right: false };
+const NO_BORDERS: Sides<null> = { top: null, bottom: null, left: null, right: null };
 
 /** The room for text in a column that fits its contents and holds none. */
 const LEAST_TEXT = 6;
@@ -129,13 +132,13 @@ export function tableProperties({ element }: TableBlock, looks: Looks): Properti
 /** Reads the frames of one table's cells. */
 class FrameReader {
 	private readonly table: TableBlock;
-	private readonly theme: Theme;
+	private readonly looks: Looks;
 	private readonly properties: Properties;
 	private readonly columns: readonly number[];
 
 	constructor(table: TableBlock, looks: Looks, room: TableRoom) {
 		this.table = table;
-		this.theme = looks.theme;
+		this.looks = looks;
 		this.properties = tableProperties(table, looks);
 		this.columns = this.fitsContents ? this.fitColumns(room) : this.setColumns(room);
 	}
@@ -223,30 +226,48 @@ class FrameReader {
 	/** The borders of the table at the edges that a cell is at. */
 	private outline(edges: Sides<boolean>): Sides<Border | null> {
 		const shared = this.properties.get("w:tblBorders");
-		return bySide((side) => (edges[side] ? readBorder(sideOf(shared, side), this.theme) : null));
+		return bySide((side) =>
+			edges[side] ? readBorder(sideOf(shared, side), this.looks.theme) : null,
+		);
 	}
 
-	private borders(cell: XmlElement, edges: Sides<boolean>): Sides<Border | null> {
-		const own = findChild(cell, "w:tcPr/w:tcBorders");
-		const shared = this.properties.get("w:tblBorders");
-		return bySide((side) => {
-			const inner = side === "top" || side === "bottom" ? "w:insideH" : "w:insideV";
-			const around = edges[side] ? sideOf(shared, side) : findChild(shared, inner);
-			return readBorder(sideOf(own, side) ?? around, this.theme);
+	/** The lines round each cell, but for what a cell merged down goes on over. */
+	private readBorders(): ReadonlyMap<TableCell, Sides<Border | null>> {
+		const { rows } = this.table;
+		return cellBorders(this.table, this.looks, (row) => {
+			const element = rows[row]?.element;
+			return element !== undefined && this.spacing(element) > 0;
 		});
+	}
+
+	/** What fills a cell: its own shading or that of its table's style. The parts of a cell merged down are filled as its first one. */
+	private shading(cell: TableCell): Shading | null {
+		const place = cell.story.where;
+		const first =
+			cell.continues && place !== null && "row" in place
+				? cellWithText(this.table, place.row, place.column)?.cell
+				: undefined;
+		const shown = this.cellProperties(first ?? cell).get("w:shd");
+		return readShading(shown ?? this.properties.get("w:shd"), this.looks.theme);
+	}
+
+	/** What is in force of the settings of a cell, its table's style's and its own. */
+	private cellProperties({ element, story }: TableCell): Properties {
+		const own = propertiesOf(findChild(element, "w:tcPr"));
+		return layered(this.looks.styles.cell(story.tableStyle, "w:tcPr"), own);
 	}
 
 	private diagonals(cell: XmlElement): Diagonals {
 		const own = findChild(cell, "w:tcPr/w:tcBorders");
 		return {
-			down: readBorder(findChild(own, "w:tl2br"), this.theme),
-			up: readBorder(findChild(own, "w:tr2bl"), this.theme),
+			down: readBorder(findChild(own, "w:tl2br"), this.looks.theme),
+			up: readBorder(findChild(own, "w:tr2bl"), this.looks.theme),
 		};
 	}
 
-	private cell(cell: TableCell, { column, edges, spacing }: CellPlace): CellFrame {
+	private cell(cell: TableCell, { column, edges, spacing, borders }: CellPlace): CellFrame {
 		const { element, span } = cell;
-		const own = propertiesOf(findChild(element, "w:tcPr"));
+		const shown = this.cellProperties(cell);
 		const isApart = spacing > 0;
 		const left = this.columns.slice(0, column).reduce((total, each) => total + each, 0);
 		const width = this.columns
@@ -257,14 +278,14 @@ class FrameReader {
 			width: Math.max(LEAST_WIDTH, width),
 			margins: this.margins(element, spacing),
 			gaps: bySide(() => spacing),
+			borders,
 			// Cells apart from each other have the inner borders all round, and the table its own round them all.
-			borders: this.borders(element, isApart ? NO_EDGES : edges),
 			outline: this.outline(isApart ? edges : NO_EDGES),
 			diagonals: this.diagonals(element),
-			shading: readShading(own.get("w:shd") ?? this.properties.get("w:shd"), this.theme),
-			anchor: own.get("w:vAlign")?.attributes["w:val"] ?? "top",
+			shading: this.shading(cell),
+			anchor: shown.get("w:vAlign")?.attributes["w:val"] ?? "top",
 			direction: readCellDirection(element),
-			fitsText: isOn(own.get("w:tcFitText")),
+			fitsText: isOn(shown.get("w:tcFitText")),
 		};
 	}
 
@@ -286,7 +307,11 @@ class FrameReader {
 		};
 	}
 
-	private row({ element, cells }: TableRow, index: number): RowFrame {
+	private row(
+		{ element, cells }: TableRow,
+		index: number,
+		borders: ReturnType<FrameReader["readBorders"]>,
+	): RowFrame {
 		const height = findChild(element, "w:trPr/w:trHeight");
 		let column = numberAttribute(findChild(element, "w:trPr/w:gridBefore"), "w:val", 0);
 		const spacing = this.spacing(element);
@@ -301,7 +326,12 @@ class FrameReader {
 			height: { value: pointsFromTwips(numberAttribute(height, "w:val", 0)), exact: isExact },
 			staysWhole: isExact || isOn(findChild(element, "w:trPr/w:cantSplit")),
 			cells: cells.map((cell) => {
-				const frame = this.cell(cell, { column, edges: edgesOf(cell.span), spacing });
+				const frame = this.cell(cell, {
+					column,
+					edges: edgesOf(cell.span),
+					spacing,
+					borders: borders.get(cell) ?? NO_BORDERS,
+				});
 				const opened = this.opened(frame, index, column);
 				column += cell.span;
 				return opened;
@@ -314,6 +344,7 @@ class FrameReader {
 		const indent = pointsFromTwips(numberAttribute(this.properties.get("w:tblInd"), "w:w", 0));
 		const spare = room - this.width;
 		const share = { center: 0.5, right: 1, end: 1 }[align ?? ""];
+		const borders = this.readBorders();
 		return {
 			autofit: this.autofit,
 			left: share === undefined ? indent : spare * share,
@@ -321,7 +352,7 @@ class FrameReader {
 			width: this.width,
 			columns: this.columns,
 			room,
-			rows: this.table.rows.map((row, index) => this.row(row, index)),
+			rows: this.table.rows.map((row, index) => this.row(row, index, borders)),
 			headerRows: countHeaderRows(this.table.rows),
 		};
 	}

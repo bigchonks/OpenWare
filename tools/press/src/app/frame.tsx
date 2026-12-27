@@ -66,6 +66,7 @@ import {
 } from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
 import { cellAlignmentActions } from "../features/table-alignment/index.ts";
+import { tableDesignActions } from "../features/table-design/index.ts";
 import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
 import { isSettingTable, tablePropertiesAction } from "../features/table-properties/index.ts";
 import { changingCells, tableRowActions } from "../features/table-rows/index.ts";
@@ -222,12 +223,13 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const sizing = tableSizeActions(session, state);
 	const { insert, menu } = tableActions(session, state);
 	const changing = [rows, merging, sizing, cellAlignmentActions(session, state)];
+	const design = tableDesignActions(session, state);
 	const properties = tablePropertiesAction(state);
 	const onCells = [...rows.context(), ...merging.context, ...sizing.context, properties];
 	return {
 		insert,
 		menu: [
-			...[tableSelectMenu(session), ...changing.flatMap((each) => each.menu)],
+			...[tableSelectMenu(session), ...design.menu, ...changing.flatMap((each) => each.menu)],
 			...[...menu, properties],
 		],
 		context: isInTable() ? onCells : [],

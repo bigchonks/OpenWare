@@ -6,17 +6,23 @@ import {
 	Index,
 	type JSX,
 	Match,
+	onCleanup,
 	onMount,
 	Show,
 	Switch,
 } from "solid-js";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { LineDrawing } from "../../model/shape-icon.ts";
+import type { SketchedSheet } from "../../model/sketch-sheet.ts";
 import { moveInRows } from "../move-in-rows.ts";
+import { SheetMarks } from "./sheet-marks.tsx";
 import "./menu-list.css";
 
 /** How many sizes of a table stand in a row of their grid. */
 const SIZES_IN_ROW = 10;
+
+/** How many drawings stand in a row of a grid that does not tell. */
+const DRAWN_IN_ROW = 8;
 
 /** The items of a list that can be chosen, without those of its submenus. */
 function itemsOf(list: HTMLElement): HTMLElement[] {
@@ -25,21 +31,36 @@ function itemsOf(list: HTMLElement): HTMLElement[] {
 	return [...list.querySelectorAll<HTMLElement>(items.join())];
 }
 
-/** Moves a list that just opened back inside the window: a submenu before its item where it has room. */
+/** Puts a list beside its item in the window itself, as a list that scrolls would cut it off. */
+function placeInWindow(list: HTMLElement, item: Element): void {
+	const { left, right, top } = item.getBoundingClientRect();
+	list.classList.add("menu__list--placed");
+	const before = left - list.offsetWidth;
+	const hasRoomAfter = right + list.offsetWidth <= document.documentElement.clientWidth;
+	list.style.left = `${hasRoomAfter || before < 0 ? right : before}px`;
+	list.style.top = `${top}px`;
+}
+
+/** Puts a submenu before its item where it has no room after it and has some there. */
+function placeBefore(list: HTMLElement): void {
+	if (list.getBoundingClientRect().right <= document.documentElement.clientWidth) return;
+	list.classList.add("menu__list--before");
+	if (list.getBoundingClientRect().left < 0) list.classList.remove("menu__list--before");
+}
+
+/** Moves a list that just opened back inside the window. It moves by its margins, as a translated list would keep the submenus placed in the window inside itself. */
 function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
-	list.classList.remove("menu__list--before", "menu__list--tall");
-	list.style.translate = "";
+	list.classList.remove("menu__list--before", "menu__list--tall", "menu__list--placed");
+	list.removeAttribute("style");
 	const { clientWidth, clientHeight } = document.documentElement;
 	if (list.offsetHeight > clientHeight) list.classList.add("menu__list--tall");
-	const past = (box: DOMRect) => box.right > clientWidth;
-	if (isSubmenu && past(list.getBoundingClientRect())) {
-		list.classList.add("menu__list--before");
-		if (list.getBoundingClientRect().left < 0) list.classList.remove("menu__list--before");
-	}
+	const item = list.parentElement;
+	if (item?.closest(".menu__list--tall")) placeInWindow(list, item);
+	else if (isSubmenu) placeBefore(list);
 	const { left, right, top, bottom } = list.getBoundingClientRect();
 	const x = Math.min(left, Math.max(0, right - clientWidth));
 	const y = Math.min(top, Math.max(0, bottom - clientHeight));
-	if (x > 0 || y > 0) list.style.translate = `${-x}px ${-y}px`;
+	if (x > 0 || y > 0) list.style.margin = `${-y}px ${x}px ${y}px ${-x}px`;
 }
 
 /** Keeps a list inside the window as its pictures load, which have no height before. Their loading tells only those who listen on the way down. */
@@ -252,24 +273,43 @@ function DrawingView(props: { drawing: LineDrawing }) {
 	);
 }
 
+/** A picture in colours of what an item gives. */
+function SketchView(props: { sketch: SketchedSheet }) {
+	return (
+		<svg
+			class="menu-list__sketch"
+			viewBox={`0 0 ${props.sketch.width} ${props.sketch.height}`}
+			aria-hidden="true"
+		>
+			<SheetMarks marks={props.sketch.marks} />
+		</svg>
+	);
+}
+
 /** An item that shows as its drawing alone, whose name its tooltip tells. */
 function DrawnItem(props: ItemProps & { onFocus: () => void }) {
+	const leave = () => props.action.preview?.(false);
+	onCleanup(leave);
 	return (
 		<OthersPlace {...props} class="menu-list__drawn-place">
 			{(isCovered) => (
 				<button
 					type="button"
-					role="menuitem"
+					{...itemRole(props.action)}
 					tabindex="-1"
 					class="menu-list__drawn-item"
+					classList={{ "menu-list__drawn-item--sketch": props.action.sketch !== undefined }}
 					aria-label={props.action.label}
 					title={props.action.label}
 					disabled={props.action.disabled}
 					onMouseDown={(event) => event.preventDefault()}
 					onPointerMove={(event) => isCovered() || event.currentTarget.focus()}
+					onPointerEnter={() => props.action.preview?.(true)}
+					onPointerLeave={leave}
 					onFocus={() => props.onFocus()}
 					onClick={() => props.onChoose(props.action)}
 				>
+					<Show when={props.action.sketch}>{(sketch) => <SketchView sketch={sketch()} />}</Show>
 					<Show when={props.action.drawing}>
 						{(drawing) => <DrawingView drawing={drawing()} />}
 					</Show>
@@ -289,6 +329,7 @@ function DrawnGrid(props: ItemProps) {
 			</p>
 			<fieldset
 				class="menu-list__drawings"
+				style={{ "--menu-list-drawn-in-row": props.action.drawnInRow ?? DRAWN_IN_ROW }}
 				aria-label={props.action.label}
 				onFocusOut={() => setNamed(undefined)}
 			>

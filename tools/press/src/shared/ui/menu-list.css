@@ -4,6 +4,12 @@
 	overflow-y: auto;
 }
 
+/* A submenu of one that scrolls is placed in the window, where the other does not cut it off. */
+.menu__list .menu__list--placed {
+	position: fixed;
+	inset: auto;
+}
+
 .menu-list__detail,
 .menu-list__shortcut {
 	margin-inline-start: auto;
@@ -66,7 +72,7 @@
 
 .menu-list__drawings {
 	display: grid;
-	grid-template-columns: repeat(8, max-content);
+	grid-template-columns: repeat(var(--menu-list-drawn-in-row), max-content);
 	min-inline-size: max-content;
 	margin: 0;
 	padding: var(--openware-space-1) var(--openware-space-3) var(--openware-space-2);
@@ -84,6 +90,21 @@
 /* A drawing has no text, which would keep room for a check mark. */
 .menu__list .menu-list__drawn-place .menu-list__drawn-item::before {
 	content: none;
+}
+
+.menu__list .menu-list__drawn-place .menu-list__drawn-item--sketch {
+	inline-size: 4.25rem;
+	block-size: 3rem;
+}
+
+.menu__list .menu-list__drawn-item--sketch[aria-checked="true"] {
+	box-shadow: inset 0 0 0 2px var(--openware-accent);
+}
+
+.menu-list__sketch {
+	flex: none;
+	inline-size: 3.6875rem;
+	block-size: 2.4375rem;
 }
 
 .menu-list__line-drawing {

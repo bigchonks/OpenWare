@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 import { openings } from "../../../model/document.ts";
 import { pageGrid, pagesAcross } from "../../../model/page-scale.ts";
-import { readingPaper, shownLayout } from "../../../model/shown-layout.ts";
+import { pageLayout, readingPaper } from "../../../model/shown-layout.ts";
 import { setScrolledAcross, setWindowRoom, shownZoom } from "../../../model/shown-zoom.ts";
 import { view } from "../../../model/view.ts";
 import { showFonts } from "../state.ts";
@@ -134,7 +134,7 @@ export function DocumentPages(props: {
 	/** What stands in a column of its own right of the pages, if anything does. */
 	beside: (() => JSX.Element) | undefined;
 }) {
-	const layout = createMemo(shownLayout);
+	const layout = createMemo(pageLayout);
 	const first = createMemo(() => props.only ?? 0);
 	const pages = createMemo(() => {
 		const { pages: all } = layout();
