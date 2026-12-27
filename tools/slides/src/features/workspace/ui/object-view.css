@@ -15,6 +15,12 @@
 	cursor: text;
 }
 
+/* What of an object is not its text. */
+.object-view__shape {
+	position: absolute;
+	inset: 0;
+}
+
 /* Holds the filter that draws the effects, and shows nothing itself. */
 .object-view__filter {
 	position: absolute;

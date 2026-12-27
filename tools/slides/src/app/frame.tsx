@@ -12,7 +12,14 @@ import {
 	Show,
 } from "solid-js";
 import { accessibilityStatus } from "../features/accessibility/index.ts";
-import { shownEffect } from "../features/animations/index.ts";
+import {
+	animationChoices,
+	animationOptions,
+	EffectDialogs,
+	effectDialogs,
+	isWithoutEffect,
+	shownTiming,
+} from "../features/animations/index.ts";
 import {
 	backgroundColour,
 	backgroundFill,
@@ -190,6 +197,8 @@ import type { Arguments } from "../model/command.ts";
 import { currentSlide, documentName, notesSelection, sections } from "../model/document.ts";
 import { pointedShape } from "../model/edited-points.ts";
 import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
+import { EFFECT_CLASSES } from "../model/effect-gallery.ts";
+import { effectLabel } from "../model/effect-label.ts";
 import type { EffectPreset } from "../model/effect-preset.ts";
 import { type DrawnFill, NO_FILL } from "../model/fill.ts";
 import type { FillEditor } from "../model/fill-editor.ts";
@@ -221,6 +230,7 @@ import { RECOLOURS, type RecolourChoice } from "../model/recolour.ts";
 import { runCommand } from "../model/session.ts";
 import { AREA_SHAPES, GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { hasGridlines, hasRulers, shownGuides, smartGuides } from "../model/slide-aids.ts";
+import { START_NAMES } from "../model/start-names.ts";
 import { STYLE_GROUPS } from "../model/table-styles.ts";
 import {
 	gridlines,
@@ -2694,53 +2704,96 @@ function transitionsMenu(host: Host, isDisabled: (command: string) => boolean): 
 	];
 }
 
-/** What the Animations menu offers. */
-function animationsMenu({ session }: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
-	const disabled = isDisabled("animation.apply");
-	const shown = shownEffect();
-	const has = (kind: string, fades: boolean) =>
-		typeof shown === "object" && shown.kind === kind && shown.fades === fades;
-	const choice = (label: string, checked: boolean, args: Record<string, string>): MenuAction => ({
-		label,
-		checked,
+/** The items of a menu for one of several choices, named as `labelOf` tells. */
+function choiceItems<Name extends string>(
+	choices: readonly { name: Name; isChosen: boolean; isDisabled?: boolean }[],
+	labelOf: (name: Name) => string,
+	choose: (name: Name) => void,
+): MenuAction[] {
+	return choices.map(({ name, isChosen, isDisabled = false }) => ({
+		label: labelOf(name),
+		checked: isChosen,
 		isChoice: true,
-		disabled,
-		run: () => runCommand(session, "animation.apply", args),
+		disabled: isDisabled,
+		run: () => choose(name),
+	}));
+}
+
+/** The menus of the effects that the selected objects can have, one for each class, with the dialog of all of them last. */
+function animationMenus({ session }: Host, disabled: boolean): MenuEntry[] {
+	return EFFECT_CLASSES.map((kind) => {
+		const effects = choiceItems(
+			animationChoices(kind),
+			(name) => effectLabel("effect", name),
+			(effect) => runCommand(session, "animation.apply", { class: kind, effect }),
+		);
+		const more = { label: t(`animation.more-${kind}`), run: effectDialogs[kind].open };
+		return { label: t(`animation.${kind}`), disabled, items: [...effects, more] };
 	});
-	const entrance = (label: string, effect: string, fades: boolean) =>
-		choice(label, has("entr", fades), { class: "entrance", effect });
-	const exit = (label: string, effect: string, fades: boolean) =>
-		choice(label, has("exit", fades), { class: "exit", effect });
+}
+
+/** The menu of the options of the selected effect. */
+function animationOptionsMenu(
+	{ session }: Host,
+	isDisabled: (command: string) => boolean,
+): MenuEntry {
+	return {
+		label: t("animation.effect-options"),
+		disabled: isDisabled("animation.effect-option"),
+		items: choiceItems(
+			animationOptions(),
+			(name) => effectLabel("option", name),
+			(option) => runCommand(session, "animation.effect-option", { option }),
+		),
+	};
+}
+
+/** The menu of when the selected effect starts. */
+function animationStartMenu(
+	{ session }: Host,
+	isDisabled: (command: string) => boolean,
+): MenuEntry {
+	const shown = shownTiming()?.start;
+	const starts = Object.values(START_NAMES).map((name) => ({ name, isChosen: name === shown }));
+	return {
+		label: t("animation.start"),
+		disabled: isDisabled("animation.start"),
+		items: choiceItems(
+			starts,
+			(name) => t(`animation.start.${name}`),
+			(start) => runCommand(session, "animation.start", { start }),
+		),
+	};
+}
+
+/** What the Animations menu offers. */
+function animationsMenu(host: Host, isDisabled: (command: string) => boolean): MenuEntry[] {
+	const action = commandRunner(host, isDisabled);
+	const disabled = isDisabled("animation.apply");
 	return [
-		unavailable(t("animation.preview")),
-		choice(t("animation.none"), shown === "none", { effect: "None" }),
+		{ label: t("animation.preview"), ...action("animation.preview") },
 		{
-			label: t("animation.entrance"),
+			label: t("animation.none"),
+			checked: isWithoutEffect(),
+			isChoice: true,
 			disabled,
-			items: [
-				entrance(t("animation.appear"), "Appear", false),
-				entrance(t("animation.fade"), "Fade", true),
-			],
+			run: () => runCommand(host.session, "animation.apply", { effect: "None" }),
 		},
-		unavailable(t("animation.emphasis")),
-		{
-			label: t("animation.exit"),
-			disabled,
-			items: [
-				exit(t("animation.disappear"), "Disappear", false),
-				exit(t("animation.fade"), "Fade", true),
-			],
-		},
+		...animationMenus(host, disabled),
 		unavailable(t("animation.motion-paths")),
-		unavailable(t("animation.effect-options")),
+		animationOptionsMenu(host, isDisabled),
 		unavailable(t("animation.more-options")),
-		unavailable(t("animation.start")),
+		animationStartMenu(host, isDisabled),
 		unavailable(t("animation.move-earlier")),
 		unavailable(t("animation.move-later")),
 		unavailable(t("animation.add")),
 		unavailable(t("animation.trigger")),
 		unavailable(t("animation.painter")),
-		unavailable(t("animation.pane")),
+		{
+			label: t("animation.pane"),
+			checked: taskPane() === "animation-pane",
+			...action("animation.pane"),
+		},
 	];
 }
 
@@ -3058,6 +3111,7 @@ const SETTINGS_DIALOGS = [
 	ZoomDialog,
 	DemoteDialog,
 	GridDialog,
+	EffectDialogs,
 ] as const;
 
 /** The dialogs that commands and questions open. */

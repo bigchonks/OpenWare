@@ -1,5 +1,6 @@
+import { type Behaviour, delayOf, endOf, readBehaviours } from "./effect-behaviours.ts";
 import {
-	childElements,
+	childrenNamed,
 	elementsNamed,
 	findChild,
 	numberAttribute,
@@ -12,16 +13,28 @@ interface ParagraphRange {
 	readonly last: number;
 }
 
+/** How the text of an object plays, by the names that Effect Options gives. */
+export const TEXT_SEQUENCES = ["As One Object", "All at Once", "By Paragraph"] as const;
+
+export type TextSequence = (typeof TEXT_SEQUENCES)[number];
+
 /** An effect of a slide's animation, as its p:timing holds it. */
 export interface Effect {
 	/** The id of the object it is on. */
 	readonly target: string;
-	/** The paragraphs it is on, or null when it is on the whole object. */
+	/** The paragraphs it is on, or null when it is on the whole object, or on all of it but its text. */
 	readonly paragraphs: ParagraphRange | null;
+	/** Whether it is on all of the object but its text. */
+	readonly isBehindText: boolean;
 	/** Its class as presetClass names it, such as entr or exit. */
 	readonly kind: string;
-	/** Whether the object fades in or out by it, rather than at once. */
-	readonly fades: boolean;
+	/** The number of its preset, and of the variant of that, or 0 without one. */
+	readonly presetId: number;
+	readonly presetSubtype: number;
+	/** The number that it shares with the other effects of the same object that one choice made. */
+	readonly group: string;
+	readonly sequence: TextSequence;
+	readonly behaviours: readonly Behaviour[];
 	/** Whether it starts with a click, with the effect before it or after that one ends. */
 	readonly start: "click" | "with" | "after";
 	/** How long it waits after its start, and how long it lasts, in seconds. */
@@ -29,6 +42,8 @@ export interface Effect {
 	readonly duration: number;
 	/** The id of the object whose click starts it, or null while it plays in the slide's click steps. */
 	readonly trigger: string | null;
+	/** The p:cTn it was read from. */
+	readonly source: XmlElement;
 }
 
 const STARTS: Readonly<Record<string, Effect["start"]>> = {
@@ -36,26 +51,24 @@ const STARTS: Readonly<Record<string, Effect["start"]>> = {
 	afterEffect: "after",
 };
 
-/** A time that a file gives in milliseconds, in seconds: 0 for one without an end, or none at all. */
-function secondsOf(parent: XmlElement | undefined, name: string): number {
-	return Math.max(0, numberAttribute(parent, name, 0)) / 1000;
-}
+/** How the text of an object plays, by what the build attribute of its p:bldP says. */
+const SEQUENCES: Readonly<Record<string, TextSequence>> = {
+	p: "By Paragraph",
+	allAtOnce: "All at Once",
+	cust: "By Paragraph",
+};
 
-/** How long a time node waits after its start. */
-function delayOf(node: XmlElement | undefined): number {
-	return secondsOf(findChild(node, "p:stCondLst/p:cond"), "delay");
-}
+/** The sequences of the objects of a slide, by the id of the object and the number of the group. */
+type Builds = ReadonlyMap<string, TextSequence>;
 
-/** How long the behaviours of an effect last together. Those that set a value at once take no time. */
-function durationOf(node: XmlElement): number {
-	const behaviours = elementsNamed(node, "p:childTnLst")
-		.flatMap(childElements)
-		.filter(({ name }) => name !== "p:set");
-	const ends = behaviours.map((behaviour) => {
-		const time = findChild(behaviour, "p:cBhvr/p:cTn");
-		return delayOf(time) + secondsOf(time, "dur");
-	});
-	return Math.max(0, ...ends);
+function buildsOf(timing: XmlElement | undefined): Builds {
+	const builds = childrenNamed(findChild(timing, "p:bldLst"), "p:bldP");
+	return new Map(
+		builds.map(({ attributes: { spid, grpId = "0", build = "whole" } }) => [
+			`${spid} ${grpId}`,
+			SEQUENCES[build] ?? "As One Object",
+		]),
+	);
 }
 
 function paragraphsOf(target: XmlElement | undefined): ParagraphRange | null {
@@ -65,32 +78,43 @@ function paragraphsOf(target: XmlElement | undefined): ParagraphRange | null {
 }
 
 /** Reads the effect whose p:cTn is `node`. */
-function readEffect(node: XmlElement, trigger: string | null): Effect {
-	const [target] = elementsNamed(node, "p:spTgt");
-	const filters = elementsNamed(node, "p:animEffect").map(({ attributes }) => attributes.filter);
+export function readEffect(node: XmlElement, trigger: string | null, builds: Builds): Effect {
+	const [aimed] = elementsNamed(node, "p:spTgt");
+	const target = aimed?.attributes.spid ?? "";
+	const group = node.attributes.grpId ?? "0";
+	const behaviours = readBehaviours(node);
 	return {
-		target: target?.attributes.spid ?? "",
-		paragraphs: paragraphsOf(target),
+		target,
+		paragraphs: paragraphsOf(aimed),
+		isBehindText: findChild(aimed, "p:bg") !== undefined,
 		kind: node.attributes.presetClass ?? "",
-		fades: filters.includes("fade"),
+		presetId: numberAttribute(node, "presetID", 0),
+		presetSubtype: numberAttribute(node, "presetSubtype", 0),
+		group,
+		sequence: builds.get(`${target} ${group}`) ?? "As One Object",
+		behaviours,
 		start: STARTS[node.attributes.nodeType ?? ""] ?? "click",
 		delay: delayOf(node),
-		duration: durationOf(node),
+		duration: Math.max(0, ...behaviours.map(endOf)),
 		trigger,
+		source: node,
 	};
 }
 
-/** The effects of a p:seq: those of the slide's click steps, or those that a click on one object starts. */
-function sequenceEffects(sequence: XmlElement): Effect[] {
+/** The id of the object whose click starts the effects of a p:seq, or null for the slide's click steps. */
+function triggerOf(sequence: XmlElement): string | null {
 	const time = findChild(sequence, "p:cTn");
-	const clicked = findChild(time, "p:stCondLst/p:cond/p:tgtEl/p:spTgt")?.attributes.spid;
-	const trigger = time?.attributes.nodeType === "interactiveSeq" ? (clicked ?? null) : null;
-	return elementsNamed(time, "p:cTn")
-		.filter(({ attributes }) => attributes.presetClass !== undefined)
-		.map((node) => readEffect(node, trigger));
+	if (time?.attributes.nodeType !== "interactiveSeq") return null;
+	return findChild(time, "p:stCondLst/p:cond/p:tgtEl/p:spTgt")?.attributes.spid ?? null;
 }
 
 /** The effects of the slide whose root element is `root`, in the order they play. */
 export function effectsOf(root: XmlElement): Effect[] {
-	return elementsNamed(findChild(root, "p:timing"), "p:seq").flatMap(sequenceEffects);
+	const timing = findChild(root, "p:timing");
+	const builds = buildsOf(timing);
+	return elementsNamed(timing, "p:seq").flatMap((sequence) =>
+		elementsNamed(sequence, "p:cTn")
+			.filter(({ attributes }) => attributes.presetClass !== undefined)
+			.map((node) => readEffect(node, triggerOf(sequence), builds)),
+	);
 }

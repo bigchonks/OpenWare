@@ -1,4 +1,4 @@
-import type { SlidesDrawnObject, SlidesShow } from "@openware/tool-sdk/headless";
+import type { SlidesShow } from "@openware/tool-sdk/headless";
 import { batch, createSignal } from "solid-js";
 import {
 	choice,
@@ -14,22 +14,24 @@ import {
 	currentPosition,
 	documentPackage,
 	leaveSlide,
+	presentation,
 	presentationNumber,
 	selectSlide,
 	slides,
 } from "../../model/document.ts";
+import { drawnState } from "../../model/drawn-state.ts";
 import type { Effect } from "../../model/effects.ts";
 import { destinationOf } from "../../model/link-target.ts";
 import { linkOf } from "../../model/object-link.ts";
+import { type LooksOf, type ObjectLooks, objectLooks } from "../../model/object-looks.ts";
 import { everyObject, textHolders } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
 import { endPreview, passPreviewTime } from "../../model/preview.ts";
 import { type DrawnLink, linkKey } from "../../model/read-link.ts";
+import { type Scheduled, scheduleEffects } from "../../model/schedule-effects.ts";
 import { onSlide } from "../../model/slide-command.ts";
 import { t } from "../../text.ts";
-import { drawnOpacity } from "./logic/drawn-opacity.ts";
-import { type Scheduled, scheduleEffects } from "./logic/schedule-effects.ts";
 
 /** The slide a running show is at, and what its screen shows. */
 interface Running {
@@ -138,41 +140,14 @@ function elapsedOf(
 	return play?.elapsed ?? null;
 }
 
-function opacityBy(effects: readonly Scheduled<Effect>[], played: readonly Play[]): number {
-	return drawnOpacity(
-		effects.map((effect) => ({
-			isEntrance: effect.kind === "entr",
-			isExit: effect.kind === "exit",
-			fades: effect.fades,
-			start: effect.startsAt,
-			duration: effect.duration,
-			elapsed: elapsedOf(effect, played),
-		})),
-	);
-}
-
-/** How opaque an object is drawn, and each paragraph of its text, from 0 to 1. */
-interface Opacities {
-	readonly object: number;
-	readonly paragraphs: readonly number[];
-}
-
-const SHOWN: Opacities = { object: 1, paragraphs: [] };
-
-function opacitiesIn({ slide, plays: played }: Scene, object: DrawnObject): Opacities {
-	const id = idOf(object);
-	const effects = scheduleOf(slide).filter((each) => each.target === id);
-	const whole = opacityBy(
-		effects.filter(({ paragraphs }) => paragraphs === null),
-		played,
-	);
-	const paragraphs = (object.text?.paragraphs ?? []).map((_, index) => {
-		const own = effects.filter(
-			({ paragraphs: range }) => range !== null && range.first <= index && index <= range.last,
-		);
-		return whole * opacityBy(own, played);
+/** How the effects of a scene draw its objects. */
+function looksIn({ slide, plays: played }: Scene): LooksOf {
+	const size = presentation()?.size ?? { width: 1, height: 1 };
+	const effects = scheduleOf(slide).map((effect) => {
+		const elapsed = elapsedOf(effect, played);
+		return { effect, time: elapsed === null ? null : elapsed - effect.startsAt };
 	});
-	return { object: whole, paragraphs };
+	return (object) => objectLooks(object, effects, size);
 }
 
 /** What is on screen now, or null while no slide is. */
@@ -181,20 +156,21 @@ function sceneNow(): Scene | null {
 	return slide === undefined || shownScreen() !== "slide" ? null : { slide, plays: plays() };
 }
 
-/** How opaque an object, and each paragraph of its text, is drawn by the effects of the slide now. */
-export function opacitiesOf(object: DrawnObject): Opacities {
+/** How the effects of the slide draw an object now. */
+export function looksOf(object: DrawnObject): ObjectLooks {
 	const slide = shownSlide();
-	return slide === undefined ? SHOWN : opacitiesIn({ slide, plays: plays() }, object);
+	const looks = slide === undefined ? undefined : looksIn({ slide, plays: plays() });
+	return looks?.(object) ?? objectLooks(object, [], { width: 1, height: 1 });
 }
 
 /** What the transition into the slide starts from, as it was drawn then, or null for a black screen. */
 export function sceneBefore(): {
 	readonly slide: DrawnSlide;
-	opacitiesOf(object: DrawnObject): Opacities;
+	readonly looksOf: LooksOf;
 } | null {
 	const from = currentShow()?.from ?? null;
 	if (from === null) return null;
-	return { slide: from.slide, opacitiesOf: (object) => opacitiesIn(from, object) };
+	return { slide: from.slide, looksOf: looksIn(from) };
 }
 
 /** Whether an effect of the slide is playing now, and so changes as time passes. */
@@ -480,12 +456,6 @@ export function showStatus(): string {
 	return t("status.slide", { slide: shownPosition(), count: slides().length });
 }
 
-function drawnState(object: DrawnObject): SlidesDrawnObject {
-	const { object: opacity, paragraphs } = opacitiesOf(object);
-	const { name, left, top } = object;
-	return { name, opacity, left, top, paragraphs };
-}
-
 /** The running show as the session's state tells it, or null while none runs. */
 export function showState(): SlidesShow | null {
 	const show = currentShow();
@@ -498,7 +468,7 @@ export function showState(): SlidesShow | null {
 		step: stepNow(),
 		steps: stepCount(slide),
 		transition: transitionShare(),
-		objects: (slide?.objects ?? []).map(drawnState),
+		objects: (slide?.objects ?? []).map((object) => drawnState(object, looksOf(object))),
 		status: showStatus(),
 		ink: [],
 		inkMarkup: true,

@@ -15,7 +15,7 @@ const WITH_MASTERS = [ON_MASTERS, ON_SCHEMES, ON_BACKGROUNDS] as const;
 
 /** The commands on the objects of a slide, which only the slide editor shows. */
 const IN_SLIDE_EDITOR =
-	/^((object|picture|select|shape|table)\.|insert\.pictures$|text\.(edit|select|type)$|transition\.preview$|review\.add-(hidden-)?slide-title$)/;
+	/^((animation|object|picture|select|shape|table)\.|insert\.pictures$|text\.(edit|select|type)$|transition\.preview$|review\.add-(hidden-)?slide-title$)/;
 
 /** The commands on the slides' master, which a notes page does not show. */
 const ON_MASTER = /^design\.(theme|variant)$/;

@@ -19,7 +19,7 @@ function slide(main: string, others = "") {
 it("reads when each effect of a slide starts, how long it lasts and what it is on", () => {
 	const main = effect("clickEffect", {}) + effect("afterEffect", { spid: 5, delay: 250 });
 	expect(effectsOf(slide(main))).toEqual([
-		expect.objectContaining({ target: "4", start: "click", delay: 0, duration: 0.5, fades: true }),
+		expect.objectContaining({ target: "4", start: "click", delay: 0, duration: 0.5, presetId: 0 }),
 		expect.objectContaining({ target: "5", start: "after", delay: 0.25, trigger: null }),
 	]);
 });

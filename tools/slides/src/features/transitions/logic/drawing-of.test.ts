@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { optionGroups, TRANSITION_NAMES, usualChoice } from "../../../model/transition-gallery.ts";
+import { momentOf } from "../../../shared/moment-of.ts";
 import { drawingOf } from "./drawing-of.ts";
-import { momentOf } from "./moment-of.ts";
 import { pieceStyle } from "./piece-style.ts";
 
 const SIZE = { width: 960, height: 540 };

@@ -14,7 +14,10 @@ import type {
 import { accessibilityCommands, accessibilityStatus } from "./features/accessibility/state.ts";
 import { type AlignTo, commands as align, alignTo, resetAlignTo } from "./features/align/state.ts";
 import { commands as altText } from "./features/alt-text/state.ts";
-import { commands as animations } from "./features/animations/state.ts";
+import {
+	commands as animations,
+	previewState as effectsState,
+} from "./features/animations/state.ts";
 import { commands as background } from "./features/background/state.ts";
 import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as changeShape } from "./features/change-shape/state.ts";
@@ -305,7 +308,7 @@ function state(): SlidesSessionState {
 			return showState();
 		},
 		get preview() {
-			return previewState();
+			return previewState() ?? effectsState();
 		},
 		fontBoxes,
 		pressed: [

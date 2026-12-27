@@ -1,10 +1,10 @@
 import { type Component, createMemo, Index, onMount, Show } from "solid-js";
 import { presentation } from "../../../model/document.ts";
-import type { DrawnObject } from "../../../model/objects.ts";
+import type { LooksOf } from "../../../model/object-looks.ts";
 import type { DrawnSlide, SlideDrawing } from "../../../model/presentation.ts";
 import { TRANSITION_NAMES, usualChoice } from "../../../model/transition-gallery.ts";
+import { momentOf } from "../../../shared/moment-of.ts";
 import { drawingOf } from "../logic/drawing-of.ts";
-import { momentOf } from "../logic/moment-of.ts";
 import { morphPieces } from "../logic/morph-pieces.ts";
 import { type Piece, piece, type SheetPart } from "../logic/piece.ts";
 import { pieceStyle } from "../logic/piece-style.ts";
@@ -12,22 +12,19 @@ import { type TransitionLook, transitionLook } from "../logic/transition-look.ts
 import { playSound } from "../state.ts";
 import "./transition-stage.css";
 
-/** Tells how opaque an object is drawn, and each paragraph of its text. */
-type OpacitiesOf = (object: DrawnObject) => { object: number; paragraphs: readonly number[] };
-
 /** Draws a slide, or with `isBare` what lies on its background. */
 export type StagedSlideView = Component<{
 	slide: SlideDrawing;
 	scale: number;
 	isShow?: boolean;
 	isBare?: boolean;
-	opacitiesOf?: OpacitiesOf | undefined;
+	looksOf?: LooksOf | undefined;
 }>;
 
 /** A slide of a transition as it is drawn. */
 interface StagedSlide {
 	readonly slide: DrawnSlide;
-	readonly opacitiesOf?: OpacitiesOf;
+	readonly looksOf?: LooksOf;
 }
 
 /** Any transition of the menu but a morph, whose slides share no objects as a rule, and Random itself. */
@@ -78,7 +75,7 @@ function PieceView(props: {
 						slide={slide()}
 						scale={props.scale}
 						isBare={part() !== "slide" && part() !== "background"}
-						opacitiesOf={staged()?.opacitiesOf}
+						looksOf={staged()?.looksOf}
 					/>
 				)}
 			</Show>

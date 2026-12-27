@@ -1,5 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import { createSignal } from "solid-js";
+import { EffectsPreview } from "../features/animations/index.ts";
 import { ChangeShapeLayer } from "../features/change-shape/index.ts";
 import { CropKeys, CropLayer } from "../features/crop/index.ts";
 import { Eyedropper } from "../features/font/index.ts";
@@ -190,6 +191,7 @@ export function EditorPane(props: {
 							<TransparentColourLayer session={props.session} region={region()} scale={scale()} />
 							<Eyedropper region={region()} scale={scale()} />
 							<TransitionPreview scale={scale()} slideView={SlideView} />
+							<EffectsPreview scale={scale()} slideView={SlideView} />
 						</>
 					)}
 				/>

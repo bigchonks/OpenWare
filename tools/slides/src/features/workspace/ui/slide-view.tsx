@@ -1,7 +1,10 @@
 import { type ComponentProps, For, Index, Show } from "solid-js";
 import { themeColour } from "../../../model/colour.ts";
 import { colourContext } from "../../../model/colour-context.ts";
+import { colouredObject } from "../../../model/coloured-object.ts";
 import { presentation } from "../../../model/document.ts";
+import type { LooksOf } from "../../../model/object-looks.ts";
+import type { DrawnObject } from "../../../model/objects.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
 import { BackgroundPaint } from "./background-paint.tsx";
@@ -28,8 +31,8 @@ export function SlideView(props: {
 	isShow?: boolean;
 	/** Leaves out the slide's background, for what lies on it alone. */
 	isBare?: boolean;
-	/** How opaque the show draws an object and the paragraphs of its text now; left out, all are fully shown. */
-	opacitiesOf?: ComponentProps<typeof ObjectView>["opacitiesOf"] | undefined;
+	/** How the effects of the slide draw its objects now; left out, they are as they are. */
+	looksOf?: LooksOf | undefined;
 	/** Draws what an empty placeholder offers to fill it with, with `editing`. */
 	offers?: ComponentProps<typeof ObjectView>["offers"];
 	/** The page's size in points, for one that is no slide. */
@@ -39,6 +42,12 @@ export function SlideView(props: {
 	const backgroundColour = () => {
 		const { colour } = background();
 		return colour === null || props.isBare ? undefined : cssColour(colour);
+	};
+	/** An object in the colours that effects give it now. */
+	const painted = (object: DrawnObject) => {
+		const looks = props.looksOf?.(object);
+		if (looks === undefined) return object;
+		return colouredObject(object, looks, colourContext(props.slide.master));
 	};
 	const size = () => props.size ?? presentation()?.size ?? { width: 0, height: 0 };
 	return (
@@ -73,11 +82,11 @@ export function SlideView(props: {
 				<Index each={props.slide.objects}>
 					{(object) => (
 						<ObjectView
-							object={object()}
+							object={painted(object())}
 							background={background()}
 							editing={props.editing ?? false}
 							offers={props.offers}
-							opacitiesOf={props.opacitiesOf}
+							looksOf={props.looksOf}
 						/>
 					)}
 				</Index>

@@ -1,4 +1,4 @@
-import type { Moment } from "./piece.ts";
+import type { Moment } from "./mask-outlines.ts";
 
 /** Whether an option names the first of two sides, -1, or the second, 1, or neither. */
 function sideOf(options: readonly string[], first: string, second: string): number {

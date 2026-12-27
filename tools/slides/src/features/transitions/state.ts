@@ -2,7 +2,15 @@ import type { SlidesPreview } from "@openware/tool-sdk/headless";
 import { givenText } from "../../model/arguments.ts";
 import { changeTransition } from "../../model/change-transition.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
-import { changeSlides, currentSlide, documentPackage, slides } from "../../model/document.ts";
+import {
+	changeSlides,
+	currentSlide,
+	documentPackage,
+	presentation,
+	slides,
+} from "../../model/document.ts";
+import { drawnState } from "../../model/drawn-state.ts";
+import { objectLooks } from "../../model/object-looks.ts";
 import { relationshipsOf } from "../../model/package.ts";
 import type { DrawnSlide } from "../../model/presentation.ts";
 import { startPreview, transitionPreview } from "../../model/preview.ts";
@@ -166,17 +174,14 @@ export function playSound(slide: DrawnSlide): void {
 	playing.play().catch(() => undefined);
 }
 
-/** What the slide editor plays as the session's state tells it, or null while nothing plays. */
+/** The transition that the slide editor plays as the session's state tells it, or null while nothing plays. */
 export function previewState(): SlidesPreview | null {
 	const preview = transitionPreview();
 	if (preview === null) return null;
-	const objects = preview.slide.objects.map(({ name, left, top, text }) => ({
-		name,
-		opacity: 1,
-		left,
-		top,
-		paragraphs: (text?.paragraphs ?? []).map(() => 1),
-	}));
+	const size = presentation()?.size ?? { width: 0, height: 0 };
+	const objects = preview.slide.objects.map((object) =>
+		drawnState(object, objectLooks(object, [], size)),
+	);
 	return { kind: "transition", transition: preview.share, objects };
 }
 

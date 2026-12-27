@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { momentOf } from "./moment-of.ts";
+import { momentOf } from "../../../shared/moment-of.ts";
 import { morphPieces } from "./morph-pieces.ts";
 
 const box = { name: "Box", kind: "shape", left: 0, top: 0, width: 100, height: 50, rotation: 0 };

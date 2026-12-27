@@ -11,7 +11,7 @@ import {
 } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
-import type { DrawnObject } from "../../../model/objects.ts";
+import type { LooksOf } from "../../../model/object-looks.ts";
 import type { DrawnSlide, SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
@@ -20,7 +20,7 @@ import { t } from "../../../text.ts";
 import { screenColours } from "../logic/screen-colours.ts";
 import {
 	isTimed,
-	opacitiesOf,
+	looksOf,
 	passTime,
 	sceneBefore,
 	shownScreen,
@@ -35,18 +35,18 @@ import "./slide-show.css";
 /** How long the controls stay after the pointer last moved, in milliseconds. */
 const CONTROLS_STAY = 3000;
 
-/** Draws a slide: as a picture, or with `isShow` as the one on screen, its objects as opaque as `opacitiesOf` tells. */
+/** Draws a slide: as a picture, or with `isShow` as the one on screen, its objects as `looksOf` tells. */
 type SlideView = Component<{
 	slide: SlideDrawing;
 	scale: number;
 	isShow?: boolean;
-	opacitiesOf?: (object: DrawnObject) => { object: number; paragraphs: readonly number[] };
+	looksOf?: LooksOf;
 }>;
 
-/** A slide of a transition, its objects as opaque as `opacitiesOf` tells. */
+/** A slide of a transition, its objects as `looksOf` tells. */
 interface Scene {
 	readonly slide: DrawnSlide;
-	readonly opacitiesOf: NonNullable<ComponentProps<SlideView>["opacitiesOf"]>;
+	readonly looksOf: LooksOf;
 }
 
 /** Draws the transition into a slide when `share` of it has played, from what was on screen before or from black. */
@@ -100,7 +100,7 @@ function ShowScreen(props: {
 				{(slide) => (
 					<props.transitionView
 						before={sceneBefore()}
-						after={{ slide, opacitiesOf }}
+						after={{ slide, looksOf }}
 						share={transitionShare() ?? 1}
 						scale={props.scale}
 					/>
@@ -108,7 +108,7 @@ function ShowScreen(props: {
 			</Match>
 			<Match when={shownScreen() === "slide" && shownSlide()}>
 				{(slide) => (
-					<props.slideView slide={slide()} scale={props.scale} isShow opacitiesOf={opacitiesOf} />
+					<props.slideView slide={slide()} scale={props.scale} isShow looksOf={looksOf} />
 				)}
 			</Match>
 		</Switch>

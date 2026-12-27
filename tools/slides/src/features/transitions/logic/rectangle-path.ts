@@ -1,4 +1,4 @@
-import { polygonPath } from "./polygon-path.ts";
+import { polygonPath } from "../../../shared/polygon-path.ts";
 
 interface Rectangle {
 	readonly left: number;

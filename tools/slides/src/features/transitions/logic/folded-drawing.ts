@@ -1,7 +1,8 @@
-import { crossingLine } from "./crossing-line.ts";
-import { cutRectangle, type Line } from "./cut-rectangle.ts";
-import { type Drawing, type Moment, type Piece, piece } from "./piece.ts";
-import { type Point, polygonPath } from "./polygon-path.ts";
+import { crossingLine } from "../../../shared/crossing-line.ts";
+import { cutRectangle, type Line } from "../../../shared/cut-rectangle.ts";
+import type { Moment } from "../../../shared/mask-outlines.ts";
+import { type Point, polygonPath } from "../../../shared/polygon-path.ts";
+import { type Drawing, type Piece, piece } from "./piece.ts";
 import { rectanglePath } from "./rectangle-path.ts";
 
 /** The corners of a paper that is folded, as shares of the slide: flat, and as it flies away. */

@@ -1,0 +1,35 @@
+/* At the side and over a clear backdrop, so that the effect it plays on the slide can be seen. */
+.effect-dialog {
+	inline-size: min(26rem, calc(100vw - 2 * var(--openware-space-4)));
+	margin-inline-end: var(--openware-space-4);
+}
+
+.effect-dialog::backdrop {
+	background: transparent;
+}
+
+.effect-dialog__settings,
+.effect-dialog__groups {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+/* Each group as high as it needs, as this list scrolls. */
+.effect-dialog__groups {
+	grid-auto-rows: max-content;
+	max-block-size: min(28rem, 50vh);
+	overflow-y: auto;
+}
+
+.effect-dialog__groups .option-grid {
+	max-block-size: none;
+}
+
+.effect-dialog__groups h3 {
+	margin: 0;
+	font-size: var(--openware-font-size-md);
+}
+
+.effect-dialog__name {
+	font-size: var(--openware-font-size-md);
+}

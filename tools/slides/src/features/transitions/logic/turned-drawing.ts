@@ -1,11 +1,5 @@
-import {
-	type Drawing,
-	type Moment,
-	type Piece,
-	type PieceLook,
-	piece,
-	type SheetPart,
-} from "./piece.ts";
+import type { Moment } from "../../../shared/mask-outlines.ts";
+import { type Drawing, type Piece, type PieceLook, piece, type SheetPart } from "./piece.ts";
 import { rectanglePath } from "./rectangle-path.ts";
 
 /** How far the eye is from the screen, in widths of the slide. */

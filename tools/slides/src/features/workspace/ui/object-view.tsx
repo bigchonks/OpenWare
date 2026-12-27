@@ -2,12 +2,14 @@ import { createMemo, createUniqueId, Index, type JSX, Show } from "solid-js";
 import { depthView } from "../../../model/depth.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
+import type { LooksOf, ObjectLooks } from "../../../model/object-looks.ts";
 import { croppedPicture, editedObject } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { EffectFilter } from "../../../shared/ui/effect-filter.tsx";
 import { linkMark } from "../logic/link-mark.ts";
+import { lookStyle } from "../logic/look-style.ts";
 import { viewTransform } from "../logic/view-transform.ts";
 import { BackgroundFill } from "./background-fill.tsx";
 import { ObjectCopy } from "./object-copy.tsx";
@@ -26,18 +28,6 @@ const PLACES: ReadonlySet<string> = new Set([
 	"other",
 ]);
 
-/** How opaque an object is drawn, and each paragraph of its text, from 0 to 1. */
-interface Opacities {
-	readonly object: number;
-	readonly paragraphs: readonly number[];
-}
-
-/** The CSS that draws an object as opaque as given. One not drawn at all takes no clicks, and is not read out. */
-function opacityStyle(opacity: number | undefined): JSX.CSSProperties {
-	if (opacity === undefined || opacity === 1) return {};
-	return { opacity, ...(opacity === 0 ? { visibility: "hidden" } : {}) };
-}
-
 /** What an object shows inside its frame, other than the objects of a group. */
 function ObjectContent(props: {
 	object: DrawnObject;
@@ -46,18 +36,24 @@ function ObjectContent(props: {
 	prompt: string | undefined;
 	editing: boolean;
 	isEdited: boolean;
-	/** How opaque each paragraph of its text is drawn; left out, all are fully shown. */
-	paragraphOpacities: readonly number[] | undefined;
+	/** How effects draw its shape and the paragraphs of its text; left out, they are as they are. */
+	looks: ObjectLooks | undefined;
 }) {
 	return (
 		<Show
 			when={!PLACES.has(props.object.kind)}
 			fallback={<p class="object-view__place">{props.object.name}</p>}
 		>
-			<Show when={props.object.fill.kind === "background"}>
-				<BackgroundFill object={props.object} background={props.background} groups={props.groups} />
-			</Show>
-			<ObjectShape object={props.object} />
+			<div class="object-view__shape" style={lookStyle(props.looks?.shape, { size: props.object })}>
+				<Show when={props.object.fill.kind === "background"}>
+					<BackgroundFill
+						object={props.object}
+						background={props.background}
+						groups={props.groups}
+					/>
+				</Show>
+				<ObjectShape object={props.object} />
+			</div>
 			<Show when={props.object.table}>
 				{(table) => <TableView name={props.object.name} table={table()} editing={props.editing} />}
 			</Show>
@@ -70,7 +66,7 @@ function ObjectContent(props: {
 						label={props.isEdited ? props.object.name : undefined}
 						isEdited={props.isEdited}
 						isUpsideDown={props.object.flipV}
-						opacities={props.paragraphOpacities}
+						looks={props.looks?.paragraphs}
 					/>
 				)}
 			</Show>
@@ -85,8 +81,8 @@ interface ViewProps {
 	groups?: readonly DrawnObject[];
 	/** Draws what an empty placeholder offers to fill it with, in the slide editor. */
 	offers?: ((object: DrawnObject) => JSX.Element) | undefined;
-	/** Tells how opaque the show draws an object now. */
-	opacitiesOf?: ((object: DrawnObject) => Opacities) | undefined;
+	/** Tells how effects draw an object now. */
+	looksOf?: LooksOf | undefined;
 }
 
 /** What an object shows in its frame: its own content, or the objects of a group. */
@@ -105,7 +101,7 @@ function ObjectBody(props: ViewProps & { groups: readonly DrawnObject[] }) {
 					prompt={prompt()}
 					editing={props.editing}
 					isEdited={isEdited()}
-					paragraphOpacities={props.opacitiesOf?.(props.object).paragraphs}
+					looks={props.looksOf?.(props.object)}
 				/>
 			}
 		>
@@ -117,7 +113,7 @@ function ObjectBody(props: ViewProps & { groups: readonly DrawnObject[] }) {
 						editing={props.editing}
 						groups={[props.object, ...props.groups]}
 						offers={props.offers}
-						opacitiesOf={props.opacitiesOf}
+						looksOf={props.looksOf}
 					/>
 				)}
 			</Index>
@@ -152,10 +148,15 @@ export function ObjectView(props: ViewProps) {
 		if (seen === null) return flat;
 		return { ...flat, transform: `${flat.transform} ${viewTransform(seen, props.object)}` };
 	};
-	const place = (): JSX.CSSProperties => ({
-		...turnedPlace(),
-		...(isCropped() ? { opacity: 0 } : opacityStyle(props.opacitiesOf?.(props.object).object)),
-	});
+	const place = (): JSX.CSSProperties => {
+		const { transform, ...frame } = turnedPlace();
+		const look = props.looksOf?.(props.object).object;
+		return {
+			...frame,
+			...lookStyle(look, { size: props.object, transform }),
+			...(isCropped() ? { opacity: 0 } : {}),
+		};
+	};
 	return (
 		<Show when={!props.object.hidden}>
 			<ObjectCopy
@@ -168,7 +169,7 @@ export function ObjectView(props: ViewProps) {
 						background={props.background}
 						editing={false}
 						groups={groups()}
-						opacitiesOf={props.opacitiesOf}
+						looksOf={props.looksOf}
 					/>
 				)}
 			/>

@@ -1,4 +1,5 @@
-import { type Moment, type Piece, type PieceLook, piece } from "./piece.ts";
+import type { Moment } from "../../../shared/mask-outlines.ts";
+import { type Piece, type PieceLook, piece } from "./piece.ts";
 
 /** An object as a morph sees it. Lengths are in points. */
 interface Placed {

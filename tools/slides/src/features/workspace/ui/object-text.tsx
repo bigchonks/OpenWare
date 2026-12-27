@@ -1,6 +1,7 @@
 import { createResource, For, type JSX, Show } from "solid-js";
 import { imageUrl } from "../../../model/image-url.ts";
 import { letterStretches, offsetShare } from "../../../model/letter-sizes.ts";
+import type { ObjectLooks } from "../../../model/object-looks.ts";
 import { linkKey } from "../../../model/read-link.ts";
 import { requestFont } from "../../../model/request-font.ts";
 import { hasTabs, type TabPlace, tabPlaces } from "../../../model/tab-places.ts";
@@ -10,6 +11,7 @@ import { layOutInBox, lineMargins, type TextRoom } from "../../../model/text-in-
 import { fontFamily } from "../../../shared/font-family.ts";
 import { labelStyle } from "../logic/label-style.ts";
 import { linkMark } from "../logic/link-mark.ts";
+import { lookStyle } from "../logic/look-style.ts";
 import { paragraphStyle } from "../logic/paragraph-style.ts";
 import { runLayers } from "../logic/run-layers.ts";
 import { splitAtTabs } from "../logic/split-at-tabs.ts";
@@ -177,8 +179,8 @@ export function ObjectText(props: {
 	isEdited: boolean;
 	/** Whether it is drawn upside down, as in an object flipped top to bottom. */
 	isUpsideDown: boolean;
-	/** How opaque each paragraph is drawn, from 0 to 1; left out, all are fully shown. */
-	opacities?: readonly number[] | undefined;
+	/** How effects draw each paragraph; left out, all are as they are. */
+	looks?: ObjectLooks["paragraphs"] | undefined;
 }) {
 	const editing = (): JSX.HTMLAttributes<HTMLDivElement> => {
 		if (props.label === undefined) return {};
@@ -202,7 +204,7 @@ export function ObjectText(props: {
 		requestFont(fontFamily(paragraph.end.font), paragraph.end);
 		return {
 			...paragraphStyle(paragraph, props.text.scale, index === 0),
-			opacity: props.opacities?.[index],
+			...lookStyle(props.looks?.[index], { size: null }),
 		};
 	};
 	return (

@@ -1,4 +1,5 @@
-import { type Drawing, type Moment, piece } from "./piece.ts";
+import type { Moment } from "../../../shared/mask-outlines.ts";
+import { type Drawing, piece } from "./piece.ts";
 import { rectanglePath } from "./rectangle-path.ts";
 
 const TEETH = 8;

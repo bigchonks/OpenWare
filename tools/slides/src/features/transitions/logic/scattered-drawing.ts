@@ -1,9 +1,10 @@
-import { delayedShare } from "./delayed-share.ts";
-import { noise } from "./noise.ts";
-import { type Drawing, type Moment, type Piece, type PieceLook, piece } from "./piece.ts";
-import { type Point, polygonPath } from "./polygon-path.ts";
+import { delayedShare } from "../../../shared/delayed-share.ts";
+import type { Moment } from "../../../shared/mask-outlines.ts";
+import { noise } from "../../../shared/noise.ts";
+import { type Point, polygonPath } from "../../../shared/polygon-path.ts";
+import { tileOutlines } from "../../../shared/tile-outlines.ts";
+import { type Drawing, type Piece, type PieceLook, piece } from "./piece.ts";
 import { rectanglePath } from "./rectangle-path.ts";
-import { tilePath } from "./tile-path.ts";
 
 const STRIPS = 10;
 /** How many groups the tiles of a slide move in. Each group is a copy of the slide. */
@@ -28,13 +29,14 @@ function tilesOf(
 	group: number,
 	groupOf: (index: number, middle: Point) => number,
 ): string {
-	return tilePath(moment, {
+	const tiles = tileOutlines(moment, {
 		columns: 24,
 		rows: 14,
 		corners: TILE,
 		sizeOf: (index, middle) =>
 			Number(Math.min(GROUPS - 1, Math.floor(groupOf(index, middle) * GROUPS)) === group),
 	});
+	return tiles.map(polygonPath).join("");
 }
 
 function times<Item>(count: number, make: (index: number) => Item): Item[] {

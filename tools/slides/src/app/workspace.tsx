@@ -13,6 +13,7 @@ import { watchSize } from "../model/watch-size.ts";
 import { hasNotesPane, hasTaskPane, hidesThumbnails } from "../model/window-parts.ts";
 import { AccessibilityPane } from "./accessibility-pane.tsx";
 import { AltTextPane } from "./alt-text-pane.tsx";
+import { AnimationPane } from "./animation-pane.tsx";
 import { type ClipboardActions, EditorPane, type OrderActions } from "./editor-pane.tsx";
 import { type BackgroundMenus, FormatBackgroundPane } from "./format-background-pane.tsx";
 import { FormatShapePane, type PaneMenus } from "./format-shape-pane.tsx";
@@ -158,6 +159,7 @@ export function Workspace(props: {
 				/>
 				<SelectionPane session={props.session} order={props.order} isDisabled={props.isDisabled} />
 				<AltTextPane session={props.session} />
+				<AnimationPane session={props.session} isDisabled={props.isDisabled} />
 				<AccessibilityPane session={props.session} isFixable={!props.isDisabled("object.select")} />
 				<ReadingOrderPane session={props.session} isDisabled={props.isDisabled} />
 			</Show>

@@ -10,7 +10,8 @@ type TaskPane =
 	| "selection-pane"
 	| "alt-text"
 	| "accessibility"
-	| "reading-order";
+	| "reading-order"
+	| "animation-pane";
 
 /** The sections that the Format Shape pane can be opened at. */
 export const PANE_SECTIONS = [

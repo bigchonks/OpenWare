@@ -1,6 +1,7 @@
 import type {
 	Slide,
 	SlideObject,
+	SlidesEffect,
 	SlidesFill,
 	SlidesLayout,
 	SlidesLine,
@@ -20,6 +21,8 @@ import type {
 	SlidesTransition,
 } from "@openware/tool-sdk/headless";
 import { alternativeText, isDecorative } from "./alternative-text.ts";
+import { canPlayApart } from "./animate-objects.ts";
+import { animatedObject } from "./animated-object.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
 import { endsAt } from "./connector-ends.ts";
 import { idOf } from "./copy-objects.ts";
@@ -43,6 +46,7 @@ import {
 	editedCell,
 	editedObject,
 	editedText,
+	everyObject,
 	selectedCells,
 	selectedObjects,
 } from "./object-selection.ts";
@@ -52,6 +56,8 @@ import type { DrawnSlide, Layout, Master } from "./presentation.ts";
 import { promptOf } from "./prompt.ts";
 import type { Section } from "./sections.ts";
 import { drawingGuides, hasGridlines, hasRulers, shownGuides } from "./slide-aids.ts";
+import { type SlideEffect, slideEffects } from "./slide-effects.ts";
+import { START_NAMES } from "./start-names.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
@@ -102,6 +108,9 @@ type ObjectNow = Pick<
 	readonly table: TableNow | null;
 };
 
+/** An effect without what only the Animation Pane's dialogs change. */
+type EffectNow = Omit<SlidesEffect, "repeat" | "afterAnimation" | "animateText">;
+
 type SlideNow = Pick<
 	Slide,
 	| "master"
@@ -116,6 +125,7 @@ type SlideNow = Pick<
 	| "transition"
 > & {
 	readonly objects: readonly ObjectNow[];
+	readonly effects: readonly EffectNow[];
 };
 
 type LayoutNow = Pick<SlidesLayout, "name"> & { readonly objects: readonly ObjectNow[] };
@@ -334,6 +344,37 @@ function transitionState(transition: SlideTransition): SlidesTransition {
 	};
 }
 
+/** The options of an effect, with how the text of its object plays after them. */
+function effectOptions({ chosen, first }: SlideEffect, object: DrawnObject): string[] {
+	const hasSequence = canPlayApart(animatedObject(object));
+	return hasSequence ? [...chosen, first.sequence] : [...chosen];
+}
+
+/** The effects of a slide on the objects it has, in the order they play. */
+function effectsState({ effects, objects }: DrawnSlide): EffectNow[] {
+	const byId = new Map(everyObject(objects).map((object) => [idOf(object), object]));
+	return slideEffects(effects).flatMap((each) => {
+		const object = byId.get(each.target);
+		if (object === undefined) return [];
+		const { step, start, duration, delay, trigger } = each.first;
+		const clicked = trigger === null ? undefined : byId.get(trigger);
+		const effect = each.effect?.name ?? (each.class === "path" ? "Custom Path" : "Custom");
+		return [
+			{
+				object: object.name,
+				class: each.class,
+				effect,
+				options: effectOptions(each, object),
+				start: START_NAMES[start],
+				step,
+				duration,
+				delay,
+				trigger: clicked === undefined ? null : { kind: "object", name: clicked.name },
+			},
+		];
+	});
+}
+
 function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]): SlideNow {
 	return {
 		master: masters.indexOf(slide.master) + 1,
@@ -347,6 +388,7 @@ function slideState(slide: DrawnSlide, index: number, masters: readonly Master[]
 		background: fillState(slide.background),
 		transition: transitionState(slide.transition),
 		objects: objectsState(slide.objects),
+		effects: effectsState(slide),
 	};
 }
 

@@ -1,3 +1,5 @@
+import type { Moment } from "../../../shared/mask-outlines.ts";
+
 /** What a piece of a transition shows: the slide before, the slide after, or plain black or white. */
 export type Sheet = "before" | "after" | "black" | "white";
 
@@ -27,18 +29,6 @@ export interface Piece {
 	readonly sheet: Sheet;
 	readonly part: SheetPart;
 	readonly look: PieceLook;
-}
-
-/** A moment of a transition. */
-export interface Moment {
-	/** How far it has come, from 0 to 1, starting and ending slowly. */
-	readonly share: number;
-	/** The size of the slides, in pixels. */
-	readonly width: number;
-	readonly height: number;
-	readonly options: ReadonlySet<string>;
-	/** Where the slide after comes from: -1 or 1 across for left or right, and down for top or bottom. */
-	readonly from: { readonly x: number; readonly y: number };
 }
 
 /**
