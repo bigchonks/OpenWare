@@ -1,6 +1,6 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import { hexOf, rgbOf } from "./colour-maths.ts";
-import type { DrawnFill } from "./fill.ts";
+import { type DrawnFill, NO_FILL } from "./fill.ts";
 import type { DrawnObject } from "./objects.ts";
 import type { SlideDrawing } from "./presentation.ts";
 import { propertiesOf } from "./read-transform.ts";
@@ -83,11 +83,21 @@ function tonedPaint<Painted extends Paint>(paint: Painted, tone: Tone): Painted 
 	};
 }
 
-/** A fill in a tone. A flat one covers the image of a picture fill. */
+/** A fill in a tone. A flat one covers the image of a picture fill, and the dots of a pattern. */
 function tonedFill(fill: DrawnFill, tone: Tone): DrawnFill {
-	if (fill.image === null || !isFlat(tone)) return tonedPaint(fill, tone);
-	const colour = toned({ hex: "#000000", theme: null, transparency: 0 }, tone);
-	return { kind: "solid", colour, gradient: null, image: null };
+	const { image, pattern } = fill;
+	if (isFlat(tone) && (image !== null || pattern !== null)) {
+		const colour = toned({ hex: "#000000", theme: null, transparency: 0 }, tone);
+		return { ...NO_FILL, kind: "solid", colour };
+	}
+	return {
+		...tonedPaint(fill, tone),
+		pattern: pattern && {
+			...pattern,
+			foreground: toned(pattern.foreground, tone),
+			background: toned(pattern.background, tone),
+		},
+	};
 }
 
 /** A run in a tone. Its highlight and shadow show only where the text keeps its own brightness, as it could be lost on them otherwise. */
@@ -124,7 +134,7 @@ function tonedEffects(effects: DrawnEffects, tone: Tone): DrawnEffects {
 }
 
 function hasFill({ fill }: Pick<DrawnObject, "fill">): boolean {
-	return isPainted(fill) || fill.image !== null;
+	return isPainted(fill) || fill.image !== null || fill.pattern !== null;
 }
 
 function tonedCell(cell: DrawnCell, tonesFor: (isFilled: boolean) => Tones): DrawnCell {
@@ -180,10 +190,9 @@ function tonedObject(object: DrawnObject, mode: GreyMode): DrawnObject {
 
 /** The background of every slide drawn without colours, which leaves paper as it is. */
 const WHITE: DrawnFill = {
+	...NO_FILL,
 	kind: "solid",
 	colour: { hex: "#FFFFFF", theme: null, transparency: 0 },
-	gradient: null,
-	image: null,
 };
 
 /** A slide or page of notes as it is drawn in a mode: each object by its own setting for it. Its images keep their colours, which the canvas leaves out. */

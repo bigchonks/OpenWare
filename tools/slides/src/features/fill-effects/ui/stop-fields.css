@@ -1,0 +1,5 @@
+.stop-fields__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+}

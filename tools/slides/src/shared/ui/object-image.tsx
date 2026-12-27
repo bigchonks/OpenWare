@@ -1,9 +1,10 @@
-import { createUniqueId, For } from "solid-js";
+import { createMemo, createUniqueId, For } from "solid-js";
 import { imageUrl } from "../../model/image-url.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import { pathData } from "../../model/outline-path.ts";
+import { placedImage } from "../../model/placed-image.ts";
 import type { OutlinePart } from "../../model/shape-outline.ts";
-import { wholePicture } from "../whole-picture.ts";
+import { svgMatrix } from "../svg-matrix.ts";
 
 /** The image at `path` inside an object's outline, over its fill, `paint`. A crop makes it larger than the object's frame, or smaller. */
 export function ObjectImage(props: {
@@ -14,10 +15,10 @@ export function ObjectImage(props: {
 }) {
 	const id = createUniqueId();
 	const filled = () => props.parts.filter(({ isFilled }) => isFilled);
+	const placed = createMemo(() => placedImage(props.object));
 	const place = () => {
-		const { width, height, crop } = props.object;
-		const { left, top, ...size } = wholePicture({ left: 0, top: 0, width, height }, crop);
-		return { x: left, y: top, ...size };
+		const { left, top, width, height } = placed().area;
+		return { x: left, y: top, width, height };
 	};
 	return (
 		<>
@@ -29,12 +30,15 @@ export function ObjectImage(props: {
 					<path d={pathData(path)} fill-rule="evenodd" style={{ fill: props.paint }} />
 				)}
 			</For>
-			<image
-				href={imageUrl(props.path)}
-				{...place()}
-				clip-path={`url(#${id})`}
-				preserveAspectRatio="none"
-			/>
+			<g clip-path={`url(#${id})`}>
+				<image
+					href={imageUrl(props.path)}
+					{...place()}
+					opacity={1 - placed().transparency / 100}
+					transform={svgMatrix(placed().matrix)}
+					preserveAspectRatio="none"
+				/>
+			</g>
 		</>
 	);
 }

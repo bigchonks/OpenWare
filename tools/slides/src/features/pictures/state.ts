@@ -5,6 +5,7 @@ import { addReadyPicture } from "../../model/add-ready-picture.ts";
 import { optionalText } from "../../model/arguments.ts";
 import { changeObjects } from "../../model/change-objects.ts";
 import { changeTransforms } from "../../model/change-transforms.ts";
+import { choosePictures, PICTURE_FILES, PICTURES } from "../../model/choose-pictures.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { changeSlide, changeSlides, currentSlide, documentPackage } from "../../model/document.ts";
 import { fittedFrame } from "../../model/fit-to-place.ts";
@@ -18,19 +19,13 @@ import { pictureInPlace, takesPicture } from "../../model/picture-in-place.ts";
 import { type Place, placeOnSlide } from "../../model/place-on-slide.ts";
 import { plainPicture, uncropped, withImage } from "../../model/plain-picture.ts";
 import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
-import { withSlideRoot } from "../../model/remove-objects.ts";
 import { type ResizedPlace, resizeObjects } from "../../model/resize-objects.ts";
 import { runCommand, type Session } from "../../model/session.ts";
 import { onSlide } from "../../model/slide-command.ts";
+import { withSlideRoot } from "../../model/slide-root.ts";
 import { view } from "../../model/view.ts";
 import { replaceElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-
-/** The kinds of picture that a slide shows, by the extensions that tell them. */
-const PICTURES = [".png", ".jpeg", ".gif", ".bmp", ".webp", ".svg"];
-
-/** The files that the file picker offers. */
-const PICTURE_FILES = [...PICTURES, ".jpg"];
 
 /** The empty placeholder of the current slide that a picture is to go in. Throws when none that takes one has the name. */
 function placeNamed(name: string): DrawnObject {
@@ -149,30 +144,21 @@ interface Host {
 	readonly session: Session;
 }
 
-/** Asks for picture files. Gives none when the person chooses none. */
-async function choosePictures(
-	{ openware }: Host,
-	multiple: boolean,
-): Promise<{ name: string; bytes: Uint8Array }[]> {
-	const files = await openware.files.open({ accept: PICTURE_FILES, multiple }).catch(() => []);
-	return files.map(({ name, data }) => ({ name, bytes: new Uint8Array(data) }));
-}
-
 /** Asks for pictures and puts them on the current slide, as Insert > Pictures does. */
 export async function requestPictures(host: Host): Promise<void> {
-	const files = await choosePictures(host, true);
+	const files = await choosePictures(host.openware, true);
 	if (files.length > 0) runCommand(host.session, "insert.pictures", { files });
 }
 
 /** Asks for one picture and puts it in an empty placeholder, as its Pictures icon does. */
 export async function requestPictureFor(host: Host, placeholder: string): Promise<void> {
-	const files = await choosePictures(host, false);
+	const files = await choosePictures(host.openware, false);
 	if (files.length > 0) runCommand(host.session, "insert.pictures", { files, placeholder });
 }
 
 /** Asks for one picture and shows it in place of the selected one, as Change Picture does. */
 export async function requestChange(host: Host): Promise<void> {
-	const files = await choosePictures(host, false);
+	const files = await choosePictures(host.openware, false);
 	if (files.length > 0) runCommand(host.session, "picture.change", { files });
 }
 

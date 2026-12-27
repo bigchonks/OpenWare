@@ -23,6 +23,17 @@ import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { CROP_SHAPES, RATIOS } from "../features/crop/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
+import {
+	changeStopColour,
+	fillWithPattern,
+	GradientPicture,
+	gradientPreview,
+	patternShown,
+	presetPreview,
+	requestFillPicture,
+	selectedStopColour,
+	TexturePicture,
+} from "../features/fill-effects/index.ts";
 import { FindDialog, openFind } from "../features/find/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import {
@@ -131,6 +142,8 @@ import { currentSlide, documentName, notesSelection, sections } from "../model/d
 import { type EffectGallery, type EffectName, SOFT_EDGES } from "../model/effect-galleries.ts";
 import type { EffectPreset } from "../model/effect-preset.ts";
 import { formatsNow } from "../model/format-text.ts";
+import { PRESET_ACCENTS, PRESET_KINDS, presetName } from "../model/gradient-settings.ts";
+import { VARIATION_NAMES } from "../model/gradient-variations.ts";
 import { undone } from "../model/history.ts";
 import type { GivenLineSettings } from "../model/line-settings.ts";
 import {
@@ -153,6 +166,7 @@ import { runCommand } from "../model/session.ts";
 import { GALLERY, galleryName, type ShapeId } from "../model/shape-gallery.ts";
 import { openTaskPane, type PaneSectionName, taskPane } from "../model/task-pane.ts";
 import { DIRECTION_NAMES } from "../model/text-direction.ts";
+import { TEXTURE_NAMES } from "../model/textures.ts";
 import { type View, view } from "../model/view.ts";
 import { shownParts } from "../model/window-parts.ts";
 import { lengthUnit } from "../shared/length-unit.ts";
@@ -776,16 +790,117 @@ function lineMenus({ session }: Host, give: (settings: GivenLineSettings) => voi
 	};
 }
 
+/** The items of a menu's gallery in rows of a number of columns. */
+function inRows<Item>(items: readonly Item[], columns: number): Item[][] {
+	const starts = items.flatMap((_, index) => (index % columns === 0 ? [index] : []));
+	return starts.map((start) => items.slice(start, start + columns));
+}
+
+/** The item at the end of a submenu of Shape Fill that opens the Format Shape pane at Fill. */
+function fillOptions({ session }: Host, label: string): MenuAction {
+	return { label, run: () => runCommand(session, "format.shape-pane", { section: "fill" }) };
+}
+
+/** Shape Fill's Gradient: the variations of the shapes' colour, each in nine directions. */
+function gradientMenu(host: Host, isDisabled: (command: string) => boolean): Submenu {
+	const command = "shape.fill-gradient";
+	const fill = (variation: string, dark: boolean) => () =>
+		runCommand(host.session, command, { variation, dark });
+	const hex = backgroundHex();
+	const variations = (label: string, dark: boolean): Submenu => {
+		const swatches = VARIATION_NAMES.map((name) => ({
+			label: t(`gradient-variation.${name}`),
+			hex,
+			picture: () => <GradientPicture gradient={gradientPreview(name, dark)} />,
+			run: fill(name, dark),
+		}));
+		return { label, items: [{ label, rows: inRows(swatches, 3) }] };
+	};
+	return {
+		label: t("fill.gradient"),
+		disabled: isDisabled(command),
+		items: [
+			{ label: t("fill-effects.no-gradient"), run: fill("No Gradient", false) },
+			variations(t("fill-effects.light-variations"), false),
+			variations(t("fill-effects.dark-variations"), true),
+			fillOptions(host, t("fill-effects.more-gradients")),
+		],
+	};
+}
+
+/** The gallery of textures, as Shape Fill and the Format Shape pane offer it. */
+function textureGallery({ session }: Host): MenuEntry[] {
+	const hex = backgroundHex();
+	const swatches = TEXTURE_NAMES.map((texture) => ({
+		label: t(`texture.${texture}`),
+		hex,
+		picture: () => <TexturePicture name={texture} />,
+		run: () => runCommand(session, "shape.fill-texture", { texture }),
+	}));
+	return [{ label: t("fill-effects.textures"), rows: inRows(swatches, 4) }];
+}
+
 /** What Format > Shape Fill and the Drawing toolbar's Shape Fill offer. */
-function fillMenu({ colours, none, more, eyedropper }: ReturnType<typeof fillActions>) {
-	// Fills other than colours are not part of Slides yet.
-	const picture: MenuAction = { label: t("fill.picture"), disabled: true, run: () => undefined };
-	const later: MenuEntry[] = [
-		picture,
-		{ label: t("fill.gradient"), disabled: true, items: [] },
-		{ label: t("fill.texture"), disabled: true, items: [] },
+function fillMenu(
+	host: Host,
+	{ colours, none, more, eyedropper }: ReturnType<typeof fillActions>,
+	isDisabled: (command: string) => boolean,
+): MenuEntry[] {
+	const picture: MenuAction = {
+		label: t("fill.picture"),
+		disabled: isDisabled("shape.fill-picture"),
+		run: () => void requestFillPicture(host.openware, host.session),
+	};
+	const texture: Submenu = {
+		label: t("fill.texture"),
+		disabled: isDisabled("shape.fill-texture"),
+		items: [...textureGallery(host), fillOptions(host, t("fill-effects.more-textures"))],
+	};
+	return [...colours, none, more, eyedropper, picture, gradientMenu(host, isDisabled), texture];
+}
+
+/** The gallery of the Format Shape pane's Preset gradients: a row of each kind, in the accent colours. */
+function gradientPresets({ session }: Host): MenuEntry[] {
+	const hex = backgroundHex();
+	const rows = PRESET_KINDS.map((kind) =>
+		PRESET_ACCENTS.map((accent) => ({
+			label: t("fill-effects.preset-name", {
+				kind: t(`gradient-preset.${kind}`),
+				colour: t(`colour.accent-${accent}`),
+			}),
+			hex,
+			picture: () => <GradientPicture gradient={presetPreview(kind, accent)} />,
+			run: () => runCommand(session, "shape.gradient", { preset: presetName(kind, accent) }),
+		})),
+	);
+	return [{ label: t("fill-effects.presets"), rows }];
+}
+
+/** What the button of a colour in the Format Shape pane offers, where `current` is what the Colours dialog starts with. */
+function settingColours(current: () => ChosenColour, choose: (chosen: ChosenColour) => void) {
+	const request = () => requestColour({ tool: "dialog", current: current(), choose });
+	return [
+		...colourGroups((colour) => choose({ colour, transparency: current().transparency })),
+		{ label: t("colour.more"), run: request },
 	];
-	return [...colours, none, more, eyedropper, ...later];
+}
+
+/** The menus of the settings of gradients, textures and patterns in the Format Shape pane. */
+function fillEffectMenus(host: Host): PaneMenus["fillEffects"] {
+	const { session } = host;
+	const patternColours = (name: "foreground" | "background") =>
+		settingColours(
+			() => ({ colour: patternShown()?.[name].hex ?? "#FFFFFF", transparency: 0 }),
+			({ colour }) => fillWithPattern(session, { [name]: colour }),
+		);
+	return {
+		gradientPresets: gradientPresets(host),
+		stopColours: settingColours(selectedStopColour, (chosen) => changeStopColour(session, chosen)),
+		textures: textureGallery(host),
+		foregrounds: patternColours("foreground"),
+		backgrounds: patternColours("background"),
+		insertPicture: () => void requestFillPicture(host.openware, session),
+	};
 }
 
 /** What the menus that paint the selected objects offer, with those of the Format Shape pane. */
@@ -800,10 +915,11 @@ function paintMenus(host: Host, isDisabled: (command: string) => boolean): Paint
 	const { colours, none, more } = outlineActions(host, isDisabled);
 	const lines = lineMenus(host, (given) => runCommand(host.session, "shape.line", { ...given }));
 	return {
-		fills: fillMenu(fills),
+		fills: fillMenu(host, fills, isDisabled),
 		outlines: [...colours, none, more, ...Object.values(lines)],
 		fillColours: [...fills.colours, fills.more, fills.eyedropper],
 		lineColours: [...colours, more],
+		fillEffects: fillEffectMenus(host),
 		effectPresets: (name) => effectPresets(name, shapeEffectGiver(host)),
 		effectColours: (name) => effectColours(host, name),
 	};

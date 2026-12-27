@@ -1,10 +1,16 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { Glyph } from "@pdf-lib/fontkit";
 import type { Gradient } from "./fill.ts";
+import type { FillTile } from "./fill-tile.ts";
+import {
+	type GradientArea,
+	type GradientSpan,
+	gradientPieces,
+	gradientSpan,
+} from "./gradient-span.ts";
 import type { Piece } from "./laid-pieces.ts";
 import { inverted, joined, type Matrix } from "./matrix.ts";
 import type { OutlinePath } from "./outline-path.ts";
-import { type GradientArea, type GradientSpan, gradientSpan } from "./pdf-gradient.ts";
 import type { Sheet } from "./pdf-sheet.ts";
 import type { TagKind } from "./pdf-tags.ts";
 import { screenPicture } from "./screen-pictures.ts";
@@ -28,6 +34,9 @@ const JOINS: readonly CanvasLineJoin[] = ["miter", "round", "bevel"];
 
 /** How far a gradient is drawn each way, which is past the edges of any page. */
 const FAR = 100_000;
+
+/** The longest side of the picture of a tile, in pixels. */
+const LARGEST_TILE = 2048;
 
 /** The outlines of the letters drawn so far. */
 const letters = new WeakMap<Glyph, Path2D>();
@@ -111,20 +120,74 @@ class ScreenCanvas implements SheetCanvas {
 		return style;
 	}
 
+	/** Fills a path with each piece of a gradient. */
+	private fillGradient(path: OutlinePath, gradient: Gradient, area: GradientArea): void {
+		const { context } = this;
+		for (const { path: piece, span } of gradientPieces(gradient, area)) {
+			context.save();
+			context.clip(screenPath(path), "evenodd");
+			if (piece !== null) context.clip(screenPath(piece));
+			context.transform(...span.matrix);
+			context.fillStyle = this.gradientStyle(gradient, span.coords);
+			context.fillRect(-FAR, -FAR, 2 * FAR, 2 * FAR);
+			context.restore();
+		}
+	}
+
 	fill(path: OutlinePath, { colour, gradient }: Paint, area: GradientArea): void {
-		if (!isPainted({ colour, gradient })) return;
+		if (gradient !== null && gradient.stops.length > 0) {
+			this.fillGradient(path, gradient, area);
+			return;
+		}
+		if (colour === null) return;
 		const { context } = this;
 		context.save();
-		if (gradient !== null && gradient.stops.length > 0) {
-			const { matrix, coords } = gradientSpan(gradient, area);
-			context.clip(screenPath(path), "evenodd");
-			context.transform(...matrix);
-			context.fillStyle = this.gradientStyle(gradient, coords);
-			context.fillRect(-FAR, -FAR, 2 * FAR, 2 * FAR);
-		} else if (colour !== null) {
-			context.fillStyle = withOpacity(colour);
-			context.fill(screenPath(path), "evenodd");
+		context.fillStyle = withOpacity(colour);
+		context.fill(screenPath(path), "evenodd");
+		context.restore();
+	}
+
+	/** Draws a tile once, on a canvas of its own as fine as this one. */
+	private async tilePicture({ width, height, parts }: FillTile): Promise<HTMLCanvasElement> {
+		const { a, b, c, d } = this.context.getTransform();
+		const pixels = (length: number, scale: number) =>
+			Math.min(LARGEST_TILE, Math.max(1, Math.ceil(length * scale)));
+		const picture = document.createElement("canvas");
+		picture.width = pixels(width, Math.hypot(a, b));
+		picture.height = pixels(height, Math.hypot(c, d));
+		const context = picture.getContext("2d");
+		if (context === null) return picture;
+		context.scale(picture.width / width, picture.height / height);
+		const canvas = new ScreenCanvas(context, this.source);
+		for (const part of parts) {
+			if ("path" in part) {
+				context.fillStyle = withOpacity(part.colour);
+				context.fill(screenPath(part.path));
+				continue;
+			}
+			await canvas.apart(async () => {
+				canvas.transform(part.place);
+				await canvas.image(part.image, { left: 0, top: 0, ...part.size });
+			});
 		}
+		return picture;
+	}
+
+	async tile(path: OutlinePath, tile: FillTile): Promise<void> {
+		const { context } = this;
+		const picture = await this.tilePicture(tile);
+		const pattern = context.createPattern(picture, "repeat");
+		if (pattern === null) return;
+		pattern.setTransform(
+			new DOMMatrix([...tile.matrix]).scale(
+				tile.width / picture.width,
+				tile.height / picture.height,
+			),
+		);
+		context.save();
+		context.globalAlpha = 1 - tile.transparency / 100;
+		context.fillStyle = pattern;
+		context.fill(screenPath(path), "evenodd");
 		context.restore();
 	}
 
@@ -154,10 +217,18 @@ class ScreenCanvas implements SheetCanvas {
 		return picture && { width: picture.naturalWidth, height: picture.naturalHeight };
 	}
 
-	async image(path: string, { left, top, width, height }: Rectangle): Promise<void> {
+	async image(
+		path: string,
+		{ left, top, width, height }: Rectangle,
+		transparency = 0,
+	): Promise<void> {
 		const picture = await screenPicture(this.source.pack, path);
 		if (picture === undefined) return;
-		this.context.drawImage(picture, left, top, width, height);
+		const { context } = this;
+		context.save();
+		context.globalAlpha = 1 - transparency / 100;
+		context.drawImage(picture, left, top, width, height);
+		context.restore();
 	}
 
 	async text(piece: Piece, x: number, y: number): Promise<void> {

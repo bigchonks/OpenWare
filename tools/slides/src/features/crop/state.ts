@@ -21,6 +21,7 @@ import { LONGEST_SIDE, resizeObjects } from "../../model/resize-objects.ts";
 import { withPresetShape } from "../../model/shape-fill.ts";
 import { GALLERY, galleryShape, type ShapeId, shapeNamed } from "../../model/shape-gallery.ts";
 import { centreOf, turnPoint } from "../../model/turn-point.ts";
+import { wholePicture } from "../../model/whole-picture.ts";
 import {
 	childElements,
 	findChild,
@@ -28,7 +29,6 @@ import {
 	withChildren,
 	type XmlElement,
 } from "../../model/xml.ts";
-import { wholePicture } from "../../shared/whole-picture.ts";
 import { t } from "../../text.ts";
 import { cropBetween } from "./logic/crop-between.ts";
 import type { Edges } from "./logic/dragged-edges.ts";

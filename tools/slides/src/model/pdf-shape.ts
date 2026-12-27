@@ -1,13 +1,13 @@
 import { dashArray } from "../shared/dash-array.ts";
-import { wholePicture } from "../shared/whole-picture.ts";
 import { ARROW_STROKE, placedArrows } from "./arrow-heads.ts";
 import { hexOf, rgbOf } from "./colour-maths.ts";
+import type { GradientArea } from "./gradient-span.ts";
 import type { DrawnLine } from "./line.ts";
 import { lineStrands } from "./line-strands.ts";
 import { type Matrix, scaledAbout } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
-import type { OutlinePath } from "./outline-path.ts";
-import type { GradientArea } from "./pdf-gradient.ts";
+import { drawFill, drawPlacedImage } from "./pdf-fill.ts";
+import { fillArea, placedImage } from "./placed-image.ts";
 import { presetOutline } from "./preset-outline.ts";
 import type { OutlinePart } from "./shape-outline.ts";
 import { isPainted, type Paint, type SheetCanvas, type Stroke } from "./sheet-canvas.ts";
@@ -49,25 +49,6 @@ function litPaint({ colour, gradient }: Paint, brightness: number): Paint {
 	};
 }
 
-/** The frame that all of an object's image would take, of which the object's own shows what its crop leaves. */
-function imageFrame({ width, height, crop }: DrawnObject) {
-	return wholePicture({ left: 0, top: 0, width, height }, crop);
-}
-
-/** Draws the object's image inside of its outline. */
-async function drawImage(
-	canvas: SheetCanvas,
-	object: DrawnObject,
-	outline: OutlinePath,
-): Promise<void> {
-	const path = object.image ?? object.fill.image;
-	if (path === null) return;
-	await canvas.apart(async () => {
-		canvas.clip(outline);
-		await canvas.image(path, imageFrame(object));
-	});
-}
-
 /** Draws an object's line along a part of its outline, with its arrows. */
 async function drawLine(
 	canvas: SheetCanvas,
@@ -93,7 +74,8 @@ async function drawLine(
 
 /** Whether the inside of an object's outline shows anything. */
 export function isFilledObject({ fill, image }: DrawnObject): boolean {
-	return fill.kind === "background" || image !== null || fill.image !== null || isPainted(fill);
+	const isPictured = image !== null || fill.image !== null || fill.pattern !== null;
+	return fill.kind === "background" || isPictured || isPainted(fill);
 }
 
 /** Whether drawing an object's shape shows anything. */
@@ -128,13 +110,14 @@ async function drawInside(
 ): Promise<void> {
 	const { fill } = object;
 	const filled = parts.filter(({ isFilled }) => isFilled);
-	if (object.image === null && fill.image === null) {
+	if (object.image === null && fill.image === null && fill.pattern === null) {
 		for (const part of filled) canvas.fill(part.path, litPaint(fill, part.brightness), area);
 		return;
 	}
 	const outline = filled.flatMap(({ path }) => path);
-	canvas.fill(outline, fill, area);
-	await drawImage(canvas, object, outline);
+	await drawFill(canvas, outline, fill, area);
+	if (object.image === null) return;
+	await drawPlacedImage(canvas, outline, object.image, placedImage(object));
 }
 
 /** Draws an object's shape from its frame's top left: its fill, its image and its outline. */
@@ -149,7 +132,7 @@ export async function drawShape(
 	await canvas.apart(async () => {
 		canvas.transform(flipOf(object));
 		if (fill.kind === "background") await drawBackdrop(canvas, parts, backdrop);
-		await drawInside(canvas, object, parts, area);
+		await drawInside(canvas, object, parts, fillArea(object));
 		for (const part of parts.filter(({ isStroked }) => isStroked)) {
 			await drawLine(canvas, part, line, area);
 		}

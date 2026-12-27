@@ -1,7 +1,11 @@
 import type { SlidesColour, SlidesFill } from "@openware/tool-sdk/headless";
 import { blipImages } from "./blip.ts";
-import { colourInside, type DrawingContext } from "./colour.ts";
+import { colourInside, type DrawingContext, themeColour } from "./colour.ts";
+import { type ImageLayout, readImageLayout } from "./image-layout.ts";
+import { withPassedColour } from "./pass-colour.ts";
+import { type Pattern, patternPreset } from "./pattern-fill.ts";
 import type { Theme } from "./theme.ts";
+import type { Point } from "./turn-point.ts";
 import {
 	booleanAttribute,
 	childElements,
@@ -17,10 +21,17 @@ interface GradientStop {
 	readonly colour: SlidesColour;
 }
 
-/** A gradient: its stops, and its angle in degrees clockwise from left to right, or null for one that spreads from the centre. */
+/** A gradient: its stops, and how they run. */
 export interface Gradient {
 	readonly stops: readonly GradientStop[];
+	/** Degrees clockwise from left to right, or null for one that spreads from its focus. */
 	readonly angle: number | null;
+	/** The outlines in which one without an angle spreads. */
+	readonly spread: "circle" | "rectangle";
+	/** Where it spreads from, as shares across and down what it fills. */
+	readonly focus: Point;
+	/** Whether it turns with the shape it fills. */
+	readonly turns: boolean;
 }
 
 /** A fill as the state tells it, with what drawing it takes. */
@@ -28,22 +39,46 @@ export interface DrawnFill extends SlidesFill {
 	readonly gradient: Gradient | null;
 	/** The path of a picture fill's image. */
 	readonly image: string | null;
+	/** How that image lies, or null for a fill that is no picture. */
+	readonly layout: ImageLayout | null;
+	readonly pattern: Pattern | null;
+	/** The element it was read from, with the colour that a style passes on in its place; null for one with none. */
+	readonly source: XmlElement | null;
 }
 
-export const NO_FILL: DrawnFill = { kind: "none", colour: null, gradient: null, image: null };
+export const NO_FILL: DrawnFill = {
+	kind: "none",
+	colour: null,
+	gradient: null,
+	image: null,
+	layout: null,
+	pattern: null,
+	source: null,
+};
 const BACKGROUND_FILL: DrawnFill = { ...NO_FILL, kind: "background" };
 
-function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
+/** The middle of what an a:path's a:fillToRect leaves inside of its insets, as a share of the length from `start` to `end`. */
+function middleOf(area: XmlElement | undefined, start: string, end: string): number {
+	const inset = (name: string) => numberAttribute(area, name, 0) / 100_000;
+	return (inset(start) + 1 - inset(end)) / 2;
+}
+
+/** The gradient that an a:gradFill gives. */
+export function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
 	const stops = childrenNamed(findChild(fill, "a:gsLst"), "a:gs").flatMap((stop) => {
 		const colour = colourInside(stop, context);
 		const position = numberAttribute(stop, "pos", 0) / 100_000;
 		return colour === undefined ? [] : [{ position, colour }];
 	});
 	const linear = findChild(fill, "a:lin");
-	const spreads = findChild(fill, "a:path") !== undefined;
+	const path = findChild(fill, "a:path");
+	const area = findChild(path, "a:fillToRect");
 	return {
 		stops: stops.sort((a, b) => a.position - b.position),
-		angle: spreads ? null : numberAttribute(linear, "ang", 0) / 60_000,
+		angle: path === undefined ? numberAttribute(linear, "ang", 0) / 60_000 : null,
+		spread: ["rect", "shape"].includes(path?.attributes.path ?? "") ? "rectangle" : "circle",
+		focus: { x: middleOf(area, "l", "r"), y: middleOf(area, "t", "b") },
+		turns: booleanAttribute(fill, "rotWithShape") ?? true,
 	};
 }
 
@@ -51,6 +86,14 @@ function readGradient(fill: XmlElement, context: DrawingContext): Gradient {
 export function imageOf(fill: XmlElement | undefined, context: DrawingContext): string | null {
 	const images = blipImages(findChild(fill, "a:blip"));
 	return images.flatMap((id) => context.images.get(id) ?? []).at(0) ?? null;
+}
+
+function readPattern(fill: XmlElement, context: DrawingContext): Pattern {
+	return {
+		preset: patternPreset(fill.attributes.prst),
+		foreground: colourInside(findChild(fill, "a:fgClr"), context) ?? themeColour("tx1", context),
+		background: colourInside(findChild(fill, "a:bgClr"), context) ?? themeColour("bg1", context),
+	};
 }
 
 const FILLS: Readonly<
@@ -62,8 +105,12 @@ const FILLS: Readonly<
 		colour: colourInside(fill, context) ?? null,
 	}),
 	"a:gradFill": (fill, context) => ({ kind: "gradient", gradient: readGradient(fill, context) }),
-	"a:blipFill": (fill, context) => ({ kind: "picture", image: imageOf(fill, context) }),
-	"a:pattFill": () => ({ kind: "pattern" }),
+	"a:blipFill": (fill, context) => ({
+		kind: "picture",
+		image: imageOf(fill, context),
+		layout: readImageLayout(fill),
+	}),
+	"a:pattFill": (fill, context) => ({ kind: "pattern", pattern: readPattern(fill, context) }),
 	"a:grpFill": () => ({ kind: "group" }),
 };
 
@@ -76,7 +123,7 @@ function fillElement(properties: XmlElement | undefined): XmlElement | undefined
 }
 
 function drawFill(fill: XmlElement, context: DrawingContext): DrawnFill {
-	return { ...NO_FILL, ...FILLS[fill.name]?.(fill, context) };
+	return { ...NO_FILL, source: fill, ...FILLS[fill.name]?.(fill, context) };
 }
 
 /** The format a style reference names by its idx, counting from 1, in one of the theme's lists. */
@@ -95,7 +142,9 @@ export function referencedFill(
 			? themeFormat(context.theme, "a:bgFillStyleLst", index - 1000)
 			: themeFormat(context.theme, "a:fillStyleLst", index);
 	if (format === undefined) return NO_FILL;
-	return drawFill(format, { ...context, passed: colourInside(reference, context) });
+	const [passed] = childElements(reference);
+	const drawn = drawFill(format, { ...context, passed: colourInside(reference, context) });
+	return passed === undefined ? drawn : { ...drawn, source: withPassedColour(format, passed) };
 }
 
 /** The fill an object's or background's properties give it themselves, or undefined when they give none. */

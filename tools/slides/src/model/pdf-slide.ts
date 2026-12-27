@@ -4,6 +4,7 @@ import type { DrawnFill } from "./fill.ts";
 import { moved, scaled, turned } from "./matrix.ts";
 import type { DrawnObject } from "./objects.ts";
 import { drawEffects } from "./pdf-effects.ts";
+import { drawFill } from "./pdf-fill.ts";
 import { type Backdrop, drawShape, hasShape } from "./pdf-shape.ts";
 import { drawTable } from "./pdf-table.ts";
 import { drawLines, drawText } from "./pdf-text.ts";
@@ -38,8 +39,8 @@ const NAME_SIZE = 16;
 
 async function drawBackground(canvas: SheetCanvas, fill: DrawnFill, size: Size): Promise<void> {
 	const area = { left: 0, top: 0, ...size };
-	canvas.fill(rectanglePath(0, 0, size.width, size.height), fill, { ...area, isPage: true });
-	if (fill.image !== null) await canvas.image(fill.image, area);
+	const page = rectanglePath(0, 0, size.width, size.height);
+	await drawFill(canvas, page, fill, { ...area, isPage: true });
 }
 
 /** The place of an object that Slides keeps but does not draw: its name in a dashed frame. */

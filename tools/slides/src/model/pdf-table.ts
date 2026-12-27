@@ -1,6 +1,7 @@
 import type { DrawnLine } from "./line.ts";
 import { moved } from "./matrix.ts";
 import { type PathPoint, Pen } from "./outline-path.ts";
+import { drawFill } from "./pdf-fill.ts";
 import { strokeOf } from "./pdf-shape.ts";
 import { drawText, heightForText } from "./pdf-text.ts";
 import { rectanglePath, type SheetCanvas } from "./sheet-canvas.ts";
@@ -46,12 +47,6 @@ function frameOf(
 		width: sum(columns.slice(column - 1, column - 1 + columnSpan)),
 		height: sum(rows.slice(row - 1, row - 1 + rowSpan)),
 	};
-}
-
-async function drawFill(canvas: SheetCanvas, { fill }: DrawnCell, frame: CellFrame): Promise<void> {
-	const { left, top, width, height } = frame;
-	canvas.fill(rectanglePath(left, top, width, height), fill, { ...frame, isPage: false });
-	if (fill.image !== null) await canvas.image(fill.image, frame);
 }
 
 function drawBorders(canvas: SheetCanvas, { borders }: DrawnCell, frame: CellFrame): void {
@@ -105,7 +100,11 @@ export async function drawTable(canvas: SheetCanvas, table: DrawnTable): Promise
 		frame: frameOf(cell, table.columns, rows),
 	}));
 	await canvas.decoration(async () => {
-		for (const { cell, frame } of cells) await drawFill(canvas, cell, frame);
+		for (const { cell, frame } of cells) {
+			const { left, top, width, height } = frame;
+			const outline = rectanglePath(left, top, width, height);
+			await drawFill(canvas, outline, cell.fill, { ...frame, isPage: false });
+		}
 		for (const { cell, frame } of cells) drawBorders(canvas, cell, frame);
 	});
 	await canvas.group({ role: "Table" }, async () => {

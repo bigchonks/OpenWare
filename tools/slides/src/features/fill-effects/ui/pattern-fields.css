@@ -1,0 +1,5 @@
+/* As narrow as the patterns are, so that they start where the other settings do. */
+.pattern-fields__patterns {
+	justify-self: start;
+	inline-size: fit-content;
+}

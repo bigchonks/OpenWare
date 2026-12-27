@@ -10,7 +10,8 @@ import {
 import { createMemo, For, type JSX, Match, Show, Switch } from "solid-js";
 import { AltTextFields } from "../features/alt-text/index.ts";
 import { CropSection } from "../features/crop/index.ts";
-import { FillSection } from "../features/fill/index.ts";
+import { FillSection, fillShown } from "../features/fill/index.ts";
+import { FillEffectSettings } from "../features/fill-effects/index.ts";
 import { PositionSection, SizeSection } from "../features/format-pane/index.ts";
 import { OutlineSection } from "../features/outline/index.ts";
 import { TextBoxSection } from "../features/paragraph/index.ts";
@@ -63,6 +64,16 @@ export interface PaneMenus {
 	/** The Colour of a solid fill, and of a solid line. */
 	readonly fillColours: readonly MenuEntry[];
 	readonly lineColours: readonly MenuEntry[];
+	/** What sets a gradient, a texture or a pattern. */
+	readonly fillEffects: {
+		readonly gradientPresets: readonly MenuEntry[];
+		readonly stopColours: readonly MenuEntry[];
+		readonly textures: readonly MenuEntry[];
+		readonly foregrounds: readonly MenuEntry[];
+		readonly backgrounds: readonly MenuEntry[];
+		/** Asks for a picture to fill with. */
+		insertPicture(): void;
+	};
 	/** The Presets of an effect, and its Colour. */
 	readonly effectPresets: (name: EffectName) => readonly MenuEntry[];
 	readonly effectColours: (name: EffectName) => readonly MenuEntry[];
@@ -113,18 +124,38 @@ function EffectSections(props: PaneProps) {
 	);
 }
 
+/** The kinds of the selected shapes' fill, with the settings of the one they have. */
+function Fill(props: PaneProps) {
+	const menu = (label: string, entries: () => readonly MenuEntry[]) => (
+		<MenuButton label={label} hasArrow entries={entries()} />
+	);
+	const effects = () => props.menus.fillEffects;
+	return (
+		<FillSection
+			session={props.session}
+			colourMenu={menu(t("fill.colour"), () => props.menus.fillColours)}
+		>
+			<FillEffectSettings
+				session={props.session}
+				kind={fillShown().kind}
+				gradientPresets={menu(t("fill-effects.presets"), () => effects().gradientPresets)}
+				stopColour={menu(t("fill.colour"), () => effects().stopColours)}
+				textures={menu(t("fill.texture"), () => effects().textures)}
+				foreground={menu(t("fill-effects.foreground"), () => effects().foregrounds)}
+				background={menu(t("fill-effects.background"), () => effects().backgrounds)}
+				onInsert={() => effects().insertPicture()}
+			/>
+		</FillSection>
+	);
+}
+
 /** The sections of the page that shows. */
 function PageSections(props: PaneProps) {
 	const isUnplaced = () => props.isDisabled("object.size");
 	return (
 		<Switch>
 			<Match when={shownPage() === "fill-line"}>
-				<FillSection
-					session={props.session}
-					colourMenu={
-						<MenuButton label={t("fill.colour")} hasArrow entries={props.menus.fillColours} />
-					}
-				/>
+				<Fill {...props} />
 				<OutlineSection
 					session={props.session}
 					colourMenu={

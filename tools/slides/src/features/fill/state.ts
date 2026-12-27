@@ -1,26 +1,16 @@
 import type { SlidesColour, SlidesFill } from "@openware/tool-sdk/headless";
 import { finiteNumber, optionalText, transparencyOf } from "../../model/arguments.ts";
-import { changeObjects } from "../../model/change-objects.ts";
 import { colourAt } from "../../model/colour-at.ts";
-import type { Arguments, Command, Commands } from "../../model/command.ts";
+import type { Arguments, Commands } from "../../model/command.ts";
 import { currentSlide, presentation } from "../../model/document.ts";
 import { givenColour } from "../../model/given-colour.ts";
 import { selectedShapes } from "../../model/object-selection.ts";
+import { changeShapes, onShapes } from "../../model/shape-command.ts";
 import { withBackgroundFill, withFill } from "../../model/shape-fill.ts";
 import type { Point } from "../../model/turn-point.ts";
-import { element, type XmlElement } from "../../model/xml.ts";
+import { element } from "../../model/xml.ts";
 import { commonValue } from "../../shared/common-value.ts";
 import { t } from "../../text.ts";
-
-/** A command that fills the selected shapes, and so is disabled while there are none. */
-function onShapes(run: Command["run"]): Command {
-	return { run, disabled: () => selectedShapes().length === 0 };
-}
-
-function changeShapes(change: (shape: XmlElement) => XmlElement): void {
-	const items = selectedShapes().map((object) => ({ object }));
-	changeObjects(items, change);
-}
 
 /** Fills the selected shapes with the colour that commands call `name`. */
 function fillWith(name: string, transparency: number): void {

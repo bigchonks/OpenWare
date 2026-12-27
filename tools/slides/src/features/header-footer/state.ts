@@ -27,9 +27,9 @@ import {
 } from "../../model/package.ts";
 import { withHandoutMaster, withNotesMaster } from "../../model/page-masters.ts";
 import { type Layout, readPresentation } from "../../model/presentation.ts";
-import { withSlideRoot } from "../../model/remove-objects.ts";
 import type { FooterType } from "../../model/shown-footers.ts";
 import { onSlide } from "../../model/slide-command.ts";
+import { withSlideRoot } from "../../model/slide-root.ts";
 import { dateField, numberField } from "../../model/text-field.ts";
 import { insertField, typeOverSelected } from "../../model/type-text.ts";
 import { t } from "../../text.ts";

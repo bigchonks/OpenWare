@@ -8,15 +8,16 @@ export interface Swatch {
 	/** As #RRGGBB. */
 	readonly hex: string;
 	readonly disabled?: boolean;
-	/** For a swatch of a menu that shows which one is chosen, whether it is this one. */
+	/** For a swatch among those that show which one is chosen, whether it is this one. */
 	readonly checked?: boolean;
 	/** Draws what lies on the colour, such as a shape in a style. */
 	picture?(): JSX.Element;
 	run(): void;
 }
 
-/** What a menu's swatch is to assistive technologies: one of several choices also tells whether it is chosen. */
-function menuRole({ checked }: Swatch) {
+/** What a swatch is to assistive technologies: one of several choices also tells whether it is chosen. */
+function swatchRole({ checked }: Swatch, isMenu: boolean) {
+	if (!isMenu) return { "aria-pressed": checked } as const;
 	if (checked === undefined) return { role: "menuitem" } as const;
 	return { role: "menuitemradio", "aria-checked": checked } as const;
 }
@@ -53,7 +54,7 @@ export function SwatchGrid(props: {
 							{(swatch, column) => (
 								<button
 									type="button"
-									{...(props.isMenu ? menuRole(swatch) : {})}
+									{...swatchRole(swatch, props.isMenu ?? false)}
 									class="swatch-grid__swatch"
 									classList={{ "swatch-grid__swatch--pictured": swatch.picture !== undefined }}
 									style={{ "background-color": swatch.hex }}

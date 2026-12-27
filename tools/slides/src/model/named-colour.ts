@@ -1,6 +1,13 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import type { t } from "../text.ts";
-import { childElements, element, withChildren, type XmlElement } from "./xml.ts";
+import {
+	childElements,
+	element,
+	findChild,
+	numberAttribute,
+	withChildren,
+	type XmlElement,
+} from "./xml.ts";
 
 type TextKey = Parameters<typeof t>[0];
 
@@ -63,6 +70,27 @@ function themeElement(name: string): XmlElement | undefined {
 /** The #RRGGBB a text gives by value, in upper case, or undefined when it gives none. */
 export function hexColour(text: string): string | undefined {
 	return /^#[0-9a-f]{6}$/i.test(text) ? text.toUpperCase() : undefined;
+}
+
+/** The elements that make a colour lighter or darker. */
+const BRIGHTNESS = ["a:lumMod", "a:lumOff"];
+
+/** A colour's element as much lighter or darker as given, from -100 to 100 percent, in place of how light it is made now. */
+export function withBrightness(colour: XmlElement, brightness: number): XmlElement {
+	const kept = childElements(colour).filter(({ name }) => !BRIGHTNESS.includes(name));
+	const kind = brightness < 0 ? "Darker" : "Lighter";
+	const changes = brightness === 0 ? [] : variation(kind, Math.abs(brightness));
+	return withChildren(colour, [...changes, ...kept]);
+}
+
+/** How much lighter or darker than itself an element makes its colour, from -100 to 100 percent, or undefined for one that it changes in another way. */
+export function brightnessOf(colour: XmlElement): number | undefined {
+	const changes = childElements(colour).filter(({ name }) => !name.startsWith("a:alpha"));
+	if (changes.some(({ name }) => !BRIGHTNESS.includes(name))) return undefined;
+	const factor = numberAttribute(findChild(colour, "a:lumMod"), "val", 100_000) / 1000;
+	const offset = numberAttribute(findChild(colour, "a:lumOff"), "val", 0) / 1000;
+	if (Math.abs(factor + offset - 100) < 0.01) return offset;
+	return offset === 0 && factor < 100 ? factor - 100 : undefined;
 }
 
 /** A colour's element with a transparency, a share of 100 percent, in place of the one it has. */

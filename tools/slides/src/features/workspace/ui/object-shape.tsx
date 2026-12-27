@@ -1,16 +1,18 @@
-import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { createMemo, createUniqueId, For, type JSX, Show } from "solid-js";
 import { arrowsOf, type LineArrowEnd } from "../../../model/arrow-heads.ts";
+import { type FillTile, fillTile } from "../../../model/fill-tile.ts";
 import type { DrawnLine } from "../../../model/line.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { isOpenPath, pathData } from "../../../model/outline-path.ts";
+import { fillArea } from "../../../model/placed-image.ts";
 import { presetOutline } from "../../../model/preset-outline.ts";
 import type { OutlinePart } from "../../../model/shape-outline.ts";
 import { svgPaint } from "../../../shared/svg-paint.ts";
-import { GradientPaint } from "../../../shared/ui/gradient-paint.tsx";
 import { LineEnd } from "../../../shared/ui/line-end.tsx";
 import { ObjectImage } from "../../../shared/ui/object-image.tsx";
 import { strokeStyle } from "../logic/stroke-style.ts";
 import { CraftedStroke } from "./crafted-stroke.tsx";
+import { ObjectPaints } from "./object-paints.tsx";
 import "./object-shape.css";
 
 /** Mirrors a flipped object about its middle, which for one of no width or height is its edge. */
@@ -27,12 +29,18 @@ function isCrafted(line: DrawnLine): boolean {
 	return line.kind !== "none" && (!isPlain || arrowsOf(line).length > 0);
 }
 
+/** The image that lies over a shape once, and not again and again as its fill, which `tile` then holds. */
+function imageOver({ image, fill }: DrawnObject, tile: FillTile | null): string | null {
+	return image ?? (tile === null ? fill.image : null);
+}
+
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: DrawnObject }) {
 	const id = createUniqueId();
-	const image = () => props.object.image ?? props.object.fill.image;
+	const tile = createMemo(() => fillTile(props.object.fill, fillArea(props.object)));
+	const image = () => imageOver(props.object, tile());
 	const linePaint = () => svgPaint(props.object.line, `${id}-line`);
-	const fillPaint = () => svgPaint(props.object.fill, `${id}-fill`);
+	const fillPaint = () => svgPaint({ ...props.object.fill, tile: tile() }, `${id}-fill`);
 	const parts = () => presetOutline({ ...props.object.geometry, ...props.object });
 	const partStyle = ({ isFilled, isStroked, brightness }: OutlinePart): JSX.CSSProperties => ({
 		// An image has the fill behind it.
@@ -50,12 +58,7 @@ export function ObjectShape(props: { object: DrawnObject }) {
 			: undefined;
 	return (
 		<svg class="object-shape" aria-hidden="true" style={mirrored(props.object)}>
-			<Show when={props.object.fill.gradient}>
-				{(gradient) => <GradientPaint id={`${id}-fill`} gradient={gradient()} />}
-			</Show>
-			<Show when={props.object.line.gradient}>
-				{(gradient) => <GradientPaint id={`${id}-line`} gradient={gradient()} />}
-			</Show>
+			<ObjectPaints id={id} object={props.object} tile={tile()} />
 			<Show when={image()}>
 				{(path) => (
 					<ObjectImage object={props.object} path={path()} parts={parts()} paint={fillPaint()} />

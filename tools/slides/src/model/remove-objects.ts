@@ -1,13 +1,12 @@
 import { GLUED_ENDS } from "./copy-objects.ts";
-import { relationshipIds } from "./copy-related.ts";
 import { changeSlide, currentNumber, currentSlide, documentPackage } from "./document.ts";
 import { fittedGroup } from "./group-frame.ts";
 import { namesOf } from "./object-names.ts";
 import { outermostSelected } from "./object-selection.ts";
 import { chosenShape, type DrawnObject } from "./objects.ts";
-import { findPart, type OfficePackage, readPart, relationshipsPath, withPart } from "./package.ts";
+import { readPart } from "./package.ts";
 import { membersOf } from "./placeholder.ts";
-import { withoutUnusedParts } from "./remove-slides.ts";
+import { withSlideRoot } from "./slide-root.ts";
 import { plainText } from "./text.ts";
 import { textBody, withTextBody } from "./text-body.ts";
 import { withoutText } from "./text-edit.ts";
@@ -53,17 +52,6 @@ export function withoutObjects(root: XmlElement, removed: ReadonlySet<XmlElement
 		({ name, attributes }) => GLUED_ENDS.has(name) && lost.has(attributes.id ?? ""),
 	);
 	return withoutTargets(replaceElement(root, tree, loose), lost);
-}
-
-/** The package with `root` as the slide at `path`, without the relationships that only what it lost used, and the parts that only those led to. */
-export function withSlideRoot(start: OfficePackage, path: string, root: XmlElement): OfficePackage {
-	const pack = withPart(start, path, root);
-	const relationships = findPart(pack, relationshipsPath(path));
-	const used = relationshipIds(root);
-	const unused = new Set([...relationshipIds(readPart(start, path))].filter((id) => !used.has(id)));
-	if (relationships === undefined || unused.size === 0) return pack;
-	const left = withoutElements(relationships, ({ attributes }) => unused.has(attributes.Id ?? ""));
-	return withoutUnusedParts(withPart(pack, relationshipsPath(path), left), start);
 }
 
 function holdsPlaceholderText({ placeholder, text }: DrawnObject): boolean {

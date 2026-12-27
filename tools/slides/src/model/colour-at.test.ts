@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { colourAt } from "./colour-at.ts";
-import { type DrawnFill, NO_FILL } from "./fill.ts";
+import { type DrawnFill, type Gradient, NO_FILL } from "./fill.ts";
 import type { DrawnObject } from "./objects.ts";
 
 const solid = (hex: string): DrawnFill => ({
@@ -83,7 +83,13 @@ it("mixes a gradient's stops, and tells of a picture that it has no one colour",
 		position,
 		colour: { hex, theme: null, transparency: 0 },
 	});
-	const gradient = { angle: 0, stops: [stop(0, "#000000"), stop(1, "#FFFFFF")] };
+	const gradient: Gradient = {
+		angle: 0,
+		spread: "circle",
+		focus: { x: 0.5, y: 0.5 },
+		turns: true,
+		stops: [stop(0, "#000000"), stop(1, "#FFFFFF")],
+	};
 	expect(at([shape({ ...NO_FILL, kind: "gradient", gradient })], 200, 150)).toBe("#808080");
 	expect(at([shape(NO_FILL, { kind: "picture", image: "a.png" })], 200, 150)).toBeNull();
 });

@@ -1,6 +1,7 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import { colourInside, type DrawingContext } from "./colour.ts";
 import { themeFormat } from "./fill.ts";
+import { withPassedColour } from "./pass-colour.ts";
 import { propertiesOf } from "./read-transform.ts";
 import { pointsOf } from "./units.ts";
 import {
@@ -8,7 +9,6 @@ import {
 	childElements,
 	findChild,
 	numberAttribute,
-	withChildren,
 	type XmlElement,
 } from "./xml.ts";
 
@@ -124,17 +124,6 @@ export function readEffects(list: XmlElement | undefined, context: DrawingContex
 		glow: readGlow(list, context),
 		softEdge: softEdge === undefined ? 0 : lengthOf(softEdge, "rad"),
 	};
-}
-
-/** An effect of a theme with the colour that a style passes on, `passed`, in place of phClr. */
-function withPassedColour(effect: XmlElement, passed: XmlElement): XmlElement {
-	if (effect.name === "a:schemeClr" && effect.attributes.val === "phClr") {
-		return withChildren(passed, [...passed.children, ...effect.children]);
-	}
-	return withChildren(
-		effect,
-		childElements(effect).map((child) => withPassedColour(child, passed)),
-	);
 }
 
 /** The effects of the theme that a shape's style names, in the style's colour. */

@@ -34,7 +34,7 @@
 	block-size: auto;
 }
 
-.swatch-grid .swatch-grid__swatch[aria-checked="true"] {
+.swatch-grid .swatch-grid__swatch:is([aria-checked="true"], [aria-pressed="true"]) {
 	position: relative;
 	outline: 2px solid var(--openware-accent);
 	outline-offset: 0;

@@ -18,6 +18,7 @@ import { commands as clipboard, resetClipboard } from "./features/clipboard/stat
 import { commands as crop } from "./features/crop/state.ts";
 import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
+import { commands as fillEffects } from "./features/fill-effects/state.ts";
 import { commands as find } from "./features/find/state.ts";
 import { commands as font, fontState, resetColours } from "./features/font/state.ts";
 import { commands as fontDialog, pressedOffsets } from "./features/font-dialog/state.ts";
@@ -162,6 +163,7 @@ const COMMANDS = new Map<string, Command>(
 		...bullets,
 		...shapeStyles,
 		...fill,
+		...fillEffects,
 		...outline,
 		...shapeEffects,
 		...formatPane,

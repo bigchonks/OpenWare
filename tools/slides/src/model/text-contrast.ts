@@ -22,7 +22,9 @@ function over(under: Rgb, { hex, transparency }: SlidesColour): Rgb {
 /** The colours that a fill shows over those under it, or null for one such as a picture, whose colours are not known. */
 function coloursOf(fill: DrawnFill, under: readonly Rgb[] | null): readonly Rgb[] | null {
 	if (fill.kind === "none" || fill.kind === "background") return under;
-	const given = fill.gradient?.stops.map(({ colour }) => colour) ?? [];
+	const { gradient, pattern } = fill;
+	const dots = pattern === null ? [] : [pattern.foreground, pattern.background];
+	const given = gradient?.stops.map(({ colour }) => colour) ?? dots;
 	const colours = fill.colour === null ? given : [fill.colour];
 	if (colours.length === 0) return null;
 	const grounds = under ?? [PAPER];

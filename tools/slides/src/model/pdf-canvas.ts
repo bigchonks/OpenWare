@@ -1,23 +1,20 @@
 import type { SlidesColour } from "@openware/tool-sdk/headless";
 import {
-	appendBezierCurve,
 	beginMarkedContent,
 	beginText,
 	clipEvenOdd,
-	closePath,
 	concatTransformationMatrix,
 	drawObject,
 	endMarkedContent,
 	endPath,
 	endText,
-	lineTo,
-	moveTo,
 	PDFDict,
 	type PDFImage,
 	PDFName,
 	PDFOperator,
 	PDFOperatorNames,
 	type PDFPage,
+	type PDFStream,
 	popGraphicsState,
 	pushGraphicsState,
 	setCharacterSpacing,
@@ -34,13 +31,23 @@ import {
 	stroke,
 } from "pdf-lib";
 import { rgbOf } from "./colour-maths.ts";
+import type { Gradient } from "./fill.ts";
+import type { FillTile } from "./fill-tile.ts";
+import {
+	type GradientArea,
+	type GradientSpan,
+	gradientPieces,
+	gradientSpan,
+} from "./gradient-span.ts";
 import type { Piece } from "./laid-pieces.ts";
 import { letterOutline } from "./letter-outline.ts";
 import { inverted, joined, type Matrix } from "./matrix.ts";
 import type { OutlinePath } from "./outline-path.ts";
-import { type GradientArea, gradientMask, gradientPattern, isSeeThrough } from "./pdf-gradient.ts";
+import { pathOperators } from "./path-operators.ts";
+import { gradientMask, gradientPattern, isSeeThrough } from "./pdf-gradient.ts";
 import type { PdfResources } from "./pdf-resources.ts";
 import type { PdfTags, TagKind } from "./pdf-tags.ts";
+import { tilePattern } from "./pdf-tile.ts";
 import {
 	isPainted,
 	MITRE_LIMIT,
@@ -66,6 +73,10 @@ const PATTERN_OPERATORS = {
 	fill: [PDFOperatorNames.NonStrokingColorspace, PDFOperatorNames.NonStrokingColorN],
 	stroke: [PDFOperatorNames.StrokingColorspace, PDFOperatorNames.StrokingColorN],
 } as const;
+
+type PaintColour = Pick<SlidesColour, "hex" | "transparency">;
+
+const BLACK: PaintColour = { hex: "#000000", transparency: 0 };
 
 /** Draws on a page of a PDF, in points across and down from its top left. */
 export class PdfCanvas implements SheetCanvas {
@@ -124,13 +135,7 @@ export class PdfCanvas implements SheetCanvas {
 	}
 
 	private trace(path: OutlinePath): void {
-		for (const { command, points } of path) {
-			const [[x1, y1] = [0, 0], [x2, y2] = [0, 0], [x3, y3] = [0, 0]] = points;
-			if (command === "M") this.add(moveTo(x1, y1));
-			else if (command === "L") this.add(lineTo(x1, y1));
-			else if (command === "C") this.add(appendBezierCurve(x1, y1, x2, y2, x3, y3));
-			else this.add(closePath());
-		}
+		this.add(...pathOperators(path));
 	}
 
 	/** Draws only inside of a path from now on. */
@@ -156,57 +161,89 @@ export class PdfCanvas implements SheetCanvas {
 		return `${kind}${this.names}`;
 	}
 
-	private addPattern(pattern: PDFDict): PDFName {
+	private addPattern(pattern: PDFDict | PDFStream): PDFName {
 		const { Resources: resources } = this.page.node.normalizedEntries();
 		const key = PDFName.of("Pattern");
 		const { context } = this.page.doc;
 		const patterns = resources.lookupMaybe(key, PDFDict) ?? context.obj({});
 		resources.set(key, patterns);
-		const name = PDFName.of(this.newName("Gradient"));
+		const name = PDFName.of(this.newName("Pattern"));
 		patterns.set(name, context.register(pattern));
 		return name;
 	}
 
-	private setGradient(
-		gradient: NonNullable<Paint["gradient"]>,
-		area: GradientArea,
-		use: "fill" | "stroke",
-	): void {
-		const { context } = this.page.doc;
-		if (isSeeThrough(gradient)) {
-			this.setState(this.newName("Mask"), gradientMask(context, gradient, area));
-		}
-		const place = (matrix: Matrix) => joined(matrix, this.matrix);
-		const name = this.addPattern(gradientPattern(context, gradient, area, place));
+	/** Paints with a pattern from now on. */
+	private setPattern(pattern: PDFDict | PDFStream, use: "fill" | "stroke"): void {
+		const name = this.addPattern(pattern);
 		const [space, paint] = PATTERN_OPERATORS[use];
 		this.add(PDFOperator.of(space, [PDFName.of("Pattern")]), PDFOperator.of(paint, [name]));
 	}
 
-	private setPaint({ colour, gradient }: Paint, area: GradientArea, use: "fill" | "stroke"): void {
-		if (gradient !== null && gradient.stops.length > 0) {
-			this.setGradient(gradient, area, use);
-			return;
+	private setGradient(
+		gradient: Gradient,
+		{ span, area }: { span: GradientSpan; area: GradientArea },
+		use: "fill" | "stroke",
+	): void {
+		const { context } = this.page.doc;
+		if (isSeeThrough(gradient)) {
+			this.setState(this.newName("Mask"), gradientMask(context, gradient, span, area));
 		}
-		const { hex, transparency } = colour ?? { hex: "#000000", transparency: 0 };
+		const place = (matrix: Matrix) => joined(matrix, this.matrix);
+		this.setPattern(gradientPattern(context, gradient, span, place), use);
+	}
+
+	private setColour({ hex, transparency }: PaintColour, use: "fill" | "stroke"): void {
 		this.setOpacity(transparency);
 		const setColour = use === "fill" ? setFillingRgbColor : setStrokingRgbColor;
 		this.add(setColour(...rgbOf(hex)));
 	}
 
+	/** Fills a path with each piece of a gradient. */
+	private fillGradient(path: OutlinePath, gradient: Gradient, area: GradientArea): void {
+		for (const { path: piece, span } of gradientPieces(gradient, area)) {
+			this.add(pushGraphicsState());
+			if (piece !== null) this.clip(path);
+			this.setGradient(gradient, { span, area }, "fill");
+			this.trace(piece ?? path);
+			this.add(PDFOperator.of(PDFOperatorNames.FillEvenOdd), popGraphicsState());
+		}
+	}
+
 	/** Fills a path. A gradient runs across `area`. */
 	fill(path: OutlinePath, paint: Paint, area: GradientArea): void {
 		if (!isPainted(paint)) return;
+		if (paint.gradient !== null && paint.gradient.stops.length > 0) {
+			this.fillGradient(path, paint.gradient, area);
+			return;
+		}
 		this.add(pushGraphicsState());
-		this.setPaint(paint, area, "fill");
+		this.setColour(paint.colour ?? BLACK, "fill");
 		this.trace(path);
 		this.add(PDFOperator.of(PDFOperatorNames.FillEvenOdd), popGraphicsState());
+	}
+
+	/** Fills a path with what a fill repeats. */
+	async tile(path: OutlinePath, tile: FillTile): Promise<void> {
+		const place = joined(tile.matrix, this.matrix);
+		const pattern = await tilePattern(this.resources, tile, place);
+		this.add(pushGraphicsState());
+		this.setOpacity(tile.transparency);
+		this.setPattern(pattern, "fill");
+		this.trace(path);
+		this.add(PDFOperator.of(PDFOperatorNames.FillEvenOdd), popGraphicsState());
+		this.hasColours ||= this.isGrey;
 	}
 
 	/** Draws a line along a path. A gradient runs across `area`. */
 	stroke(path: OutlinePath, paint: Paint, area: GradientArea, line: Stroke): void {
 		if (!isPainted(paint) || line.width <= 0) return;
 		this.add(pushGraphicsState());
-		this.setPaint(paint, area, "stroke");
+		const { colour, gradient } = paint;
+		if (gradient !== null && gradient.stops.length > 0) {
+			this.setGradient(gradient, { span: gradientSpan(gradient, area), area }, "stroke");
+		} else {
+			this.setColour(colour ?? BLACK, "stroke");
+		}
 		this.add(
 			setLineWidth(line.width),
 			setLineCap(line.cap ?? 0),
@@ -237,13 +274,18 @@ export class PdfCanvas implements SheetCanvas {
 	}
 
 	/** Draws an image over a rectangle. */
-	async image(path: string, { left, top, width, height }: Rectangle): Promise<void> {
+	async image(
+		path: string,
+		{ left, top, width, height }: Rectangle,
+		transparency = 0,
+	): Promise<void> {
 		const image = await this.resources.image(path);
 		if (image === undefined) return;
 		const name = PDFName.of(`Image${image.ref.objectNumber}`);
 		this.page.node.setXObject(name, image.ref);
+		this.add(pushGraphicsState());
+		this.setOpacity(transparency);
 		this.add(
-			pushGraphicsState(),
 			concatTransformationMatrix(width, 0, 0, -height, left, top + height),
 			drawObject(name),
 			popGraphicsState(),

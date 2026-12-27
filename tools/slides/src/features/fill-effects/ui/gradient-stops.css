@@ -1,0 +1,37 @@
+/* Its marks reach past its ends by half their width. */
+.gradient-stops {
+	position: relative;
+	min-inline-size: 0;
+	margin: 0 var(--openware-space-2) var(--openware-space-4);
+	padding: 0;
+	border: 1px solid var(--openware-border-strong);
+	forced-color-adjust: none;
+}
+
+.gradient-stops .gradient-picture {
+	inline-size: 100%;
+	block-size: 1.25rem;
+}
+
+.gradient-stops__stop {
+	position: absolute;
+	inset-block-start: 0.75rem;
+	inline-size: 0.75rem;
+	block-size: 1.25rem;
+	border: 2px solid var(--openware-text);
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-raised);
+	cursor: ew-resize;
+	touch-action: none;
+	translate: -50% 0;
+}
+
+.gradient-stops__stop--chosen {
+	border-color: var(--openware-accent);
+	background: var(--openware-accent);
+}
+
+.gradient-stops__stop:focus-visible {
+	outline: 2px solid var(--openware-focus);
+	outline-offset: 2px;
+}

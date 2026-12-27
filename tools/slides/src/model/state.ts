@@ -18,7 +18,6 @@ import type {
 	SlidesText,
 	SlidesTheme,
 } from "@openware/tool-sdk/headless";
-import { wholePicture } from "../shared/whole-picture.ts";
 import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { collapsedSections } from "./collapsed-sections.ts";
 import { endsAt } from "./connector-ends.ts";
@@ -55,6 +54,7 @@ import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
 import { type DrawnText, plainText } from "./text.ts";
 import { view } from "./view.ts";
+import { wholePicture } from "./whole-picture.ts";
 
 // The part of Slides' state type that this build answers. Each type names the fields it has; a
 // feature that needs another adds it to the type and to the function below that makes it.
