@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from openware_agent_miner.client import SimClient
+from openware_agent_miner.client import Server
 from openware_agent_miner.config import Config
 from openware_agent_miner.files import write_whole
 from openware_agent_miner.repo import WORK_DIR
@@ -117,7 +117,7 @@ MINERS_OWN = "miner"
 
 
 class LocalChecker:
-    def __init__(self, config: Config, client: SimClient, *, standalone: bool = False) -> None:
+    def __init__(self, config: Config, client: Server, *, standalone: bool = False) -> None:
         """`standalone` is the `agent-miner check` command: a check a later one may stop."""
         self.config, self.client = config, client
         self.repo, self.cache = config.repo, config.cache

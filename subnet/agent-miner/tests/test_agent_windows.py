@@ -11,7 +11,10 @@ for name in ("fcntl", "pwd", "grp", "resource", "termios"):
     sys.modules[name] = None
 import openware_agent_miner
 for module in pkgutil.walk_packages(openware_agent_miner.__path__, "openware_agent_miner."):
-    importlib.import_module(module.name)
+    # Loaded only to use the chain, which subnet.py refuses to do on Windows.
+    if module.name != "openware_agent_miner.onchain":
+        importlib.import_module(module.name)
+assert "bittensor" not in sys.modules
 """
 
 

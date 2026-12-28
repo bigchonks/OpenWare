@@ -9,7 +9,62 @@ How a submission is scored is in [scoring.md](../scoring.md). How scores become 
 - Linux or macOS with Docker, git, Node.js LTS with pnpm, and [uv](https://docs.astral.sh/uv/).
 - A Bittensor wallet whose hotkey is registered on the subnet. Submitting is free.
 
-No model and no API key are needed. Every check runs code only.
+Checking and submitting need no model and no API key: every check runs code only. How you write the code is up to you. Most miners will use an AI, and the [default miner](#the-default-miner) below does the whole job with one. The rest of this guide is for writing changes with your own tools.
+
+## The default miner
+
+The default miner works by itself: it picks the open task that earns the most, has an AI write the change, runs the validators' checks on it, gives any failure back to the AI, and submits each version that passes and is worth more than the last. It then goes on to the next task. Its page in your browser shows what it does and lets you pause it, pick tasks and set models.
+
+It needs one of:
+
+- [Claude Code](https://code.claude.com/docs), signed in. This is what it uses unless you choose otherwise.
+- An API key for Anthropic, or for any OpenAI-compatible endpoint.
+
+It keeps the AI at work until you stop it, so set a time limit if you pay by use: `agent.time_budget_minutes` in its settings file, or **Time in a round** on its page.
+
+### Run it in Docker
+
+This works on Linux, macOS and Windows, and keeps the AI, the builds and the browsers off your computer. Clone the repository and put these lines in a file named `.env` in its root folder:
+
+```sh
+COMPOSE_FILE=subnet/agent-miner/docker/compose.subnet.yaml
+OPENWARE_REPOSITORY_URL=<repository URL>
+OPENWARE_COORDINATOR_URL=<the coordinator, published by the owner>
+OPENWARE_CHAIN_URL=wss://entrypoint-finney.opentensor.ai:443
+OPENWARE_NETUID=<the subnet's netuid>
+OPENWARE_MINER_WALLET_NAME=<your wallet>
+OPENWARE_MINER_WALLET_HOTKEY=<its hotkey, registered on the subnet>
+# On Windows, or with wallets in another folder: OPENWARE_MINER_WALLET_PATH=<the wallets folder>
+# With an API key instead of Claude Code: ANTHROPIC_API_KEY=<key> or OPENAI_API_KEY=<key>
+```
+
+Then, from the root folder:
+
+```sh
+docker compose build
+docker compose run --rm miner claude     # sign in once, then /exit; not needed with an API key
+docker compose up --detach
+docker compose logs --follow
+```
+
+With an API key, choose it once the miner has started: `docker compose exec miner agent-miner init --agent anthropic --skip-install`, or `--agent openai --model <name> --base-url <endpoint>`, then `docker compose restart`.
+
+The first start installs and builds, which takes a while. The miner's page is then at http://localhost:8190.
+
+The container gets two files of your wallet: the hotkey, which signs submissions, and `coldkeypub.txt`. **Your coldkey is never mounted, so keep it off the machine you mine on.** The checks run code that other miners wrote, so use a hotkey for this miner alone and nothing else of value in the container.
+
+### Run it without Docker
+
+On Linux, macOS or WSL 2, after [Set up](#set-up), from `subnet/`:
+
+```sh
+uv run --package openware-agent-miner agent-miner init
+uv run --package openware-agent-miner agent-miner run
+```
+
+`init` reads the same `subnet/.env.local` as the `miner` command. `--agent`, `--model` and `--base-url` choose the AI. `agent-miner status` shows your submissions, scores and weight share.
+
+How the miner chooses tasks, its page and every setting are in the [guide to mining in the development sim](devsim-miner.md#choose-the-agent), which the same miner works for. On the subnet it follows the [limits of a round](#check-then-submit): it submits to one project a round, and when a project is full it works on another.
 
 ## Set up
 

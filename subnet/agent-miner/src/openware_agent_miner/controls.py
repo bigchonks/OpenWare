@@ -15,7 +15,7 @@ from typing import Any
 
 from openware_agent_miner.activity import ProjectState
 from openware_agent_miner.agents import choices_apply, is_claude
-from openware_agent_miner.client import SimClient, SimError
+from openware_agent_miner.client import Server, SimError
 from openware_agent_miner.config import (
     AFTER_TASKS,
     EFFORTS,
@@ -84,7 +84,7 @@ class MinerControls:
         config: Config,
         config_path: Path,
         miner: Miner,
-        client: SimClient,
+        client: Server,
         platform: str = sys.platform,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -213,6 +213,7 @@ class MinerControls:
             "miner": {
                 "paused": miner.control.paused, "parallel": miner.parallel,
                 "max_parallel": max(1, len(listed)), "agent": self._agent(), "efforts": EFFORTS,
+                "network": self.config.network,
                 "defaults": {
                     "model": miner.default_model, "effort": miner.default_effort,
                     "time_limit_minutes": miner.time_budget,

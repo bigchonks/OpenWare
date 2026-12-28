@@ -46,7 +46,10 @@ def provider(
         headers = {"Authorization": f"Bearer {key}"} if key else {}
         url = settings.base_url or "https://api.openai.com/v1"
         return OpenAIProvider(
-            ChatClient(url, settings.model, timeout=900, headers=headers), SYSTEM, specs
+            # The agent tries again itself, with longer waits that a stop from the page ends.
+            ChatClient(url, settings.model, timeout=900, headers=headers, retries=0),
+            SYSTEM,
+            specs,
         )
     if not key and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
         raise ConfigError(f"Put {settings.key_variable}=<key> in {repo / ENV_FILE}")

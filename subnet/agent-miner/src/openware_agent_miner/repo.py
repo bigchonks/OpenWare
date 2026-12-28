@@ -13,6 +13,10 @@ from pathlib import Path
 from openware_agent_miner.files import write_whole
 
 REMOTE = "devsim"
+SUBNET_REMOTE = "openware"
+"""The public subnet's repository; its miners start from main."""
+BRANCH_CONFIG = "agent-miner.source"
+"""The git setting that names the remote and branch a clone's rounds start from."""
 WORK_DIR = ".agent-miner"
 TOKEN_CONFIG = "agent-miner.config"  # noqa: S105 - a file name, not a token
 """The file in the git folder that holds the token header."""
@@ -29,6 +33,10 @@ _SHARED = threading.Lock()
 
 class GitError(Exception):
     pass
+
+
+class RefusedError(GitError):
+    """The server will not take this, now or on another try in the same round."""
 
 
 def git(repo: Path, *args: str, check: bool = True) -> str:
@@ -53,15 +61,32 @@ def git(repo: Path, *args: str, check: bool = True) -> str:
 
 
 def configure(repo: Path, git_url: str, token: str) -> None:
-    """The sim as the `devsim` remote with the token header, LF line endings so Biome sees the same
-    files on every OS, and the miner's work folder kept out of git."""
+    """The sim as the `devsim` remote with the token header, for work that starts from staging."""
+    _set_up(repo, REMOTE, "staging", git_url)
+    _keep_token(repo, git_url, token)
+
+
+def configure_public(repo: Path, git_url: str) -> None:
+    """The public repository as the `openware` remote, for work that starts from main."""
+    _set_up(repo, SUBNET_REMOTE, "main", git_url)
+
+
+def source(repo: Path) -> tuple[str, str]:
+    """The remote and the branch the clone's rounds start from."""
+    kept = git(repo, "config", "--get", BRANCH_CONFIG, check=False).split()
+    return (kept[0], kept[1]) if len(kept) == 2 else (REMOTE, "staging")
+
+
+def _set_up(repo: Path, name: str, branch: str, git_url: str) -> None:
+    """The remote, LF line endings so Biome sees the same files on every OS, and the miner's work
+    folder kept out of git."""
     git(repo, "config", "core.autocrlf", "false")
     git(repo, "config", "core.eol", "lf")
     if sys.platform == "win32":
         git(repo, "config", "core.longpaths", "true")
     remotes = git(repo, "remote").split()
-    git(repo, "remote", "set-url" if REMOTE in remotes else "add", REMOTE, git_url)
-    _keep_token(repo, git_url, token)
+    git(repo, "remote", "set-url" if name in remotes else "add", name, git_url)
+    git(repo, "config", BRANCH_CONFIG, f"{name} {branch}")
     exclude = Path(git(repo, "rev-parse", "--git-path", "info/exclude").strip())
     exclude = exclude if exclude.is_absolute() else repo / exclude
     lines = exclude.read_text(encoding="utf-8").splitlines() if exclude.is_file() else []
@@ -107,7 +132,7 @@ def has_commit(repo: Path, commit: str) -> bool:
 
 def is_final(error: GitError) -> bool:
     """Whether the server refused or git timed out, so that trying again at once cannot help."""
-    return FINAL.search(str(error)) is not None
+    return isinstance(error, RefusedError) or FINAL.search(str(error)) is not None
 
 
 def remote(repo: Path, *args: str, tries: int = NETWORK_TRIES) -> str:
@@ -131,9 +156,9 @@ def clear_index(repo: Path) -> None:
 
 
 def fetch(repo: Path) -> None:
-    """Fetches staging, so the newest round's base is here."""
+    """Fetches the branch rounds start from, so the newest round's base is here."""
     with _SHARED:
-        remote(repo, "fetch", "-q", REMOTE, "staging")
+        remote(repo, "fetch", "-q", *source(repo))
 
 
 def holds_work_on(repo: Path, base: str, keep: str, branch: str | None, pushed: str | None) -> bool:
@@ -188,11 +213,11 @@ def move_work(repo: Path, base: str, branch: str | None, label: str, patch: str,
 def start_round(
     repo: Path, base: str, branch: str | None, label: str, start: str | None = None
 ) -> bool:
-    """Fetches staging and checks out `branch` at `start`, or at the round's base; with no branch,
+    """Fetches the newest code and checks out `branch` at `start`, or at the round's base; with no branch,
     as in a project's copy, the commit itself. Leftover changes from an earlier run are stashed,
     not deleted. Returns whether a stash was made."""
     with _SHARED:
-        remote(repo, "fetch", "-q", REMOTE, "staging")
+        remote(repo, "fetch", "-q", *source(repo))
         clear_index(repo)
         stashed = bool(changed_paths(repo))
         if stashed:

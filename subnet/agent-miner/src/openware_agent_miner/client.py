@@ -1,6 +1,6 @@
-"""The sim server's JSON API, with the miner's token."""
+"""What the miner asks of its server, and the sim server's JSON API with the miner's token."""
 
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 
@@ -63,7 +63,17 @@ class SimClient:
         return found
 
 
-def not_merged(client: SimClient, project: str) -> tuple[str, ...]:
+class Server(Protocol):
+    """What the miner asks of the server it mines on: a sim, or the public subnet."""
+
+    def me(self, timeout: float | None = None) -> dict[str, Any]: ...
+    def current_round(self) -> dict[str, Any]: ...
+    def submission(self, submission_id: int) -> dict[str, Any]: ...
+    def direct_merges(self) -> list[dict[str, Any]]: ...
+    def base_results(self, commit: str, timeout: float | None = None) -> dict[str, Any] | None: ...
+
+
+def not_merged(client: Server, project: str) -> tuple[str, ...]:
     """Why the miner's latest submission to the project was not merged, when the owner's winner
     check stopped it: one line for each issue, worst first. Empty when it was merged, lost its
     round, has no verdict yet, or the sim cannot be asked."""

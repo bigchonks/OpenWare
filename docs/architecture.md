@@ -17,7 +17,7 @@ Three groups run software. Nobody runs software on another group's machines.
 |---|---|---|
 | **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, and Neon for the accounts database |
 | **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 64 GB RAM) |
-| **Miners** | `miner` CLI and their own coding tools | Each miner's own machine |
+| **Miners** | The default miner, or the `miner` CLI with their own coding tools | Each miner's own machine |
 
 Miners, validators and the coordinator talk to the Bittensor chain. Users only talk to the platform.
 
@@ -100,6 +100,8 @@ flowchart TB
 **Updater** (each validator). Keeps the validator on the newest image the subnet owner signed. See [Signed updates](#signed-updates).
 
 **Miner CLI** (each miner). Lists open tasks, runs the whole harness locally (`miner check`), seals and uploads submissions, and writes the commitment to the chain.
+
+**Default miner** (each miner who wants it). Has an AI write changes, runs the validators' checks on them and submits what passes, through the same code as `miner submit` ([guide](guides/miner.md#the-default-miner)). Miners are free to use anything else.
 
 **Releaser** (owner). Watches main. After each merge, it builds the changed tools in the same sandbox image the harness uses and publishes them to staging through the release service.
 

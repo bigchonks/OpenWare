@@ -40,6 +40,7 @@
 - `uv run miner check --project <project>`: the whole harness on the working tree, as validators run it. It prints each gate, the criteria and bugs the change newly meets, any it lost, and the score. Fix every failing gate before submitting.
 - `uv run miner submit --project <project>`: seal, upload and commit. Free. A new submission replaces the miner's earlier one to the project; `product/rounds.yaml` limits the projects a miner submits to and the miners a project takes in a round. The commands write the submission's manifest (`schemas/manifest.schema.json`), which names only the project and the base commit.
 - `uv run miner status`: submissions, scores and weight share.
+- The default miner runs you by itself and submits what passes: `docs/guides/miner.md`, "The default miner". When it started you, use `agent-miner check` as its prompt says and never submit yourself.
 
 ## In the development sim
 

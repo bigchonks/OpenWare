@@ -137,6 +137,8 @@ class Checker(Protocol):
 
 
 AgentFactory = Callable[[AgentJob], Agent]
+Send = Callable[[Path, str, str, str], None]
+"""Submits a project's commit, made on a base: the clone, the project, the base and the commit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,6 +334,10 @@ class Miner:
     rejected: Callable[[str], tuple[str, ...]] = lambda project: ()
     """What the owner's check found in the miner's last winner for a project, when it was not
     merged for it. The agent is told before it takes a task."""
+    send: Send | None = None
+    """How a checked commit is submitted; None pushes it to the miner's ref on the sim."""
+    branches: str = "devsim"
+    """The clone's branch for a project's work is named this, a slash and the project."""
     _slots: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     _started: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     """The round each running project works on."""
@@ -698,7 +704,7 @@ class Miner:
             path = self.copies / project
             work_copy(self.repo, path)
             return WorkTree(path, ports), None
-        return WorkTree(self.repo, ports), f"devsim/{project}"
+        return WorkTree(self.repo, ports), f"{self.branches}/{project}"
 
     def _keep_records(self, project: str, number: int) -> None:
         """Keeps the records of the project's last rounds; earlier versions kept them per round."""
@@ -945,10 +951,13 @@ class Attempt:
         sha, report = self.held
         try:
             # Direct work that was pushed as the agent left it is on its way already.
-            if not (self.direct and sha == self.pushed):
+            if self.m.send is not None:
+                self.m.step(f"Submitting value {report.value:.2f}", self.project)
+                self.m.send(self.repo, self.project, self.prepared.commit, sha)
+            elif not (self.direct and sha == self.pushed):
                 push(self.repo, self.ref, sha, tries=tries)
-        except GitError as error:
-            if is_final(error):
+        except (GitError, SimError, ConfigError) as error:
+            if isinstance(error, GitError) and is_final(error):
                 self._refused = info.number
                 self.say(f"Push failed: {error}")
             else:
@@ -971,7 +980,8 @@ class Attempt:
             self.m.direct.pushed(self.project, sha)
             self.say(f"Pushed value {report.value:.2f} to {self.ref} for a direct merge")
         else:
-            self.say(f"Pushed value {report.value:.2f} to {self.ref} in round {info.number}")
+            where = "" if self.m.send is not None else f" to {self.ref}"
+            self.say(f"Pushed value {report.value:.2f}{where} in round {info.number}")
 
     def _push_run(self) -> None:
         """Direct work goes to staging after every agent run, whatever its check will say. Work

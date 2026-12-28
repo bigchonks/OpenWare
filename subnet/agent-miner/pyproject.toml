@@ -7,7 +7,9 @@ dependencies = [
     "anthropic>=2.6.0",
     "httpx>=0.28.1",
     "python-dotenv>=1.2.4",
+    "openware-chain; sys_platform != 'win32'",
     "openware-harness",
+    "openware-miner; sys_platform != 'win32'",
     "openware-shared",
 ]
 
@@ -24,3 +26,5 @@ module-name = "openware_agent_miner"
 [tool.uv.sources]
 openware-shared = { workspace = true }
 openware-harness = { workspace = true }
+openware-chain = { workspace = true }
+openware-miner = { workspace = true }

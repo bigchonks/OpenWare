@@ -1,0 +1,39 @@
+# The default miner on the public subnet, in a container. See docs/guides/miner.md.
+# The .env file in the clone's root folder names this file in COMPOSE_FILE, so `docker compose` runs
+# from there.
+name: openware-subnet-miner
+services:
+  miner:
+    build: .
+    image: openware-agent-miner
+    init: true
+    restart: unless-stopped
+    shm_size: 2gb
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # The miner's page, at http://localhost:8190 on this computer only.
+      - "127.0.0.1:8190:8190"
+    volumes:
+      - home:/home/node
+      - type: bind
+        source: ../../../.env
+        target: /run/miner.env
+        read_only: true
+        bind:
+          create_host_path: false
+      # Two files of the wallet, and never the coldkey: the agent runs code in this container.
+      - type: bind
+        source: ${OPENWARE_MINER_WALLET_PATH:-${HOME}/.bittensor/wallets}/${OPENWARE_MINER_WALLET_NAME:?set it in .env}/hotkeys/${OPENWARE_MINER_WALLET_HOTKEY:-default}
+        target: /run/wallet/hotkey
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OPENWARE_MINER_WALLET_PATH:-${HOME}/.bittensor/wallets}/${OPENWARE_MINER_WALLET_NAME:?set it in .env}/coldkeypub.txt
+        target: /run/wallet/coldkeypub.txt
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  home:

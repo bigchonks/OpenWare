@@ -13,6 +13,7 @@ PATH=$SYSTEM_PATH
 export PATH
 
 REPO=/home/node/openware
+WALLETS=/home/node/wallets
 SECRETS=/run/miner.env
 MARKER=/var/lib/openware-miner/browser-libraries
 
@@ -40,10 +41,40 @@ secrets() {
     [ -f "$SECRETS" ] || fail "no .env file: compose mounts the one in your clone's root folder"
     token=$(value OPENWARE_DEVSIM_TOKEN)
     server=$(value OPENWARE_DEVSIM_SERVER)
+    subnet=$(value OPENWARE_COORDINATOR_URL)
+    if [ -n "$subnet" ]; then
+        subnet_settings
+        return
+    fi
     [ -n "$token" ] || fail "put OPENWARE_DEVSIM_TOKEN=<your token> in the .env file in your clone's root folder"
     [ -n "$server" ] || fail "put OPENWARE_DEVSIM_SERVER=<sim address> in the .env file in your clone's root folder"
     as_node mkdir -p "$REPO"
     install -o node -g node -m 600 "$SECRETS" "$REPO/.env"
+}
+
+# The public subnet: the wallet's hotkey and the public half of its coldkey, copied for the node
+# user into a wallet folder of its own. Compose mounts those two files and nothing else.
+subnet_settings() {
+    [ -z "$token$server" ] || fail "the .env file sets both the subnet and a sim: keep one of them"
+    repository=$(value OPENWARE_REPOSITORY_URL)
+    wallet=$(value OPENWARE_MINER_WALLET_NAME)
+    hotkey=$(value OPENWARE_MINER_WALLET_HOTKEY)
+    hotkey=${hotkey:-default}
+    [ -n "$repository" ] || fail "put OPENWARE_REPOSITORY_URL=<the public repository> in your .env file"
+    [ -n "$wallet" ] || fail "put OPENWARE_MINER_WALLET_NAME=<your wallet> in your .env file"
+    case "$wallet$hotkey" in
+    */* | *..*) fail "the wallet and hotkey names must be plain names" ;;
+    esac
+    [ -f /run/wallet/hotkey ] && [ -f /run/wallet/coldkeypub.txt ] ||
+        fail "the wallet is not mounted: start with compose.subnet.yaml (docs/guides/miner.md)"
+    as_node mkdir -p "$REPO" "$WALLETS/$wallet/hotkeys"
+    install -o node -g node -m 600 /run/wallet/hotkey "$WALLETS/$wallet/hotkeys/$hotkey"
+    install -o node -g node -m 600 /run/wallet/coldkeypub.txt "$WALLETS/$wallet/coldkeypub.txt"
+    {
+        grep -v '^OPENWARE_MINER_WALLET_PATH=' "$SECRETS" || true
+        printf '\nOPENWARE_MINER_WALLET_PATH=%s\n' "$WALLETS"
+    } >/run/miner.settings
+    install -o node -g node -m 600 /run/miner.settings "$REPO/.env"
 }
 
 cloned() {
@@ -53,19 +84,26 @@ cloned() {
 update() {
     cd "$REPO"
     [ -d .git ] || as_node git init -q
-    echo "Fetching the latest staging from $server"
-    # The token reaches git through the environment: a command line can be read by other users.
-    (
-        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
-        export GIT_CONFIG_VALUE_0="Authorization: Bearer $token"
-        as_node git fetch -q "${server%/}/git/repo.git" staging
-    )
+    if [ -n "$subnet" ]; then
+        branch=main
+        echo "Fetching the latest main from $repository"
+        as_node git fetch -q "$repository" main
+    else
+        branch=staging
+        echo "Fetching the latest staging from $server"
+        # The token reaches git through the environment: a command line can be read by other users.
+        (
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+            export GIT_CONFIG_VALUE_0="Authorization: Bearer $token"
+            as_node git fetch -q "${server%/}/git/repo.git" staging
+        )
+    fi
     if cloned && [ -n "$(as_node git status --porcelain)" ]; then
         # The index back to HEAD first: git stash cannot save a file an agent left as intent-to-add.
         as_node git reset -q
         as_node git stash push -q --include-untracked -m "miner container: before update"
     fi
-    as_node git checkout -q -B staging FETCH_HEAD
+    as_node git checkout -q -B "$branch" FETCH_HEAD
 }
 
 pnpm_version() {

@@ -16,6 +16,15 @@ DEFAULT_KEYS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
 ENV_FILE = ".env"
 TOKEN_ENV = "OPENWARE_DEVSIM_TOKEN"  # noqa: S105 - the variable name, not a token
 SERVER_ENV = "OPENWARE_DEVSIM_SERVER"
+COORDINATOR_ENV = "OPENWARE_COORDINATOR_URL"
+CHAIN_ENV = "OPENWARE_CHAIN_URL"
+NETUID_ENV = "OPENWARE_NETUID"
+REPOSITORY_ENV = "OPENWARE_REPOSITORY_URL"
+WALLET_ENV = "OPENWARE_MINER_WALLET"
+"""With _NAME, _HOTKEY and _PATH, the wallet, in the variables the `miner` command reads."""
+LOCAL_ENV_FILE = "subnet/.env.local"
+"""Where the `miner` command keeps the subnet's settings, which this miner reads as well."""
+DEVSIM, SUBNET = "devsim", "subnet"
 EARLIER_CLAUDE = ("claude", "-p", "--dangerously-skip-permissions")
 CLAUDE = (*EARLIER_CLAUDE, "--output-format", "stream-json", "--verbose")
 """Claude Code reports each step as it happens, so the miner's page shows what it is doing."""
@@ -29,9 +38,11 @@ class ConfigError(Exception):
 
 
 def env_value(repo: Path, name: str) -> str:
-    """`name` from the environment, else from the `.env` file in the clone's root. The file is read,
-    not loaded into the environment, so a CLI agent such as Claude Code never sees an API key in it."""
-    return os.environ.get(name) or dotenv_values(repo / ENV_FILE).get(name) or ""
+    """`name` from the environment, else from the `.env` file in the clone's root, else from
+    subnet/.env.local. The files are read, not loaded into the environment, so a CLI agent such as
+    Claude Code never sees an API key in them."""
+    found = os.environ.get(name) or dotenv_values(repo / ENV_FILE).get(name)
+    return found or dotenv_values(repo / LOCAL_ENV_FILE).get(name) or ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +119,16 @@ class Config:
     server: str
     name: str
     repo: Path
+    network: str = DEVSIM
+    """`subnet` for the public subnet, where `server` is the coordinator; `devsim` for a sim."""
+    chain: str = ""
+    netuid: int = 0
+    repository: str = ""
+    """The public repository's address, on the subnet."""
+    wallet_name: str = ""
+    wallet_hotkey: str = "default"
+    wallet_path: str = ""
+    """The wallets' folder; empty for ~/.bittensor/wallets."""
     token: str = ""
     token_env: str = TOKEN_ENV
     projects: tuple[str, ...] = ("pdf-toolkit",)
@@ -230,6 +251,10 @@ def _check(config: Config) -> Config:
         raise ConfigError("agent.api.max_context_tokens must be a whole number of tokens, or null")
     if cli.command == EARLIER_CLAUDE:
         config = replace(config, agent=replace(agent, cli=replace(cli, command=CLAUDE)))
+    if config.network not in (DEVSIM, SUBNET):
+        raise ConfigError("network must be devsim or subnet")
+    if config.network == SUBNET and (not config.chain or not _whole(config.netuid, 0)):
+        raise ConfigError("chain and netuid must name the subnet")
     if not config.projects or not agent.cli.command or not config.server:
         raise ConfigError("server, projects and agent.cli.command must not be empty")
     return config

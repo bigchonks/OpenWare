@@ -78,7 +78,7 @@ class PromptFacts:
 
 
 def _rules(f: PromptFacts) -> str:
-    return f"""You are a coding agent working for a miner in a development sim. You improve the
+    return f"""You are a coding agent working for a miner. You improve the
 {f.project} tool in this repository so that more of its spec is met, with professional,
 maintainable code.
 

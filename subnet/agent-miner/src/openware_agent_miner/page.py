@@ -370,13 +370,17 @@ function overviewMessages() {
 
 function results(data) {
   if (typeof data === "string") return h("section", { id: "overview-results" }, h("h2", {}, "Your results"), h("p", { class: "muted" }, data));
+  const subnet = data.network === "subnet";
+  const headings = subnet ? ["Round", "Project", "Status", "Score", "Note"] : ["Round", "Project", "Status", "Value", "Rank", "Note"];
+  const standing = subnet ? Object.entries(data.scores).map(([name, score]) => `${name} ${value(score)}`).join(", ") : "";
   const pushes = (data.pushes || []).map((push) => h("li", {}, `${push.project}: `, h("code", {}, String(push.commit || "").slice(0, 9)), ", checked and ranked when its round closes"));
   const rows = (data.submissions || []).slice(0, 10).map((row) =>
-    h("tr", {}, h("td", { class: "number" }, row.round), h("td", {}, row.project), h("td", {}, badge(String(row.status))), h("td", { class: "number" }, value(row.value)), h("td", { class: "number" }, row.rank || ""), h("td", {}, [row.merged ? "merged" : "", row.code || ""].filter(Boolean).join(", "))));
+    h("tr", {}, h("td", { class: "number" }, row.round), h("td", {}, row.project), h("td", {}, badge(String(row.status))), h("td", { class: "number" }, value(row.value)), subnet ? null : h("td", { class: "number" }, row.rank || ""), h("td", {}, [row.merged ? "merged" : "", row.code || ""].filter(Boolean).join(", "))));
   return h("section", { id: "overview-results", "aria-labelledby": "results-title" },
     h("h2", { id: "results-title" }, "Your results"),
+    subnet ? h("p", { id: "results-weight" }, `${(data.weight * 100).toFixed(2)}% of the miners' weight.${standing ? ` Score by project: ${standing}.` : ""}`) : null,
     pushes.length ? [h("p", {}, "Pushed in open rounds:"), h("ul", {}, pushes)] : null,
-    rows.length ? h("div", { class: "table" }, h("table", {}, h("thead", {}, h("tr", {}, ["Round", "Project", "Status", "Value", "Rank", "Note"].map((t) => h("th", { scope: "col", class: ["Round", "Value", "Rank"].includes(t) ? "number" : "" }, t)))), h("tbody", {}, rows))) : h("p", { class: "muted" }, "No checked submissions yet."));
+    rows.length ? h("div", { class: "table" }, h("table", {}, h("thead", {}, h("tr", {}, headings.map((t) => h("th", { scope: "col", class: ["Round", "Value", "Rank", "Score"].includes(t) ? "number" : "" }, t)))), h("tbody", {}, rows))) : h("p", { class: "muted" }, "No checked submissions yet."));
 }
 
 function modelField(id, current, placeholder, agent) {
@@ -648,8 +652,8 @@ function settingsPanel(p) {
       h("label", { class: "field" }, "Effort", effort),
       h("label", { class: "field" }, "Time in a round (minutes)", h("input", { type: "number", id: "project-time", min: "1", step: "1", value: draft.time_limit_minutes ?? "", placeholder: d.time_limit_minutes ? `The miner's: ${d.time_limit_minutes}` : "Until the round closes", onchange: (e) => set("time_limit_minutes", e.target.value === "" ? "" : Number(e.target.value)) })),
       h("label", { class: "field" }, "Fix attempts after a failed check", h("input", { type: "number", id: "project-fixes", min: "0", step: "1", value: draft.max_fix_rounds ?? "", placeholder: `The miner's: ${d.max_fix_rounds}`, onchange: (e) => set("max_fix_rounds", e.target.value === "" ? "" : Number.parseInt(e.target.value, 10)) }))),
-    h("label", { class: "radio option" }, h("input", { type: "checkbox", id: "project-direct", "aria-describedby": "project-direct-hint", checked: Boolean(draft.direct), onchange: (e) => { draft.direct = e.target.checked; changed(p); } }), "Direct merges"),
-    h("p", { class: "hint below-3", id: "project-direct-hint" }, "Every agent run goes straight to staging, with no round. The owner has to allow this miner first."),
+    ui.state.miner.network === "subnet" ? null : h("label", { class: "radio option" }, h("input", { type: "checkbox", id: "project-direct", "aria-describedby": "project-direct-hint", checked: Boolean(draft.direct), onchange: (e) => { draft.direct = e.target.checked; changed(p); } }), "Direct merges"),
+    ui.state.miner.network === "subnet" ? null : h("p", { class: "hint below-3", id: "project-direct-hint" }, "Every agent run goes straight to staging, with no round. The owner has to allow this miner first."),
     saveBar(p));
 }
 
