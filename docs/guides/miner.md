@@ -7,7 +7,7 @@ How a submission is scored is in [scoring.md](../scoring.md). How scores become 
 ## Requirements
 
 - Linux or macOS with Docker, git, Node.js LTS with pnpm, and [uv](https://docs.astral.sh/uv/).
-- A Bittensor wallet whose hotkey is registered on the subnet, and some alpha in its coldkey for upload fees.
+- A Bittensor wallet whose hotkey is registered on the subnet. Submitting is free.
 
 No model and no API key are needed. Every check runs code only.
 
@@ -117,11 +117,18 @@ When the check shows what you expect, submit:
 uv run miner submit --project <project>
 ```
 
-`submit` builds the patch from your tool directory against `origin/main`, seals it, burns alpha if your upload credit is short, uploads it and commits the keys to the chain with a timelock. Nobody, including the owner, can read it before the round closes. The burn is the only step your coldkey signs, so `submit` asks for its password; `check`, `spec` and `status` never read the coldkey.
+`submit` builds the patch from your tool directory against `origin/main`, seals it, uploads it and commits the key to the chain with a timelock. Nobody, including the owner, can read it before the round closes. Your hotkey signs everything, so no command asks for your coldkey's password.
 
 You write no manifest. The submission carries one that names the project and the main commit your change was written on, and `submit` fills it in. `--base <commit>` names that commit yourself.
 
-`submit` stops when the round closes within 20 seconds, also when that happens while it waits for the burn or uploads: a commitment that lands after the close would be revealed at once and count for nothing. It says whether the uploads were already charged; run it again in the next round. Pass `--project` once per project to submit to several projects in one round. A second `submit` in the same round needs `--replace` and every project again.
+Submit as often as you like: only your newest submission to a project counts. It replaces the one you sent earlier in the round, and also one of yours that is still carried over from an earlier round.
+
+Each round has two limits, set in [`product/rounds.yaml`](../../product/rounds.yaml):
+
+- You may submit to one project (`projects_per_miner`). Your first upload in a round picks it. Where the limit is higher, pass `--project` once for each; a new `submit` replaces everything the last one sent.
+- A project takes 30 miners (`miners_per_project`), in the order they upload. When it is full, `submit` says so: pick another project, or wait for the next round. `miner spec` shows how many each has. Once you have a place, you keep it while you replace your work.
+
+`submit` stops when the round closes within 20 seconds, also when that happens during the uploads: a commitment that lands after the close would be revealed at once and count for nothing. Run it again in the next round.
 
 ## Follow your submissions
 
@@ -132,10 +139,9 @@ uv run miner status
 
 It shows each submission's status and score, your moving score per project and your weight share. The subnet site shows every round, the ledger and all scores.
 
-## Rules that save you fees
+## Rules that save you work
 
-- One submission per hotkey per project per round. The upload price rises with demand.
-- A submission that fails a gate scores zero but still pays its upload fee. Run `miner check` first.
+- A submission that fails a gate scores zero and has used your place in the round. Run `miner check` first.
 - A submission that completes no feature, fixes no bug and measures no improvement scores zero. Finish a feature before you submit it.
 - A criterion that merged is worth nothing to later submissions. Check `miner spec` before you start and again before you submit.
 - Copying recent high-scoring work lowers your value in proportion to the similarity.

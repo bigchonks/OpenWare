@@ -2,7 +2,7 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "https://schemas.saas-subnet.dev/rounds.schema.json",
 	"title": "Round settings",
-	"description": "product/rounds.yaml: the round clock, carry-over, upload fee and evaluation deadlines.",
+	"description": "product/rounds.yaml: the round clock, carry-over, upload limits and evaluation deadlines.",
 	"type": "object",
 	"additionalProperties": false,
 	"required": ["round", "carry_over", "uploads"],
@@ -38,12 +38,11 @@
 		"uploads": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["base_price_alpha", "increase", "half_life_minutes", "max_blob_kb"],
+			"required": ["max_blob_kb", "projects_per_miner", "miners_per_project"],
 			"properties": {
-				"base_price_alpha": { "type": "number", "minimum": 0 },
-				"increase": { "type": "number", "minimum": 0 },
-				"half_life_minutes": { "type": "number", "exclusiveMinimum": 0 },
-				"max_blob_kb": { "type": "integer", "minimum": 1 }
+				"max_blob_kb": { "type": "integer", "minimum": 1 },
+				"projects_per_miner": { "type": "integer", "minimum": 1 },
+				"miners_per_project": { "type": "integer", "minimum": 1 }
 			}
 		}
 	}

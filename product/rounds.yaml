@@ -1,4 +1,4 @@
-# Round clock, carry-over, upload fee and evaluation deadlines. Changes apply from the next round.
+# Round clock, carry-over, upload limits and evaluation deadlines. Changes apply from the next round.
 # Validated against schemas/rounds.schema.json.
 round:
   length_seconds: 3600         # R: how long each round collects submissions
@@ -8,8 +8,7 @@ round:
   merge_seconds: 3600          # after this long, a project tries no further submission for this round's merge
 carry_over:
   rounds: 6                    # a valid submission worth more than 0 that does not win stays eligible this many rounds
-uploads:
-  base_price_alpha: 0.1        # the lowest upload price
-  increase: 0.15               # each upload raises the price by 15%
-  half_life_minutes: 30        # without uploads, the price halves every 30 minutes, down to the base price
+uploads:                       # an upload costs nothing; these limits hold the work of a round
   max_blob_kb: 1024
+  projects_per_miner: 1        # projects one miner may submit to in a round
+  miners_per_project: 30       # submissions a project takes in a round, one per miner; those carried over fill what is left

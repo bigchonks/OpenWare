@@ -23,7 +23,6 @@ from e2e.stack import COORDINATOR_URL, PLATFORM_URL, RELEASE_URL, Stack, running
 from e2e.test_full_loop import open_criteria, settled_round, submit_step
 from e2e.waiting import wait_for
 from openware_chain.coordinator_client import CoordinatorClient
-from openware_chain.keys import dev_keys
 
 pytestmark = pytest.mark.full
 TOOL = "pdf-toolkit"
@@ -69,7 +68,6 @@ def staging_at(commit: str) -> dict[str, Any] | None:
 def merge_one_change(stack: Stack) -> str:
     """Submits one real PDF toolkit change and waits until it is merged. Returns the new main."""
     client = CoordinatorClient(COORDINATOR_URL)
-    stack.chain.burn_alpha(dev_keys("//M1"), 2_000_000_000)
     wait_for(lambda: settled_round(client, 0), 3600, "a settled round", every=5)
     base = client.get("/v1/info")["main_commit"]
     submit_step(stack, {"//M1": ["rotate"]}, base, open_criteria(client))

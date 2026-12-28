@@ -31,7 +31,6 @@ class SubmitError(RuntimeError):
 class MinerChain(Protocol):
     def pending_reveal_round(self, hotkey: str) -> int | None: ...
     def commit(self, keys: Keys, plaintexts: list[bytes], reveal_round: int) -> str: ...
-    def burn_alpha(self, keys: Keys, amount_rao: int) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +72,7 @@ def _round_now(
     client: CoordinatorClient, wait: Callable[[float], None], so_far: str
 ) -> dict[str, Any]:
     """The open round, or nothing when none is open. A read that fails is tried again, since a
-    coordinator that stumbles once is no reason to give up a submission that is already paid for."""
+    coordinator that stumbles once is no reason to give up a submission that is already uploaded."""
     for attempt in range(ROUND_READS):
         try:
             now: dict[str, Any] = client.get("/v1/rounds/current")
@@ -112,59 +111,26 @@ def require_open(
         )
 
 
-def ensure_credit(
-    client: CoordinatorClient,
-    chain: MinerChain,
-    keys: Keys,
-    uploads: int,
-    wait: Callable[[float], None],
-    timeout: float = 120.0,
-) -> None:
-    """Burns enough alpha for this many uploads, then waits until the coordinator has seen the burn."""
-    status = client.get(f"/v1/credit/{keys.coldkey_ss58}")
-    price, credit = int(status["upload_price_rao"]), int(status["credit_rao"])
-    needed = sum(round(price * 1.15**i) for i in range(uploads)) * 12 // 10
-    if credit >= needed:
-        return
-    chain.burn_alpha(keys, needed - credit)
-    deadline = time.monotonic() + timeout
-    while int(client.get(f"/v1/credit/{keys.coldkey_ss58}")["credit_rao"]) < needed:
-        if time.monotonic() > deadline:
-            raise SubmitError("The coordinator has not seen the burn yet; try again shortly")
-        wait(1.0)
-
-
 def submit(
     client: CoordinatorClient,
     chain: MinerChain,
     keys: Keys,
     bundles: list[Bundle],
-    replace: bool = False,
     margin_seconds: float = 20.0,
     wait: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     if not bundles or len({b.project for b in bundles}) != len(bundles):
         raise SubmitError("Give one bundle per project")
     current = open_round(client, margin_seconds, wait)
+    allowed = int(current["projects_per_miner"])
+    if len(bundles) > allowed:
+        raise SubmitError(f"A miner may submit to {allowed} project(s) a round, not {len(bundles)}")
     pending = chain.pending_reveal_round(keys.hotkey_ss58)
-    if pending == current["close_drand_round"] and not replace:
-        raise SubmitError(
-            "This hotkey already committed in this round. A new commitment replaces it, so pass "
-            "--replace and include every project you want to submit"
-        )
     while pending is not None and pending < current["close_drand_round"]:
         wait(2.0)
         pending = chain.pending_reveal_round(keys.hotkey_ss58)
     sealed = [seal_bundle(b) for b in bundles]
-    ensure_credit(client, chain, keys, len(sealed), wait)
-    require_open(
-        client,
-        current,
-        margin_seconds,
-        "Nothing was uploaded or committed; credit you burned stays for the next round.",
-        wait,
-    )
-    receipts = []
+    uploaded = []
     for item in sealed:
         query = urlencode(
             {
@@ -173,19 +139,13 @@ def submit(
                 "round": current["number"],
             }
         )
-        path = f"/v1/uploads?{query}"
-        try:
-            receipts.append(client.post_signed(path, item.blob, "application/octet-stream"))
-        except CoordinatorError as error:
-            if error.status != 402:
-                raise
-            ensure_credit(client, chain, keys, len(sealed), wait)
-            receipts.append(client.post_signed(path, item.blob, "application/octet-stream"))
+        receipt = client.post_signed(f"/v1/uploads?{query}", item.blob, "application/octet-stream")
+        uploaded.append(receipt["blob_sha256"])
     require_open(
         client,
         current,
         margin_seconds,
-        "The uploads were charged, but nothing was committed, so nothing is revealed.",
+        "Nothing was committed, so nothing is revealed.",
         wait,
     )
     plaintexts = encode_commitment(current["number"], [s.entry for s in sealed])
@@ -195,11 +155,7 @@ def submit(
         "closes_at": current["closes_at"],
         "extrinsic": extrinsic,
         "submissions": [
-            {
-                "project": s.bundle.project,
-                "blob_sha256": r["blob_sha256"],
-                "price_rao": r["price_rao"],
-            }
-            for s, r in zip(sealed, receipts, strict=True)
+            {"project": item.bundle.project, "blob_sha256": digest}
+            for item, digest in zip(sealed, uploaded, strict=True)
         ],
     }

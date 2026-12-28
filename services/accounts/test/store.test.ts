@@ -1,6 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { sha256Hex } from "../src/crypto.ts";
-import { AccountStore, FILE_LIMIT, QuotaError, STORAGE_LIMIT } from "../src/store.ts";
+import {
+	AccountStore,
+	EMAIL_CODES_PER_HOUR,
+	FILE_LIMIT,
+	QuotaError,
+	STORAGE_LIMIT,
+} from "../src/store.ts";
 import { freshDatabase } from "./database.ts";
 
 let store: AccountStore;
@@ -25,20 +31,62 @@ const kept = async () => {};
 
 describe("credits", () => {
 	it("are counted for each account, month and feature", async () => {
+		const limit = 10_000;
 		const [ada, grace] = [await newUser(), await newUser("Grace")];
 		expect(await store.creditsUsed(ada.id, "2026-12-01")).toBe(0);
 		await Promise.all([
-			store.useCredits(ada.id, "2026-12-01", "assistant", 1200),
-			store.useCredits(ada.id, "2026-12-01", "assistant", 300),
-			store.useCredits(ada.id, "2026-12-01", "other", 1000),
-			store.useCredits(ada.id, "2026-11-01", "assistant", 9),
-			store.useCredits(grace.id, "2026-12-01", "assistant", 5),
+			store.holdCredits(ada.id, "2026-12-01", "assistant", { most: 1200, limit }),
+			store.holdCredits(ada.id, "2026-12-01", "assistant", { most: 300, limit }),
+			store.holdCredits(ada.id, "2026-12-01", "other", { most: 1000, limit }),
+			store.holdCredits(ada.id, "2026-11-01", "assistant", { most: 9, limit }),
+			store.holdCredits(grace.id, "2026-12-01", "assistant", { most: 5, limit }),
 		]);
 		expect(await store.creditsUsed(ada.id, "2026-12-01")).toBe(2500);
 		const [row] = await sql`
 			SELECT requests FROM credit_use
 			WHERE user_id = ${ada.id} AND period = '2026-12-01' AND feature = 'assistant'`;
 		expect(row?.requests).toBe(2);
+	});
+
+	it("cannot be held twice by requests sent together", async () => {
+		const { id } = await newUser();
+		const month = "2026-12-01";
+		const holds = await Promise.all(
+			Array.from({ length: 30 }, (_, n) =>
+				store.holdCredits(id, month, n % 2 ? "assistant" : "other", { most: 300, limit: 1000 }),
+			),
+		);
+		const got = holds.filter((found) => found !== null).map(({ held }) => held);
+		expect(got.toSorted((a, b) => b - a)).toEqual([300, 300, 300, 100]);
+		expect(await store.creditsUsed(id, month)).toBe(1000);
+	});
+
+	it("settle to what was used, and give the rest back", async () => {
+		const { id } = await newUser();
+		const month = "2026-12-01";
+		const most = { most: 800, limit: 1000 };
+		expect(await store.holdCredits(id, month, "assistant", most)).toEqual({ before: 0, held: 800 });
+		await store.settleCredits(id, month, "assistant", { held: 800, used: 50 });
+		expect(await store.holdCredits(id, month, "assistant", most)).toEqual({
+			before: 50,
+			held: 800,
+		});
+		await store.settleCredits(id, month, "assistant", { held: 800, used: 1100 });
+		expect(await store.creditsUsed(id, month)).toBe(1150);
+		expect(await store.holdCredits(id, month, "assistant", most)).toBeNull();
+	});
+});
+
+describe("emailed codes", () => {
+	it("stay within the hour's number, with one that works, when asked for together", async () => {
+		const email = `${crypto.randomUUID()}@example.com`;
+		const ids = await Promise.all(
+			Array.from({ length: 20 }, () => store.createEmailCode("reset", email, { codeHash: "x" })),
+		);
+		expect(ids.filter((id) => id !== null)).toHaveLength(EMAIL_CODES_PER_HOUR);
+		const working = await sql`
+			SELECT id FROM email_codes WHERE email = ${email} AND code_hash IS NOT NULL`;
+		expect(working).toHaveLength(1);
 	});
 });
 

@@ -100,6 +100,9 @@ export function shownSettings(saved: AssistantSettings | null): ShownSettings {
 	return { api, url, model, settings, prices, configured: saved !== null, key_ending: ending };
 }
 
+/** The longest answer a model may write, unless the owner's own settings say otherwise. */
+export const MAX_TOKENS = 16_000;
+
 export interface TokensUsed {
 	/** Input tokens the provider did not read from its cache. */
 	input: number;

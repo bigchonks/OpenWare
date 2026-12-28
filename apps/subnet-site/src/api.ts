@@ -28,7 +28,10 @@ export interface CurrentRound {
 	opens_at: string;
 	closes_at: string;
 	length_seconds: number;
-	upload_price_rao: number;
+	projects_per_miner: number;
+	miners_per_project: number;
+	/** How many miners have uploaded for each app so far. */
+	miners: Record<string, number>;
 }
 
 export interface LedgerRecord {

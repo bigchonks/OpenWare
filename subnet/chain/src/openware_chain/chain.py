@@ -162,12 +162,6 @@ class Chain:
     def coldkey_of(self, hotkey: str, block: int | None = None) -> str:
         return str(self.client.query(bt.storage.SubtensorModule.Owner, [hotkey], block=block))
 
-    def burn_alpha(self, keys: Keys, amount_rao: int) -> str:
-        call = bt.calls.SubtensorModule.burn_alpha(
-            hotkey=keys.hotkey_ss58, amount=amount_rao, netuid=self.netuid
-        )
-        return self._submit(call, keys, "burn_alpha")
-
     def set_weights(self, keys: Keys, weights: dict[int, float], version_key: int) -> str:
         intent = bt.SetWeights(
             netuid=self.netuid,

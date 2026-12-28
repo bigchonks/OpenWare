@@ -263,8 +263,8 @@ def test_a_project_with_no_change_in_its_tool_folder_is_refused(clone: Path) -> 
         project_change(clone, "origin/main", "pdf-toolkit")
 
 
-def test_only_submit_unlocks_the_coldkey(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The burn is the one thing a miner's coldkey signs; nothing else asks for its password."""
+def test_no_command_unlocks_the_coldkey(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The hotkey signs everything a miner sends, so no command asks for the coldkey's password."""
     unlocked: list[bool] = []
 
     class WalletReadError(Exception):
@@ -281,4 +281,4 @@ def test_only_submit_unlocks_the_coldkey(tmp_path: Path, monkeypatch: pytest.Mon
         cli.main(["status", *wallet])
     with pytest.raises(WalletReadError):
         cli.main(["submit", "--project", "pdf-toolkit", "--repo", str(tmp_path), *wallet])
-    assert unlocked == [False, True]
+    assert unlocked == [False, False]

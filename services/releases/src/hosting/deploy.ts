@@ -10,7 +10,7 @@ import {
 	customDomains,
 	type Hosting,
 	hostedConfigs,
-	hyperdriveOrigin,
+	hyperdriveConfig,
 	parseHosting,
 	parseJsonc,
 	parseSettings,
@@ -109,10 +109,7 @@ async function ensureBuckets(): Promise<void> {
 }
 
 async function ensureHyperdrive(): Promise<string> {
-	const body = {
-		name: hosting.hyperdrive,
-		origin: hyperdriveOrigin(required("NEON_DATABASE_URL")),
-	};
+	const body = hyperdriveConfig(hosting.hyperdrive, required("NEON_DATABASE_URL"));
 	const configs = await api.call<{ id: string; name: string }[]>(
 		"GET",
 		`${account}/hyperdrive/configs`,

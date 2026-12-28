@@ -9,7 +9,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from openware_chain.chain import ChainEvent, Neuron
-from openware_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
+from openware_indexer.models import CommitmentRow, Cursor, RegistrationRow, RevealRow
 
 log = logging.getLogger("openware.indexer")
 
@@ -83,16 +83,6 @@ def record_block(session: Session, chain: ChainReader, block: int, moment: datet
                     uid=int(_attr(event.attributes, "uid", 1)),
                     hotkey=hotkey,
                     coldkey=chain.coldkey_of(hotkey, block),
-                )
-            )
-        elif key == ("SubtensorModule", "AlphaBurned") and _ours(chain, event, "netuid", 3):
-            added.append(
-                BurnRow(
-                    block=block,
-                    event_index=event.index,
-                    coldkey=str(_attr(event.attributes, "coldkey", 0)),
-                    hotkey=str(_attr(event.attributes, "hotkey", 1)),
-                    amount_rao=int(_attr(event.attributes, "amount", 2)),
                 )
             )
     for hotkey in sorted(revealed):

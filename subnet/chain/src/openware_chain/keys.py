@@ -44,7 +44,7 @@ def wallet_keys(name: str, hotkey: str, path: Path | None = None, coldkey: bool 
 
     Everything signed with the hotkey needs no more: reports, the ledger, weights, commitments
     and image releases. `coldkey` also reads the coldkey itself, asking for its password when it
-    is encrypted; only calls the coldkey signs need it, such as a burn or registering a subnet.
+    is encrypted; only calls the coldkey signs need it, such as registering a subnet.
     """
     wallet = Wallet(name=name, hotkey=hotkey, path=str(path)) if path else Wallet(name, hotkey)
     if coldkey:
@@ -59,11 +59,8 @@ def wallet_keys(name: str, hotkey: str, path: Path | None = None, coldkey: bool 
     return Keys(public, wallet.hotkey)
 
 
-def keys_from_env(prefix: str, coldkey: bool = False) -> Keys:
-    """`<prefix>_DEV_URI`, or `<prefix>_WALLET_NAME`, `<prefix>_WALLET_HOTKEY` and `<prefix>_WALLET_PATH`.
-
-    `coldkey` is as in `wallet_keys`.
-    """
+def keys_from_env(prefix: str) -> Keys:
+    """`<prefix>_DEV_URI`, or `<prefix>_WALLET_NAME`, `<prefix>_WALLET_HOTKEY` and `<prefix>_WALLET_PATH`."""
     uri = os.environ.get(f"{prefix}_DEV_URI")
     if uri:
         return dev_keys(uri)
@@ -75,7 +72,6 @@ def keys_from_env(prefix: str, coldkey: bool = False) -> Keys:
         name,
         os.environ.get(f"{prefix}_WALLET_HOTKEY", "default"),
         Path(path) if path else None,
-        coldkey,
     )
 
 

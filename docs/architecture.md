@@ -93,7 +93,7 @@ flowchart TB
 
 **Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. The winner check ends with an AI security review of the change, and the coordinator reviews each changed tool again before its build goes to production. It also publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
 
-**Indexer** (owner). Follows the chain and copies commitments, reveals, registrations and burn events into the coordinator's Postgres database.
+**Indexer** (owner). Follows the chain and copies commitments, reveals and registrations into the coordinator's Postgres database.
 
 **Validator** (each validator). Fetches each round's tasks, checks them against the chain's reveal, runs the harness on each submission in sandbox containers, posts signed score reports, verifies the ledger and sets weights on the chain. The harness decides with code: gates, the owner's validation tests and benchmarks. No validator uses a model. Weights decide each miner's emission.
 

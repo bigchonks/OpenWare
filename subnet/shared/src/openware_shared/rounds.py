@@ -1,4 +1,4 @@
-"""Round settings, drand round arithmetic and the upload price."""
+"""Round settings and drand round arithmetic."""
 
 import math
 from dataclasses import dataclass
@@ -15,10 +15,11 @@ DRAND_PERIOD = 3
 
 @dataclass(frozen=True, slots=True)
 class UploadSettings:
-    base_price_alpha: float
-    increase: float
-    half_life_minutes: float
     max_blob_kb: int
+    projects_per_miner: int
+    """The projects one hotkey may submit to in a round."""
+    miners_per_project: int
+    """The submissions a project takes in a round, each from another hotkey."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +34,7 @@ class RoundSettings:
 
 
 def parse_rounds(data: Any) -> RoundSettings:
-    clock = data["round"]
+    clock, uploads = data["round"], data["uploads"]
     return RoundSettings(
         length_seconds=clock["length_seconds"],
         max_length_seconds=clock["max_length_seconds"],
@@ -41,7 +42,12 @@ def parse_rounds(data: Any) -> RoundSettings:
         report_seconds=clock["report_seconds"],
         merge_seconds=clock.get("merge_seconds", 3600),
         carry_over_rounds=data["carry_over"]["rounds"],
-        uploads=UploadSettings(**data["uploads"]),
+        # A commit from before these two limits names an upload price instead.
+        uploads=UploadSettings(
+            max_blob_kb=uploads["max_blob_kb"],
+            projects_per_miner=uploads.get("projects_per_miner", 1),
+            miners_per_project=uploads.get("miners_per_project", 30),
+        ),
     )
 
 
@@ -83,18 +89,3 @@ def next_length(current: int, settings: RoundSettings, evaluation_late: bool) ->
     if not evaluation_late:
         return settings.length_seconds
     return min(settings.max_length_seconds, current * 2)
-
-
-def upload_price(
-    last_price: float, last_upload: datetime | None, now: datetime, settings: UploadSettings
-) -> float:
-    """The current price: the last price, halved for every half-life since, never below the base."""
-    if last_upload is None:
-        return settings.base_price_alpha
-    minutes = max(0.0, (now - last_upload).total_seconds() / 60)
-    decayed = float(last_price * 0.5 ** (minutes / settings.half_life_minutes))
-    return max(settings.base_price_alpha, decayed)
-
-
-def price_after_upload(price_paid: float, settings: UploadSettings) -> float:
-    return price_paid * (1 + settings.increase)

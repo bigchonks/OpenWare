@@ -72,16 +72,3 @@ class RegistrationRow(ChainBase):
     uid: Mapped[int] = mapped_column(Integer, index=True)
     hotkey: Mapped[str] = mapped_column(String(64), index=True)
     coldkey: Mapped[str] = mapped_column(String(64), index=True)
-
-
-class BurnRow(ChainBase):
-    """An `AlphaBurned` event on this subnet: upload fees are paid this way."""
-
-    __tablename__ = "chain_burns"
-    __table_args__ = (UniqueConstraint("block", "event_index"),)
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    block: Mapped[int] = mapped_column(BigInteger, index=True)
-    event_index: Mapped[int] = mapped_column(Integer)
-    coldkey: Mapped[str] = mapped_column(String(64), index=True)
-    hotkey: Mapped[str] = mapped_column(String(64))
-    amount_rao: Mapped[int] = mapped_column(BigInteger)

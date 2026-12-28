@@ -75,7 +75,7 @@ Exit criteria:
 Deliverables:
 
 - [x] Commitment plaintext and AES-GCM blob formats, with test vectors
-- [x] `indexer`: commitments, reveals, registrations, `AlphaBurned` events
+- [x] `indexer`: commitments, reveals, registrations
 - [x] `coordinator`: shared round clock with automatic `R` extension, btauth-signed upload, blob store, spec state, ledger, per-project merge queues (FastAPI, Postgres, S3-compatible store, alembic)
 - [x] `validator`: runs the harness on revealed submissions, posts score reports, verifies the ledger, keeps per-project moving-average scores, calls `SetWeights`
 - [x] `miner` CLI: `spec`, `submit` (seal every project's submission into one commitment, upload, commit) and `status`

@@ -45,7 +45,7 @@ def test_a_wallet_without_its_coldkey_signs_with_the_hotkey(
     monkeypatch.delenv("OPENWARE_VALIDATOR_WALLET_HOTKEY", raising=False)
     assert keys_from_env("OPENWARE_VALIDATOR").hotkey_ss58 == expected.hotkey_ss58
     with pytest.raises(FileNotFoundError, match="coldkey"):
-        keys_from_env("OPENWARE_VALIDATOR", coldkey=True)
+        wallet_keys("validator", "default", tmp_path, coldkey=True)
 
 
 def test_a_wallet_without_coldkeypub_says_which_file_is_missing(tmp_path: Path) -> None:

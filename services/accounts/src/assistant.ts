@@ -7,13 +7,14 @@ import {
 	type Message,
 	ModelError,
 	type ModelEvent,
+	mostUsed,
 } from "@openware/platform/assistant";
 import type { Credits } from "@openware/platform/credits";
 import type { EnvironmentConfig } from "@openware/platform/environments";
 import { runsInBrowser } from "@openware/platform/release";
 import { ASSISTANT_TOOLS, systemPrompt } from "./assistant-prompt.ts";
 import { type AccountsContext, limited, signedIn } from "./context.ts";
-import { spendable } from "./credits.ts";
+import { hold } from "./credits.ts";
 import { HttpError, readJson } from "./http.ts";
 
 const MAX_BODY = 8 * 1024 * 1024;
@@ -161,22 +162,27 @@ export async function assistant(
 	if (settings === null)
 		throw new HttpError(503, "UNAVAILABLE", "The assistant is not switched on yet");
 	const messages = within(await conversation(request));
-	const credits = await spendable(context, user);
 	const release = await context.currentRelease(origin.name);
 	const apps = (release?.tools ?? []).filter(runsInBrowser);
 	const asked: Asked = { system: systemPrompt(apps), messages, tools: ASSISTANT_TOOLS };
+	// A price is dollars for a million tokens, so a cost is in millionths of a dollar: each is a
+	// thousandth of a credit.
+	const most = costOf(mostUsed(settings, asked), settings.prices);
+	const credits = await hold(context, user, "assistant", most);
+	// Someone who leaves before the answer starts still has it settled.
+	const { promise: settled, resolve } = Promise.withResolvers<void>();
+	context.waitUntil?.(settled);
 	const ending = new AbortController();
-	const events = await askModel(settings, asked, ending.signal).catch((error: unknown) => {
+	const events = await askModel(settings, asked, ending.signal).catch(async (error: unknown) => {
+		await credits.settle(0).finally(resolve);
 		throw new HttpError(502, "UNAVAILABLE", unavailable(error));
 	});
 	const charge: Turn["charge"] = (event, output) => {
-		// A price is dollars for a million tokens, so the cost is in millionths of a dollar: each is a
-		// thousandth of a credit.
 		const used = costOf(event?.used ?? estimateUsed(asked, output), settings.prices);
-		return { left: credits.after(used), kept: credits.take("assistant", used) };
+		return { left: credits.after(used), kept: credits.settle(used) };
 	};
 	const { body, paid } = streamed({ events, abort: () => ending.abort(), charge });
-	context.waitUntil?.(paid);
+	paid.then(resolve);
 	return new Response(body, {
 		headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" },
 	});

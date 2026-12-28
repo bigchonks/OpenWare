@@ -11,6 +11,7 @@ from minio.error import S3Error
 class BlobStore(Protocol):
     def put(self, sha256: str, data: bytes) -> None: ...
     def get(self, sha256: str) -> bytes | None: ...
+    def delete(self, sha256: str) -> None: ...
 
 
 class DirectoryBlobs:
@@ -29,6 +30,9 @@ class DirectoryBlobs:
     def get(self, sha256: str) -> bytes | None:
         path = self._path(sha256)
         return path.read_bytes() if path.is_file() else None
+
+    def delete(self, sha256: str) -> None:
+        self._path(sha256).unlink(missing_ok=True)
 
 
 class S3Blobs:
@@ -70,3 +74,6 @@ class S3Blobs:
         finally:
             response.close()
             response.release_conn()
+
+    def delete(self, sha256: str) -> None:
+        self.client.remove_object(bucket_name=self.bucket, object_name=f"blobs/{sha256}")

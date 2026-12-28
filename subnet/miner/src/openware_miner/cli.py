@@ -53,13 +53,12 @@ def _say_left_out(change: Change, what: str) -> None:
     )
 
 
-def _keys(args: argparse.Namespace, coldkey: bool = False) -> Keys:
-    """`coldkey` unlocks the coldkey too, which only the burn that pays for uploads signs with."""
+def _keys(args: argparse.Namespace) -> Keys:
     if args.dev_uri:
         return dev_keys(args.dev_uri)
     if args.wallet_name:
-        return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path, coldkey)
-    return keys_from_env("OPENWARE_MINER", coldkey)
+        return wallet_keys(args.wallet_name, args.wallet_hotkey, args.wallet_path)
+    return keys_from_env("OPENWARE_MINER")
 
 
 def _client(args: argparse.Namespace, keys: Keys | None = None) -> CoordinatorClient:
@@ -72,13 +71,18 @@ def spec(args: argparse.Namespace) -> int:
     data = _client(args).get("/v1/spec")
     current = _client(args).get("/v1/rounds/current")
     print(
-        f"Round {current['number']} closes at {current['closes_at']}; upload price {current['upload_price_rao']} rao"
+        f"Round {current['number']} closes at {current['closes_at']}. A miner may submit to "
+        f"{current['projects_per_miner']} project(s) a round"
     )
     for project_id, project in data["projects"].items():
         if args.project and project_id != args.project:
             continue
         state = " (paused)" if project["paused"] else ""
-        print(f"\n{project_id}: emission share {project['emission_share']}{state}")
+        miners = f"{current['miners'].get(project_id, 0)} of {current['miners_per_project']} miners"
+        print(
+            f"\n{project_id}: emission share {project['emission_share']}, "
+            f"{miners} this round{state}"
+        )
         for feature in sorted(project["features"], key=lambda f: f["priority"]):
             open_criteria = [c["id"] for c in feature["criteria"] if not c["met"]]
             if open_criteria or args.all:
@@ -110,15 +114,13 @@ def _bundle(repo: Path, main: str, project: str, base: str | None) -> Bundle:
 
 def submit_command(args: argparse.Namespace) -> int:
     repo = (args.repo or find_root()).resolve()
-    keys = _keys(args, coldkey=True)
+    keys = _keys(args)
     chain_url, netuid = args.chain or os.environ.get("OPENWARE_CHAIN_URL"), args.netuid
     if not chain_url or not netuid:
         raise SystemExit("Set --chain and --netuid, or OPENWARE_CHAIN_URL and OPENWARE_NETUID")
     try:
         bundles = [_bundle(repo, args.main, project, args.base) for project in args.project]
-        result = submit(
-            _client(args, keys), Chain(chain_url, netuid), keys, bundles, replace=args.replace
-        )
+        result = submit(_client(args, keys), Chain(chain_url, netuid), keys, bundles)
     except (SubmitError, CoordinatorError) as error:
         print(f"Not submitted: {error}", file=sys.stderr)
         return 1
@@ -203,9 +205,6 @@ def main(argv: list[str] | None = None) -> int:
     send = commands.add_parser("submit", help="Seal, upload and commit one submission per project")
     send.add_argument("--project", action="append", required=True, help="Repeat for each project")
     send.add_argument("--base", default=None, help=BASE_HELP)
-    send.add_argument(
-        "--replace", action="store_true", help="Replace this round's earlier commitment"
-    )
     send.add_argument("--repo", type=Path, default=None)
     send.add_argument(
         "--main", default="origin/main", help="Ref that counts as main for base commits"

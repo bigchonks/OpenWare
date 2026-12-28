@@ -1,8 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pytest
-
 from openware_shared.repo import find_root
 from openware_shared.rounds import (
     DRAND_PERIOD,
@@ -11,14 +9,13 @@ from openware_shared.rounds import (
     drand_time,
     load_rounds,
     next_length,
-    price_after_upload,
+    parse_rounds,
     schedule,
-    upload_price,
 )
 
 ROOT = find_root(Path(__file__))
 SETTINGS = load_rounds(ROOT)
-UPLOADS = UploadSettings(base_price_alpha=0.1, increase=0.15, half_life_minutes=30, max_blob_kb=1)
+UPLOADS = UploadSettings(max_blob_kb=1, projects_per_miner=1, miners_per_project=30)
 
 
 def test_drand_round_after_is_the_next_published_round() -> None:
@@ -41,10 +38,10 @@ def test_length_doubles_while_late_and_resets() -> None:
     assert next_length(14_400, SETTINGS, evaluation_late=False) == SETTINGS.length_seconds
 
 
-def test_upload_price_rises_per_upload_and_halves_over_time() -> None:
-    now = datetime(2026, 11, 4, tzinfo=UTC)
-    assert upload_price(0, None, now, UPLOADS) == 0.1
-    raised = price_after_upload(1.0, UPLOADS)
-    assert raised == pytest.approx(1.15)
-    assert upload_price(raised, now, now + timedelta(minutes=30), UPLOADS) == pytest.approx(0.575)
-    assert upload_price(raised, now, now + timedelta(days=1), UPLOADS) == 0.1
+def test_settings_from_before_the_limits_still_load() -> None:
+    clock = {
+        "length_seconds": 60, "max_length_seconds": 60, "reveal_grace_seconds": 1, "report_seconds": 1,
+    }  # fmt: skip
+    old = {"base_price_alpha": 0.1, "increase": 0.15, "half_life_minutes": 30, "max_blob_kb": 1}
+    parsed = parse_rounds({"round": clock, "carry_over": {"rounds": 6}, "uploads": old})
+    assert parsed.uploads == UPLOADS

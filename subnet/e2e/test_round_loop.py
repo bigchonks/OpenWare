@@ -2,7 +2,8 @@
 a resubmission and a conflict, and both validators setting matching weights.
 
 Run with `uv run pytest -m e2e e2e/test_round_loop.py`. It builds the subnet image, starts the
-stack in Docker, and takes about 15 minutes. `OPENWARE_E2E_ROUNDS=5` runs a shorter loop.
+stack in Docker, and takes about 15 minutes. `OPENWARE_E2E_ROUNDS=5` runs a shorter loop, and
+`OPENWARE_E2E_ROUND_SECONDS=45` gives a busy machine longer rounds.
 """
 
 import json
@@ -123,9 +124,7 @@ def submit_all(
                 directory, free = options[-1]
                 patch, manifest = change("pdf-toolkit", directory, free, f"{miner}-resubmit", base)
                 bundles.append(Bundle("pdf-toolkit", manifest, patch))
-            results["resubmit"] = submit(
-                client, chain, keys, bundles, replace=True, margin_seconds=MARGIN
-            )
+            results["resubmit"] = submit(client, chain, keys, bundles, margin_seconds=MARGIN)
             return
         results[miner] = submit(client, chain, keys, bundles, margin_seconds=MARGIN)
 
@@ -139,8 +138,6 @@ def submit_all(
 
 def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
     client = CoordinatorClient(COORDINATOR_URL)
-    for keys in map(dev_keys, MINERS):
-        stack.chain.burn_alpha(keys, 2_000_000_000)
     rounds: list[int] = []
     resubmission: dict[str, Any] = {}
     # A losing submission carries over for this many rounds after the one it was submitted in.

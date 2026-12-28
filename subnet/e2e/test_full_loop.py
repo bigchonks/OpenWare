@@ -22,7 +22,7 @@ from typing import Any
 import pytest
 
 from e2e.miners import build_change, recipe
-from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
+from e2e.stack import COORDINATOR_URL, Stack, running
 from e2e.waiting import wait_for
 from openware_chain.coordinator_client import CoordinatorClient
 from openware_chain.keys import dev_keys
@@ -93,14 +93,13 @@ def submit_step(stack: Stack, step: dict[str, list[str]], base: str, open_now: s
         names = [n for n in planned if open_now & set(recipe(n).meets)]
         keys = dev_keys(miner)
         client = CoordinatorClient(COORDINATOR_URL, keys)
-        for index, name in enumerate(names):
+        for name in names:
             patch, manifest = build_change(repo, base, name)
             result = submit(
                 client,
                 stack.chain,
                 keys,
                 [Bundle(TOOL, manifest, patch)],
-                replace=index > 0,
                 margin_seconds=MARGIN,
             )
             rounds.add(result["round"])
@@ -110,8 +109,6 @@ def submit_step(stack: Stack, step: dict[str, list[str]], base: str, open_now: s
 
 def run_steps(stack: Stack) -> list[int]:
     client = CoordinatorClient(COORDINATOR_URL)
-    for keys in map(dev_keys, MINERS):
-        stack.chain.burn_alpha(keys, 2_000_000_000)
     submitted: list[int] = []
     for step in STEPS:
         after = submitted[-1] if submitted else 0

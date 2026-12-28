@@ -210,6 +210,8 @@ export class AccountStore {
 		},
 	): Promise<string | null> {
 		return this.sql.begin(async (tx) => {
+			// Requests for one address take turns, so ones sent together cannot all pass the count.
+			await tx`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
 			await tx`DELETE FROM email_codes WHERE created_at < now() - interval '1 hour'`;
 			const [sent] = await tx`SELECT count(*) AS sent FROM email_codes WHERE email = ${email}`;
 			if (Number(sent?.sent ?? 0) >= EMAIL_CODES_PER_HOUR) return null;
@@ -665,12 +667,44 @@ export class AccountStore {
 		return Number(row?.used ?? 0);
 	}
 
-	async useCredits(userId: string, period: string, feature: string, used: number): Promise<void> {
+	/**
+	 * Sets `most` thousandths aside for a request, or what is left when that is less. Returns what was
+	 * used before it and what it holds, or null when nothing is left. The account's requests take
+	 * their turn here, so ones sent together cannot all count on the same credits.
+	 */
+	async holdCredits(
+		userId: string,
+		period: string,
+		feature: string,
+		{ most, limit }: { most: number; limit: number },
+	): Promise<{ before: number; held: number } | null> {
+		return this.sql.begin(async (tx) => {
+			await this.lockUser(tx, userId);
+			const [row] = await tx`
+				SELECT coalesce(sum(used), 0) AS used FROM credit_use
+				WHERE user_id = ${userId} AND period = ${period}`;
+			const before = Number(row?.used ?? 0);
+			if (before >= limit) return null;
+			const held = Math.min(most, limit - before);
+			await tx`
+				INSERT INTO credit_use (user_id, period, feature, used, requests)
+				VALUES (${userId}, ${period}, ${feature}, ${held}, 1)
+				ON CONFLICT (user_id, period, feature) DO UPDATE
+					SET used = credit_use.used + excluded.used, requests = credit_use.requests + 1`;
+			return { before, held };
+		});
+	}
+
+	/** Puts what a request used, in thousandths, in the place of what it held. */
+	async settleCredits(
+		userId: string,
+		period: string,
+		feature: string,
+		{ held, used }: { held: number; used: number },
+	): Promise<void> {
 		await this.sql`
-			INSERT INTO credit_use (user_id, period, feature, used, requests)
-			VALUES (${userId}, ${period}, ${feature}, ${used}, 1)
-			ON CONFLICT (user_id, period, feature) DO UPDATE
-				SET used = credit_use.used + excluded.used, requests = credit_use.requests + 1`;
+			UPDATE credit_use SET used = used + ${used - held}
+			WHERE user_id = ${userId} AND period = ${period} AND feature = ${feature}`;
 	}
 
 	async workSessions(userId: string): Promise<WorkSessionRecord[]> {

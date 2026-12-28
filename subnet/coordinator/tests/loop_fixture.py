@@ -28,7 +28,7 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.settings import Settings
 from openware_coordinator.uploads import accept_upload
 from openware_coordinator.worker import RoundWorker
-from openware_indexer.models import BurnRow, CommitmentRow, Cursor, RegistrationRow, RevealRow
+from openware_indexer.models import CommitmentRow, Cursor, RegistrationRow, RevealRow
 from openware_miner.submit import seal_bundle
 from openware_shared.sealing import Bundle, encode_commitment
 from openware_validator.loop import Validator, ValidatorSettings
@@ -162,16 +162,6 @@ class Loop:
                         uid=neuron.uid,
                         hotkey=neuron.hotkey,
                         coldkey=neuron.coldkey,
-                    )
-                )
-            for i, keys in enumerate(self.miner_keys.values()):
-                session.add(
-                    BurnRow(
-                        block=2,
-                        event_index=i,
-                        coldkey=keys.coldkey_ss58,
-                        hotkey=keys.hotkey_ss58,
-                        amount_rao=10**12,
                     )
                 )
 

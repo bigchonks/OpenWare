@@ -8,6 +8,10 @@ import httpx
 from openware_chain.auth import sign_request
 from openware_chain.keys import Keys
 
+KEPT_SECONDS = 2.0
+"""How long an idle connection is used again. The coordinator closes one after 5 seconds, and a
+request sent on it at that moment is lost."""
+
 
 class CoordinatorError(RuntimeError):
     def __init__(self, status: int, message: str) -> None:
@@ -20,7 +24,11 @@ class CoordinatorClient:
     def __init__(self, url: str, keys: Keys | None = None, timeout: float = 60.0) -> None:
         self.url = url.rstrip("/")
         self.keys = keys
-        self.http = httpx.Client(base_url=self.url, timeout=timeout)
+        self.http = httpx.Client(
+            base_url=self.url,
+            timeout=timeout,
+            limits=httpx.Limits(keepalive_expiry=KEPT_SECONDS),
+        )
         self._hotkey: str | None = None
 
     @staticmethod

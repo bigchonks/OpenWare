@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	customDomains,
 	hostedConfigs,
+	hyperdriveConfig,
 	hyperdriveOrigin,
 	parseHosting,
 	parseJsonc,
@@ -173,5 +174,14 @@ describe("the Hyperdrive origin", () => {
 			password: "p@ss",
 		});
 		expect(() => hyperdriveOrigin("mysql://a@b/c")).toThrow(/postgres/);
+	});
+
+	it("is read without a cache, which would answer with old credits and files", () => {
+		const url = "postgres://owner:secret@ep-x.neon.tech/neondb";
+		expect(hyperdriveConfig("openware", url)).toEqual({
+			name: "openware",
+			origin: hyperdriveOrigin(url),
+			caching: { disabled: true },
+		});
 	});
 });

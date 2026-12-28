@@ -1,7 +1,7 @@
 import { anthropicBody, anthropicEvents } from "./anthropic.ts";
 import type { Message, ModelEvent, ModelTool } from "./messages.ts";
 import { openaiBody, openaiEvents } from "./openai.ts";
-import type { AssistantSettings, TokensUsed } from "./settings.ts";
+import { type AssistantSettings, MAX_TOKENS, type TokensUsed } from "./settings.ts";
 
 export interface Asked {
 	system: string;
@@ -32,6 +32,16 @@ export const estimateUsed = (asked: Asked, output: string): TokensUsed => ({
 	cached: 0,
 	output: tokensIn(output),
 });
+
+/** The most a request can use: no token is shorter than a byte, and the answer has its limit. */
+export function mostUsed({ settings }: AssistantSettings, asked: Asked): TokensUsed {
+	const longest = Number(settings.max_tokens ?? settings.max_completion_tokens);
+	return {
+		input: new TextEncoder().encode(JSON.stringify(asked)).length,
+		cached: 0,
+		output: longest > 0 ? longest : MAX_TOKENS,
+	};
+}
 
 /** The provider the owner uses sends a request to the cheapest of its hosts unless asked for the quickest. */
 const QUICKEST: Record<string, Record<string, string>> = {

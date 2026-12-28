@@ -1,5 +1,5 @@
 import type { AssistantMessage, Message, ModelEvent, ModelTool } from "./messages.ts";
-import type { TokensUsed } from "./settings.ts";
+import { MAX_TOKENS, type TokensUsed } from "./settings.ts";
 import { eventsOf } from "./sse.ts";
 import { parsedCall } from "./tool-call.ts";
 
@@ -33,6 +33,7 @@ export function openaiBody(system: string, messages: Message[], tools: ModelTool
 		...(tools.length > 0
 			? { tools: tools.map((tool) => ({ type: "function", function: tool })) }
 			: {}),
+		max_tokens: MAX_TOKENS,
 		stream: true,
 		stream_options: { include_usage: true },
 	};

@@ -17,11 +17,12 @@ How a single submission is scored is in [scoring.md](scoring.md).
 | Round length `R` | 3,600 seconds | [`product/rounds.yaml`](../product/rounds.yaml) |
 | Longest `R` | 21,600 seconds | `product/rounds.yaml` |
 | Carry-over | 6 rounds | `product/rounds.yaml` |
-| Upload price | 0.1 alpha minimum, +15% per upload, halving every 30 minutes | `product/rounds.yaml` |
+| Projects one miner submits to in a round | 1 | `product/rounds.yaml` |
+| Miners a project takes in a round | 30 | `product/rounds.yaml` |
 
 All projects share one round clock. A round closes exactly when a drand round is published, so a miner's commitment seals to it and the chain reveals it on its own. Round N is evaluated while round N+1 collects submissions. If round N is still being evaluated when round N+1 closes, the next round is twice as long, up to the longest `R`. It returns to `R` once evaluation keeps up.
 
-Each upload is paid from alpha the miner's coldkey burned on chain (`burn_alpha`). The coordinator counts every `AlphaBurned` event on the subnet as credit for that coldkey and charges the current price per upload.
+Uploads are free. A miner's newest submission to a project replaces its earlier one, in the same round and from earlier rounds, so each miner has at most one submission per project in a round. When a project has all its miners for a round, the upload is refused and the miner picks another project. Places are given in the order miners upload. Submissions carried over take the places that new ones leave, best score first; one without a place waits, scores nothing that round, and the round counts as one of its carry-over rounds.
 
 ## Miner score
 
@@ -76,7 +77,7 @@ Each record's hash covers its sequence number, kind, round, body and the previou
 |---|---|
 | Copying a revealed submission | Value falls in proportion to similarity above `reduce_from`, to 0 for an exact copy. Most copied work also meets criteria that already merged, which are worth nothing. |
 | Resubmitting the same work forever | Criteria close when any submission meeting them merges, so the resubmitted work loses its value. |
-| Spamming uploads | Every upload costs burned alpha, and the price rises 15% per upload. Junk submissions fail gates and score 0. |
+| Spamming uploads | Only the newest submission of a miner to a project is evaluated, and a round takes a fixed number of miners per project. Junk submissions fail gates and score 0. |
 | Holding back a weak submission | Not possible: the chain reveals every commitment at the round's close. |
 | Reading others' work before the close | Not possible, including for the owner: commitments are timelocked. |
 | A coordinator that misreports | Validators verify every record against the chain and the signed reports. |
@@ -114,4 +115,4 @@ Two Phase 3 criteria are not met by the current rules, and the tests record them
 - **Same-round duplicators across coldkeys earn more than an honest miner of equal skill.** Submissions in the same round are not compared, so each duplicate keeps a full submission score (a mean of 0.190 per key, the same as the honest twin), and the duplicator collects it on every key. Only one copy can win, so winning is no more likely, but the non-winning copies still score every round.
 - **A colluding pair sharing one output earns more than one honest miner.** This is the same effect with two coldkeys.
 
-Registration burn and upload fees are not modelled, so these shares are before costs.
+The cost of registering is not modelled, so these shares are before costs.

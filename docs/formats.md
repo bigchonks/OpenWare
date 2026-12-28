@@ -29,7 +29,7 @@ The key `K` is 32 random bytes, new for every submission. The GCM tag (16 bytes)
 
 ## Upload
 
-`POST /v1/uploads?project=<id>&bundle_sha256=<hex>&round=<n>`, with the blob as the body, signed with the miner's hotkey (btauth/1, addressed to the coordinator's hotkey). The signature covers the path, the query and the body hash, so the coordinator knows which hotkey promised which bundle digest. The coordinator stores the blob under `blob_sha256` and charges the upload price from the coldkey's burned alpha.
+`POST /v1/uploads?project=<id>&bundle_sha256=<hex>&round=<n>`, with the blob as the body, signed with the miner's hotkey (btauth/1, addressed to the coordinator's hotkey). The signature covers the path, the query and the body hash, so the coordinator knows which hotkey promised which bundle digest. The coordinator stores the blob under `blob_sha256`. It answers 409 when the hotkey already submits to as many projects this round as `uploads.projects_per_miner` allows, or the project already has its `uploads.miners_per_project` miners ([`product/rounds.yaml`](../product/rounds.yaml)). A miner that uploads again for the same project keeps its place. Its three newest uploads stay until the round closes, and only the one its commitment names after that.
 
 ## Commitment
 

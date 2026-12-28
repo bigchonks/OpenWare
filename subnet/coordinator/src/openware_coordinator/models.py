@@ -52,15 +52,7 @@ class Upload(Base):
     project: Mapped[str] = mapped_column(String(64))
     bundle_sha256: Mapped[str] = mapped_column(String(64))
     size: Mapped[int] = mapped_column(Integer)
-    price_rao: Mapped[int] = mapped_column(BigInteger)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime)
-
-
-class UploadPrice(Base):
-    __tablename__ = "upload_price"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    price_alpha: Mapped[float] = mapped_column(Float)
-    updated_at: Mapped[datetime] = mapped_column(UtcDateTime)
 
 
 class Submission(Base):

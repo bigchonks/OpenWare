@@ -8,6 +8,7 @@ The full loop uses the whole working tree, with real changes from `e2e/miners.py
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -70,19 +71,20 @@ EXAMPLE_SPEC = {
     ],
 }
 
+ROUND_SECONDS = int(os.environ.get("OPENWARE_E2E_ROUND_SECONDS", "15"))
+
 FAST_ROUNDS = {
     "round": {
-        "length_seconds": 15,
-        "max_length_seconds": 60,
+        "length_seconds": ROUND_SECONDS,
+        "max_length_seconds": 4 * ROUND_SECONDS,
         "reveal_grace_seconds": 30,
         "report_seconds": 60,
     },
     "carry_over": {"rounds": 6},
     "uploads": {
-        "base_price_alpha": 0.01,
-        "increase": 0.15,
-        "half_life_minutes": 0.25,
         "max_blob_kb": 1024,
+        "projects_per_miner": 2,
+        "miners_per_project": 30,
     },
 }
 

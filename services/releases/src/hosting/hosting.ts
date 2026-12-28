@@ -145,6 +145,16 @@ export function hyperdriveOrigin(url: string) {
 	};
 }
 
+/**
+ * The Hyperdrive configuration in front of the accounts database. Its query cache is off: it would
+ * answer with credits, files and sign-in links up to a minute old, and saves do not refresh it.
+ */
+export const hyperdriveConfig = (name: string, url: string) => ({
+	name,
+	origin: hyperdriveOrigin(url),
+	caching: { disabled: true },
+});
+
 const hosted = { workers_dev: false, preview_urls: false };
 
 /**

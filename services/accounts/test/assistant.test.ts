@@ -123,6 +123,19 @@ describe("the assistant", () => {
 		await api.sql`UPDATE users SET plan = 'free' WHERE id = ${user.id}`;
 	});
 
+	it("does not let requests sent together pass the month's credits", async () => {
+		// Each may use up to about 35 credits, so a few fit in 100 at once.
+		await owner().credits.save({ free: 100, openware: 3000 });
+		const answers = await Promise.all(Array.from({ length: 40 }, () => ask(ada, hello)));
+		const taken = answers.filter(({ status }) => status === 200);
+		expect(taken.length).toBeGreaterThan(0);
+		expect(taken.length).toBeLessThan(10);
+		expect(answers.filter(({ status }) => status === 429)).toHaveLength(40 - taken.length);
+		await Promise.all(taken.map(events));
+		await vi.waitFor(async () => expect(Number(await spent())).toBe(taken.length * COST));
+		expect((await ask(ada, hello)).status).toBe(200);
+	});
+
 	it("does not carry a month's use into the next", async () => {
 		await owner().credits.save({ free: 1, openware: 3 });
 		const { user } = await ada.json("GET", "/api/me");
@@ -147,6 +160,7 @@ describe("the assistant", () => {
 		expect((await failed.json()).error.message).toBe("The assistant could not answer. Try again");
 		expect(quiet).toHaveBeenCalled();
 		quiet.mockRestore();
+		expect(Number(await spent()), "an answer that never came costs nothing").toBe(0);
 	});
 
 	it("takes only a conversation that waits for an answer", async () => {

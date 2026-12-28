@@ -1,5 +1,5 @@
 import type { AssistantMessage, Message, ModelEvent, ModelTool } from "./messages.ts";
-import type { TokensUsed } from "./settings.ts";
+import { MAX_TOKENS, type TokensUsed } from "./settings.ts";
 import { eventsOf } from "./sse.ts";
 import { parsedCall } from "./tool-call.ts";
 
@@ -7,7 +7,6 @@ import { parsedCall } from "./tool-call.ts";
 
 type Json = Record<string, unknown>;
 
-const MAX_TOKENS = 16_000;
 const CACHED = { cache_control: { type: "ephemeral" } };
 
 function content(message: Message): Json[] {

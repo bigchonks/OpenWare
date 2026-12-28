@@ -23,7 +23,7 @@ The assistant had two limits the owner set in US dollars a day, one for each per
 
 ## Consequences
 
-- A new AI feature takes credits with one call and needs no setting of its own.
-- The answer that uses the last credit is finished, so an account can go slightly past its credits. The next request is refused.
+- A new AI feature holds the most it can cost before it runs and settles after, and needs no setting of its own.
+- The answer that uses the last credit is finished, so an account can go past its credits by one answer. The next request is refused. Requests sent together share what is left.
 - What the platform can spend in a month is the number of accounts times their credits. Nothing stops spending as a whole, except switching the assistant off.
 - There is no way to buy the Openware plan yet. The number for it is ready.

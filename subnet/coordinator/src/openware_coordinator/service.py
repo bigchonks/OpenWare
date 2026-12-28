@@ -41,8 +41,8 @@ class Coordinator:
     chain: ChainView
     blobs: BlobStore
     upload_lock: threading.Lock = field(default_factory=threading.Lock)
-    """Held for an upload's whole transaction. The credit check and the price an upload moves
-    are only right when uploads are taken one at a time."""
+    """Held for an upload's whole transaction. The places a round has left are only counted right
+    when uploads are taken one at a time."""
     loaded: dict[tuple[str, str], object] = field(default_factory=dict)
     merged_files: dict[str, tuple[list[str], int]] = field(default_factory=dict)
     """The files each merged submission touches and the lines it adds, read from its bundle once

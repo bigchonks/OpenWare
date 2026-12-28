@@ -14,7 +14,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.context import controls, evaluation_context
-from openware_coordinator.intake import Rejected, all_revealed, bundle_of, take_in
+from openware_coordinator.intake import (
+    Rejected,
+    all_revealed,
+    bundle_of,
+    carried_over,
+    replace_earlier,
+    take_in,
+)
 from openware_coordinator.ledger_store import append
 from openware_coordinator.merging import MergeOutcome, merge_project, pushed_merges, refusals
 from openware_coordinator.models import (
@@ -26,6 +33,7 @@ from openware_coordinator.models import (
     Submission,
 )
 from openware_coordinator.service import Coordinator
+from openware_coordinator.uploads import drop_unused
 from openware_harness.pipeline import Submission as HarnessSubmission
 from openware_harness.pipeline import evaluate
 from openware_harness.sandbox.lanes import Lanes, clear_lanes
@@ -259,6 +267,7 @@ class RoundWorker:
         coordinator = self.coordinator
         validators = coordinator.validators()
         main, candidates = self._take_in(number)
+        drop_unused(coordinator.sessions, coordinator.blobs, number)
         passed = self._screen_all(number, candidates, main)
         scoring = coordinator.scoring(main)
         with coordinator.sessions.begin() as session:
@@ -295,6 +304,7 @@ class RoundWorker:
             assert row is not None
             banned = controls(session, "coldkey_banned")
             paused = controls(session, "project_paused")
+            first_time = row.main_commit is None
             if row.main_commit is None:
                 row.main_commit = coordinator.main()
                 projects = set(coordinator.projects(row.main_commit))
@@ -302,6 +312,7 @@ class RoundWorker:
                     session, coordinator.blobs, row, banned, paused, projects
                 )
                 self._record_rejections(session, rejected)
+                replace_earlier(session, accepted)
             else:
                 accepted = []
                 for submission in session.scalars(
@@ -315,17 +326,15 @@ class RoundWorker:
                         submission.code = ErrorCode.MINER_NOT_ELIGIBLE.value
                     else:
                         accepted.append(submission)
-            carried = session.scalars(
-                select(Submission).where(
-                    Submission.status == "active",
-                    Submission.carry_left >= 1,
-                    Submission.round < number,
-                    Submission.coldkey.not_in(banned) if banned else Submission.id.is_not(None),
-                )
-            ).all()
-            candidates = [(s.id, False) for s in accepted] + [
-                (s.id, True) for s in carried if s.project not in paused
-            ]
+            session.flush()
+            places = coordinator.rounds(row.main_commit).uploads.miners_per_project
+            carried, waiting = carried_over(session, number, banned, paused, places)
+            if first_time:
+                for submission in waiting:
+                    submission.carry_left -= 1
+                    if submission.carry_left == 0:
+                        submission.status = "expired"
+            candidates = [(s.id, False) for s in accepted] + [(s.id, True) for s in carried]
             return row.main_commit, candidates
 
     def _screen_all(

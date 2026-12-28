@@ -8,6 +8,7 @@ import {
 	DEFAULT_SETTINGS,
 	type Message,
 	type ModelEvent,
+	mostUsed,
 	settingsProblem,
 	shownSettings,
 	withKey,
@@ -112,6 +113,17 @@ describe("the chat completions style", () => {
 		expect(done.used.output).toBe(100);
 		expect(done.used.input).toBeGreaterThan(10);
 		expect(done.cut).toBe(true);
+	});
+
+	it("knows the most a request can use, by the limit it sends with it", async () => {
+		const asked = { system: "Be brief", messages: [], tools: [] };
+		const bytes = new TextEncoder().encode(JSON.stringify(asked)).length;
+		expect(mostUsed(SETTINGS, asked)).toEqual({ input: bytes, cached: 0, output: 16_000 });
+		answerWith([delta({ content: "Hi" }, "stop")]);
+		await ask(SETTINGS, [{ role: "user", text: "Hi" }]);
+		expect(sent.at(-1)?.body.max_tokens).toBe(16_000);
+		for (const settings of [{ max_tokens: 500 }, { max_tokens: null, max_completion_tokens: 500 }])
+			expect(mostUsed({ ...SETTINGS, settings }, asked).output).toBe(500);
 	});
 
 	it("refuses an answer that breaks off or reports an error", async () => {

@@ -14,7 +14,7 @@ from openware_indexer.follow import (
     recorded_until,
     registered,
 )
-from openware_indexer.models import BurnRow, ChainBase, CommitmentRow, RegistrationRow, RevealRow
+from openware_indexer.models import ChainBase, CommitmentRow, RegistrationRow, RevealRow
 
 
 @dataclass
@@ -66,7 +66,6 @@ def test_records_subnet_events_once_and_resumes(tmp_path: Path) -> None:
                 "TimelockCommitment",
                 {"netuid": 7, "who": "hot-a", "reveal_round": 99},
             ),
-            ChainEvent(2, 1, "SubtensorModule", "AlphaBurned", ("cold-a", "hot-a", 500, 7)),
         ],
         3: [
             ChainEvent(3, 0, "Commitments", "CommitmentRevealed", {"netuid": 7, "who": "hot-a"}),
@@ -82,7 +81,6 @@ def test_records_subnet_events_once_and_resumes(tmp_path: Path) -> None:
             (0, b"field-0"),
             (1, b"field-1"),
         ]
-        assert [r.amount_rao for r in session.scalars(select(BurnRow))] == [500]
         assert len(session.scalars(select(RegistrationRow)).all()) == 2
         assert registered(session) == {"hot-b": (3, "cold-hot-b")}
 

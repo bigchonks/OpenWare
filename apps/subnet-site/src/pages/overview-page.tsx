@@ -22,7 +22,6 @@ import { Hotkey } from "../ui/hotkey.tsx";
 import { Keyed } from "../ui/keyed.tsx";
 import { Loaded, Section, Updated } from "../ui/loaded.tsx";
 
-const RAO_PER_ALPHA = 1e9;
 const ROUND_CELLS = 24;
 const PICKS = 6;
 const MERGES = 6;
@@ -33,6 +32,7 @@ function RoundClock(props: { round: CurrentRound }) {
 	onCleanup(() => clearInterval(timer));
 	const left = () => (Date.parse(props.round.closes_at) - now()) / 1000;
 	const elapsed = () => 1 - Math.max(0, left()) / props.round.length_seconds;
+	const sent = () => Object.values(props.round.miners).reduce((sum, count) => sum + count, 0);
 	const cells = () =>
 		Array.from({ length: ROUND_CELLS }, (_, index) => index < elapsed() * ROUND_CELLS);
 	return (
@@ -53,7 +53,8 @@ function RoundClock(props: { round: CurrentRound }) {
 			</div>
 			<p class="hint">Closes {formatUtc(props.round.closes_at)}</p>
 			<p class="hint">
-				Upload price {(props.round.upload_price_rao / RAO_PER_ALPHA).toFixed(4)} alpha per blob
+				{sent()} {sent() === 1 ? "submission" : "submissions"} so far, up to{" "}
+				{props.round.miners_per_project} for each app
 			</p>
 		</section>
 	);

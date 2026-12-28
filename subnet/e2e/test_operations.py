@@ -48,7 +48,7 @@ REGISTRY = "localhost:5555"
 ADMIN_TOKEN = "operations-admin"  # noqa: S105 - a local test token
 BUG = "example.convert.bug-empty-input"
 SUBMIT_SECONDS = 35.0
-"""What a round must have left when `miner submit` starts: the command stops when its burn and
+"""What a round must have left when `miner submit` starts: the command stops when its
 uploads leave less than 20 s, and the rounds here are 45 s long."""
 NETWORK_OVERRIDE = """networks:
   default:

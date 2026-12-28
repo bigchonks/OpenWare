@@ -48,7 +48,14 @@ const COORDINATOR: Record<string, unknown> = {
 		coordinator_hotkey: "5Fcoordinator",
 		main_commit: COMMIT,
 	},
-	"/v1/rounds/current": { ...ROUND, number: 4, status: "open", upload_price_rao: 10_000_000 },
+	"/v1/rounds/current": {
+		...ROUND,
+		number: 4,
+		status: "open",
+		projects_per_miner: 1,
+		miners_per_project: 30,
+		miners: { "pdf-toolkit": 2 },
+	},
 	"/v1/rounds": [{ ...ROUND, validators: 2, submissions: { merged: 1 } }],
 	"/v1/rounds/3": {
 		...ROUND,
@@ -240,6 +247,7 @@ test("the overview shows the round, the apps and the latest merges", async ({ pa
 	await page.goto(`${SITE}/#/`);
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 	await expect(page.getByRole("link", { name: "Round 4" })).toBeVisible();
+	await expect(page.getByText("2 submissions so far, up to 30 for each app")).toBeVisible();
 	await expect(page.getByText("PDF toolkit, 0 criteria met")).toBeVisible();
 	await expect(page.getByText("66%")).toBeVisible();
 	await expect(page).toHaveTitle("Openware subnet");

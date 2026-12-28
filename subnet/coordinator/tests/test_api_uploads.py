@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -9,8 +10,8 @@ from coordinator.tests.loop_fixture import Loop
 from openware_chain.auth import sign_request
 from openware_chain.keys import dev_keys
 from openware_coordinator.api import BODY_LIMIT, REPORT_BODY_LIMIT
-from openware_indexer.models import BurnRow
 from openware_miner.submit import seal_bundle
+from openware_shared.rounds import UploadSettings
 from openware_shared.sealing import Bundle
 
 pytestmark = pytest.mark.loop
@@ -43,36 +44,69 @@ def upload(
     return response.status_code, response.json()
 
 
-def test_signed_upload_is_paid_from_burned_credit(loop: Loop) -> None:
-    bundle = loop.bundle(
-        "Alice",
-        "pdf-toolkit",
-        "split",
-        ["pdf.split.extract", "pdf.split.every-page"],
+SPLIT = ["pdf.split.extract", "pdf.split.every-page"]
+
+
+def split(loop: Loop, miner: str, seed: str | None = None) -> Bundle:
+    return loop.bundle(miner, "pdf-toolkit", "split", SPLIT, seed=seed)
+
+
+def limits(loop: Loop, monkeypatch: pytest.MonkeyPatch, per_miner: int, per_project: int) -> None:
+    settings = replace(
+        loop.coordinator.rounds(),
+        uploads=UploadSettings(1024, per_miner, per_project),
     )
-    status, body = upload(loop, "//Alice", bundle)
+    monkeypatch.setattr(loop.coordinator, "rounds", lambda commit=None: settings)
+
+
+def test_a_signed_upload_is_free_and_takes_a_place(loop: Loop) -> None:
+    before = loop.http.get("/v1/rounds/current").json()
+    assert before["miners"] == {}
+    assert before["projects_per_miner"] >= 1 and before["miners_per_project"] >= 1
+    status, body = upload(loop, "//Alice", split(loop, "Alice"))
     assert status == 200, body
-    assert body["price_rao"] == 10_000_000
-    price = loop.http.get("/v1/rounds/current").json()["upload_price_rao"]
-    assert 10_000_000 < price <= 11_500_000
+    assert loop.http.get("/v1/rounds/current").json()["miners"] == {"pdf-toolkit": 1}
     blob = loop.http.get(f"/v1/blobs/{body['blob_sha256']}")
     assert blob.status_code == 200 and blob.content.startswith(b"OPENWAREB1")
 
 
-def test_uploads_are_refused_without_registration_credit_or_valid_blob(loop: Loop) -> None:
-    bundle = loop.bundle(
-        "Alice",
-        "pdf-toolkit",
-        "split",
-        ["pdf.split.extract", "pdf.split.every-page"],
-    )
+def test_uploads_are_refused_without_registration_or_a_valid_blob(loop: Loop) -> None:
+    bundle = split(loop, "Alice")
     assert upload(loop, "//Stranger", bundle)[0] == 403
     assert upload(loop, "//Alice", bundle, blob=b"not a sealed bundle")[0] == 413
-    with loop.coordinator.sessions.begin() as session:
-        for row in session.query(BurnRow).all():
-            session.delete(row)
-    status, body = upload(loop, "//Alice", bundle)
-    assert status == 402 and "credit" in str(body["detail"])
+
+
+def test_a_miner_submits_to_so_many_projects_a_round(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    limits(loop, monkeypatch, per_miner=1, per_project=30)
+    assert upload(loop, "//Alice", split(loop, "Alice"))[0] == 200
+    other = loop.bundle("Alice", "example", "convert", ["example.convert.uppercase"])
+    status, body = upload(loop, "//Alice", other)
+    assert status == 409 and "already did: pdf-toolkit" in str(body["detail"])
+    limits(loop, monkeypatch, per_miner=2, per_project=30)
+    assert upload(loop, "//Alice", other)[0] == 200
+
+
+def test_a_full_project_takes_no_new_miner_but_lets_its_own_replace_their_work(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loop = Loop(tmp_path, ["Alice", "Bob"])
+    loop.clock.now = datetime.now(UTC)
+    loop.worker.tick()
+    limits(loop, monkeypatch, per_miner=1, per_project=1)
+    assert upload(loop, "//Alice", split(loop, "Alice"))[0] == 200
+    status, body = upload(loop, "//Bob", split(loop, "Bob"))
+    assert status == 409 and "another project" in str(body["detail"])
+    assert upload(loop, "//Alice", split(loop, "Alice", "again"))[0] == 200
+    elsewhere = loop.bundle("Bob", "example", "convert", ["example.convert.uppercase"])
+    assert upload(loop, "//Bob", elsewhere)[0] == 200
+
+
+def test_replaced_uploads_take_no_room(loop: Loop) -> None:
+    sent = [upload(loop, "//Alice", split(loop, "Alice", str(n)))[1] for n in range(6)]
+    kept = [loop.http.get(f"/v1/blobs/{body['blob_sha256']}").status_code == 200 for body in sent]
+    assert kept == [False] * 3 + [True] * 3
 
 
 def test_unsigned_upload_is_rejected(loop: Loop) -> None:

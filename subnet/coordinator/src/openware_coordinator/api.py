@@ -41,8 +41,8 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.uploads import (
     UploadRefusedError,
     accept_upload,
-    credit_rao,
-    current_price_rao,
+    delete_blobs,
+    miners_by_project,
 )
 from openware_harness.model import store as model_store
 from openware_shared.consensus import usable
@@ -270,8 +270,13 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             ).first()
             if row is None:
                 raise HTTPException(503, "No round is open yet")
-            price = current_price_rao(session, now, coordinator.rounds().uploads)
-            return _round_json(row) | {"upload_price_rao": price, "now": now.isoformat()}
+            limits = coordinator.rounds().uploads
+            return _round_json(row) | {
+                "projects_per_miner": limits.projects_per_miner,
+                "miners_per_project": limits.miners_per_project,
+                "miners": miners_by_project(session, row.number),
+                "now": now.isoformat(),
+            }
 
     @app.get("/v1/rounds")
     def rounds(limit: int = Query(20, le=200), status: str | None = None) -> list[dict[str, Any]]:
@@ -459,11 +464,8 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 )  # fmt: skip
         except UploadRefusedError as refused:
             raise HTTPException(refused.status, refused.message) from refused
-        return {
-            "blob_sha256": receipt.blob_sha256,
-            "price_rao": receipt.price_rao,
-            "credit_rao": receipt.credit_rao,
-        }
+        delete_blobs(coordinator.blobs, receipt.replaced)
+        return {"blob_sha256": receipt.blob_sha256}
 
     @app.post("/v1/uploads")
     async def upload(
@@ -476,17 +478,6 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         return await run_in_threadpool(
             take_upload, caller, project, bundle_sha256, round_number, body
         )
-
-    @app.get("/v1/credit/{coldkey}")
-    def credit(coldkey: str) -> dict[str, Any]:
-        with coordinator.sessions() as session:
-            return {
-                "coldkey": coldkey,
-                "credit_rao": credit_rao(session, coldkey),
-                "upload_price_rao": current_price_rao(
-                    session, datetime.now(UTC), coordinator.rounds().uploads
-                ),
-            }
 
     @app.get("/v1/blobs/{sha256}")
     def blob(sha256: str) -> Response:

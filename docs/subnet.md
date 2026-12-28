@@ -5,7 +5,7 @@ The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for
 | Program | Run by | Does |
 |---|---|---|
 | `openware-coordinator` | Owner | Round clock, signed uploads, blob store, screener, spec state, ledger, merge queues with the winner check, [owner merges](#owner-merges), the [security reviews](#security-reviews), mirroring main to the public repository, signed image releases, emergency controls, HTTP API |
-| `openware-indexer` | Owner | Records commitments, reveals, registrations and `AlphaBurned` events from finalized blocks into the coordinator database |
+| `openware-indexer` | Owner | Records commitments, reveals and registrations from finalized blocks into the coordinator database |
 | `openware-validator` | Each validator | Checks each revealed submission against the chain, runs the harness, posts signed score reports, verifies the ledger, sets weights |
 | `openware-releaser` | Owner | Builds every new commit on main in the sandbox image and publishes changed tools to staging ([platform.md](platform.md)) |
 | `openware-updater` | Each validator; the owner signs | `run` keeps a validator on the newest image the subnet owner signed; `sign` and `publish` make and publish a signed release |
@@ -17,7 +17,7 @@ How submissions are sealed is in [formats.md](formats.md). How they are scored i
 ## A round, step by step
 
 1. The coordinator opens round N. It closes at the first drand round after `R` seconds.
-2. A miner burns alpha for upload credit, uploads one sealed blob per project with a signed request, then commits one timelocked commitment holding every project's keys.
+2. A miner uploads one sealed blob per project with a signed request, then commits one timelocked commitment holding every project's keys. `uploads` in [`product/rounds.yaml`](../product/rounds.yaml) limits the projects a miner submits to and the miners a project takes in a round.
 3. At the close, the chain decrypts each commitment. The indexer records the reveal.
 4. The coordinator waits until the indexer has recorded the chain up to the round's close. Then, once every commitment has revealed, or once the indexer has recorded `reveal_grace_seconds` of blocks after the close, it fixes main for the round and checks every seal ([formats.md](formats.md#checks-after-reveal)). Both waits are measured at the indexer's last block, so an indexer that is behind makes a round late and never costs a miner a submission. Valid submissions and still-eligible carry-overs go through the screener, several [side by side](#side-by-side).
 5. The coordinator publishes the evaluation tasks. Each validator checks every task against the chain's reveal, evaluates it with the harness, several side by side, and posts a signed report. The projects take turns, so many submissions to one app do not keep the others waiting.
@@ -78,13 +78,12 @@ What a stranger may ask of it is limited ([`limits.py`](../subnet/coordinator/sr
 | Method and path | Returns or does |
 |---|---|
 | `GET /v1/info` | Version, netuid, coordinator hotkey, main commit |
-| `GET /v1/rounds/current` | The open round, its closing drand round and the upload price |
+| `GET /v1/rounds/current` | The open round, its closing drand round, the limits on submissions (`projects_per_miner`, `miners_per_project`) and how many miners each project has so far (`miners`) |
 | `GET /v1/rounds`, `GET /v1/rounds/{n}` | Round summaries, with how many submissions each holds per status; one round with when its evaluation started and when it was finalized, its evaluations and its ledger records |
 | `GET /v1/rounds/{n}/evaluations` | What validators evaluate: keys, digests and evaluation context per submission |
 | `GET /v1/rounds/{n}/reports` | Every signed score report, once the round is finalized |
 | `POST /v1/reports` | A validator's signed report (signed request) |
 | `POST /v1/uploads?project=&bundle_sha256=&round=` | A sealed blob (signed request) |
-| `GET /v1/credit/{coldkey}` | Burned credit left and the upload price |
 | `GET /v1/blobs/{sha256}` | A stored blob |
 | `GET /v1/spec` | Every project's app name, description, features with their value, and bugs, and which criteria are met and bugs fixed |
 | `GET /v1/spec/{project}` | One project's spec in full: its interface rules, and each feature's criteria, controls and commands. It changes only when main does |
@@ -234,7 +233,7 @@ uv run miner merge --project pdf-toolkit --reason "Foundation"   # the owner onl
 
 `check` and `submit` build the same patch for a project: the working tree against where the branch left `origin/main` (`--main` names another ref), or against the commit `--base` names, limited to the project's tool directory. The manifest a submission carries holds the project and that base commit, and the commands write it. `check` lists changed paths outside that directory, which a submission never carries.
 
-`submit` seals one such patch per project, burns alpha if the coldkey's credit is short, uploads every blob, and makes one commitment. It reads the open round again before the uploads and before the commitment, and stops when the round has closed or closes within 20 seconds, so a commitment never lands late; it says whether the uploads were already charged. A second `submit` in the same round replaces the first commitment, so it needs `--replace` and every project again. Only `submit` unlocks the coldkey, for the burn; `status` needs the hotkey and `coldkeypub.txt`. Network options: `--coordinator`, `--chain`, `--netuid`, and either `--wallet-name` with `--wallet-hotkey`, or `--dev-uri` on a local chain. Without them the values come from `subnet/.env.local`: `OPENWARE_COORDINATOR_URL`, `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID`, and `OPENWARE_MINER_WALLET_NAME` with `OPENWARE_MINER_WALLET_HOTKEY`, or `OPENWARE_MINER_DEV_URI` ([miner guide](guides/miner.md#set-up)).
+`submit` seals one such patch per project, uploads every blob, and makes one commitment. It reads the open round again before the commitment, and stops when the round has closed or closes within 20 seconds, so a commitment never lands late. A second `submit` in the same round replaces the first with everything it sent. No command unlocks the coldkey: the hotkey signs everything, and `submit` and `status` need its file and `coldkeypub.txt`. Network options: `--coordinator`, `--chain`, `--netuid`, and either `--wallet-name` with `--wallet-hotkey`, or `--dev-uri` on a local chain. Without them the values come from `subnet/.env.local`: `OPENWARE_COORDINATOR_URL`, `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID`, and `OPENWARE_MINER_WALLET_NAME` with `OPENWARE_MINER_WALLET_HOTKEY`, or `OPENWARE_MINER_DEV_URI` ([miner guide](guides/miner.md#set-up)).
 
 `merge` is the owner's command. It builds the same patch for one project and sends it to the coordinator as an [owner merge](#owner-merges), with the admin token. It then waits, for `--wait-minutes` (60 unless you say otherwise), and prints the commit and the criteria and bugs that main meets or no longer meets, or why the change was refused; it exits with 0 only when the change merged. The coordinator goes on with a merge the command stopped waiting for, and the subnet site's owner page lists it. `merge` reads `OPENWARE_COORDINATOR_URL` and `OPENWARE_ADMIN_TOKEN` from `subnet/.env.local` and needs no wallet. Options: `--base`, `--repo`, `--main`, `--coordinator` and `--reason`, which goes into the commit message and the ledger.
 
@@ -264,7 +263,7 @@ cd subnet
 uv run pytest -m e2e e2e/test_round_loop.py
 ```
 
-The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds (`OPENWARE_E2E_ROUNDS` sets fewer, at least 5) on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run: each generated change says what it meets with `// meets: <id>` lines in its code. Blobs are kept in a shared directory. Set `OPENWARE_E2E_KEEP=1` to leave the stack running.
+The test starts [`e2e/docker-compose.yml`](../subnet/e2e/docker-compose.yml): the local chain (pinned by digest), Postgres, the coordinator, the indexer and two validators, built from [`subnet/Dockerfile`](../subnet/Dockerfile). Three scripted miners run 20 consecutive rounds (`OPENWARE_E2E_ROUNDS` sets fewer, at least 5, and `OPENWARE_E2E_ROUND_SECONDS` longer rounds for a busy machine) on the PDF toolkit and the example tool, with parallel merges, carry-over, a resubmission and a conflict. The test checks the ledger and that both validators set matching weights. The harness runs with scripted evidence, so no builds or browsers run: each generated change says what it meets with `// meets: <id>` lines in its code. Blobs are kept in a shared directory. Set `OPENWARE_E2E_KEEP=1` to leave the stack running.
 
 The chain fetches drand pulses from public drand endpoints, so the chain container needs outbound internet access.
 

@@ -55,7 +55,7 @@ One public monorepo holds the product, the platform and the incentive infrastruc
 product/spec/          features in priority groups, their dependencies and acceptance criteria, one file per project
 product/projects.yaml  projects, their paths, capabilities and packages
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
-product/rounds.yaml    round length, carry-over, upload price and evaluation deadlines
+product/rounds.yaml    round length, carry-over, upload limits and evaluation deadlines
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
 apps/subnet-site/      the subnet site: ledger, rounds, spec state, scores, guides, and the owner page
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
@@ -211,7 +211,7 @@ A criterion is open until a merged contribution meets it, and a feature is open 
 - The base commit can be any of the last 50 commits on `main`. Validators rebase each submission onto current `main` before evaluating it.
 - Rounds are pipelined: round N is evaluated while round N+1 collects submissions. If round N's evaluation is still running when N+1 closes, the coordinator extends `R` for the next round and publishes the change.
 - **One winner per project per round:** the submission with the highest score in each project. Ties go to the earliest commitment block. With 10 projects, a round can merge up to 10 contributions.
-- **Carry-over:** a valid submission that does not win stays eligible to merge for the next 6 rounds. It is rebased and re-checked automatically, with no new commitment, and each round it competes in counts toward the miner's score. It is dropped if it conflicts or fails a gate. After 6 rounds, the miner resubmits it if it is still good.
+- **Carry-over:** a valid submission that does not win stays eligible to merge for the next 6 rounds. It is rebased and re-checked automatically, with no new commitment, and each round it competes in counts toward the miner's score. It is dropped if it conflicts or fails a gate. A new submission by the same miner to the project replaces it. After 6 rounds, the miner resubmits it if it is still good.
 - A project with no valid submission in a round merges nothing that round.
 
 Rounds decide which code ships. Payment follows each miner's moving-average score (see [section 9](#9-weights-and-rewards)), so a miner who keeps submitting good work stays well paid while waiting to win.
@@ -244,7 +244,7 @@ The manifest names the project and the main commit the change was written on. It
 
 ### Spam control
 
-Each upload burns a small amount of alpha, verified from the `AlphaBurned` event, using the Ridges dynamic price (base price, +15% per upload, halving every 30 minutes). Coldkey bans apply, not hotkey bans, because miners rotate hotkeys.
+An upload costs nothing ([D79](docs/decisions/0079-free-uploads-within-limits.md)). Only a miner's newest submission to a project is evaluated, a miner submits to one project a round, and a project takes 30 miners a round (`uploads` in `product/rounds.yaml`). Coldkey bans apply, not hotkey bans, because miners rotate hotkeys.
 
 ## 6. Evaluation pipeline
 
@@ -254,7 +254,7 @@ reveal ─► screener (owner) ─► validators (every permit holder) ─► sc
 
 **Screener (owner-run, cheap):** rebases the patch, checks scope, runs lint, typecheck, the dependency allowlist, the build and the miner's own unit tests. It records failures in the ledger with a reason code. The screener saves validator compute: validators re-run every gate except the miner's own unit tests, which carry no value and run only here.
 
-**Full evaluation:** every submission that passes the screener is fully evaluated, because every valid submission earns score, not only winners. Validator compute grows with the number of submissions, so it is controlled by the upload fee, one submission per hotkey per project per round, and the screener.
+**Full evaluation:** every submission that passes the screener is fully evaluated, because every valid submission earns score, not only winners. Validator compute grows with the number of submissions, so it is controlled by the limits on a round's submissions and by the screener.
 
 **Measuring what a change adds:** nothing is claimed, so nothing has to be checked against a claim ([D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
 
@@ -650,7 +650,7 @@ The key metric is the share of monthly net revenue used for buybacks, published 
 ## 15. Competitive landscape
 
 - **Gittensor (SN74):** rewards merged pull requests to whitelisted third-party repositories, scored by validators. There is no owned product and no revenue loop. An unofficial aggregator reports that all SN74 miner emission has been recycled since 2026-10-12. This is unverified, but it is a warning about contribution subnets that lack revenue.
-- **Ridges (SN62):** rewards coding agents on benchmark problems. Its sandbox, upload fee and failure taxonomy are reused here.
+- **Ridges (SN62):** rewards coding agents on benchmark problems. Its sandbox and failure taxonomy are reused here.
 
 The difference here is an owned product, spec-driven competition on one codebase, and buybacks funded by subscriptions.
 
@@ -662,7 +662,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Contributions pass checks but are poor | Low-quality product | Quality factor, validation tests plus the winner check, staging before production; later fixes are paid work |
 | No human in the merge path | A harmful change ships | Gates, sandboxed tools, staging before production, automatic rollback, continuous audit, emergency controls |
 | Validators measure different results | Validators disagree | Validation runs code tests only, with no model; a test that fails once runs again; stake-weighted median across validators |
-| Validator compute and model cost | Few validators | Every valid submission must be scored: upload fee, one submission per hotkey per project per round, screener, per-criterion time limits |
+| Validator compute and model cost | Few validators | Every valid submission must be scored: one project per miner and 30 miners per project a round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-priority criteria open |
 | Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |

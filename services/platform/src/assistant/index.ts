@@ -7,7 +7,7 @@ export type {
 	Thinking,
 	ToolCall,
 } from "./messages.ts";
-export { type Asked, askModel, checkModel, estimateUsed, ModelError } from "./model.ts";
+export { type Asked, askModel, checkModel, estimateUsed, ModelError, mostUsed } from "./model.ts";
 export {
 	type AssistantSettings,
 	costOf,

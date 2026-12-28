@@ -1,6 +1,6 @@
 """Turns a closed round's revealed commitments into submissions, checking every seal."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -210,6 +210,43 @@ def take_in(
             session.add(submission)
             accepted.append(submission)
     return accepted, rejected
+
+
+def carried_over(
+    session: Session, number: int, banned: set[str], paused: set[str], places: int
+) -> tuple[list[Submission], list[Submission]]:
+    """The earlier submissions that compete in the round again, and those with no place in it. A
+    project takes `places` submissions a round: the round's own first, then earlier ones by score.
+    """
+    taken = Counter(session.scalars(select(Submission.project).where(Submission.round == number)))
+    competing: list[Submission] = []
+    waiting: list[Submission] = []
+    for submission in session.scalars(
+        select(Submission)
+        .where(Submission.status == "active", Submission.carry_left >= 1, Submission.round < number)
+        .order_by(Submission.score.desc(), Submission.commit_block, Submission.id)
+    ):
+        if submission.coldkey in banned or submission.project in paused:
+            continue
+        fits = taken[submission.project] < places
+        taken[submission.project] += fits
+        (competing if fits else waiting).append(submission)
+    return competing, waiting
+
+
+def replace_earlier(session: Session, accepted: list[Submission]) -> None:
+    """Ends the earlier submissions of a miner to a project it submitted to again."""
+    for new in accepted:
+        for old in session.scalars(
+            select(Submission).where(
+                Submission.status == "active",
+                Submission.hotkey == new.hotkey,
+                Submission.project == new.project,
+                Submission.round < new.round,
+            )
+        ):
+            old.status, old.carry_left = "expired", 0
+            old.message = f"Replaced by the miner's submission of round {new.round}"
 
 
 def bundle_of(blobs: BlobStore, submission: Submission) -> Bundle:
