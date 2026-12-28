@@ -19,6 +19,8 @@ class FakeService:
         self.running: str | None = OLD
         self.pulled: list[str] = []
         self.unpullable: set[str] = set()
+        self.kept: list[str] = []
+        self.cleanup_fails = False
 
     def pull(self, image: str) -> None:
         if image in self.unpullable:
@@ -30,6 +32,11 @@ class FakeService:
 
     def run(self, image: str) -> None:
         self.running = image
+
+    def remove_older(self, image: str) -> None:
+        if self.cleanup_fails:
+            raise RuntimeError("docker image ls failed")
+        self.kept.append(image)
 
 
 def signed(image: str, at: str, keys: Keys = OWNER) -> ImageRelease:
@@ -68,8 +75,20 @@ def test_runs_each_newer_signed_image_once(tmp_path: Path, published: list[Image
     assert loop.step() is False
     published.append(signed(NEW, "2026-11-05T09:00:00+00:00"))
     assert loop.step() is True
-    assert (service.running, service.pulled) == (NEW, [NEW])
+    assert (service.running, service.pulled, service.kept) == (NEW, [NEW], [NEW])
     assert loop.step() is False
+
+
+def test_an_update_counts_although_the_older_images_stay(
+    tmp_path: Path, published: list[ImageRelease]
+) -> None:
+    service = FakeService()
+    service.cleanup_fails = True
+    loop = updater(tmp_path, service)
+    published.append(signed(NEW, "2026-11-05T09:00:00+00:00"))
+    assert loop.step() is True
+    applied = loop.applied()
+    assert applied is not None and applied.image == NEW
 
 
 def test_refuses_unsigned_images_and_old_releases(

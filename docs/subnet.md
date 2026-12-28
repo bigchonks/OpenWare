@@ -1,6 +1,6 @@
 # Subnet services
 
-The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for running them in public are in [docs/guides](guides): [miners](guides/miner.md), [validators](guides/validator.md) and [operations](guides/operations.md).
+The subnet runs as these programs, all in [`subnet/`](../subnet). The guides for running them in public are in [docs/guides](guides): [miners](guides/miner.md), [the default miner](guides/default-miner.md), [validators](guides/validator.md) and [operations](guides/operations.md).
 
 | Program | Run by | Does |
 |---|---|---|
@@ -182,7 +182,7 @@ Each pass first brings its copy of the ledger up to date and sets weights for ne
 
 ### Side by side
 
-The validator evaluates several submissions at once, and the coordinator screens and merges several at once. `OPENWARE_PARALLEL` sets how many. Without it, the number is what the machine has room for: each evaluation may use `limits.cpus` cores and `limits.memory_mb` of memory ([`product/scoring.yaml`](../product/scoring.yaml)), so a server with 16 cores and 64 GB runs four.
+The validator evaluates several submissions at once, and the coordinator screens and merges several at once. `OPENWARE_PARALLEL` sets how many. Without it, the number is what the machine has room for: each evaluation may use `limits.cpus` cores and `limits.memory_mb` of memory ([`product/scoring.yaml`](../product/scoring.yaml)), so a server with 16 cores and 32 GB runs four.
 
 Each evaluation has its own work folder (`lane-0`, `lane-1` and so on) and its own processor cores, so benchmarks can run beside other evaluations. When the setting asks for more than the machine has cores for, the evaluations share all of them, and their timings get less exact. When the coordinator and a validator share a server, each counts the whole machine: set a lower number for both.
 

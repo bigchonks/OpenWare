@@ -22,6 +22,7 @@ class Service(Protocol):
     def pull(self, image: str) -> None: ...
     def running_image(self) -> str | None: ...
     def run(self, image: str) -> None: ...
+    def remove_older(self, image: str) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +95,10 @@ class Updater:
             return False
         self._save(release)
         log.info("Now running %s (weights version %d)", release.image, release.weights_version)
+        try:
+            self.service.remove_older(release.image)
+        except Exception:
+            log.exception("Could not remove the older images")
         return True
 
     def run(self) -> None:

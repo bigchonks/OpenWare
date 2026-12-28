@@ -99,6 +99,12 @@ def run_block(
     return result.stdout
 
 
+def project_name(directory: Path) -> str:
+    """A Compose project of the test's own. Under the deployment files' own names, it would take
+    over a real deployment on this machine and remove its database at the end."""
+    return f"openware-operations-{directory.name}"
+
+
 def fill_env(example: Path, values: dict[str, str], local_only: dict[str, str]) -> set[str]:
     """Writes .env next to `example` with a value for every key it lists, as a reader would, plus
     settings that only a local chain needs. Returns the keys .env.example lists."""
@@ -108,7 +114,8 @@ def fill_env(example: Path, values: dict[str, str], local_only: dict[str, str]) 
         if re.match(r"^[A-Z0-9_]+=", line)
     }
     assert keys == set(values), f"Unexpected or missing values: {keys ^ set(values)}"
-    lines = [f"{key}={value}" for key, value in {**values, **local_only}.items()]
+    own = {"COMPOSE_PROJECT_NAME": project_name(example.parent)}
+    lines = [f"{key}={value}" for key, value in {**values, **local_only, **own}.items()]
     (example.parent / ".env").write_text("\n".join(lines) + "\n")
     return keys
 
@@ -208,11 +215,12 @@ def deployment(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Deployment]
     finally:
         for directory in (root / "validator", root / "owner"):
             if (directory / "docker-compose.yml").is_file():
-                logs = subprocess.run(["docker", "compose", "logs", "--no-color"], cwd=directory,
+                own = ["docker", "compose", "--project-name", project_name(directory)]
+                logs = subprocess.run([*own, "logs", "--no-color"], cwd=directory,
                                       capture_output=True, text=True, check=False)  # fmt: skip
                 (root / f"{directory.name}.log").write_text(logs.stdout + logs.stderr)
                 if os.environ.get("OPENWARE_E2E_KEEP") != "1":
-                    subprocess.run(["docker", "compose", "down", "-v", "--remove-orphans"],
+                    subprocess.run([*own, "down", "-v", "--remove-orphans"],
                                    cwd=directory, capture_output=True, check=False)  # fmt: skip
         if os.environ.get("OPENWARE_E2E_KEEP") != "1":
             subprocess.run(
@@ -262,6 +270,7 @@ def start_owner(d: Deployment, image: str) -> None:
             "OPENWARE_MIN_VALIDATOR_STAKE": "100",
             "OPENWARE_S3_ENDPOINT": "s3:9000",
             "OPENWARE_S3_BUCKET": "openware-blobs",
+            "OPENWARE_BACKUP_BUCKET": "openware-backups",
             "OPENWARE_S3_ACCESS_KEY": "openwareaccess",
             "OPENWARE_S3_SECRET_KEY": "openwaresecret",
             "OPENWARE_S3_REGION": "",

@@ -4,18 +4,37 @@ const REPOSITORY = import.meta.env.VITE_REPOSITORY_URL ?? "";
 
 const GUIDES = [
 	{
+		path: "README.md",
+		title: "What Openware is",
+		text: "The apps, the subnet that builds them, and who does what.",
+	},
+	{
 		path: "docs/guides/miner.md",
 		title: "Miner guide",
-		text: "Set up, find open tasks, check and submit work.",
+		text: "What you need, and the way from nothing to a first submission.",
+	},
+	{
+		path: "docs/guides/default-miner.md",
+		title: "The default miner",
+		text: "How it works with your AI, its page and every setting.",
+	},
+	{
+		path: "docs/guides/rewards.md",
+		title: "Rewards",
+		text: "How work is checked, scored and paid, with an example.",
 	},
 	{
 		path: "docs/guides/validator.md",
 		title: "Validator guide",
-		text: "Hardware, set-up, signed updates and running the validator.",
+		text: "What a server needs, set-up and signed updates.",
 	},
 	{ path: "llms.txt", title: "llms.txt", text: "The repository explained for coding agents." },
-	{ path: "docs/scoring.md", title: "Scoring", text: "How a submission is scored." },
-	{ path: "docs/incentives.md", title: "Incentives", text: "How scores become weights." },
+	{ path: "docs/scoring.md", title: "Scoring", text: "The exact rules of a submission's score." },
+	{
+		path: "docs/incentives.md",
+		title: "Incentives",
+		text: "The exact formulas from scores to weights.",
+	},
 	{
 		path: "docs/architecture.md",
 		title: "Architecture",

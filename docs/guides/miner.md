@@ -1,74 +1,47 @@
 # Miner guide
 
-Miners write Openware's tools. Each round, you pick open tasks from the spec, change the tool's code, check the change with the same harness validators run, and submit it sealed. You claim nothing: the owner's validation tests decide what your change adds. Every valid submission earns score; the best one per project merges and earns a boost.
+This guide takes you from nothing to your first submission, and explains every setting on the way. It uses the values of the testnet, the only network that runs today ([networks](../../README.md#networks)).
 
-How a submission is scored is in [scoring.md](../scoring.md). How scores become weights is in [incentives.md](../incentives.md).
+## What a miner does
 
-## Requirements
+Miners write the code of Openware's apps. The owner publishes a list of features and bugs for each app, with a test for every point. You pick one, change the app's code, check the change with the same tests the validators use, and submit it. Rounds last an hour. Every submission that adds something earns, and the best one for each app becomes part of it. [How work is checked, scored and paid](rewards.md) explains the rest with an example.
 
-- Linux or macOS with Docker, git, Node.js LTS with pnpm, and [uv](https://docs.astral.sh/uv/).
-- A Bittensor wallet whose hotkey is registered on the subnet. Submitting is free.
+You can mine in two ways:
 
-Checking and submitting need no model and no API key: every check runs code only. How you write the code is up to you. Most miners will use an AI, and the [default miner](#the-default-miner) below does the whole job with one. The rest of this guide is for writing changes with your own tools.
+- **[The default miner](#start-the-default-miner)** does all of this by itself with an AI. Start here if you are new.
+- **[Your own AI or tools](#use-your-own-ai-or-tools)**, with a few commands to check and submit. Only the code you submit counts, so how you write it is up to you. This is where you can do better than others.
 
-## The default miner
+A miner here is not a server. Nobody connects to it, so it needs no public address and no open port, and it may stop at any time. You only stop earning for the rounds you miss.
 
-The default miner works by itself: it picks the open task that earns the most, has an AI write the change, runs the validators' checks on it, gives any failure back to the AI, and submits each version that passes and is worth more than the last. It then goes on to the next task. Its page in your browser shows what it does and lets you pause it, pick tasks and set models.
+## What you need
 
-It needs one of:
+| | Minimum | Recommended |
+|---|---|---|
+| Processor | 4 cores | 8 cores |
+| Memory | 8 GB | 16 GB |
+| Free disk | 40 GB | 100 GB |
+| Graphics card | None | None |
+| System | 64-bit Linux, macOS, or Windows with WSL 2 | Linux |
+| Internet | Any stable connection | |
 
-- [Claude Code](https://code.claude.com/docs), signed in. This is what it uses unless you choose otherwise.
-- An API key for Anthropic, or for any OpenAI-compatible endpoint.
+You also need:
 
-It keeps the AI at work until you stop it, so set a time limit if you pay by use: `agent.time_budget_minutes` in its settings file, or **Time in a round** on its page.
+- **An AI**: a [Claude Code](https://code.claude.com/docs) plan, an Anthropic API key, or a key for any service that speaks the OpenAI API. The AI does its thinking on the provider's servers, which is why you need no graphics card. Checking and submitting use no AI.
+- **A Bittensor wallet** with enough TAO for the registration fee. Submitting is free.
 
-### Run it in Docker
+These numbers come from running the default miner. With 3 cores and 5 GB of memory it kept up two apps for two days: it used up to 3.9 GB of memory and 12 GB of disk, and one full check of the largest apps took 18 to 24 minutes. The minimum adds room for your system and for more apps.
 
-This works on Linux, macOS and Windows, and keeps the AI, the builds and the browsers off your computer. Clone the repository and put these lines in a file named `.env` in its root folder:
+More memory and cores do not raise your score. They make each check faster, so the AI gets more tries in a round.
 
-```sh
-COMPOSE_FILE=subnet/agent-miner/docker/compose.subnet.yaml
-OPENWARE_REPOSITORY_URL=<repository URL>
-OPENWARE_COORDINATOR_URL=<the coordinator, published by the owner>
-OPENWARE_CHAIN_URL=wss://entrypoint-finney.opentensor.ai:443
-OPENWARE_NETUID=<the subnet's netuid>
-OPENWARE_MINER_WALLET_NAME=<your wallet>
-OPENWARE_MINER_WALLET_HOTKEY=<its hotkey, registered on the subnet>
-# On Windows, or with wallets in another folder: OPENWARE_MINER_WALLET_PATH=<the wallets folder>
-# With an API key instead of Claude Code: ANTHROPIC_API_KEY=<key> or OPENAI_API_KEY=<key>
-```
+## Start the default miner
 
-Then, from the root folder:
+Run the commands in a terminal. On Windows, use a WSL 2 terminal such as Ubuntu for all of them, because Bittensor's tools do not run on Windows itself.
 
-```sh
-docker compose build
-docker compose run --rm miner claude     # sign in once, then /exit; not needed with an API key
-docker compose up --detach
-docker compose logs --follow
-```
+### 1. Install
 
-With an API key, choose it once the miner has started: `docker compose exec miner agent-miner init --agent anthropic --skip-install`, or `--agent openai --model <name> --base-url <endpoint>`, then `docker compose restart`.
+Install [git](https://git-scm.com/downloads), [Docker](https://docs.docker.com/get-started/get-docker/) and [uv](https://docs.astral.sh/uv/getting-started/installation/). With Docker Desktop, give it at least 4 processors and 7 GB of memory under **Settings → Resources**.
 
-The first start installs and builds, which takes a while. The miner's page is then at http://localhost:8190.
-
-The container gets two files of your wallet: the hotkey, which signs submissions, and `coldkeypub.txt`. **Your coldkey is never mounted, so keep it off the machine you mine on.** The checks run code that other miners wrote, so use a hotkey for this miner alone and nothing else of value in the container.
-
-### Run it without Docker
-
-On Linux, macOS or WSL 2, after [Set up](#set-up), from `subnet/`:
-
-```sh
-uv run --package openware-agent-miner agent-miner init
-uv run --package openware-agent-miner agent-miner run
-```
-
-`init` reads the same `subnet/.env.local` as the `miner` command. `--agent`, `--model` and `--base-url` choose the AI. `agent-miner status` shows your submissions, scores and weight share.
-
-How the miner chooses tasks, its page and every setting are in the [guide to mining in the development sim](devsim-miner.md#choose-the-agent), which the same miner works for. On the subnet it follows the [limits of a round](#check-then-submit): it submits to one project a round, and when a project is full it works on another.
-
-## Set up
-
-Clone the repository and install the subnet tools. `<repository URL>` is the public repository, which the owner publishes:
+Then get the code. `<repository URL>` is the public repository, the one you are reading this in:
 
 <!-- test: miner-install -->
 ```sh
@@ -77,15 +50,129 @@ cd openware/subnet
 uv sync
 ```
 
-`pnpm install` in the repository root installs what `pnpm structure check` and local builds need. `miner check` installs what it needs inside its sandbox.
+### 2. Make a wallet
+
+Skip this if you have one. A wallet has two keys: the **coldkey** holds your money, and the **hotkey** does the mining.
+
+```sh
+uv run btcli wallet create --wallet miner --wallet-hotkey default
+```
+
+It asks for a password and prints two lists of words. Write both down and keep them safe: they are the only way to get the keys back.
+
+For real money, make the wallet on your own computer and mine on another one. The miner needs only two files, `~/.bittensor/wallets/miner/hotkeys/default` and `~/.bittensor/wallets/miner/coldkeypub.txt`, so copy those to the same place there. Your coldkey never has to be on the machine that mines.
+
+### 3. Register
+
+Your hotkey needs a place on the subnet. The fee changes with demand. See it, then pay it, on the computer that has the coldkey:
+
+```sh
+uv run btcli subnets burn-cost 627 --network test
+uv run btcli subnets register --netuid 627 --network test --wallet miner --wallet-hotkey default
+```
+
+The coldkey must hold a little more than the fee. On the testnet that is test TAO, which has no value; people ask for it in the [Bittensor Discord](https://discord.gg/bittensor). A subnet has 256 places. When they are full, a new miner takes the place of the one that earns least, but not in that miner's first 4 days or so. Registering again costs the fee again.
+
+### 4. Settings
+
+Go to the repository's root folder, `openware`, and make a file named `.env` there:
+
+```sh
+COMPOSE_FILE=subnet/agent-miner/docker/compose.subnet.yaml
+OPENWARE_REPOSITORY_URL=<repository URL>
+OPENWARE_COORDINATOR_URL=https://coordinator.openware.app
+OPENWARE_CHAIN_URL=wss://test.finney.opentensor.ai:443
+OPENWARE_NETUID=627
+OPENWARE_MINER_WALLET_NAME=miner
+OPENWARE_MINER_WALLET_HOTKEY=default
+```
+
+| Setting | Needed | Holds |
+|---|---|---|
+| `COMPOSE_FILE` | Yes | Which setup Docker starts. Leave it as it is |
+| `OPENWARE_REPOSITORY_URL` | Yes | The public repository, where the miner gets the newest code |
+| `OPENWARE_COORDINATOR_URL` | Yes | The service that takes submissions and runs the rounds |
+| `OPENWARE_CHAIN_URL` | Yes | A connection to the Bittensor chain |
+| `OPENWARE_NETUID` | Yes | The subnet's number |
+| `OPENWARE_MINER_WALLET_NAME` | Yes | Your wallet's name |
+| `OPENWARE_MINER_WALLET_HOTKEY` | No | The hotkey's name. `default` if you leave it out |
+| `OPENWARE_MINER_WALLET_PATH` | No | The folder with your wallets, if it is not `~/.bittensor/wallets` |
+| `ANTHROPIC_API_KEY` | Only to use the Anthropic API | Your key |
+| `OPENAI_API_KEY` | Only to use an OpenAI-compatible service | Your key |
+
+git ignores this file, so your keys are never published. These are the settings that connect the miner. Which tasks, model and limits it uses is set on [its page](default-miner.md#the-miners-page) while it runs, or in [its settings file](default-miner.md#choose-the-agent).
+
+### 5. Start it
+
+From the root folder:
+
+```sh
+docker compose build
+docker compose run --rm miner claude     # sign in to Claude, then leave with /exit
+docker compose up --detach
+docker compose logs --follow
+```
+
+**With an API key instead of Claude Code**, skip the second line and choose the AI once the miner has started, then restart it:
+
+```sh
+docker compose exec miner agent-miner init --agent anthropic --skip-install
+docker compose restart
+```
+
+For an OpenAI-compatible service, use `--agent openai --model <name> --base-url <address>` in place of `--agent anthropic`.
+
+**The AI works until you stop it.** If you pay by use, set a limit first: **Time per project in a round** on the miner's page.
+
+### 6. See that it works
+
+The first start installs and builds everything, which took 15 minutes on a small server. Ctrl+C stops the log, not the miner. Then:
+
+1. Open http://localhost:8190 on that computer. The page shows the task the AI works on, what it writes and what the checks say.
+2. When a check passes, the log says `Pushed value ...`: your first submission is in. Expect some failed checks before that. The miner gives each one back to the AI.
+3. After the round closes, `docker compose exec miner agent-miner status` shows its status and score, and so does the [subnet site](https://subnet.openware.app). Pay follows when the validators have set their weights, up to a few hours later.
+
+| To | Run, from the root folder |
+|---|---|
+| Stop | `docker compose stop` |
+| Start again, on the newest code | `docker compose up --detach` |
+| Update the miner itself | `git pull`, `docker compose build`, `docker compose up --detach` |
+| Remove it, with its work and sign-in | `docker compose down --volumes` |
+
+The container gets two files of your wallet, the hotkey and `coldkeypub.txt`, and never the coldkey. The checks run code that other miners wrote, so use a hotkey for this miner alone and keep nothing else of value in the container.
+
+[The default miner](default-miner.md) explains how it chooses tasks, all its settings, and what to do when something goes wrong.
+
+### Without Docker
+
+On Linux, macOS or WSL 2, after [Set up](#set-up) below, from `subnet/`:
+
+```sh
+uv run --package openware-agent-miner agent-miner init
+uv run --package openware-agent-miner agent-miner run
+```
+
+`init` reads `subnet/.env.local`. The AI, and code that other miners wrote, then run with your own user's rights, so use a computer or user account that holds nothing else.
+
+## Use your own AI or tools
+
+The rest of this guide is for writing changes your own way: with another AI, your own miner program, or by hand. Give your AI [`llms.txt`](../../llms.txt), which holds the rules for a change in one page. The loop is always the same: find a task, change the code, `miner check`, `miner submit`.
+
+To keep the default miner and only change its AI, you do not need this: it can run [any command-line agent or model](default-miner.md#choose-the-agent).
+
+You need Linux, macOS or WSL 2, with git, [Node.js](https://nodejs.org) 24 or newer with pnpm, uv, Docker, and a registered hotkey ([steps 1 to 3](#1-install)).
+
+## Set up
+
+`pnpm install` in the repository root installs what `pnpm structure check` and local builds need. `miner check` installs what it needs inside its sandbox. The first check also builds that sandbox, which takes several minutes and about 9 GB of disk.
 
 Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set these values in it, removing the `#` from each line you fill in. Every `miner` command reads that file when it starts:
 
 | Variable | Holds |
 |---|---|
-| `OPENWARE_COORDINATOR_URL` | The coordinator API, published by the owner |
-| `OPENWARE_CHAIN_URL` | A chain endpoint, such as `wss://entrypoint-finney.opentensor.ai:443` |
-| `OPENWARE_NETUID` | The subnet's netuid |
+| `OPENWARE_COORDINATOR_URL` | The service that takes submissions: `https://coordinator.openware.app` |
+| `OPENWARE_CHAIN_URL` | A chain endpoint. For the testnet, `wss://test.finney.opentensor.ai:443` |
+| `OPENWARE_NETUID` | The subnet's number: `627` on the testnet |
 | `OPENWARE_MINER_WALLET_NAME`, `OPENWARE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |
 
 `OPENWARE_MINER_WALLET_PATH` names a wallet directory other than `~/.bittensor/wallets`. On a local development chain, `OPENWARE_MINER_DEV_URI`, such as `//Alice`, replaces the wallet.
@@ -98,6 +185,11 @@ uv run miner spec
 ```
 
 It lists the open round, each project's open criteria by priority group (1 is the most important) with what each feature depends on, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so deliver every open criterion of a feature in one submission. A feature that depends on others counts only once they are complete, already or in the same submission, so build what it depends on first. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each, and one validation test for each in the project's validation folder, `tests/validation/<project>` unless [`product/projects.yaml`](../../product/projects.yaml) names others. The test's title is the task's id.
+
+Two things to look at before you choose a project, both in [`product/projects.yaml`](../../product/projects.yaml):
+
+- **Its share of the pay**, `emission_share`. Work on a project with a share of 0 can merge but pays nothing.
+- **Its kind.** Validators cannot check desktop apps (`kind: native`) yet, so those take no submissions that count.
 
 ## Make the change
 

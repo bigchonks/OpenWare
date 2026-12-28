@@ -1,7 +1,10 @@
+import logging
 import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+log = logging.getLogger("openware_updater")
 
 
 class DockerError(RuntimeError):
@@ -43,3 +46,14 @@ class ComposeService:
     def run(self, image: str) -> None:
         """Recreates the service on `image`, leaving the project's other services alone."""
         self._compose("up", "--detach", "--no-deps", self.service, image=image)
+
+    def remove_older(self, image: str) -> None:
+        """Removes the other images of the same name, which every update would leave on the disk.
+        Docker keeps one that a container still uses, such as the updater's own."""
+        name, _, current = image.partition("@")
+        listed = self._run("docker", "image", "ls", "--digests", "--format", "{{.Digest}}", name)
+        for digest in sorted(set(listed.split()) - {current, "<none>"}):
+            try:
+                self._run("docker", "image", "rm", f"{name}@{digest}")
+            except DockerError as error:
+                log.debug("Kept %s@%s: %s", name, digest, error)

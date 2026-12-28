@@ -16,7 +16,7 @@ Three groups run software. Nobody runs software on another group's machines.
 | Group | Runs | Where |
 |---|---|---|
 | **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, and Neon for the accounts database |
-| **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 64 GB RAM) |
+| **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 32 GB RAM) |
 | **Miners** | The default miner, or the `miner` CLI with their own coding tools | Each miner's own machine |
 
 Miners, validators and the coordinator talk to the Bittensor chain. Users only talk to the platform.
@@ -101,7 +101,7 @@ flowchart TB
 
 **Miner CLI** (each miner). Lists open tasks, runs the whole harness locally (`miner check`), seals and uploads submissions, and writes the commitment to the chain.
 
-**Default miner** (each miner who wants it). Has an AI write changes, runs the validators' checks on them and submits what passes, through the same code as `miner submit` ([guide](guides/miner.md#the-default-miner)). Miners are free to use anything else.
+**Default miner** (each miner who wants it). Has an AI write changes, runs the validators' checks on them and submits what passes, through the same code as `miner submit` ([guide](guides/default-miner.md)). Miners are free to use anything else.
 
 **Releaser** (owner). Watches main. After each merge, it builds the changed tools in the same sandbox image the harness uses and publishes them to staging through the release service.
 
@@ -209,7 +209,7 @@ The **updater** makes that automatic. **Each validator runs it on their own serv
 
 1. The owner builds a new image, pushes it to a public registry, and signs a release: the image digest (a hash that names exactly one image), the `weights_version` and a timestamp, signed with the subnet owner hotkey.
 2. The coordinator publishes the newest signed release at `/v1/image`.
-3. Each updater checks the signature against the owner hotkey it reads from the chain, refuses anything older than the release it runs, pulls the image by that exact digest and recreates the validator container on it.
+3. Each updater checks the signature against the owner hotkey it reads from the chain, refuses anything older than the release it runs, pulls the image by that exact digest, recreates the validator container on it and removes the older images.
 4. A validator still on an old `weights_version` cannot set weights: the chain refuses them.
 
 A validator's updater only installs images the owner signed, so a compromised registry or coordinator cannot run code on validators' servers. The owner's own services run the same signed digest.

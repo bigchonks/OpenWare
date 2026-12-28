@@ -1,13 +1,48 @@
 # Validator guide
 
-Validators check every revealed submission with the harness, post signed score reports to the coordinator, verify the coordinator's ledger, and set weights on the chain. Every validator runs the same code on the same inputs, so their scores agree.
+This guide sets up a validator from nothing. It uses the values of the testnet, the only network that runs today ([networks](../../README.md#networks)).
+
+## What a validator does
+
+Miners submit changes to Openware's apps. Every hour, when a round closes, your validator:
+
+1. Fetches the round's submissions and checks them against what the miners recorded on the chain.
+2. Tests each one in a sealed container on your server, with the tests the owner wrote for each app.
+3. Sends its signed results to the coordinator, which combines those of all validators by stake.
+4. Checks the public ledger the coordinator writes, against the chain and the other validators' signed results.
+5. Sets the miners' weights on the chain, which decide their pay.
+
+It needs no daily work: it runs by itself and updates itself. Every validator runs the same code on the same submissions, so their scores agree. Only code decides, so you need no AI and no API key. [Rewards](rewards.md) explains how a submission is scored, and [harness.md](../harness.md) every check.
 
 ## Requirements
 
-- A server with 16 vCPU, 64 GB RAM and 1 TB NVMe, running Linux with Docker. No GPU.
-- A Bittensor wallet whose hotkey is registered on the subnet with a validator permit.
+| | Minimum | Recommended |
+|---|---|---|
+| Processor | 8 cores | 16 cores |
+| Memory | 16 GB | 32 GB |
+| Free disk | 100 GB | 200 GB |
+| Graphics card | None | None |
+| System | 64-bit Linux with Docker | A server used for nothing else |
+| Network | Outgoing connections only. No open port is needed | |
 
-No model and no API key are needed. A validator decides every submission with code: the gates, the owner's validation tests and the benchmarks ([harness.md](../harness.md)).
+More cores and memory mean more submissions tested at the same time. Each one gets 4 cores and up to 6 GB of memory:
+
+| Server | At the same time | In an hour, for the largest apps |
+|---|---|---|
+| 4 cores, 8 GB | 1 | About 5 |
+| 8 cores, 16 GB | 2 | About 10 |
+| 16 cores, 32 GB | 4 | About 20 |
+
+This was measured on the testnet's own server: a check takes about 12 minutes for the largest apps and about 5 for the smallest. The first check of each new version of an app takes longer, up to 20 minutes, because your server also builds and tests that version. A round waits an hour for results. What your server has not finished by then counts from the other validators only, so a server that is too small has less say in the scores.
+
+The disk holds the test environment (9 GB, and up to three versions of it), the last ten versions of the apps (1 to 5 GB each) and Docker's own build files.
+
+You also need **a hotkey with a validator permit**:
+
+- **Register** the hotkey on the subnet, as [a miner does](miner.md#3-register).
+- **Stake.** The chain gives permits to the 64 hotkeys with the most stake on the subnet and works them out again every 72 minutes or so. The coordinator counts a validator's results from a stake of 1,000. The chain itself may ask for more before it accepts weights; [Bittensor's validator guide](https://www.bittensor.com/docs/guides/validating) explains stake and permits.
+
+`uv run btcli subnets metagraph 627 --network test`, from `subnet/`, shows every hotkey's stake and whether it has a permit.
 
 ## What runs
 
@@ -18,7 +53,7 @@ Two containers, from [`subnet/deploy/validator`](../../subnet/deploy/validator):
 | `validator` | Fetches each round's tasks, checks them against the chain's reveal, runs the harness in sandbox containers, posts signed reports, verifies the ledger and sets weights |
 | `updater` | Keeps `validator` on the image the subnet owner signed (see [Updates](#updates)) |
 
-Both drive the host's Docker daemon through its socket: the harness starts a fresh sandbox container for every stage, with no network. Submitted code only ever runs in those sandboxes.
+Both drive the host's Docker daemon through its socket: the harness starts a fresh sandbox container for every stage, with no network. Submitted code only ever runs in those sandboxes. Access to that socket is as good as full control of the server, so keep nothing else of value on it.
 
 ## Set up
 
@@ -38,10 +73,10 @@ Edit `.env` in the deployment directory and set every value. Docker Compose read
 
 | Variable | Holds |
 |---|---|
-| `OPENWARE_IMAGE` | The image to start with, pinned by digest: the newest release at `<coordinator>/v1/image` |
+| `OPENWARE_IMAGE` | The image to start with, pinned by digest: the value of `image` at `<coordinator>/v1/image`, such as https://coordinator.openware.app/v1/image |
 | `OPENWARE_DEPLOY_DIR`, `OPENWARE_DATA_DIR` | The two directories above, as absolute paths |
-| `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID` | A chain endpoint and the subnet's netuid |
-| `OPENWARE_COORDINATOR_URL` | The coordinator API |
+| `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID` | A chain endpoint and the subnet's number. For the testnet, `wss://test.finney.opentensor.ai:443` and `627` |
+| `OPENWARE_COORDINATOR_URL` | The coordinator: `https://coordinator.openware.app` |
 | `OPENWARE_REPO_URL` | The public repository, which the validator mirrors |
 | `OPENWARE_WALLET_DIR` | The directory holding your wallets, usually `~/.bittensor/wallets` |
 | `OPENWARE_VALIDATOR_WALLET_NAME`, `OPENWARE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |
@@ -72,7 +107,7 @@ The first evaluation builds the sandbox image and then main in it, which takes a
 
 ## Updates
 
-The owner publishes each new image as a signed release: the image digest and the `weights_version` it needs, signed with the subnet owner hotkey recorded on the chain. The updater checks `<coordinator>/v1/image` every minute. When a newer release appears, it checks the signature against the owner hotkey it reads from the chain, pulls the image by its digest and recreates `validator` on it.
+The owner publishes each new image as a signed release: the image digest and the `weights_version` it needs, signed with the subnet owner hotkey recorded on the chain. The updater checks `<coordinator>/v1/image` every minute. When a newer release appears, it checks the signature against the owner hotkey it reads from the chain, pulls the image by its digest, recreates `validator` on it and removes the older images.
 
 - An image that is not signed by the owner hotkey is refused. A compromised registry or coordinator cannot run code on your server.
 - An older release than the one running is refused, so an old signature cannot roll you back.
@@ -93,7 +128,7 @@ Put local changes, such as resource limits or an extra network, in `docker-compo
 | Variable | Default | Does |
 |---|---|---|
 | `OPENWARE_UPDATER_INTERVAL` | `60` | Seconds between update checks |
-| `OPENWARE_PARALLEL` | What the server has room for | How many submissions are evaluated at once. Each may use 4 cores and 6 GB of memory, so a server with 16 cores and 64 GB runs four ([Side by side](../subnet.md#side-by-side)) |
+| `OPENWARE_PARALLEL` | What the server has room for | How many submissions are evaluated at once. Each may use 4 cores and 6 GB of memory, so a server with 16 cores and 32 GB runs four ([Side by side](../subnet.md#side-by-side)) |
 | `OPENWARE_BENCHMARKS` | `true` | `false` turns benchmarks off. Leave it on: a validator that measures no benchmark reports other values than the rest |
 
 Scoring is the same for everyone and is not configurable. See [docs/harness.md](../harness.md) for every harness setting.
