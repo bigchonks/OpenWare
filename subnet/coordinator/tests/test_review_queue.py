@@ -8,6 +8,7 @@ import pytest
 from coordinator.tests.loop_fixture import Loop
 from harness.tests.model_stub import Step, serving
 from openware_coordinator.audit_model import model_file
+from openware_coordinator.models import Submission
 from openware_coordinator.staging_review import (
     OWNER_APP,
     UNCHANGED,
@@ -15,7 +16,7 @@ from openware_coordinator.staging_review import (
     promotion_ahead,
 )
 from openware_harness.git import run_git
-from openware_harness.model import store
+from openware_harness.model import client, store
 from openware_harness.model.config import ModelConfig
 from openware_harness.review import BROKE_REVIEW, ISSUE_KIND
 
@@ -73,6 +74,35 @@ def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_still_merges
     reviews = loop.http.get("/v1/dashboard", headers=ADMIN).json()["audits"]
     shown = {r["submission_id"]: (r["severity"], r["merged"]) for r in reviews}
     assert shown == {winner: ("high", False), runner_up: ("medium", True)}
+
+
+@pytest.mark.loop
+@pytest.mark.parametrize("answers_others", [True, False])
+def test_a_model_that_fails_on_one_change_only_does_not_stop_the_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answers_others: bool
+) -> None:
+    monkeypatch.setattr(client, "RETRY_SECONDS", 0)
+    loop = Loop(tmp_path, ["Alice", "Bob"])
+    loop.worker.tick()
+    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
+    merge = ["pdf.merge.add", "pdf.merge.bookmarks", "pdf.merge.invalid"]
+    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "merge", merge)])
+    split = ["pdf.split.extract", "pdf.split.every-page"]
+    loop.submit("Bob", [loop.bundle("Bob", "pdf-toolkit", "split", split)])
+    refused = Step(status=400, text="refused by the content filter")
+    clean = Step(text=json.dumps({"findings": []}))
+    with serving() as stub:
+        stub.script = [refused] * 2 + ([clean] * 6 if answers_others else [refused] * 20)
+        use_model(loop, stub.url)
+        number = loop.close_round()
+    body = round_record(loop, number)
+    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
+    assert body["merged"] == ({"pdf-toolkit": runner_up} if answers_others else {})
+    assert [r["submission_id"] for r in body["refused_merges"]] == [winner]
+    assert "penalty" not in body["refused_merges"][0], "nothing was found against it"
+    with loop.coordinator.sessions() as session:
+        passed_over = session.get(Submission, winner)
+        assert passed_over is not None and passed_over.status == "active"
 
 
 class FakeReleases:

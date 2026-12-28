@@ -9,15 +9,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from openware_coordinator import audit_model
 from openware_coordinator.intake import bundle_of
 from openware_coordinator.models import Audit, Submission
 from openware_coordinator.service import Coordinator
 from openware_harness.git import GitError, run_git
 from openware_harness.local.winner import kept_run, load_run, save_run
 from openware_harness.merge import MergeRefusedError, push_merge
+from openware_harness.model.connect import direct_client
 from openware_harness.pipeline import WINNER_RUN, evaluate
 from openware_harness.pipeline import Submission as HarnessSubmission
-from openware_harness.review import REVIEW_FILE
+from openware_harness.review import REVIEW_FILE, RUBRIC, model_answers
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode
 from openware_shared.sealing import SealError
@@ -163,6 +165,17 @@ def _record_review(
         session.merge(row)
 
 
+def _only_this_change(coordinator: Coordinator, report: dict[str, Any]) -> bool:
+    """Whether the AI model failed on this submission alone, as on text its provider refuses: it
+    answers for a known clean change. The queue then goes on, so that no single submission can keep
+    a project from merging; the submission keeps its place, as nothing was found against it."""
+    model = audit_model.load(coordinator.settings)
+    if report["error"]["code"] != ErrorCode.VALIDATOR_MODEL.value or not model.configured:
+        return False
+    rubric = (coordinator.checkout() / RUBRIC).read_text()
+    return model_answers(direct_client(model), rubric)
+
+
 def merge_project(
     coordinator: Coordinator,
     round_number: int,
@@ -176,7 +189,8 @@ def merge_project(
     A submission that fails the check passes the turn to the next one, and one that fails the
     winner check also loses the penalty of its worst issue. A check that could not run says
     nothing about the submission, so it runs once more; if it cannot run then either, nothing of
-    this project merges this round and the submission keeps its place in the next. No check starts
+    this project merges this round and the submission keeps its place in the next, unless the AI
+    model failed on this submission alone (`_only_this_change`). No check starts
     after `seconds`: the submissions not reached by then keep their place too.
     """
     until = time.monotonic() + seconds
@@ -202,7 +216,7 @@ def merge_project(
         if report["status"] != "scored":
             refused.append(_refusal(submission, report))
             _note_refusals(work, round_number, project, refused)
-            if report["status"] == "error":
+            if report["status"] == "error" and not _only_this_change(coordinator, report):
                 log.warning(
                     "%s merges nothing in round %s: %s", project, round_number, report.get("error")
                 )

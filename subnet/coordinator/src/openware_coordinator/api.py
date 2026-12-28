@@ -3,7 +3,6 @@
 import hmac
 import math
 import threading
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -11,12 +10,10 @@ from typing import Any, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from starlette.datastructures import Headers
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from openware_chain.auth import AuthError, RequestVerifier, is_signed
 from openware_chain.keys import verify
@@ -27,6 +24,7 @@ from openware_coordinator.context import controls, fixed_bugs, met_criteria
 from openware_coordinator.controls import revert_merge, set_control
 from openware_coordinator.dashboard import audits, merge_risks, round_summaries
 from openware_coordinator.ledger_store import latest, records
+from openware_coordinator.limits import BodyLimit, SenderLimit
 from openware_coordinator.models import (
     Evaluation,
     ImageRelease,
@@ -38,6 +36,7 @@ from openware_coordinator.models import (
 from openware_coordinator.owner_merges import newest as newest_owner_merges
 from openware_coordinator.owner_merges import queue as queue_owner_merge
 from openware_coordinator.owner_merges import to_json as owner_merge_json
+from openware_coordinator.published import KeptAnswers, LedgerText, json_list
 from openware_coordinator.service import Coordinator
 from openware_coordinator.uploads import (
     UploadRefusedError,
@@ -59,6 +58,10 @@ REPORT_BODY_LIMIT = 8 * 1024 * 1024
 """Bytes. A full report with every gate, claim and fingerprint stays under one megabyte."""
 BODY_LIMIT = 64 * 1024
 """Bytes, for every request that is not an upload, an owner merge or a report."""
+FOREVER = "public, max-age=31536000, immutable"
+"""Cache-Control of an answer that never changes."""
+ROUNDS_OF_REPORTS = 20
+"""A report may still come in for one of this many last rounds, if only to be told it is late."""
 PATCH_PATHS = ("/v1/uploads", "/v1/admin/merges")
 """The paths that carry a change, which may be as large as an upload."""
 
@@ -103,42 +106,6 @@ class ReportRequest(BaseModel):
     submission_id: str
     report: dict[str, Any]
     signature: str
-
-
-class BodyLimit:
-    """Refuses a request whose body is larger than its path allows, with 413.
-
-    The body is counted as it arrives, so a request is refused before it is held in memory or
-    its sender is known, whether or not it declares its length.
-    """
-
-    def __init__(self, app: ASGIApp, limit_of: Callable[[str], int]) -> None:
-        self.app = app
-        self.limit_of = limit_of
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
-            await self.app(scope, receive, send)
-            return
-        # Off the event loop: the limit of an upload is read from the owner's files.
-        limit = await run_in_threadpool(self.limit_of, scope["path"])
-        refusal = f"The request body must be at most {limit} bytes"
-        declared = Headers(scope=scope).get("content-length", "")
-        if declared.isdigit() and int(declared) > limit:
-            await JSONResponse({"detail": refusal}, 413)(scope, receive, send)
-            return
-        received = 0
-
-        async def counted() -> Message:
-            nonlocal received
-            message = await receive()
-            if message["type"] == "http.request":
-                received += len(message.get("body", b""))
-                if received > limit:
-                    raise HTTPException(413, refusal)
-            return message
-
-        await self.app(scope, counted, send)
 
 
 def _finite(value: Any) -> bool:
@@ -255,12 +222,15 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             return coordinator.rounds().uploads.max_blob_kb * 1024
         return REPORT_BODY_LIMIT if path == "/v1/reports" else BODY_LIMIT
 
-    # Added first, so CORS wraps it and a refusal reaches a browser like any other answer.
+    # Added first, so CORS wraps them and a refusal reaches a browser like any other answer.
     app.add_middleware(BodyLimit, limit_of=body_limit)
+    app.add_middleware(SenderLimit)
     app.add_middleware(
         CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
     )
     verifier = RequestVerifier(coordinator.keys.hotkey_ss58)
+    ledger_text = LedgerText(coordinator.sessions)
+    kept_reports = KeptAnswers()
     scores_lock = threading.Lock()
     scores_cache: dict[tuple[int, str | None, str], dict[str, Any]] = {}
 
@@ -269,8 +239,10 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             raise HTTPException(401, "Signature check failed: the request is not signed")
         body = await request.body()
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        headers = dict(request.headers)
         try:
-            return verifier.caller(dict(request.headers), body, request.method, path), body
+            caller = await run_in_threadpool(verifier.caller, headers, body, request.method, path)
+            return caller, body
         except AuthError as error:
             raise HTTPException(401, f"Signature check failed: {error}") from error
 
@@ -363,11 +335,16 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             return {"round": _round_json(row), "tasks": tasks}
 
     @app.get("/v1/rounds/{number}/reports")
-    def round_reports(number: int) -> list[dict[str, Any]]:
+    def round_reports(number: int) -> Response:
         with coordinator.sessions() as session:
             row = session.get(Round, number)
             if row is None or row.status != "finalized":
                 raise HTTPException(404, "Reports are published once the round is finalized")
+        body = kept_reports.get(number, lambda: published_reports(number))
+        return Response(body, media_type="application/json", headers={"Cache-Control": FOREVER})
+
+    def published_reports(number: int) -> list[dict[str, Any]]:
+        with coordinator.sessions() as session:
             return [
                 {
                     "submission_id": r.submission_id,
@@ -441,9 +418,15 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 )
             )
 
-    @app.post("/v1/reports")
-    async def post_report(request: Request) -> dict[str, Any]:
-        caller, body = await signed_caller(request)
+    def take_report(caller: str, body: bytes) -> dict[str, Any]:
+        """Stores a signed report. The caller is known to be a validator before its body is read,
+        as reading a large one takes the processor for seconds."""
+        with coordinator.sessions() as session:
+            recent = session.scalars(
+                select(Round.validators).order_by(Round.number.desc()).limit(ROUNDS_OF_REPORTS)
+            )
+            if not any(caller == v["hotkey"] for validators in recent for v in validators):
+                raise HTTPException(403, "Not one of the last rounds' validators")
         try:
             posted = ReportRequest.model_validate_json(body)
             signature = bytes.fromhex(posted.signature)
@@ -454,8 +437,13 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         report_sha = digest(posted.report)
         if not verify(caller, bytes.fromhex(report_sha), signature):
             raise HTTPException(400, "The report signature does not match the report")
-        await run_in_threadpool(store_report, caller, posted, report_sha)
+        store_report(caller, posted, report_sha)
         return {"report_sha256": report_sha}
+
+    @app.post("/v1/reports")
+    async def post_report(request: Request) -> dict[str, Any]:
+        caller, body = await signed_caller(request)
+        return await run_in_threadpool(take_report, caller, body)
 
     def take_upload(
         caller: str, project: str, bundle_sha256: str, round_number: int, blob: bytes
@@ -542,9 +530,13 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             return {"seq": newest.seq, "hash": newest.hash} if newest else {"seq": -1, "hash": None}
 
     @app.get("/v1/ledger")
-    def ledger(after: int = -1, limit: int = Query(1000, le=10_000)) -> list[dict[str, Any]]:
-        with coordinator.sessions() as session:
-            return [r.to_json() for r in records(session, after, limit)]
+    def ledger(after: int = -1, limit: int = Query(1000, ge=1, le=10_000)) -> Response:
+        page = ledger_text.page(after, limit)
+        # A full page never changes; a shorter one grows with the next record.
+        age = FOREVER if len(page) == limit else "no-cache"
+        return StreamingResponse(
+            json_list(page), media_type="application/json", headers={"Cache-Control": age}
+        )
 
     @app.get("/v1/submissions")
     def submissions(

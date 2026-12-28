@@ -1,6 +1,9 @@
 import argparse
 import logging
 import os
+import resource
+import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -20,6 +23,12 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.settings import Settings
 from openware_coordinator.staging_review import StagingReviewWorker
 from openware_coordinator.worker import RoundWorker
+
+log = logging.getLogger("openware.coordinator")
+
+OPEN_FILES = 65_536
+CONNECTIONS = 1_000
+"""Connections the API holds at once; more are answered 503."""
 
 
 def blob_store(settings: Settings) -> BlobStore:
@@ -66,6 +75,38 @@ def run_backup(keep_days: int) -> int:
     return 0
 
 
+def allow_open_files() -> None:
+    """Raises the soft limit on open files to what the system allows. The usual 1,024 is used up by
+    as many connections, and then nothing can open a file or start git."""
+    _, most = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = OPEN_FILES if most == resource.RLIM_INFINITY else min(most, OPEN_FILES)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, most))
+
+
+def supervise_api(host: str, port: int) -> int:
+    """Runs the API in a process of its own, and starts it again whenever it ends, until this
+    process is told to stop. Whatever is done to the public API then leaves the rounds alone."""
+    command = [sys.executable, "-m", "openware_coordinator.cli", "api", "--host", host]
+    stopping = threading.Event()
+
+    def stop(*_: object) -> None:
+        stopping.set()
+        process.terminate()
+
+    process = subprocess.Popen([*command, "--port", str(port)])
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    while True:
+        code = process.wait()
+        if stopping.is_set():
+            return 0
+        log.error("The API ended with exit code %s; starting it again", code)
+        stopping.wait(1)
+        if stopping.is_set():
+            return 0
+        process = subprocess.Popen([*command, "--port", str(port)])
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="openware-coordinator", description="Run the subnet coordinator"
@@ -74,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     serve = commands.add_parser(
         "serve", help="Migrate the database, run the round loop and the API"
     )
-    serve.add_argument("--host", default="0.0.0.0")  # noqa: S104
-    serve.add_argument("--port", type=int, default=8000)
+    api = commands.add_parser("api", help="Run the API alone, as serve does in its own process")
+    for command in (serve, api):
+        command.add_argument("--host", default="0.0.0.0")  # noqa: S104
+        command.add_argument("--port", type=int, default=8000)
     commands.add_parser("migrate", help="Apply database migrations")
     backup = commands.add_parser(
         "backup",
@@ -88,6 +131,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "backup":
         return run_backup(args.keep_days)
     settings = Settings.from_env()
+    allow_open_files()
+    if args.command == "api":
+        uvicorn.run(
+            create_app(build(settings)), host=args.host, port=args.port, log_level="warning",
+            limit_concurrency=CONNECTIONS,
+        )  # fmt: skip
+        return 0
     migrate(settings.database_url)
     if args.command == "migrate":
         return 0
@@ -103,8 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     if settings.public_remote:
         mirror = MirrorWorker(coordinator, settings.public_remote)
         threading.Thread(target=mirror.run, name="mirror", daemon=True).start()
-    uvicorn.run(create_app(coordinator), host=args.host, port=args.port, log_level="warning")
-    return 0
+    return supervise_api(args.host, args.port)
 
 
 if __name__ == "__main__":

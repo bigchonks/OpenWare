@@ -194,7 +194,7 @@ Each new problem is an issue:
 
 | Severity | Issue |
 |---|---|
-| high | A security issue: a request to an origin outside the platform, a content policy violation, a native tool's connection attempt or program start, or a high or critical finding of the AI security review |
+| high | A security issue: a request to an origin outside the platform, a peer connection (WebRTC), a content policy violation, a native tool's connection attempt or program start, or a high or critical finding of the AI security review |
 | medium | A test that passed with the public seed fails with a fresh one ([Seeds](#seeds)), a damaged file that staging handles stops the tool ([Damaged-file tests](#damaged-file-tests)), or something stopped working or does not work: the build, an interface check, a run that reached the step's time limit (`interface` in `limits.step_seconds`) before every test ran, or a run that ended before any test ran, as when one of the tool's test files cannot be loaded |
 | low | A lesser fault: a new serious accessibility violation |
 

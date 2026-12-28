@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol, TypeVar, cast
@@ -15,6 +16,7 @@ from openware_coordinator.blobs import BlobStore
 from openware_coordinator.repo import main_commit
 from openware_coordinator.settings import Settings
 from openware_harness.config import HarnessConfig
+from openware_harness.locking import exclusive
 from openware_harness.sandbox.base import ensure_clone
 from openware_harness.sandbox.lanes import Lanes
 from openware_shared.projects import Project, load_projects
@@ -38,7 +40,6 @@ class Coordinator:
     keys: Keys
     chain: ChainView
     blobs: BlobStore
-    merge_lock: threading.Lock = field(default_factory=threading.Lock)
     upload_lock: threading.Lock = field(default_factory=threading.Lock)
     """Held for an upload's whole transaction. The credit check and the price an upload moves
     are only right when uploads are taken one at a time."""
@@ -49,6 +50,11 @@ class Coordinator:
     _spec_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _specs: dict[str, Spec | None] = field(default_factory=dict, init=False, repr=False)
     _specs_commit: str = field(default="", init=False, repr=False)
+
+    @property
+    def merge_lock(self) -> AbstractContextManager[None]:
+        """Held while main is moved. A file, as the API reverts merges from a process of its own."""
+        return exclusive(self.settings.work / "merge.lock")
 
     def main(self) -> str:
         return main_commit(self.settings.repo)

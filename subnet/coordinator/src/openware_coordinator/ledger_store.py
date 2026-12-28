@@ -1,7 +1,7 @@
 import threading
 from typing import Any
 
-from sqlalchemy import event, select
+from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session, SessionTransaction
 
 from openware_chain.keys import Keys
@@ -11,6 +11,9 @@ from openware_shared.text import clean_json
 
 _append_lock = threading.RLock()
 _HOLDS_APPEND_LOCK = "ledger_append_lock"
+APPEND_KEY = 0x4F70656E77617265
+"""Names the same lock in Postgres, for the two processes that append: the round worker's, and the
+API's for the owner's controls. Postgres lets go of it when the transaction ends."""
 
 
 def _hold_append_lock(session: Session) -> None:
@@ -26,6 +29,8 @@ def _hold_append_lock(session: Session) -> None:
         session.begin()
     _append_lock.acquire()
     session.info[_HOLDS_APPEND_LOCK] = True
+    if session.get_bind().dialect.name == "postgresql":
+        session.execute(select(func.pg_advisory_xact_lock(APPEND_KEY)))
 
 
 @event.listens_for(Session, "after_transaction_end")
@@ -49,7 +54,7 @@ def append(
     session: Session, keys: Keys, kind: str, round_number: int, body: dict[str, Any]
 ) -> Record:
     """Appends one signed record. The caller commits, and until its transaction ends no other
-    session in this process appends: one coordinator process writes the ledger."""
+    session appends, in this process or another."""
     _hold_append_lock(session)
     body = clean_json(body)
     last = latest(session)

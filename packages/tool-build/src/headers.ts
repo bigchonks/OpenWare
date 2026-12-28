@@ -19,6 +19,9 @@ const DENIED = [
 
 const deny = (features: string[]) => features.map((feature) => `${feature}=()`);
 
+/** The header that names everything a page may connect to, by any means. */
+export const CONNECTIONS = "Connection-Allowlist";
+
 /** What neither the shell nor a tool uses. */
 const PERMISSIONS = deny(DENIED).join(", ");
 
@@ -51,6 +54,9 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 	].join("; ");
 	return {
 		"Content-Security-Policy": csp,
+		// No content policy covers a peer connection (WebRTC), which could send what a tool reads to
+		// any address. This does, in Chromium from version 152. Other browsers do not know it yet.
+		[CONNECTIONS]: "(response-origin)",
 		// The sandboxed frame has an opaque origin, so its module scripts and wasm load as CORS requests.
 		"Access-Control-Allow-Origin": "*",
 		"Cross-Origin-Resource-Policy": "cross-origin",

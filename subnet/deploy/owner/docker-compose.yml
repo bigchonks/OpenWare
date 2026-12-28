@@ -13,6 +13,9 @@ x-service: &service
   image: ${OPENWARE_IMAGE:?set OPENWARE_IMAGE to the signed image digest}
   env_file: .env
   restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: 50m, max-file: "5" }
   depends_on:
     postgres:
       condition: service_healthy
@@ -31,10 +34,14 @@ services:
       interval: 2s
       retries: 30
     restart: unless-stopped
+    logging: *logging
 
   coordinator:
     <<: *service
     command: ["openware-coordinator", "serve"]
+    # The public API holds a file for each connection, and may not take the server's last memory.
+    ulimits: { nofile: 65536 }
+    mem_limit: ${OPENWARE_COORDINATOR_MEMORY:-12g}
     ports: ["127.0.0.1:${OPENWARE_COORDINATOR_PORT:-8000}:8000"]
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock

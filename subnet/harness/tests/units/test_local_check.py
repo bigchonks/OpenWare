@@ -11,12 +11,9 @@ from openware_harness.local.base import BaseResults, ProjectRun, acceptance_outc
 from openware_harness.local.browser import OpenwareResult, Rerun, confirm_failures
 from openware_harness.local.check import (
     CheckInputs,
-    refused_replacements,
-    replaced_tests,
     run_check,
 )
 from openware_harness.local.validation import CODE, CodeResult, coverage_problems
-from openware_harness.patch import parse_patch
 from openware_shared.devsim import DevsimSettings
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import load_project
@@ -58,28 +55,6 @@ def inputs(tmp_path: Path) -> CheckInputs:
         scoring=load_scoring(ROOT), devsim=DevsimSettings(("pdf-toolkit",), 60, {"tests": 1.0}),
         ports=(4177, 4178), work=tmp_path / "work",
     )  # fmt: skip
-
-
-@pytest.mark.parametrize("status", ["modified", "deleted"])
-def test_rewritten_or_deleted_browser_tests_are_found(tmp_path: Path, status: str) -> None:
-    (tmp_path / EXISTING).parent.mkdir(parents=True)
-    (tmp_path / EXISTING).write_text("test\n")
-    added = "tools/pdf-toolkit/tests/e2e/merge/new.spec.ts"
-    patch = parse_patch(patch_for(EXISTING, status) + patch_for(added, "added"))
-    assert replaced_tests(patch, tmp_path, "tools/pdf-toolkit") == [EXISTING]
-
-
-def test_a_test_may_be_replaced_only_where_a_validation_test_of_its_feature_newly_passes() -> None:
-    spec = load_spec(ROOT, "pdf-toolkit")
-    loose = "tools/pdf-toolkit/tests/e2e/smoke.spec.ts"
-    split = "tools/pdf-toolkit/tests/e2e/split/split.spec.ts"
-    replaced = [EXISTING, split, loose]
-    tool = "tools/pdf-toolkit"
-    assert refused_replacements(replaced, ["pdf.merge.add"], spec, tool) == [split, loose]
-    assert refused_replacements(replaced, [], spec, tool) == replaced
-    assert (
-        refused_replacements([EXISTING], ["pdf.merge.add", "pdf.split.extract"], spec, tool) == []
-    )
 
 
 def test_changes_outside_the_tool_are_refused_before_any_command_runs(inputs: CheckInputs) -> None:

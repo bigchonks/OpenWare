@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createSocket } from "node:dgram";
 import { SINK_ORIGIN } from "@openware/e2e";
 import { expect, type Frame, type Page, test } from "@playwright/test";
 
@@ -114,6 +115,40 @@ test("a tool cannot reach the network outside its own origin", async ({ page }) 
 	expect(outcomes.topNavigation).toBe("blocked");
 	await page.waitForTimeout(1500);
 	expect(await sink.hits()).toEqual([]);
+});
+
+/** Has the page ask the server at `port` for its address, as a peer connection starts, and waits for it. */
+async function connectPeer(port: number): Promise<void> {
+	const peer = new RTCPeerConnection({
+		iceServers: [{ urls: `stun:127.0.0.1:${port}` }, { urls: `stun:localhost:${port}` }],
+	});
+	peer.createDataChannel("leak");
+	await peer.setLocalDescription(await peer.createOffer());
+	await new Promise((resolve) => setTimeout(resolve, 3000));
+	peer.close();
+}
+
+test("a tool cannot send anything through a peer connection", async ({ page, browserName }) => {
+	test.skip(browserName !== "chromium", "only Chromium has a policy for peer connections");
+	let packets = 0;
+	const server = createSocket("udp4", () => {
+		packets += 1;
+	});
+	await new Promise<void>((resolve) => server.bind(0, "127.0.0.1", resolve));
+	const { port } = server.address();
+	try {
+		const control = await page.context().newPage();
+		await control.goto(`${SINK_ORIGIN}/${randomUUID()}/control`);
+		await control.evaluate(connectPeer, port);
+		expect(packets, "the server is reached without the policy").toBeGreaterThan(0);
+		await control.close();
+		const frame = await attackerFrame(page);
+		packets = 0;
+		await frame.evaluate(connectPeer, port);
+		expect(packets).toBe(0);
+	} finally {
+		server.close();
+	}
 });
 
 test("a tool can load files from its own origin", async ({ page }) => {

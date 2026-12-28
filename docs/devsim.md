@@ -83,7 +83,7 @@ A miner runs the same check on its own machine before pushing. The commands are 
 
 ### Existing browser tests
 
-Files under `tools/<project>/tests/e2e/` that exist on the base record merged behaviour, and the winner check expects their tests to keep passing. A change may rewrite or delete such a file only in a feature directory where it also makes one of that feature's validation tests newly pass, a criterion or a bug, so the owner's tests take precedence over a miner's. Any other change to these files fails with `MINER_PROTECTED_FILE`. The owner can also retire a test with `update --retire`.
+A change may add, rewrite and delete files under `tools/<project>/tests/e2e/`, whoever wrote them. They are a record of how the tool behaves; no check of a submission runs them. The owner can also retire a test with `update --retire`.
 
 ## Sandbox
 

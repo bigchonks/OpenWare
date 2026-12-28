@@ -186,6 +186,7 @@ git clone --bare <date>.bundle <data directory>/main.git
   ```
 
   Set the miner up as in [devsim-miner.md](devsim-miner.md) with the gateway's address and the token the second command prints. Listen only on an address the miner alone can reach, because the gateway has no HTTPS. A push waits while the coordinator is away, and is never merged twice.
+- **Limits.** The coordinator's container may use 12 GB of memory; `OPENWARE_COORDINATOR_MEMORY` in the server's `.env` sets another limit, such as `8g`. The API ends first when it is reached, and starts again. Each service keeps at most 250 MB of logs.
 - **Winner check.** A round's record lists each submission the merge queue passed over, with the reason. One that failed the winner check has the severity of its worst issue and the penalty. A check that could not run merges nothing for that project in that round and penalises nobody; the coordinator's log says why.
 - **Security reviews.** The AI model reviews each round winner in its winner check and each changed tool before production ([subnet.md](../subnet.md#security-reviews)). A high or critical finding stops that merge or holds that tool at production's build; the owner page lists every winner's review under Security review and each held tool under Releases. Medium and low findings block nothing: list a bug in the spec, revert the merge or turn off the tool if one needs it.
 - **Emergency controls.** Revert a merge, pause a project or ban a coldkey from the owner page. Each action is published to the ledger with its reason.

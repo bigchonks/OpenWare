@@ -17,6 +17,7 @@ from typing import Any
 from openware_harness.git import GitError, run_git
 from openware_harness.local.winner import Issue
 from openware_harness.model.connect import Chat
+from openware_shared.errors import HarnessError
 from openware_shared.text import clean
 
 RUBRIC = "product/audit-rubric.md"
@@ -263,6 +264,16 @@ def review_change(chat: Chat, diff: str, rubric: str, read: Callable[[str], str 
         first = next((p for p in map(_path, _cut_at(_FILE_START, text)) if p), "")
         finding = {"severity": "critical", "file": first, "summary": BROKE_REVIEW}
         return Review("critical", [finding], [{"control": control.to_dict()}])
+
+
+def model_answers(chat: Chat, rubric: str) -> bool:
+    """Whether the model reviews the known clean change: then an error on another change came from
+    what that change holds or how long it is, not from the model."""
+    try:
+        _review_part(chat, CONTROL, rubric)
+    except (HarnessError, NoValidReplyError):
+        return False
+    return True
 
 
 def review_issues(review: Review) -> list[Issue]:

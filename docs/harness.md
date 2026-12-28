@@ -100,7 +100,7 @@ unused-code and unit-tests are the two build steps that load or run code the sub
 
 A submission may change anything in its project's tool directory, `tools/<tool>/`, including code other miners wrote ([D45](decisions/0045-claims-change-any-tool-code.md)). What a change could break is measured by the later gates: every validation test that passes on main must still pass, and no benchmark may get more than 5% slower.
 
-One rule covers the tool's own browser tests in `tools/<tool>/tests/e2e/`. A change may add test files freely. It may rewrite or delete an existing one only in the folder of a feature for which it makes a validation test newly pass, a criterion or a bug of that feature. Otherwise it fails with `MINER_PROTECTED_FILE`. The harness never runs these tests; they are the tool's own record of how it behaves.
+The tool's own browser tests in `tools/<tool>/tests/e2e/` may be added, changed and deleted freely, whoever wrote them. The harness never runs them, and the type check leaves them out, so no merged test can keep later work from merging.
 
 Protected files never change: every `package.json`, `Cargo.toml` and lockfile, `pnpm-workspace.yaml`, `vendor/`, TypeScript, Vite, Biome, Clippy and CI configuration, `structure.yaml`, `structure-baseline.yaml`, and everything under `apps/`, `packages/`, `services/`, `subnet/`, `product/`, `schemas/`, `scripts/`, `infra/`, `tests/` and `tools/*/bench/`.
 
@@ -186,7 +186,7 @@ The harness builds it for `wasm32-wasip1` in the release profile, lets `wasm-opt
 
 ## Copy detection
 
-The harness fingerprints the source lines a submission adds, using winnowing over a normalised token stream: formatting, comments and identifier names are removed first. Test files and stylesheets are left out, because their shape is mostly shared boilerplate. Code already on main is excluded.
+The harness fingerprints the source lines a submission adds, using winnowing over a normalised token stream: formatting, comments and identifier names are removed first. Test files and stylesheets are left out, because their shape is mostly shared boilerplate. What is a test follows from its place, as in [`structure.yaml`](../structure.yaml), never from a word in its name. Code already on main is excluded.
 
 Only submissions scoring at least 0.5 are checked, and only against submissions from other coldkeys that scored at least 0.5 in an earlier round within the last 24 hours, or are still in carry-over. Submissions in the same round are never compared: miners who reach the same solution in one round are all its original authors.
 

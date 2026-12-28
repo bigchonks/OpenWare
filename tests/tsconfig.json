@@ -7,6 +7,7 @@
 		"security/*.ts",
 		"accessibility/*.ts",
 		"damaged/*.ts",
+		"speed/*.ts",
 		"harness/*.ts",
 		"mutation/*.ts",
 		"harness/office/*.ts",

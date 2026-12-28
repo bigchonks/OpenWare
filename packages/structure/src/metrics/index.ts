@@ -39,7 +39,8 @@ export interface MetricsResult {
 	function_complexity: Record<string, FunctionComplexity[]>;
 }
 
-const TEST_FILE = /\.(test|spec)\.tsx?$/;
+/** The role `unit-test` of structure.yaml. A *.spec.ts file in src/ is code like any other. */
+const TEST_FILE = /\.test\.tsx?$/;
 const TS_FILE = /\.tsx?$/;
 const RUST_FILE = /\.rs$/;
 /** A Rust file that holds only tests: tests.rs, or a file in a tests folder. */

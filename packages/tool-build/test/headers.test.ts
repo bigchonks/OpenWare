@@ -21,6 +21,10 @@ describe("toolHeaders", () => {
 		expect(csp.get("form-action")).toBe("'none'");
 	});
 
+	it("keeps every kind of connection to the tool's own origin", () => {
+		expect(headers["Connection-Allowlist"]).toBe("(response-origin)");
+	});
+
 	it("only allows the shell to frame a tool", () => {
 		expect(csp.get("frame-ancestors")).toBe("https://app.example");
 	});

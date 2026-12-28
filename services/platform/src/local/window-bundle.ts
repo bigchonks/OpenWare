@@ -1,5 +1,5 @@
 import { deflateRawSync } from "node:zlib";
-import { shellHeaders, toolHeaders } from "@openware/tool-build/headers";
+import { CONNECTIONS, shellHeaders, toolHeaders } from "@openware/tool-build/headers";
 import { type BuildFile, buildId, byPath, digestFiles } from "../build-id.ts";
 import { contentType } from "../content-types.ts";
 import type { DownloadSystem, ToolRelease } from "../release.ts";
@@ -103,13 +103,16 @@ export async function windowBundle(input: BundleInput): Promise<Uint8Array<Array
 	};
 	for (const file of [...input.shell].sort(byPath)) add("shell", file);
 	for (const file of [...input.tool].sort(byPath)) add("tool", file);
+	// The desktop window's origins are the program's own, not a server's, and a browser that cannot
+	// match an origin in this header blocks every request.
+	const { [CONNECTIONS]: _, ...tool } = toolHeaders(origins.tool, origins.shell);
 	const index: BundleIndex = {
 		format: BUNDLE_FORMAT,
 		system: input.system,
 		app: { ...input.app, build: await buildId(await digestFiles(input.tool)) },
 		headers: {
 			shell: shellHeaders(origins.tool, origins.shell),
-			tool: toolHeaders(origins.tool, origins.shell),
+			tool,
 		},
 		files,
 	};

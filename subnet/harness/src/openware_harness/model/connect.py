@@ -48,5 +48,5 @@ def direct_client(config: ModelConfig, *, quick: bool = False) -> Chat:
         model=config.name,
         headers=headers,
         extra=dict(config.settings),
-        **({"timeout": QUICK_SECONDS} if quick else {}),
+        **({"timeout": QUICK_SECONDS, "retries": 0} if quick else {}),
     )

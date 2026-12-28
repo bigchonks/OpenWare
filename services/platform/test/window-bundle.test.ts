@@ -106,6 +106,7 @@ describe("the bundle of a browser tool's desktop version", () => {
 				`script-src 'self' ${tool} 'wasm-unsafe-eval'`,
 			);
 			expect(index.headers.tool["Access-Control-Allow-Origin"]).toBe("*");
+			expect(index.headers.tool["Connection-Allowlist"]).toBeUndefined();
 		}
 		expect(WINDOW_ORIGINS.linux.shell).not.toBe(WINDOW_ORIGINS.linux.tool);
 		expect(WINDOW_ORIGINS.windows.shell).not.toBe(WINDOW_ORIGINS.windows.tool);

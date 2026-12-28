@@ -53,13 +53,6 @@ from openware_shared.schemas import problems
 from openware_shared.scoring import QualitySettings, Scoring
 from openware_shared.spec import Spec
 
-REPLACED_TESTS = (
-    "Existing browser tests record merged behaviour. A change may rewrite or delete one only in a "
-    "feature directory where it also makes a validation test newly pass; otherwise add a new test "
-    "file"
-)
-"""A miner's own unit test file: Vitest in a browser tool, Rust in a native tool."""
-
 
 @dataclass(frozen=True, slots=True)
 class CheckInputs:
@@ -122,45 +115,11 @@ class _Run:
         return run.tests if run else {}
 
 
-def replaced_tests(patch: Patch, base_tree: Path, tool_dir: str) -> list[str]:
-    """Browser test files that exist on the base and that the patch changes or deletes."""
-    return sorted(
-        {
-            path
-            for change in patch.files
-            if change.status != "added"
-            for path in change.paths
-            if path.startswith(f"{tool_dir}/tests/e2e/") and (base_tree / path).is_file()
-        }
-    )
-
-
-def refused_replacements(
-    replaced: list[str], newly: list[str], spec: Spec, tool_dir: str
-) -> list[str]:
-    """Replaced test files outside every feature directory where a validation test of the feature,
-    a criterion or a bug, newly passes. The owner's tests take precedence over a miner's."""
-    directories = set()
-    for item in newly:
-        bug = spec.bug(item)
-        feature = spec.feature(bug.feature) if bug else spec.feature_of(item)
-        if feature is not None:
-            directories.add(feature.directory)
-    prefix = f"{tool_dir}/tests/e2e/"
-    return [
-        path
-        for path in replaced
-        if "/" not in path.removeprefix(prefix)
-        or path.removeprefix(prefix).split("/")[0] not in directories
-    ]
-
-
 def _scope(run: _Run) -> None:
     inputs = run.inputs
     patch = parse_patch(inputs.patch)
     check_safety(patch)
     check_scope(patch, inputs.project, Scope((f"{run.tool_dir}/**",)), inputs.scoring)
-    run.replaced = replaced_tests(patch, inputs.base_tree, run.tool_dir)
     run.patch = patch
 
 
@@ -248,23 +207,18 @@ def _validation(run: _Run) -> None:
     )
     run.code = result
     if inputs.mode == "check":
-        _newly_and_replacements(run)
+        _newly(run)
     if failing:
         raise kept_failure(failing, result)
 
 
-def _newly_and_replacements(run: _Run) -> None:
+def _newly(run: _Run) -> None:
     assert run.code is not None
     project = run.inputs.project.id
     run.newly = newly_passing(
         acceptance_outcomes(run.base_tests, project),
         acceptance_outcomes(run.code.outcomes, project),
     )
-    refused = refused_replacements(run.replaced, run.newly, run.inputs.spec, run.tool_dir)
-    if refused:
-        raise HarnessError(
-            ErrorCode.MINER_PROTECTED_FILE, f"{REPLACED_TESTS}: {', '.join(refused)}"
-        )
 
 
 def _interface(run: _Run) -> None:

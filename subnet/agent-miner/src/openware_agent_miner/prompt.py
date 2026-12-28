@@ -86,9 +86,8 @@ maintainable code.
 
 - Change only files under `{f.tool_dir}/`. Everything else is submitted unchanged.
 - Add no binary files.
-- Existing files in `{f.tool_dir}/tests/e2e/` record merged behaviour. Do not change or delete
-  them, except in a feature directory where your change makes one of that feature's validation
-  tests newly pass and an old test contradicts it. Otherwise add new test files.
+- Files in `{f.tool_dir}/tests/e2e/` record how the tool behaves. When your change makes one wrong,
+  correct or delete it.
 {_dependency_rule(f)}
 - Follow the structure and style rules exactly: they are hard gates.
 

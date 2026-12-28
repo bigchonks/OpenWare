@@ -1,10 +1,13 @@
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
 
 from openware_shared.errors import ErrorCode, HarnessError
+
+RETRY_SECONDS = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,7 +32,9 @@ class ChatClient:
 
     base_url: str
     model: str = "pinned"
-    timeout: float = 120
+    timeout: float = 600
+    retries: int = 2
+    """How often a request is sent again that the endpoint did not take or answer in time."""
     headers: dict[str, str] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -39,17 +44,25 @@ class ChatClient:
         body: dict[str, Any] = self.extra | {"model": self.model, "messages": messages}
         if tools:
             body |= {"tools": tools, "tool_choice": "auto"}
-        try:
-            response = httpx.post(
-                f"{self.base_url.rstrip('/')}/chat/completions",
-                json=body,
-                headers=self.headers,
-                timeout=self.timeout,
-            )
-        except httpx.HTTPError as error:
-            raise HarnessError(
-                ErrorCode.VALIDATOR_MODEL, f"Model request failed: {error}"
-            ) from error
+        for left in range(self.retries, -1, -1):
+            try:
+                response = httpx.post(
+                    f"{self.base_url.rstrip('/')}/chat/completions",
+                    json=body,
+                    headers=self.headers,
+                    timeout=self.timeout,
+                )
+            except httpx.HTTPError as error:
+                if left:
+                    time.sleep(RETRY_SECONDS)
+                    continue
+                raise HarnessError(
+                    ErrorCode.VALIDATOR_MODEL, f"Model request failed: {error}"
+                ) from error
+            passing = response.status_code == 429 or response.status_code >= 500
+            if not (left and passing and "budget" not in response.text):
+                break
+            time.sleep(RETRY_SECONDS)
         if response.status_code == 429 and "budget" in response.text:
             raise HarnessError(ErrorCode.VALIDATOR_MODEL_BUDGET, response.text[:500])
         if response.status_code != 200:

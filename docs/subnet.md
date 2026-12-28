@@ -36,7 +36,10 @@ Each of these steps can stop anywhere, for example when the coordinator restarts
 cd subnet
 uv run openware-coordinator serve     # migrates the database, then runs the round loop and the API on port 8000
 uv run openware-coordinator migrate   # migrations only
+uv run openware-coordinator api       # the API alone, as serve runs it
 ```
+
+`serve` runs the API in a process of its own and starts it again whenever it ends. Whatever is done to the public API, the round clock, merges and the ledger go on.
 
 `serve` takes `--host` and `--port`. The default host is `0.0.0.0`, every interface, which the container image relies on. Run by hand, outside a container, pass `--host 127.0.0.1` unless other machines should reach the API. The owner's Compose file publishes the port on 127.0.0.1 only; `OPENWARE_COORDINATOR_PORT` in its `.env` changes that host port from 8000.
 
@@ -64,6 +67,13 @@ The coordinator signs with its hotkey only. Its wallet folder needs the hotkey f
 ### API
 
 Reads are public. Uploads and reports are signed with the sender's hotkey (btauth/1) and addressed to the coordinator's hotkey. Admin calls need `Authorization: Bearer <OPENWARE_ADMIN_TOKEN>`.
+
+What a stranger may ask of it is limited ([`limits.py`](../subnet/coordinator/src/openware_coordinator/limits.py)):
+
+- **Requests.** One address may have 32 requests running and make 200 at once, then 20 a second. More are answered 429, which validators and miners take as a reason to try again. An IPv6 sender counts by its /64 network. The address is the one the proxy names in `CF-Connecting-IP`, or last in `X-Forwarded-For`; requests from the server itself and its own networks are not counted.
+- **Bodies.** A body over its path's size is answered 413, and one that has not arrived whole in 60 seconds 408.
+- **Reports.** A report is read only once its signature shows that one of the last 20 rounds' validators sent it.
+- **Answers that never change.** Ledger records and a finalized round's reports are read from the database once and then sent from memory. Full ledger pages and reports carry a `Cache-Control` that lets a cache keep them for good.
 
 | Method and path | Returns or does |
 |---|---|
@@ -118,7 +128,7 @@ The AI model reviews changes against [`product/audit-rubric.md`](../product/audi
 
 #### The winner check's review
 
-The last step of the [winner check](validation.md#the-winner-check), run only once everything else in it passed: the winner's change, rebased onto main. Each high or critical finding is a high issue, so the winner is not merged, loses the penalty for a high issue and the next best submission goes through the check. A model that cannot be reached, or gives no valid reply, is a check that could not run: it runs once more, and then the project merges nothing that round and nobody is penalised. Without an AI model set, the review is skipped. The owner page lists every review under **Security review**, with whether the winner merged. Validators never run it: validation stays code.
+The last step of the [winner check](validation.md#the-winner-check), run only once everything else in it passed: the winner's change, rebased onto main. Each high or critical finding is a high issue, so the winner is not merged, loses the penalty for a high issue and the next best submission goes through the check. A model that cannot be reached, or gives no valid reply, is a check that could not run: it runs once more, and then the project merges nothing that round and nobody is penalised. When the model fails on one submission but still answers for a known clean change, the fault lies in what that submission holds: it is passed over for this round without a penalty, and the next best goes through the check. Without an AI model set, the review is skipped. The owner page lists every review under **Security review**, with whether the winner merged. Validators never run it: validation stays code.
 
 #### The staging review
 

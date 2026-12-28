@@ -60,7 +60,7 @@ Validation never opens a browser, so it does not see your interface. The round's
 
 ### Your own browser tests
 
-A tool may keep browser tests in `tools/<project>/tests/e2e/<feature>/`. They are yours: validators do not run them and they add no value. You may add files freely. An existing test file may be rewritten or deleted only in the folder of a feature for which your change makes a validation test newly pass.
+A tool may keep browser tests in `tools/<project>/tests/e2e/<feature>/`. They are yours: validators do not run them and they add no value. You may add, change and delete them freely, whoever wrote them.
 
 Browser tests import `test` and `expect` from `@openware/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
 

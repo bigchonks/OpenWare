@@ -1,12 +1,22 @@
 """Main lives in a bare repository. Merges and reverts are made in a scratch clone and pushed."""
 
+import re
 import shutil
+from contextlib import suppress
 from pathlib import Path
 
 from openware_harness.git import run_git
 
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
 
 def main_commit(repo: Path) -> str:
+    """Main's commit, read from its file: the API asks for it in most requests, and starting git
+    for each would let anyone keep the server busy. Git answers when main is packed away."""
+    with suppress(OSError):
+        commit = (repo / "refs/heads/main").read_text().strip()
+        if COMMIT.fullmatch(commit):
+            return commit
     return run_git(repo, "rev-parse", "refs/heads/main").strip()
 
 

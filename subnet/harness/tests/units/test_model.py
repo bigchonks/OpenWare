@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from openware_harness.model import client as client_module
 from openware_harness.model.client import ChatClient
 from openware_harness.model.connect import FakeChat
 from openware_harness.model.fake import FakeModel
@@ -58,9 +59,12 @@ def test_the_client_sends_its_model_and_settings_and_reads_the_reply() -> None:
     ],
 )
 def test_a_reply_the_client_cannot_use_is_a_model_error(
-    status: int, body: dict[str, Any], code: ErrorCode
+    monkeypatch: pytest.MonkeyPatch, status: int, body: dict[str, Any], code: ErrorCode
 ) -> None:
-    client = ChatClient(serve(status, body, []))
+    monkeypatch.setattr(client_module, "RETRY_SECONDS", 0)
+    seen: list[dict[str, Any]] = []
+    client = ChatClient(serve(status, body, seen))
     with pytest.raises(HarnessError) as error:
         client.complete([{"role": "user", "content": "hi"}])
     assert error.value.code is code
+    assert len(seen) == (3 if status == 500 else 1), "only what may pass is asked again"

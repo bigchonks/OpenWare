@@ -37,7 +37,7 @@ const TSCONFIG = `{
 		"types": ["vite/client"],
 		"paths": { "@crates/*": ["./crates/*/pkg/index.d.ts"] }
 	},
-	"include": ["src", "tests", "vite.config.ts"]
+	"include": ["src", "vite.config.ts"]
 }
 `;
 

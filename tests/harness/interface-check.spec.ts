@@ -122,17 +122,49 @@ async function prepare(frame: Frame): Promise<string[]> {
 	);
 }
 
+const PEER_CONNECTION = "openware-check: peer connection";
+
+/**
+ * Has the page say `message` on its console whenever it makes a peer connection. No request shows
+ * one, no tool needs one, and only Chromium keeps one inside the tool's own origin.
+ */
+function reportPeerConnections(message: string): void {
+	const scope = globalThis as unknown as Record<string, unknown>;
+	const say = console.debug.bind(console);
+	for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection"]) {
+		const made = scope[name];
+		if (typeof made !== "function") continue;
+		scope[name] = new Proxy(made, {
+			construct(target, args, newTarget) {
+				say(message);
+				return Reflect.construct(target, args, newTarget);
+			},
+		});
+	}
+}
+
+/** Writes what `check` found to the record the winner check reads. */
+function record(check: string, found: Finding[]): void {
+	const out = process.env.OPENWARE_SECURITY_OUT;
+	if (found.length > 0 && out) {
+		appendFileSync(out, `${JSON.stringify({ test: check, findings: found })}\n`);
+	}
+}
+
 const test = base.extend<object, { shared: Shared }>({
 	shared: [
 		async ({ browser }, use) => {
 			const context = await browser.newContext();
 			const page = await context.newPage();
 			const findings: Finding[] = [];
+			await context.addInitScript(reportPeerConnections, PEER_CONNECTION);
 			page.on("request", (request) => {
 				if (outside(request.url())) findings.push({ kind: "request", detail: request.url() });
 			});
 			page.on("console", (message) => {
-				if (/Content Security Policy|Refused to/i.test(message.text())) {
+				if (message.text() === PEER_CONNECTION) {
+					findings.push({ kind: "request", detail: "a peer connection (WebRTC)" });
+				} else if (/Content Security Policy|Refused to/i.test(message.text())) {
 					findings.push({ kind: "policy", detail: message.text().slice(0, 300) });
 				}
 			});
@@ -157,6 +189,7 @@ const test = base.extend<object, { shared: Shared }>({
 test.describe.configure({ mode: "parallel" });
 
 test("the interface registers its headless session", ({ shared }) => {
+	record("the tool opens", [...shared.findings]);
 	expect(shared.implemented, shared.unmet).not.toBeNull();
 });
 
@@ -363,11 +396,7 @@ for (const check of plan.checks) {
 			}
 			await expectRuns(commands, check.command, used(check));
 		} finally {
-			const found = findings.slice(before);
-			const out = process.env.OPENWARE_SECURITY_OUT;
-			if (found.length > 0 && out) {
-				appendFileSync(out, `${JSON.stringify({ test: check.title, findings: found })}\n`);
-			}
+			record(check.title, findings.slice(before));
 		}
 	});
 }

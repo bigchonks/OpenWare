@@ -28,7 +28,6 @@ from openware_harness.gates.scope import Scope, check_scope
 from openware_harness.gates.validation import base_outcomes, measure_again, run_validation
 from openware_harness.gates.verify import serving_tree
 from openware_harness.local.base import acceptance_outcomes
-from openware_harness.local.check import REPLACED_TESTS, refused_replacements, replaced_tests
 from openware_harness.local.score import Evidence, changed_functions, newly_passing, score
 from openware_harness.local.validation import (
     CodeResult,
@@ -147,8 +146,6 @@ class Evaluation:
     speed: list[CommandChange] = field(default_factory=list)
     """The commands that were faster or slower than on main in one run, and what more runs said."""
     flaky: frozenset[TestKey] = frozenset()
-    replaced: list[str] = field(default_factory=list)
-    """Existing browser test files of the tool that the patch changes or deletes."""
     benchmarks: list[dict[str, Any]] = field(default_factory=list)
     measured: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     """Each benchmark's rows, by the benchmark's path."""
@@ -308,8 +305,8 @@ def _bench_files(root: Path, project: Project) -> dict[str, Benchmark]:
 
 
 def _static_gates(run: Evaluation) -> None:
-    assert run.manifest and run.project and run.scoring and run.base
-    manifest, project, scoring, base = run.manifest, run.project, run.scoring, run.base
+    assert run.manifest and run.project and run.scoring
+    manifest, project, scoring = run.manifest, run.project, run.scoring
 
     def rebase() -> None:
         run.candidate = build_candidate(
@@ -332,7 +329,6 @@ def _static_gates(run: Evaluation) -> None:
 
     def scope() -> None:
         check_scope(patch, project, Scope((f"{project.tool_dir}/**",)), scoring)
-        run.replaced = replaced_tests(patch, base.repo, project.tool_dir)
 
     run.gates.run("scope", scope)
 
@@ -499,22 +495,10 @@ def _did_not_run(found: CodeResult, limit: int) -> NoReturn:
 
 def _judge(run: Evaluation, found: CodeResult, rerun: Callable[[list[str]], CodeResult]) -> None:
     """Holds the candidate's validation run to main's: every test that passes on main must still
-    pass, and an existing browser test of the tool may be replaced only where the change makes a
-    validation test of that feature newly pass."""
-    _, project, _, spec, _, _, _ = run.need()
-    found, run.flaky, failing = confirm_kept(run.base_tests, found, rerun)
-    run.code = found
-    newly = newly_passing(
-        acceptance_outcomes(run.base_tests, project.id),
-        acceptance_outcomes(found.outcomes, project.id),
-    )
-    refused = refused_replacements(run.replaced, newly, spec, project.tool_dir)
-    if refused:
-        raise HarnessError(
-            ErrorCode.MINER_PROTECTED_FILE, f"{REPLACED_TESTS}: {', '.join(refused)}"
-        )
+    pass."""
+    run.code, run.flaky, failing = confirm_kept(run.base_tests, found, rerun)
     if failing:
-        raise kept_failure(failing, found)
+        raise kept_failure(failing, run.code)
 
 
 def _project_benchmarks(run: Evaluation) -> dict[str, Benchmark]:
@@ -625,12 +609,15 @@ def _maintenance(run: Evaluation) -> dict[str, Any] | None:
     }
 
 
+TEST_SOURCE = re.compile(r"^tools/[^/]+/(?:src/.*\.test\.tsx?|tests/.*|bench/.*)$")
+"""The files structure.yaml gives a test's or a benchmark's role. A folder or a file anywhere else
+may carry the word in its name and holds the tool's code all the same."""
+
+
 def compared_source(path: str) -> bool:
     """Copy detection compares source code only: tests and stylesheets are mostly shared boilerplate."""
-    parts = path.split("/")
-    is_test = "tests" in parts or ".test." in path or path.endswith(".spec.ts")
-    generated = {"node_modules", "dist", "pkg", "target"} & set(parts)
-    return path.endswith((".ts", ".tsx", ".rs")) and not is_test and not generated
+    generated = {"node_modules", "dist", "pkg", "target"} & set(path.split("/"))
+    return path.endswith((".ts", ".tsx", ".rs")) and not TEST_SOURCE.match(path) and not generated
 
 
 def _main_fingerprints(run: Evaluation) -> frozenset[int]:
