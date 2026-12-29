@@ -29,5 +29,15 @@
 
 .graphic-eq__actions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: var(--openware-space-2);
+}
+
+/* On a phone the sliders are tall enough for a finger, which moves one up and down and swipes them sideways between. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.graphic-eq__slider {
+		block-size: var(--openware-space-8);
+		inline-size: 8rem;
+		touch-action: pan-x;
+	}
 }

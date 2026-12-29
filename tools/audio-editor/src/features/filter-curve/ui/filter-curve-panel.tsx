@@ -1,5 +1,6 @@
 import { createSignal, For, Index, Show } from "solid-js";
 import type { Args } from "../../../model/command.ts";
+import { followDrag } from "../../../model/pointer-drag.ts";
 import { t } from "../../../text.ts";
 import { type CurvePoint, curveGain, pointsOf } from "../state.ts";
 import "./filter-curve-panel.css";
@@ -171,10 +172,7 @@ export function FilterCurvePanel(props: { values: () => Args; onChange: (typed: 
 	const drag = (event: PointerEvent, at: number) => {
 		const area = (event.currentTarget as HTMLElement).closest("fieldset")?.getBoundingClientRect();
 		if (area === undefined) return;
-		const move = (moved: PointerEvent) => place(at, pointAt(moved, area, scale()));
-		document.addEventListener("pointermove", move);
-		const stop = () => document.removeEventListener("pointermove", move);
-		document.addEventListener("pointerup", stop, { once: true });
+		followDrag(event, { during: (move) => place(at, pointAt(move, area, scale())) });
 	};
 	const press = (event: PointerEvent) => {
 		const area = (event.currentTarget as HTMLElement).getBoundingClientRect();

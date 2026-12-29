@@ -1,12 +1,15 @@
 import { ChevronsDownUp, ChevronsUpDown, Lock, X } from "lucide-solid";
 import { createEffect, For, Index, type JSX, Show } from "solid-js";
+import { followDrag, isFinger } from "../../../model/pointer-drag.ts";
 import { type Clip, isAudio, project, type Track } from "../../../model/project.ts";
 import { selectedShares } from "../../../model/spectrogram.ts";
 import { syncLockedTracks } from "../../../model/sync-lock.ts";
+import { chosenTool } from "../../../model/tool.ts";
 import { transport } from "../../../model/transport.ts";
 import { fullScale } from "../../../model/vertical-scale.ts";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { t, translate } from "../../../text.ts";
+import { isSecondTap } from "../logic/is-second-tap.ts";
 import { MultiViewDivider } from "./multi-view-divider.tsx";
 import { WaveformView } from "./waveform-view.tsx";
 import "./track-view.css";
@@ -152,20 +155,33 @@ function bandStyle(track: Track) {
 function Region(
 	props: TrackHandlers & { track: Track; region: ReturnType<typeof regionsOf>[number] },
 ) {
+	let lastTap: PointerEvent | undefined;
 	const cursor = () => project.selection.start === project.selection.end;
 	const spectral = () => props.region[0] === "Spectrogram";
 	const band = () => spectral() && selectedShares(props.track) !== undefined;
+	/** Counts a tap on `region`: the second of two is a double-click, which not every phone's browser sends. */
+	const tap = (region: Element, down: PointerEvent) => {
+		const isDouble = isSecondTap(lastTap, down);
+		lastTap = isDouble ? undefined : down;
+		const { clientX, clientY } = down;
+		if (isDouble)
+			region.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX, clientY }));
+	};
+	const press = (event: PointerEvent & { currentTarget: Element }) => {
+		const region = event.currentTarget;
+		const start = spectral() ? props.onSpectrogramPointerDown : props.onContentPointerDown;
+		start?.(event, props.track);
+		// After `start`, so that a double-click finds what its taps did done.
+		if (isFinger(event))
+			followDrag(event, { drop: (up) => up === event && tap(region, event), sideways: true });
+	};
 	return (
 		<section
 			class="track-view__waveform"
+			classList={{ "track-view__waveform--drawn": chosenTool() !== "select" }}
 			aria-label={props.region[0] && translate(props.region[0])}
 			style={{ top: below(props.region[1]), height: part(props.region[2]) }}
-			onPointerDown={(event) =>
-				(spectral() ? props.onSpectrogramPointerDown : props.onContentPointerDown)?.(
-					event,
-					props.track,
-				)
-			}
+			onPointerDown={press}
 			onDblClick={(event) => props.onContentDoubleClick?.(event, props.track)}
 			onContextMenu={(event) =>
 				isAudio(props.track) && props.onContentContextMenu?.(event, props.track)

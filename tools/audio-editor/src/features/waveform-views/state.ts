@@ -6,6 +6,7 @@ import {
 	trackCommand,
 	trackItem,
 } from "../../model/command.ts";
+import { followDrag, isFinger } from "../../model/pointer-drag.ts";
 import { setProject, type Track } from "../../model/project.ts";
 import { addStatePart, onSessionStart } from "../../model/session-parts.ts";
 import {
@@ -61,8 +62,13 @@ export const scaleMenu = (track: Track): Command[] => [
 	).items,
 	...scaleZoomCommands.map((each) => trackItem(track, each)),
 ];
-export const pressScale = (event: PointerEvent, track: Track) =>
-	event.button === 0 && runOnTrack(event.shiftKey ? zoomOut : zoomIn, track);
+export function pressScale(event: PointerEvent, track: Track): void {
+	const zoom = () => runOnTrack(event.shiftKey ? zoomOut : zoomIn, track);
+	if (event.button !== 0) return;
+	// A finger zooms with a tap: it may be about to scroll, or to open the scale's menu.
+	if (isFinger(event)) followDrag(event, { drop: (up) => up === event && zoom() });
+	else zoom();
+}
 
 const showCommand = (id: string, name: string, part: "clipping" | "rms"): Command => ({
 	...command(id, name, undefined, ({ on }) =>

@@ -1,5 +1,7 @@
 import { type Args, type Command, command, enabledWhen, runCommand } from "../../model/command.ts";
+import { followDrag } from "../../model/pointer-drag.ts";
 import { project, projectEnd, setProject, type Track } from "../../model/project.ts";
+import { type Fingers, pinchedView } from "./logic/pinched-view.ts";
 import { type View, zoomAbout } from "./logic/zoom-about.ts";
 
 /** Pixels per second at Zoom Normal, the default zoom. */
@@ -112,16 +114,14 @@ export function startResizing(event: PointerEvent, track: Track): void {
 	const { id, height } = track;
 	const least = leastHeight(id);
 	const from = event.clientY;
-	const follow = (move: PointerEvent) =>
+	const during = (move: PointerEvent) =>
 		setProject(
 			"tracks",
 			(each) => each.id === id,
 			"height",
 			Math.max(least, height + move.clientY - from),
 		);
-	document.addEventListener("pointermove", follow);
-	const stop = () => document.removeEventListener("pointermove", follow);
-	document.addEventListener("pointerup", stop, { once: true });
+	followDrag(event, { during });
 }
 
 /** Ctrl and the wheel zooms the timeline about the pointer, in on wheel up; Shift and the wheel scrolls it. */
@@ -138,4 +138,33 @@ export function wheelTimeline(event: WheelEvent): void {
 	}
 	const shift = Math.max(-project.view.start, (delta / box.width) * span());
 	setView({ start: project.view.start + shift, end: project.view.end + shift });
+}
+
+/** Where two fingers are over the track area `area`, whose tracks' content reaches its right edge. */
+function fingersOn(area: HTMLElement, [first, second]: TouchList): Fingers | undefined {
+	if (first === undefined || second === undefined) return undefined;
+	const left = area.getBoundingClientRect().left + area.clientWidth - project.view.width;
+	return {
+		middle: (first.clientX + second.clientX) / 2 - left,
+		apart: Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY),
+	};
+}
+
+/** Lets two fingers on the track area `area` scroll the timeline and zoom it, in place of the browser's own scrolling and zooming. */
+export function followFingers(area: HTMLElement): void {
+	let before: Fingers | undefined;
+	const press = (event: TouchEvent) => {
+		before = event.touches.length === 2 ? fingersOn(area, event.touches) : undefined;
+		if (before !== undefined) event.preventDefault();
+	};
+	const move = (event: TouchEvent) => {
+		const now = fingersOn(area, event.touches);
+		if (before === undefined || now === undefined) return;
+		event.preventDefault();
+		setView(pinchedView(project.view, project.view.width, before, now));
+		before = now;
+	};
+	area.addEventListener("touchstart", press, { passive: false });
+	area.addEventListener("touchmove", move, { passive: false });
+	area.addEventListener("touchend", press, { passive: false });
 }

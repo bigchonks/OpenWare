@@ -1,7 +1,7 @@
 .preferences {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 36rem;
+	min-inline-size: min(36rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .preferences h2 {
@@ -42,6 +42,7 @@
 
 .preferences__actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--openware-space-2);
 }
@@ -50,4 +51,23 @@
 	display: flex;
 	align-items: center;
 	gap: var(--openware-space-2);
+}
+
+/* On a phone the tabs are a row that is swiped, above the chosen page. */
+@media (max-width: 719.98px) {
+	.preferences__body {
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+	}
+
+	.preferences__tabs {
+		flex-direction: row;
+		overflow-x: auto;
+		border-inline-end: 0;
+		padding-inline-end: 0;
+	}
+
+	.preferences__tabs > * {
+		flex: none;
+	}
 }

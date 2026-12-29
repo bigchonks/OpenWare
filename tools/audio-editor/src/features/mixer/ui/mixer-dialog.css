@@ -22,6 +22,7 @@
 .mixer-dialog__strip [aria-label="Gain"] {
 	justify-self: center;
 	inline-size: 8rem;
+	touch-action: pan-x;
 	writing-mode: vertical-lr;
 	direction: rtl;
 }

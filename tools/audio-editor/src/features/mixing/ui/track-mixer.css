@@ -13,4 +13,5 @@
 	block-size: var(--openware-control-height-small);
 	margin: 0;
 	accent-color: var(--openware-accent);
+	touch-action: pan-y;
 }

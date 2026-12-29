@@ -1,7 +1,7 @@
 .export-dialog {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 22rem;
+	min-inline-size: min(22rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .export-dialog h2 {
@@ -33,6 +33,7 @@
 
 .export-dialog__actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--openware-space-2);
 }

@@ -1,5 +1,6 @@
 import { createSignal, For, type JSX, Show } from "solid-js";
 import { type Args, runCommand } from "../../../model/command.ts";
+import { followDrag } from "../../../model/pointer-drag.ts";
 import { type Clip, project, type Track } from "../../../model/project.ts";
 import { snapped } from "../../../model/snap.ts";
 import { moveCommand, stretchCommand, trimCommand } from "../state.ts";
@@ -38,22 +39,6 @@ function ontoAt(event: PointerEvent, track: Track): Args {
 	return target < 0 || project.tracks[target] === track ? {} : { onto: target };
 }
 
-/** Follows the pointer from `down` to release, calling `during` with the offset, `drop` at release. */
-function follow(
-	down: PointerEvent,
-	during: (dx: number, dy: number) => void,
-	drop: (dx: number, up: PointerEvent) => void,
-): void {
-	const move = (event: PointerEvent) =>
-		during(event.clientX - down.clientX, event.clientY - down.clientY);
-	document.addEventListener("pointermove", move);
-	const release = (up: PointerEvent) => {
-		document.removeEventListener("pointermove", move);
-		drop(up.clientX - down.clientX, up);
-	};
-	document.addEventListener("pointerup", release, { once: true });
-}
-
 function dropEdge(grip: Grip, edge: Edge, [dx, alt]: [number, boolean]): void {
 	const to = snapped(grip.clip[edge] + dx * secondsPerPixel());
 	runCommand(alt ? stretchCommand : trimCommand, { ...indicesOf(grip), edge, to });
@@ -74,14 +59,14 @@ function startClipDrag(down: PointerEvent, grip: Grip): void {
 	if (down.button !== 0 || (down.target as Element).closest("button, input")) return;
 	down.preventDefault();
 	const box = boxFor(grip.edge, (grip.clip.end - grip.clip.start) / secondsPerPixel());
-	follow(
-		down,
-		(dx, dy) => grip.preview(box(dx, dy)),
-		(dx, up) => {
+	followDrag(down, {
+		during: (move) => grip.preview(box(move.clientX - down.clientX, move.clientY - down.clientY)),
+		drop: (up) => {
 			grip.preview();
-			dropClip(grip, down, [dx, up]);
+			dropClip(grip, down, [up.clientX - down.clientX, up]);
 		},
-	);
+		abandon: () => grip.preview(),
+	});
 }
 
 /** Clip title bar (`children`): drag moves (Shift: all clips); edges trim, with Alt stretch. */

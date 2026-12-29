@@ -1,7 +1,7 @@
 .raw-import {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 24rem;
+	min-inline-size: min(24rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .raw-import h2 {
@@ -22,6 +22,14 @@
 
 .raw-import__actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--openware-space-2);
+}
+
+@media (max-width: 719.98px) {
+	.raw-import__fields :is(input, select) {
+		min-inline-size: 0;
+		inline-size: 100%;
+	}
 }

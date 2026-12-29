@@ -39,3 +39,12 @@
 	pointer-events: auto;
 	background: var(--openware-surface-raised);
 }
+
+/* A finger needs a wider line to drag. */
+@media (pointer: coarse) {
+	.label-view__edge::before {
+		content: "";
+		position: absolute;
+		inset: 0 calc(-1 * var(--openware-space-2));
+	}
+}

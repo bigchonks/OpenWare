@@ -57,6 +57,10 @@ function readouts(points: Point[], across: (hz: number) => number, share: number
 /** Frequency Analysis plot, log when `log`, gridded when `grids`. */
 export function SpectrumPlot(props: { points: Point[]; log: boolean; grids: boolean }) {
 	const [pointer, setPointer] = createSignal<number>();
+	const point = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
+		const box = event.currentTarget.getBoundingClientRect();
+		setPointer((event.clientX - box.left) / box.width);
+	};
 	const scale = createMemo(() => plotScale(props.points, props.log));
 	const path = () =>
 		props.points
@@ -72,10 +76,8 @@ export function SpectrumPlot(props: { points: Point[]; log: boolean; grids: bool
 				viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
 				preserveAspectRatio="none"
 				aria-hidden="true"
-				onPointerMove={(event) => {
-					const box = event.currentTarget.getBoundingClientRect();
-					setPointer((event.clientX - box.left) / box.width);
-				}}
+				onPointerDown={point}
+				onPointerMove={point}
 				onPointerLeave={() => setPointer(undefined)}
 			>
 				<Show when={props.grids}>

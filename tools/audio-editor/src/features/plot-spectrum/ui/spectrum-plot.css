@@ -3,7 +3,9 @@
 	gap: var(--openware-space-1);
 }
 
+/* A finger moved sideways reads it, and one moved up or down scrolls the dialog. */
 .spectrum-plot__drawing {
+	touch-action: pan-y;
 	inline-size: 100%;
 	block-size: 15rem;
 	background: var(--openware-surface-sunken);
@@ -29,4 +31,10 @@
 	font-family: var(--openware-font-mono);
 	font-size: var(--openware-font-size-sm);
 	white-space: pre;
+}
+
+@media (max-width: 719.98px) {
+	.spectrum-plot__readout {
+		white-space: pre-line;
+	}
 }

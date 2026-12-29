@@ -1,7 +1,7 @@
 .help-dialog {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 24rem;
+	min-inline-size: min(24rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .help-dialog h2,

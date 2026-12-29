@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { type Args, type Command, command, runCommand, type Submenu } from "../../model/command.ts";
+import { followDrag, grabReach, isFinger } from "../../model/pointer-drag.ts";
 import { audibleSamples, isAudio, project, setProject, type Track } from "../../model/project.ts";
 import { addStatePart, onSessionStart } from "../../model/session-parts.ts";
 import {
@@ -11,6 +12,9 @@ import {
 import type { Press } from "../../model/tool.ts";
 import { nextPeak } from "./logic/next-peak.ts";
 import { spectrumOf } from "./logic/spectrum-of.ts";
+
+/** How near in pixels a press must come to a line of the selected frequencies to move it. */
+const GRAB = 5;
 
 type SpectralMode = "low-high" | "center-width";
 /** Selected frequencies in Hz, low and high, an edge left out while not set. */
@@ -110,14 +114,17 @@ export function typeSpectralField(index: number, value: number | null): void {
 export { spectralMode };
 export const chooseSpectralMode = (mode: string) => runCommand(modeCommand, { mode });
 
-/** The edge of the selected frequencies within 5 pixels of `y` in a spectrogram `area` of `track`, while the pointer is over the selected time on a selected track. */
-function lineAt(track: Track, area: DOMRect, [x, y]: number[]) {
+/** The edge of the selected frequencies that `event` is near enough to grab in a spectrogram `area` of `track`, while the pointer is over the selected time on a selected track. */
+function lineAt(track: Track, area: DOMRect, event: PointerEvent) {
 	const { view, selection } = project;
-	const time = view.start + (((x ?? 0) - area.left) / area.width) * (view.end - view.start);
+	const time = view.start + ((event.clientX - area.left) / area.width) * (view.end - view.start);
 	const shares = selectedShares(track);
 	if (!track.selected || !shares || time < selection.start || time > selection.end)
 		return undefined;
-	const near = shares.map((share) => Math.abs(area.bottom - share * area.height - (y ?? 0)) <= 5);
+	const near = shares.map(
+		(share) =>
+			Math.abs(area.bottom - share * area.height - event.clientY) <= grabReach(event, GRAB),
+	);
 	return ["low", "high", "centre"].find((_, i) => near[i]);
 }
 /** The selected frequencies with the edge `line` dragged to `hz`: the centre line moves both, keeping the width in octaves. */
@@ -134,19 +141,21 @@ const draggedBand = (line: string | undefined, pressed: number, hz: number): Ban
 /** What pressing a spectrogram does with the Selection tool: dragging the top, bottom or centre line of the selected frequencies moves it; elsewhere the drag selects time as `select` does, and the frequencies it spans. */
 export const spectralPress = (select: Press) => (event: PointerEvent, track: Track) => {
 	const area = (event.currentTarget as HTMLElement).getBoundingClientRect();
-	const line = event.button === 0 ? lineAt(track, area, [event.clientX, event.clientY]) : undefined;
+	const line = event.button === 0 ? lineAt(track, area, event) : undefined;
 	if (line === undefined) select(event, track, select);
 	if (event.button !== 0) return;
 	const share = (y: number) => Math.min(1, Math.max(0, (area.bottom - y) / area.height));
 	const hzAt = (y: number) =>
 		frequencyAt(spectrogramOf(track).scale, spectrogramBand(track), share(y));
 	const pressed = hzAt(event.clientY);
-	if (line === undefined) selectBand();
-	const follow = (move: PointerEvent) =>
-		selectBand(...draggedBand(line, pressed, hzAt(move.clientY)));
-	document.addEventListener("pointermove", follow);
-	const stop = () => document.removeEventListener("pointermove", follow);
-	document.addEventListener("pointerup", stop, { once: true });
+	const clear = () => line === undefined && selectBand();
+	if (!isFinger(event)) clear();
+	followDrag(event, {
+		during: (move) => selectBand(...draggedBand(line, pressed, hzAt(move.clientY))),
+		// A finger that only tapped is let go with its press.
+		drop: (up) => up === event && clear(),
+		sideways: line === undefined,
+	});
 };
 
 /** Select > Spectral. */

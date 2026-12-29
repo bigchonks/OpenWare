@@ -1,5 +1,6 @@
 import { type Args, type Command, clipCommand, command, runOnTrack } from "../../model/command.ts";
 import { pushState } from "../../model/history.ts";
+import { followDrag, grabReach } from "../../model/pointer-drag.ts";
 import { type Clip, project, setProject, type Track } from "../../model/project.ts";
 import { addStatePart, onSessionStart } from "../../model/session-parts.ts";
 import {
@@ -60,14 +61,14 @@ function dragEnvelope(event: PointerEvent, track: Track): void {
 	const { time } = pointerAt(event, area, track.channels.length);
 	const clip = track.clips.findIndex((each) => each.start <= time && time <= each.end);
 	const { start = 0, envelope = [] } = track.clips[clip] ?? {};
-	const reach = (GRAB / area.width) * (project.view.end - project.view.start);
+	const reach = (grabReach(event, GRAB) / area.width) * (project.view.end - project.view.start);
 	const point = envelope.findIndex((each) => Math.abs(start + each.time - time) <= reach);
 	if (clip < 0 || event.button !== 0) return;
 	const place = (up: PointerEvent) => {
 		const at = pointerAt(up, area, track.channels.length);
 		runOnTrack(pointCommand, track, { clip, ...at, ...(point < 0 ? {} : { point }) });
 	};
-	document.addEventListener("pointerup", place, { once: true });
+	followDrag(event, { drop: place });
 }
 
 toolPresses.set("envelope", dragEnvelope);

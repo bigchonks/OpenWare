@@ -46,8 +46,21 @@ export function MenuBarMenu(props: {
 	const closeOutside = (event: MouseEvent) => {
 		if (root !== undefined && !root.contains(event.target as Node)) setOpen(false);
 	};
-	onMount(() => document.addEventListener("click", closeOutside));
-	onCleanup(() => document.removeEventListener("click", closeOutside));
+	onMount(() => {
+		const listening = new AbortController();
+		const { signal } = listening;
+		document.addEventListener("click", closeOutside, { signal });
+		// The menu bar of a phone closes over the open menu, which is closed when it opens again.
+		root?.closest(".menu-bar")?.addEventListener("toggle", () => setOpen(false), { signal });
+		onCleanup(() => listening.abort());
+	});
+	const onChoose = (event: MouseEvent) => {
+		if (!choseItem(event)) return;
+		const menuBar = root?.closest<HTMLElement>(".menu-bar");
+		setOpen(false);
+		// On a phone the menu bar lies over the tool. Its item is gone before the SDK can see that it ran.
+		menuBar?.hidePopover?.();
+	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.key !== "Escape") return moveFocus(event.target as HTMLElement, event.key);
 		setOpen(false);
@@ -89,7 +102,7 @@ export function MenuBarMenu(props: {
 					role="menu"
 					aria-label={translate(props.name)}
 					ref={(list) => queueMicrotask(() => list.querySelector<HTMLElement>(ITEMS)?.focus())}
-					onClick={(event) => choseItem(event) && setOpen(false)}
+					onClick={onChoose}
 					onKeyDown={onKeyDown}
 				>
 					<For each={props.commands}>

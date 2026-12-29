@@ -1,7 +1,7 @@
 .playback-volume {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 20rem;
+	min-inline-size: min(20rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .playback-volume h2 {
@@ -27,6 +27,7 @@
 
 .playback-volume__actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--openware-space-2);
 }

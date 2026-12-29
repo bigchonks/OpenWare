@@ -1,4 +1,5 @@
 import { interfaceSession } from "../../model/command.ts";
+import { followDrag, grabReach } from "../../model/pointer-drag.ts";
 import { project, type Track } from "../../model/project.ts";
 import { type Press, toolPresses } from "../../model/tool.ts";
 import { enveloped } from "../../shared/enveloped.ts";
@@ -15,7 +16,7 @@ function nearEnvelope(event: PointerEvent, track: Track): boolean {
 	const fromMiddle = Math.abs(((event.clientY - top) % (half * 2)) - half);
 	// The line lies as far from the middle as it scales a full-scale sample.
 	const [level = 1] = enveloped(Float32Array.of(1), clip, time, 1);
-	return Math.abs(fromMiddle - half * level) <= REACH;
+	return Math.abs(fromMiddle - half * level) <= grabReach(event, REACH);
 }
 
 function moveClips(down: PointerEvent, track: Track): void {
@@ -29,7 +30,7 @@ function moveClips(down: PointerEvent, track: Track): void {
 				.run("clip.move", args)
 				.catch(() => undefined);
 	};
-	document.addEventListener("pointerup", drop, { once: true });
+	followDrag(down, { drop });
 }
 
 const pressMulti: Press = (event, track, select) => {

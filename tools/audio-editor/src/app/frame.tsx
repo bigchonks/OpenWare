@@ -79,7 +79,12 @@ import { addRealtimeCommand, effectsCommand } from "../features/realtime-effects
 import { removeSpecialCommands } from "../features/remove-special/index.ts";
 import { ScrubRuler, scrubbingMenu, scrubKeys } from "../features/scrub/index.ts";
 import { selectMenuCommands, selectShortcuts } from "../features/select-commands/index.ts";
-import { clickTrackName, selectCommands, startSelecting } from "../features/selection/index.ts";
+import {
+	clickTrackName,
+	SelectSeveralButton,
+	selectCommands,
+	startSelecting,
+} from "../features/selection/index.ts";
 import { connectSending, sendSelectedItems, sendToMenu } from "../features/send-to/index.ts";
 import { snapModeItems } from "../features/snapping/index.ts";
 import { spectralMenu, spectralPress } from "../features/spectral-selection/index.ts";
@@ -111,13 +116,14 @@ import {
 	TrackArea,
 } from "../features/workspace/index.ts";
 import {
+	followFingers,
 	startResizing,
 	toggleCollapsed,
 	trackSizeCommands,
 	wheelTimeline,
 	zoomCommands,
 } from "../features/zoom/index.ts";
-import { runOnTrack } from "../model/command.ts";
+import { type Command, runOnTrack, type Submenu } from "../model/command.ts";
 import { openContextMenu } from "../model/context-menu.ts";
 import { connectFiles } from "../model/files.ts";
 import type { Clip, Track } from "../model/project.ts";
@@ -276,11 +282,41 @@ const onAreaKeyDown = (event: KeyboardEvent) => {
 const trackMixer = (track: Track) => <TrackMixer track={track} extra={effectsCommand} />;
 const TOP_TOOLBARS: NamedToolbar[] = [
 	["Transport", () => <TransportToolbar children={<LoopingButton />} />],
-	["Tools", () => <ToolsToolbar />],
+	["Tools", () => <ToolsToolbar children={<SelectSeveralButton />} />],
 	["Edit", () => <EditToolbar commands={shortcuts} />],
 	["Cut/Copy/Paste", () => <EditToolbar commands={shortcuts} clipboard />],
 	["Playback Meter", () => <PlaybackMeter />],
 ];
+/** The id by which the Menu button of a phone opens the menu bar. */
+const MENU_BAR = "menus";
+/** The menu bar, a row of menus above the toolbars; on a phone the Menu button opens it over the tool. */
+function MenuBar(props: { openware: Openware; fileItems: (Command | Submenu)[] }) {
+	return (
+		<nav id={MENU_BAR} class="menu-bar frame__menu-bar" popover aria-label={t("Menu bar")}>
+			<MenuBarMenu name="File" commands={props.fileItems} />
+			<MenuBarMenu name="Edit" commands={editMenu} />
+			<MenuBarMenu name="Select" commands={selectMenu} />
+			<MenuBarMenu name="View" commands={viewMenu} />
+			<MenuBarMenu name="Transport" commands={transportMenu} />
+			<MenuBarMenu name="Tracks" commands={tracksMenu} />
+			<EffectMenus openware={props.openware} />
+			<Show when={extraMenusShown()}>
+				<MenuBarMenu name="Extra" commands={extraMenu} />
+			</Show>
+			<MenuBarMenu name="Help" commands={helpMenu} />
+		</nav>
+	);
+}
+/** The toolbars at the top, after the Menu button, which only a phone shows. */
+function TopRow() {
+	return (
+		<ToolbarRow class="frame__toolbar-row" toolbars={TOP_TOOLBARS}>
+			<button type="button" class="menu-bar__open quiet" popovertarget={MENU_BAR}>
+				{t("Menu")}
+			</button>
+		</ToolbarRow>
+	);
+}
 /** The editor's frame: the menu bar, the toolbars, the Timeline, the track area, the bottom toolbars and the status bar. Its choosers ask `openware` for their files, audio another app hands over is imported at once, and File > Send To hands audio to another app through it. */
 export function Frame(props: { openware: Openware }) {
 	connectFiles(props.openware.files);
@@ -290,23 +326,12 @@ export function Frame(props: { openware: Openware }) {
 	const fileItems = [...projectMenu, ...cloudMenu(openAfterAsking), ...fileMenu(props.openware)];
 	return (
 		<main class="frame">
-			<nav class="frame__menu-bar" aria-label={t("Menu bar")}>
-				<MenuBarMenu name="File" commands={fileItems} />
-				<MenuBarMenu name="Edit" commands={editMenu} />
-				<MenuBarMenu name="Select" commands={selectMenu} />
-				<MenuBarMenu name="View" commands={viewMenu} />
-				<MenuBarMenu name="Transport" commands={transportMenu} />
-				<MenuBarMenu name="Tracks" commands={tracksMenu} />
-				<EffectMenus openware={props.openware} />
-				<Show when={extraMenusShown()}>
-					<MenuBarMenu name="Extra" commands={extraMenu} />
-				</Show>
-				<MenuBarMenu name="Help" commands={helpMenu} />
-			</nav>
-			<ToolbarRow class="frame__toolbar-row" toolbars={TOP_TOOLBARS} />
+			<MenuBar openware={props.openware} fileItems={fileItems} />
+			<TopRow />
 			<Timeline onPointerDown={startLoopDrag} />
 			<ScrubRuler />
 			<TrackArea
+				onReady={followFingers}
 				onContentPointerDown={pressWithTool(startSelecting)}
 				onContentDoubleClick={selectClipAt}
 				onContentContextMenu={(event, track) =>

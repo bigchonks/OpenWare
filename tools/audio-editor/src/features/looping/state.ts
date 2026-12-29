@@ -1,4 +1,5 @@
 import { type Command, command, runCommand } from "../../model/command.ts";
+import { followDrag } from "../../model/pointer-drag.ts";
 import { project } from "../../model/project.ts";
 import { setTransport, transport } from "../../model/transport.ts";
 
@@ -49,5 +50,5 @@ export function startLoopDrag(event: PointerEvent): void {
 	timeline.setPointerCapture(event.pointerId);
 	const drop = (up: PointerEvent) =>
 		runCommand(regionCommand, { start: at(event.clientX), end: at(up.clientX) });
-	timeline.addEventListener("pointerup", drop, { once: true });
+	followDrag(event, { drop });
 }

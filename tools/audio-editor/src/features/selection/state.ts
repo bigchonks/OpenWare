@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { type Args, type Command, runCommand } from "../../model/command.ts";
+import { followDrag, isFinger } from "../../model/pointer-drag.ts";
 import { project, type Track } from "../../model/project.ts";
 import { selectAll, selectNone, selectTime, selectTracks } from "../../model/selection.ts";
 import { addStatePart } from "../../model/session-parts.ts";
@@ -15,6 +16,8 @@ export type SelectionModeId = "start-end" | "start-length" | "length-end" | "len
 let anchorTrack: number | undefined;
 /** What the Selection toolbar's two fields show. */
 const [selectionModeId, setSelectionModeId] = createSignal<SelectionModeId>("start-end");
+/** Whether each tap on a track's name adds it to the selected tracks or takes it out, as a finger holds no Ctrl. */
+const [selectsSeveral, setSelectsSeveral] = createSignal(false);
 
 const trackIds = () => project.tracks.map((track) => track.id);
 const time = (value: unknown) => (typeof value === "number" ? value : undefined);
@@ -79,33 +82,37 @@ function trackIdAt(x: number, y: number): number | undefined {
 
 /**
  * Selects by pressing a track's waveform and dragging: the time from where it was pressed, or with
- * Shift from the selection's far end, on the tracks from that one to the one under the pointer.
+ * Shift from the selection's far end, on the tracks from that one to the one under the pointer. A
+ * finger selects once it moves sideways, and a tap puts the cursor where it is.
  */
 export function startSelecting(event: PointerEvent, track: Track): void {
 	if (event.button !== 0) return;
 	const area = (event.currentTarget as HTMLElement).getBoundingClientRect();
 	const timeOf = (x: number) => Math.max(0, timeAt(x, area, project.view));
 	const fixedTime = event.shiftKey ? farEnd(timeOf(event.clientX)) : timeOf(event.clientX);
-	if (!event.shiftKey || anchorTrack === undefined) anchorTrack = track.id;
-	const fixedTrack = anchorTrack;
+	const fixedTrack = event.shiftKey ? (anchorTrack ?? track.id) : track.id;
 	let current = track.id;
 	const follow = (move: PointerEvent) => {
+		anchorTrack = fixedTrack;
 		current = trackIdAt(move.clientX, move.clientY) ?? current;
 		selectTracks(tracksBetween(trackIds(), fixedTrack, current));
 		selectTime(snapped(fixedTime), snapped(timeOf(move.clientX)));
 	};
-	follow(event);
-	document.addEventListener("pointermove", follow);
-	const stop = () => document.removeEventListener("pointermove", follow);
-	document.addEventListener("pointerup", stop, { once: true });
+	if (!isFinger(event)) follow(event);
+	followDrag(event, { during: follow, drop: follow, sideways: true });
 }
 
-/** A click on a track's name selects it alone, Ctrl adds or removes it, and Shift selects from the last clicked. */
+/** How a click on a track's name selects: as Shift or Ctrl says, or as Ctrl while Select Several is on. */
+function clickMode(event: MouseEvent): "range" | "toggle" | "single" {
+	if (event.shiftKey) return "range";
+	return event.ctrlKey || event.metaKey || selectsSeveral() ? "toggle" : "single";
+}
+
+/** A click on a track's name selects it alone, Ctrl or Select Several adds or removes it, and Shift selects from the last clicked. */
 export function clickTrackName(event: MouseEvent, track: Track): void {
-	const mode = event.shiftKey ? "range" : event.ctrlKey || event.metaKey ? "toggle" : "single";
 	runCommand(trackSelect, {
 		track: project.tracks.findIndex((other) => other.id === track.id),
-		mode,
+		mode: clickMode(event),
 	});
 }
 
@@ -121,6 +128,6 @@ export function typeSelectionField(index: 0 | 1, seconds: number): void {
 	selectTime(start, end);
 }
 
-export { selectionModeId };
+export { selectionModeId, selectsSeveral, setSelectsSeveral };
 
 addStatePart(() => ({ selectionMode: selectionModeId() }), "view");

@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { type Args, type Command, command, runCommand } from "../../model/command.ts";
 import { pushState } from "../../model/history.ts";
+import { followDrag } from "../../model/pointer-drag.ts";
 import {
 	addLabelTrack,
 	isAudio,
@@ -147,15 +148,13 @@ export function startDragging(
 	const old = track.labels?.[label];
 	if (event.button !== 0 || area === undefined || old === undefined) return;
 	let moved: { start: number; end: number } | undefined;
-	const follow = (move: PointerEvent) => {
+	const during = (move: PointerEvent) => {
 		moved = dragged(old, edge, timeAt(move.clientX, area));
 		showDragged(track.id, label, moved);
 	};
 	const drop = () => {
-		document.removeEventListener("pointermove", follow);
 		const index = project.tracks.findIndex(isTrack(track.id));
 		if (moved !== undefined) runCommand(setCommand, { track: index, label, ...moved });
 	};
-	document.addEventListener("pointermove", follow);
-	document.addEventListener("pointerup", drop, { once: true });
+	followDrag(event, { during, drop, abandon: () => showDragged(track.id, label, old) });
 }

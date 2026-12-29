@@ -9,12 +9,16 @@ import "./track-area.css";
 interface AreaHandlers {
 	onKeyDown?: (event: KeyboardEvent) => void;
 	onAreaContextMenu?: (event: MouseEvent) => void;
+	/** Takes the area once it is made, such as to follow two fingers on it. */
+	onReady?: (area: HTMLElement) => void;
 }
 
 /** The workspace: the tracks stacked in project order, or an Import audio button while empty; it records its height. */
 export function TrackArea(props: TrackHandlers & AreaHandlers) {
-	const measure = (area: HTMLElement) =>
+	const prepare = (area: HTMLElement) => {
 		new ResizeObserver(() => setProject("view", "height", area.clientHeight)).observe(area);
+		props.onReady?.(area);
+	};
 	const onContextMenu = (event: MouseEvent) => {
 		if ((event.target as Element).closest(".track-view") !== null) return;
 		event.preventDefault();
@@ -24,7 +28,7 @@ export function TrackArea(props: TrackHandlers & AreaHandlers) {
 		<section
 			class="track-area"
 			aria-label={t("Track area")}
-			ref={measure}
+			ref={prepare}
 			onKeyDown={props.onKeyDown}
 			onContextMenu={onContextMenu}
 		>

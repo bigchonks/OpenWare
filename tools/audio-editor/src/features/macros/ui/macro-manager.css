@@ -47,3 +47,10 @@
 .macro-manager__select h2 {
 	margin: 0;
 }
+
+/* On a phone the chosen macro's steps are below the macros. */
+@media (max-width: 719.98px) {
+	.macro-manager__columns {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

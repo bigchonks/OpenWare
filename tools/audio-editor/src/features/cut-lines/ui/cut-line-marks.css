@@ -9,3 +9,12 @@
 	background: var(--openware-danger);
 	cursor: pointer;
 }
+
+/* The thin line takes a finger from around it. */
+@media (pointer: coarse) {
+	.cut-line::before {
+		content: "";
+		position: absolute;
+		inset: 0 calc(-1 * var(--openware-space-3));
+	}
+}

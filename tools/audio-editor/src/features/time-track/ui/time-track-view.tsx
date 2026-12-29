@@ -1,3 +1,4 @@
+import { followDrag, grabReach } from "../../../model/pointer-drag.ts";
 import { project, type Track } from "../../../model/project.ts";
 import { dragPoint, rangeOf, speedAt } from "../state.ts";
 import "./time-track-view.css";
@@ -27,11 +28,11 @@ function pointerAt(track: Track, event: PointerEvent, area: DOMRect) {
 function press(track: Track, event: PointerEvent & { currentTarget: SVGSVGElement }): void {
 	const area = event.currentTarget.getBoundingClientRect();
 	const { time } = pointerAt(track, event, area);
-	const reach = (GRAB / area.width) * span();
+	const reach = (grabReach(event, GRAB) / area.width) * span();
 	const point = (track.points ?? []).findIndex((at) => Math.abs(at.time - time) <= reach);
 	const place = (up: PointerEvent) =>
 		dragPoint(track, { ...pointerAt(track, up, area), ...(point < 0 ? {} : { point }) });
-	if (event.button === 0) document.addEventListener("pointerup", place, { once: true });
+	if (event.button === 0) followDrag(event, { drop: place });
 }
 
 /** A time track's speed line against its scale, the lower limit at the bottom and the upper at the top; dragging it adds or moves a point. */

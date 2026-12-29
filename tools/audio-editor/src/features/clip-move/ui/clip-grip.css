@@ -37,3 +37,10 @@
 	border-radius: var(--openware-radius-small);
 	pointer-events: none;
 }
+
+/* A finger needs a wider edge to trim by. */
+@media (pointer: coarse) {
+	.clip-grip__edge {
+		inline-size: var(--openware-space-4);
+	}
+}

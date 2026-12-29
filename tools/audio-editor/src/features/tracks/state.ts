@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { type Command, command, runOnTrack, trackCommand, trackItem } from "../../model/command.ts";
 import { pushState } from "../../model/history.ts";
+import { followDrag } from "../../model/pointer-drag.ts";
 import { preferences } from "../../model/preferences.ts";
 import { addTrack, project, setProject, type Track } from "../../model/project.ts";
 import { selectTracks } from "../../model/selection.ts";
@@ -73,10 +74,9 @@ function trackIndexAt(y: number): number {
 export function startDraggingTrack(event: PointerEvent, track: Track): void {
 	if (event.button !== 0) return;
 	(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-	const drop = (up: PointerEvent) => {
+	const drop = (up: PointerEvent) =>
 		runOnTrack(dragCommand, track, { to: trackIndexAt(up.clientY) });
-	};
-	document.addEventListener("pointerup", drop, { once: true });
+	followDrag(event, { drop });
 }
 
 /** Gives `track` the name `name`, as one undo step. */

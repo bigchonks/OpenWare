@@ -23,6 +23,13 @@
 
 .contrast-dialog__actions {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
 	gap: var(--openware-space-2);
+}
+
+@media (max-width: 719.98px) {
+	.contrast-dialog__group {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

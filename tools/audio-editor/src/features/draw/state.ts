@@ -1,6 +1,7 @@
 import { type Args, runOnTrack, trackCommand } from "../../model/command.ts";
 import { setNotice } from "../../model/effect.ts";
 import { pushState } from "../../model/history.ts";
+import { followDrag, isFinger } from "../../model/pointer-drag.ts";
 import { project, setProject, type Track } from "../../model/project.ts";
 import { type Press, toolPresses } from "../../model/tool.ts";
 import { fullScale } from "../../model/vertical-scale.ts";
@@ -38,10 +39,15 @@ const pressDraw: Press = (event, track) => {
 	const { start, end } = project.view;
 	const row = area.height / track.channels.length;
 	const { bottom, top } = track.scale?.type === "linear-amp" ? track.scale : fullScale();
-	const value = bottom + (1 - ((event.clientY - area.top) % row) / row) * (top - bottom);
-	const time = start + ((event.clientX - area.left) / area.width) * (end - start);
-	if (!samplesShow(track)) setNotice({ title: "Draw Tool", text: ZOOM_IN });
-	else runOnTrack(drawCommand, track, { time, value, smooth: event.altKey });
+	const draw = ({ clientX, clientY, altKey }: PointerEvent) => {
+		const value = bottom + (1 - ((clientY - area.top) % row) / row) * (top - bottom);
+		const time = start + ((clientX - area.left) / area.width) * (end - start);
+		if (!samplesShow(track)) setNotice({ title: "Draw Tool", text: ZOOM_IN });
+		else runOnTrack(drawCommand, track, { time, value, smooth: altKey });
+	};
+	// A finger draws where it is lifted, as two fingers that zoom draw nothing.
+	if (isFinger(event)) followDrag(event, { drop: draw });
+	else draw(event);
 };
 toolPresses.set("draw", pressDraw);
 

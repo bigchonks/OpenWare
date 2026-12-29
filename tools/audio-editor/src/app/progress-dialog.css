@@ -1,7 +1,7 @@
 .progress-dialog {
 	display: grid;
 	gap: var(--openware-space-3);
-	min-inline-size: 22rem;
+	min-inline-size: min(22rem, calc(100vw - 2 * var(--openware-space-4)));
 }
 
 .progress-dialog h2,

@@ -1,4 +1,5 @@
 export {
+	followFingers,
 	startResizing,
 	toggleCollapsed,
 	trackSizeCommands,

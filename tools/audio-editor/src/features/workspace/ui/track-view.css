@@ -54,8 +54,9 @@
 	background: var(--openware-surface);
 }
 
-/* The name keeps to the start of its button and ends in an ellipsis when the panel is too narrow for it. */
+/* The name keeps to the start of its button and ends in an ellipsis when the panel is too narrow for it. A finger moves the track by it up and down. */
 .track-view__name {
+	touch-action: pan-x;
 	justify-self: start;
 	justify-content: start;
 	max-inline-size: 100%;
@@ -148,10 +149,15 @@
 	overflow: hidden;
 }
 
-/* Lies over the clips below their title bars, where the pointer selects time. */
+/* Lies over the clips below their title bars, where the pointer selects time: a finger does so sideways, and scrolls the tracks up and down. */
 .track-view__waveform {
 	position: absolute;
 	inset: var(--clip-title-height) 0 0;
+	touch-action: pan-y;
+}
+
+/* With a tool that draws, one finger draws and two scroll. */
+.track-view__waveform--drawn {
 	touch-action: none;
 }
 
@@ -191,10 +197,12 @@
 	touch-action: none;
 }
 
-/* The selected frequencies in a spectrogram, with their centre line. */
+/* The selected frequencies in a spectrogram, with their centre line. A finger drags their lines up and down. */
 .track-view__selection--band {
 	inset-block-end: auto;
 	border-block: 1px solid var(--openware-accent);
+	pointer-events: auto;
+	touch-action: none;
 }
 
 .track-view__selection--band::after {
@@ -203,4 +211,93 @@
 	inset-inline: 0;
 	inset-block-start: var(--centre);
 	border-block-start: 1px dashed var(--openware-accent);
+}
+
+/* A finger needs a taller title bar to hold a clip by, and more room around the thin lines it drags. */
+@media (pointer: coarse) {
+	.track-view {
+		--clip-title-height: var(--openware-control-height-small);
+	}
+
+	.track-view__edge::before,
+	.track-view__divider::before {
+		content: "";
+		position: absolute;
+		inset: calc(-1 * var(--openware-space-3)) 0 0;
+	}
+
+	.track-view__divider::before {
+		inset-block-end: calc(-1 * var(--openware-space-3));
+	}
+}
+
+/* On a phone held upright a track's control panel is a row above its content, swiped when it is wider than the screen, and the scale lies over the start of the content, which takes the whole width. */
+@media (max-width: 719.98px) and (orientation: portrait) {
+	.track-view {
+		flex-direction: column;
+	}
+
+	.track-view--audio {
+		min-block-size: calc(var(--panel-row) + var(--clip-title-height) + 6rem);
+	}
+
+	.track-view--collapsed {
+		block-size: calc(var(--panel-row) + var(--clip-title-height));
+	}
+
+	.track-view__panel {
+		position: relative;
+		display: flex;
+		flex: none;
+		block-size: var(--panel-row);
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+
+	.track-view__panel > * {
+		flex: none;
+	}
+
+	.track-view__name {
+		max-inline-size: 10rem;
+	}
+
+	.track-view__panel .track-mixer {
+		display: flex;
+		align-items: center;
+		gap: var(--openware-space-2);
+	}
+
+	.track-view__scale,
+	.track-view__scales {
+		position: absolute;
+		inset: var(--panel-row) auto 0 0;
+		z-index: 1;
+		inline-size: 2.25rem;
+		background: transparent;
+	}
+
+	.track-view__scale {
+		pointer-events: none;
+	}
+
+	.track-view__scales {
+		padding-block-start: var(--clip-title-height);
+		pointer-events: none;
+	}
+
+	.track-view__scales > * {
+		position: static;
+		inline-size: auto;
+		pointer-events: auto;
+	}
+
+	/* The readings stay legible over the audio. */
+	.track-view__scales span {
+		align-self: end;
+		padding-inline: 2px;
+		background: color-mix(in srgb, var(--openware-surface) 80%, transparent);
+		border-radius: var(--openware-radius-small);
+	}
 }
