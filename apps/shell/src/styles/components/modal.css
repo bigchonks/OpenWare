@@ -227,6 +227,111 @@
 	text-align: end;
 }
 
+.cloud-file__open[aria-pressed="true"] {
+	color: var(--openware-accent);
+}
+
+.cloud-file:has([aria-pressed="true"]) {
+	background: var(--openware-accent-subtle);
+}
+
+.folder-trail ol {
+	display: flex;
+	flex-wrap: wrap;
+	margin: 0 0 var(--openware-space-3);
+	padding: 0;
+	list-style: none;
+}
+
+.folder-trail li {
+	overflow-wrap: anywhere;
+}
+
+.folder-trail li + li::before {
+	content: "/";
+	margin-inline: var(--openware-space-2);
+	color: var(--openware-text-muted);
+}
+
+.folder-trail [aria-current] {
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.folder-trail__part {
+	padding: var(--openware-space-1) 0;
+	border: 0;
+	background: none;
+	color: var(--openware-accent);
+	font: inherit;
+	cursor: pointer;
+}
+
+.folder-trail__part:hover {
+	text-decoration: underline;
+}
+
+.places {
+	display: grid;
+	min-inline-size: 0;
+	inline-size: 100%;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--openware-space-2);
+	margin: var(--openware-space-3) 0 0;
+	padding: 0;
+	border: 0;
+}
+
+.place {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	cursor: pointer;
+}
+
+.place:has(:checked) {
+	border-color: var(--openware-accent);
+	background: var(--openware-accent-subtle);
+}
+
+.place:has(:focus-visible) {
+	outline: 2px solid var(--openware-focus);
+	outline-offset: 2px;
+}
+
+.place:has(:disabled) {
+	color: var(--openware-text-muted);
+	cursor: not-allowed;
+}
+
+.folder-choice {
+	margin-block-start: var(--openware-space-4);
+}
+
+.new-folder {
+	margin-block-start: var(--openware-space-2);
+}
+
+.new-folder--open {
+	display: flex;
+	gap: var(--openware-space-2);
+}
+
+.new-folder--open > input {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.file-preview {
+	display: block;
+	max-inline-size: 100%;
+	max-block-size: 65vh;
+	margin-inline: auto;
+	border-radius: var(--openware-radius);
+}
+
 /* The Open with picker: one row per app, the whole row chooses it. */
 .app-choices {
 	display: grid;

@@ -6,7 +6,10 @@ import {
 	type SendResult,
 } from "@openware/tool-sdk";
 import { releases, type ShellTool } from "../releases.ts";
+import { account } from "./account.ts";
+import { openCloudFile, type StoredFile, saveCloudFile } from "./cloud.ts";
 import { desktopWindow } from "./desktop-window.ts";
+import { freeName, inside, readDrive } from "./drive.ts";
 import {
 	filesLabel,
 	type HandoffFile,
@@ -14,8 +17,14 @@ import {
 	handoffTargets,
 	typeFromName,
 } from "./handoff.ts";
-import { type ModalOwner, modalState } from "./modal.ts";
-import { openWith, openWithInstalled, sendToInstalledApp, sendWithin } from "./open-with.ts";
+import { type ModalOwner, modalState, type SaveTarget } from "./modal.ts";
+import {
+	openWith,
+	openWithInstalled,
+	sendToInstalledApp,
+	sendWithin,
+	withNotice,
+} from "./open-with.ts";
 import { appSource } from "./source.ts";
 import { toastState } from "./toasts.ts";
 import { installedTargets } from "./window-handoff.ts";
@@ -40,7 +49,17 @@ async function read(file: File): Promise<OpenedFile> {
 	};
 }
 
-/** Shows the browser file picker. Without a recent user gesture, asks first so the picker may open. */
+const signedIn = () => account.state().status === "signed-in";
+
+async function readStored(file: StoredFile): Promise<OpenedFile> {
+	const { data, type, size, modifiedAt } = await openCloudFile(file.id);
+	return { name: file.name, type, size, lastModified: modifiedAt, data };
+}
+
+/**
+ * Lets the person choose files. Signed in, they come from the cloud or from this device; signed
+ * out, the browser's picker opens straight away, or after a question when no recent press allows it.
+ */
 async function openFiles(
 	app: App,
 	options: OpenOptions,
@@ -50,6 +69,24 @@ async function openFiles(
 	input.type = "file";
 	input.multiple = options.multiple === true;
 	if (options.accept !== undefined) input.accept = options.accept.join(",");
+	if (signedIn()) {
+		const chosen = await modalState.open(
+			{
+				kind: "open-files",
+				source: appSource(app),
+				accept: options.accept ?? [],
+				multiple: input.multiple,
+				device: () => pick(input),
+			},
+			session,
+		);
+		if (chosen === null) return [];
+		return chosen.from === "device"
+			? Promise.all(chosen.files.map(read))
+			: withNotice(`Getting ${filesLabel(chosen.files)}...`, () =>
+					Promise.all(chosen.files.map(readStored)),
+				);
+	}
 	const hasGesture = navigator.userActivation?.isActive ?? true;
 	const files = hasGesture
 		? await pick(input)
@@ -110,24 +147,67 @@ async function handoffAction(app: App, name: string, read: Read) {
 	};
 }
 
+/** Files an app saves this soon after another go to the same place without asking again. */
+const TOGETHER_MS = 10_000;
+let last: { app: string; target: SaveTarget; at: number } | undefined;
+
+/** Where the person wants a file. Signed out there is only this device. Null when they cancel. */
+async function saveTarget(
+	app: App,
+	file: { name: string; size: number },
+	session?: ModalOwner,
+): Promise<SaveTarget | null> {
+	if (!signedIn()) return { to: "device", name: file.name };
+	if (last?.app === app.id && Date.now() - last.at < TOGETHER_MS) {
+		const { target } = last;
+		if (target.to === "device") return { to: "device", name: file.name };
+		const { files } = inside(await readDrive(), target.folder);
+		return { to: "cloud", name: freeName(file.name, files), folder: target.folder };
+	}
+	return modalState.open({ kind: "save-to", source: appSource(app), ...file }, session);
+}
+
+async function store(target: SaveTarget, blob: Blob, type: string): Promise<void> {
+	if (target.to === "device") {
+		downloadFile(target.name, blob, type);
+		return;
+	}
+	const replaced = target.replaces === undefined ? {} : { id: target.replaces };
+	await withNotice(`Saving ${target.name}...`, () =>
+		saveCloudFile({ name: target.name, data: blob, type, ...replaced }, target.folder),
+	);
+	void account.refresh();
+}
+
 /**
- * Saves a file from an app as a download and offers to open it in another app. The bytes stay in
- * one Blob, which the download refers to; they are read into memory only for a handoff.
+ * Saves a file from an app where the person wants it and offers to open it in another app. False
+ * when they cancel or it could not be saved, which a notice then says. The bytes stay in one Blob;
+ * they are read into memory only for a handoff.
  */
-export async function saveFileFor(app: App, request: SaveRequest): Promise<boolean> {
+export async function saveFileFor(
+	app: App,
+	request: SaveRequest,
+	session?: ModalOwner,
+): Promise<boolean> {
 	const type = request.type ?? typeFromName(request.name);
 	const blob = new Blob([request.data as BlobPart], { type });
-	downloadFile(request.name, blob, type);
-	const lastModified = Date.now();
-	const read: Read = async () => ({
-		name: request.name,
-		type,
-		data: await blob.arrayBuffer(),
-		lastModified,
-	});
-	const action = await handoffAction(app, request.name, read);
-	toastState.show(appSource(app), `Saved ${request.name}`, "success", { action });
-	return true;
+	try {
+		const target = await saveTarget(app, { name: request.name, size: blob.size }, session);
+		if (target === null) return false;
+		await store(target, blob, type);
+		last = { app: app.id, target, at: Date.now() };
+		const { name } = target;
+		const lastModified = Date.now();
+		const read: Read = async () => ({ name, type, data: await blob.arrayBuffer(), lastModified });
+		const action = await handoffAction(app, name, read);
+		const where = target.to === "cloud" ? " to your cloud files" : "";
+		toastState.show(appSource(app), `Saved ${name}${where}`, "success", { action });
+		return true;
+	} catch (error) {
+		const reason = error instanceof Error ? ` ${error.message}` : "";
+		toastState.show(appSource(app), `Could not save ${request.name}.${reason}`, "error");
+		return false;
+	}
 }
 
 const NOT_SENT: SendResult = { sent: false, app: null };

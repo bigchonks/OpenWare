@@ -11,6 +11,8 @@
 	},
 	"dependencies": {
 		"@openware/platform": "catalog:",
+		"aws4fetch": "catalog:",
+		"fflate": "catalog:",
 		"postgres": "catalog:"
 	},
 	"devDependencies": {

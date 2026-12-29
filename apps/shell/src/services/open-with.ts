@@ -14,7 +14,7 @@ const NOTICE_DELAY_MS = 300;
  * Does the work, with a notice when that takes long enough to notice, as a cloud download can.
  * The notice stays for as long as the work does.
  */
-async function withNotice<T>(text: string, work: () => Promise<T>): Promise<T> {
+export async function withNotice<T>(text: string, work: () => Promise<T>): Promise<T> {
 	let notice: number | undefined;
 	const timer = setTimeout(() => {
 		notice = toastState.show(SHELL, text, "info", { sticky: true });

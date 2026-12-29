@@ -1,4 +1,4 @@
-import { addCloudFile, openTool, signIn, testFile } from "@openware/e2e";
+import { addCloudFile, openFromDevice, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { keepSample, openWorkingFiles, SAMPLE, toast } from "./helpers.ts";
 
@@ -95,12 +95,11 @@ test("a cloud file waits while the app asks for another type", async ({ page }) 
 	).toBeVisible();
 
 	const receiver = page.frameLocator('iframe[data-tool="receiver"]');
-	const chooser = page.waitForEvent("filechooser");
-	await receiver.getByRole("button", { name: "Open a PDF" }).click();
+	const pdf = testFile("a.pdf", "%PDF-1.4", "application/pdf");
+	await openFromDevice(page, receiver.getByRole("button", { name: "Open a PDF" }), pdf);
 	await expect(
 		banner(page, "Receiver does not open this type of file, so report.txt was not handed over."),
 	).toBeVisible();
-	await (await chooser).setFiles(testFile("a.pdf", "%PDF-1.4", "application/pdf"));
 	await expect(receiver.getByText("Opened a.pdf (application/pdf): %PDF-1.4")).toBeVisible();
 
 	await receiver.getByRole("button", { name: "Open a file" }).click();

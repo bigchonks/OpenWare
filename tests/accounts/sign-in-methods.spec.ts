@@ -224,7 +224,7 @@ test("Google signs in from its own window, and the page behind stays", async ({ 
 	await expect(dialog).toBeHidden();
 	await expect(page).toHaveURL(/\/files$/);
 	await expect(page.getByText("Signed in as Katherine Johnson")).toBeVisible();
-	await expect(page.getByText("No files yet")).toBeVisible();
+	await expect(page.getByText("Nothing here yet")).toBeVisible();
 });
 
 test("a sign-in cancelled at Google leaves the dialog as it was", async ({ page }) => {

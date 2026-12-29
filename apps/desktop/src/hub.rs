@@ -476,7 +476,7 @@ pub fn run() -> Result<(), String> {
         id: crate::ID.to_owned(),
         name: t("app.name"),
         version: openware_native::version().to_owned(),
-        icon: (ICON.to_vec(), ICON_SIDE),
+        icon: Some((ICON.to_vec(), ICON_SIDE)),
         folder: folders.state.clone(),
         size: SIZE,
         home: format!("{}/", serve::SHELL_ORIGIN),

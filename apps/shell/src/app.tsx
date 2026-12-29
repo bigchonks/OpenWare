@@ -39,6 +39,7 @@ import { CatalogPage } from "./ui/pages/catalog-page.tsx";
 import { FilesPage } from "./ui/pages/files-page.tsx";
 import { HomePage } from "./ui/pages/home-page.tsx";
 import { NotFoundPage } from "./ui/pages/not-found-page.tsx";
+import { PrivacyPage } from "./ui/pages/privacy-page.tsx";
 import { SettingsPage } from "./ui/pages/settings-page.tsx";
 import { QuickSearch } from "./ui/quick-search.tsx";
 import { ReleaseGate } from "./ui/release-gate.tsx";
@@ -79,6 +80,9 @@ function SitePages() {
 			</Match>
 			<Match when={route().name === "about"}>
 				<AboutPage />
+			</Match>
+			<Match when={route().name === "privacy"}>
+				<PrivacyPage />
 			</Match>
 			<Match when={route().name === "settings"}>
 				<SettingsPage />

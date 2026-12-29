@@ -6,6 +6,7 @@ import {
 import { GOOGLE_ENDPOINTS, type GoogleEndpoints, type GoogleSettings } from "./google.ts";
 import { HttpError } from "./http.ts";
 import type { MailSettings } from "./mail.ts";
+import type { S3Settings } from "./object-store.ts";
 
 export interface AccountsConfig {
 	environments: EnvironmentConfig[];
@@ -55,6 +56,35 @@ export function mailSettings(vars: {
 	if (accountId === undefined || apiToken === undefined || from === undefined) return undefined;
 	const api = text(vars.EMAIL_API);
 	return { accountId, apiToken, from, ...(api === undefined ? {} : { api }) };
+}
+
+/**
+ * The S3 bucket user files go to and the key they are sealed with. Without a bucket they stay in the
+ * local stack's own; a bucket without its access key is a mistake, as is a missing sealing key.
+ */
+export function fileSettings(vars: {
+	FILES_KEY?: unknown;
+	FILES_BUCKET?: unknown;
+	FILES_ACCESS_KEY?: unknown;
+	FILES_SECRET_KEY?: unknown;
+}): { key: Uint8Array<ArrayBuffer>; s3?: S3Settings } {
+	const encoded = text(vars.FILES_KEY);
+	if (encoded === undefined) throw new Error("FILES_KEY is not set");
+	const key = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+	if (vars.FILES_BUCKET === undefined) return { key };
+	const { endpoint, region, bucket } = (
+		typeof vars.FILES_BUCKET === "string" ? JSON.parse(vars.FILES_BUCKET) : vars.FILES_BUCKET
+	) as Partial<S3Settings>;
+	const s3 = {
+		endpoint: text(endpoint),
+		region: text(region),
+		bucket: text(bucket),
+		accessKey: text(vars.FILES_ACCESS_KEY),
+		secretKey: text(vars.FILES_SECRET_KEY),
+	};
+	const missing = Object.entries(s3).find(([, value]) => value === undefined);
+	if (missing !== undefined) throw new Error(`The user files' bucket has no ${missing[0]}`);
+	return { key, s3: s3 as S3Settings };
 }
 
 /**

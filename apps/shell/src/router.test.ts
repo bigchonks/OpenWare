@@ -13,6 +13,7 @@ describe("parseRoute", () => {
 		["/files", { name: "files" }],
 		["/settings/", { name: "settings" }],
 		["/about", { name: "about" }],
+		["/privacy", { name: "privacy" }],
 		["/account", { name: "account" }],
 		["/account/app", { name: "app-sign-in" }],
 		["/account/app/", { name: "app-sign-in" }],

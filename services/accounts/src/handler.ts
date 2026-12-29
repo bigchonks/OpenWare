@@ -1,4 +1,5 @@
 import { type EnvironmentConfig, environmentForShell } from "@openware/platform/environments";
+import { DATA_ROUTES } from "./account-data.ts";
 import { APP_ROUTES, FROM_THE_APP } from "./app-auth.ts";
 import { assistant } from "./assistant.ts";
 import { requestOrigin } from "./config.ts";
@@ -14,7 +15,9 @@ import {
 	signedIn,
 } from "./context.ts";
 import { creditsOf } from "./credits.ts";
+import { UUID } from "./database.ts";
 import { EMAIL_ROUTES } from "./email-auth.ts";
+import { FOLDER_ROUTES, folderField, withFolders } from "./folders.ts";
 import { GOOGLE_ROUTES } from "./google-auth.ts";
 import {
 	contentLength,
@@ -32,20 +35,16 @@ import {
 	QuotaError,
 	STORAGE_LIMIT,
 	ToolChangedError,
-	UUID,
 	WORK_SESSION_LIMIT,
 	type WorkSessionRecord,
 } from "./store.ts";
+import { fileName, workSessionName } from "./user-files.ts";
 
 export const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
 const WORK_SESSION_TOOL = /^[a-z][a-z0-9-]{0,63}$/;
 const WORK_SESSION_TITLE = 120;
-
-const fileKey = (userId: string, fileId: string) => `users/${userId}/${fileId}`;
-/** Beside the user's files, which are named by a bare id, under the same per-user prefix. */
-const workSessionKey = (userId: string, id: string) => `users/${userId}/work-sessions/${id}`;
 
 const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
 const storageFull = () =>
@@ -77,6 +76,7 @@ function cloudFile(file: FileRecord) {
 		type: file.type,
 		size: file.size,
 		modifiedAt: file.modifiedAt,
+		folder: file.folder,
 	};
 }
 
@@ -145,9 +145,9 @@ async function listFiles(context: AccountsContext, request: Request): Promise<Re
 async function readFile(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
 	const file = await context.store.file(user.id, id);
-	const object = file === null ? null : await context.files.get(fileKey(user.id, file.id));
-	if (file === null || object === null) throw new HttpError(404, "NOT_FOUND", "No such file");
-	return new Response(object.body, {
+	const contents = file === null ? null : await context.files.get(fileName(user.id, file.id));
+	if (file === null || contents === null) throw new HttpError(404, "NOT_FOUND", "No such file");
+	return new Response(contents, {
 		headers: {
 			"Content-Type": "application/octet-stream",
 			"Content-Disposition": "attachment",
@@ -161,6 +161,9 @@ async function readFile(context: AccountsContext, request: Request, id: string) 
 	});
 }
 
+const goodFileName = (name: string) =>
+	name !== "" && name.length <= 255 && !name.includes("\u0000");
+
 /** The name and type the headers of a save give the file. */
 function fileDetails(request: Request): { name: string; type: string } {
 	let name: string;
@@ -169,7 +172,7 @@ function fileDetails(request: Request): { name: string; type: string } {
 	} catch {
 		name = "";
 	}
-	if (name === "" || name.length > 255 || name.includes("\u0000"))
+	if (!goodFileName(name))
 		throw new HttpError(400, "INVALID_REQUEST", "Name the file in X-File-Name");
 	const type = (request.headers.get("Content-Type") ?? "application/octet-stream").toLowerCase();
 	if (!MIME_TYPE.test(type)) throw new HttpError(400, "INVALID_REQUEST", "Unknown file type");
@@ -177,20 +180,20 @@ function fileDetails(request: Request): { name: string; type: string } {
 }
 
 /**
- * The contents of a save and the size to expect of them. A body of known length is passed on as it
- * arrives, never held whole here. R2 takes no stream of unknown length, so any other body is read
- * first, within the size limit.
+ * The contents of a save and their size. A body of known length is passed on as it
+ * arrives, never held whole here. The storage takes no stream of unknown length, so any other body
+ * is read first, within the size limit.
  */
 async function fileContents(
 	request: Request,
-): Promise<{ contents: Uint8Array<ArrayBuffer> | ReadableStream; expected: number }> {
+): Promise<{ contents: Uint8Array<ArrayBuffer> | ReadableStream; size: number }> {
 	const declared = contentLength(request);
 	if (declared === null || request.body === null) {
 		const contents = await readLimited(request, MAX_FILE_BYTES, tooLarge);
-		return { contents, expected: contents.byteLength };
+		return { contents, size: contents.byteLength };
 	}
 	if (declared > MAX_FILE_BYTES) throw tooLarge();
-	return { contents: request.body, expected: declared };
+	return { contents: request.body, size: declared };
 }
 
 /**
@@ -204,16 +207,21 @@ async function recordUpload(
 		uploadId: string;
 		replaces: string | undefined;
 		file: { name: string; type: string; size: number };
+		folder: string | null;
 	},
 ): Promise<FileRecord | null> {
-	const { userId, uploadId, replaces, file } = upload;
+	const { userId, uploadId, replaces, file, folder } = upload;
 	try {
 		if (replaces === undefined)
-			return await context.store.saveFile(userId, { ...file, newId: uploadId }, async () => {});
+			return await context.store.saveFile(
+				userId,
+				{ ...file, folder, newId: uploadId },
+				async () => {},
+			);
 		return await context.store.saveFile(userId, { ...file, id: replaces }, async (id) => {
-			const stored = await context.files.get(fileKey(userId, uploadId));
+			const stored = await context.files.get(fileName(userId, uploadId));
 			if (stored === null) throw new Error(`The upload ${uploadId} is gone`);
-			await context.files.put(fileKey(userId, id), stored.body);
+			await context.files.put(fileName(userId, id), stored, file.size);
 		});
 	} catch (error) {
 		if (!(error instanceof QuotaError)) throw error;
@@ -231,34 +239,52 @@ async function saveFile(
 	const user = await signedIn(context, request);
 	await limited(context, `files:${user.id}`);
 	const details = fileDetails(request);
+	const folder = request.headers.get("X-File-Folder");
 	const replaced = id === undefined ? null : await context.store.file(user.id, id);
 	if (id !== undefined && replaced === null) throw new HttpError(404, "NOT_FOUND", "No such file");
-	const { contents, expected } = await fileContents(request);
-	if (user.storageUsed - (replaced?.size ?? 0) + expected > STORAGE_LIMIT) throw storageFull();
+	const { contents, size } = await fileContents(request);
+	if (user.storageUsed - (replaced?.size ?? 0) + size > STORAGE_LIMIT) throw storageFull();
 
 	// The contents are stored before the transaction that records them, so a slow upload holds no
 	// database connection and no lock. They wait under an id of their own, which a new file keeps.
 	const uploadId = crypto.randomUUID();
-	const { size } = await context.files.put(fileKey(user.id, uploadId), contents);
+	await context.files.put(fileName(user.id, uploadId), contents, size);
 	let saved: FileRecord | null = null;
 	try {
-		if (size > MAX_FILE_BYTES) throw tooLarge();
-		const file = { ...details, size };
-		saved = await recordUpload(context, { userId: user.id, uploadId, replaces: id, file });
+		const upload = { userId: user.id, uploadId, replaces: id, file: { ...details, size }, folder };
+		saved = await withFolders(() => recordUpload(context, upload));
 	} finally {
 		if (saved?.id !== uploadId)
 			await context.files
-				.delete(fileKey(user.id, uploadId))
+				.delete(fileName(user.id, uploadId))
 				.catch((error: unknown) => console.error(error));
 	}
 	if (saved === null) throw new HttpError(404, "NOT_FOUND", "No such file");
 	return json(id === undefined ? 201 : 200, cloudFile(saved));
 }
 
+/** Renames a file or moves it to another folder. */
+async function changeFile(context: AccountsContext, request: Request, id: string) {
+	const user = await signedIn(context, request);
+	const body = await readJson(request);
+	const name = typeof body.name === "string" ? body.name.trim() : "";
+	if (body.name !== undefined && !goodFileName(name))
+		throw new HttpError(400, "INVALID_REQUEST", "Give the file a name of 1 to 255 characters");
+	const folder = folderField(body, "folder");
+	const changed = await withFolders(() =>
+		context.store.changeFile(user.id, id, {
+			...(body.name === undefined ? {} : { name }),
+			...(folder === undefined ? {} : { folder }),
+		}),
+	);
+	if (changed === null) throw new HttpError(404, "NOT_FOUND", "No such file");
+	return json(200, cloudFile(changed));
+}
+
 async function deleteFile(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
 	const deleted = await context.store.deleteFile(user.id, id, async (fileId) => {
-		await context.files.delete(fileKey(user.id, fileId));
+		await context.files.delete(fileName(user.id, fileId));
 	});
 	if (!deleted) throw new HttpError(404, "NOT_FOUND", "No such file");
 	return json(204, null);
@@ -284,10 +310,10 @@ async function listWorkSessions(context: AccountsContext, request: Request): Pro
 async function readWorkSession(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
 	const session = await context.store.workSession(user.id, id);
-	const object =
-		session === null ? null : await context.files.get(workSessionKey(user.id, session.id));
-	if (session === null || object === null) throw noWorkSession();
-	const state = await new Response(object.body).text();
+	const contents =
+		session === null ? null : await context.files.get(workSessionName(user.id, session.id));
+	if (session === null || contents === null) throw noWorkSession();
+	const state = await new Response(contents).text();
 	const details = JSON.stringify(workSession(session)).slice(0, -1);
 	return new Response(`${details},"state":${state}}`, {
 		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
@@ -326,7 +352,7 @@ async function recordWorkSession(
 			userId,
 			{ ...details, size: state.byteLength },
 			async (id) => {
-				await context.files.put(workSessionKey(userId, id), state);
+				await context.files.put(workSessionName(userId, id), state, state.byteLength);
 			},
 		);
 	} catch (error) {
@@ -352,7 +378,7 @@ async function saveWorkSession(context: AccountsContext, request: Request, id: s
 async function deleteWorkSession(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
 	const deleted = await context.store.deleteWorkSession(user.id, id, async (sessionId) => {
-		await context.files.delete(workSessionKey(user.id, sessionId));
+		await context.files.delete(workSessionName(user.id, sessionId));
 	});
 	if (!deleted) throw noWorkSession();
 	return json(204, null);
@@ -406,6 +432,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /api/files": (c, r) => saveFile(c, r, undefined),
 	"GET /api/files/:id": (c, r, _o, id) => readFile(c, r, id),
 	"PUT /api/files/:id": (c, r, _o, id) => saveFile(c, r, id),
+	"PATCH /api/files/:id": (c, r, _o, id) => changeFile(c, r, id),
 	"DELETE /api/files/:id": (c, r, _o, id) => deleteFile(c, r, id),
 	"GET /api/work-sessions": (c, r) => listWorkSessions(c, r),
 	"GET /api/work-sessions/:id": (c, r, _o, id) => readWorkSession(c, r, id),
@@ -413,14 +440,16 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /api/work-sessions/:id": (c, r, _o, id) => deleteWorkSession(c, r, id),
 	"POST /api/telemetry": telemetry,
 	"POST /api/assistant": assistant,
+	...FOLDER_ROUTES,
+	...DATA_ROUTES,
 	...EMAIL_ROUTES,
 	...GOOGLE_ROUTES,
 	...APP_ROUTES,
 };
 
 /**
- * Every route as "METHOD /path", where `:id` stands for the id of a file, app session or work
- * session.
+ * Every route as "METHOD /path", where `:id` stands for the id of a file, folder, app session or
+ * work session.
  */
 export const ROUTE_NAMES = Object.keys(ROUTES);
 
@@ -429,7 +458,7 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const path = new URL(request.url).pathname;
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
-	const match = /^(\/api\/(?:files|app-sessions|work-sessions))\/([^/]+)$/.exec(path);
+	const match = /^(\/api\/(?:files|folders|app-sessions|work-sessions))\/([^/]+)$/.exec(path);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
 	if (handler === undefined) return null;

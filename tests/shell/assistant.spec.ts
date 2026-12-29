@@ -1,28 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { expectAccessible, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
+import { switchAssistantOn } from "../assistant-settings.ts";
 import { sidebarOf } from "./helpers.ts";
 
-// The model is the stand-in of services/accounts/src/local/model-fixture.ts, and the app it works in
-// is the Notes fixture (tests/security/tools/notes).
+// The app the assistant works in is the Notes fixture (tests/security/tools/notes).
 
-const RELEASES = "http://127.0.0.1:4176";
-const SETTINGS = {
-	api: "openai",
-	url: "http://127.0.0.1:4179/model",
-	model: "test-model",
-	api_key: "test-model-key",
-	settings: {},
-	prices: { input: 3, cached: 0.06, output: 12 },
-};
-
-test.beforeAll(async ({ request }) => {
-	const saved = await request.put(`${RELEASES}/admin/assistant`, {
-		headers: { Authorization: "Bearer local-admin" },
-		data: SETTINGS,
-	});
-	expect(await saved.text()).toContain('"configured":true');
-});
+test.beforeAll(({ request }) => switchAssistantOn(request));
 
 const message = (page: Page) => page.getByLabel("Message to the assistant");
 const accountButton = (page: Page) => sidebarOf(page).getByRole("button", { name: /^Account: / });

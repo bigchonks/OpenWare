@@ -24,6 +24,11 @@
 		"dev.openware.app",
 		"www.openware.app"
 	],
+	"user_files": {
+		"endpoint": "https://s3.hippius.com",
+		"region": "decentralized",
+		"bucket": "openware-user-files"
+	},
 	"rate_limit": { "namespace_id": "1001", "limit": 300, "period": 60 },
 	"password_breach_api": "https://api.pwnedpasswords.com/range",
 	"hyperdrive": "openware-accounts"

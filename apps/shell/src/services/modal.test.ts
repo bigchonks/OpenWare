@@ -56,7 +56,12 @@ describe("modal requests", () => {
 			source: EXAMPLE,
 			choose: async () => [],
 		});
-		const cloud = modalState.open({ kind: "choose-cloud", source: EXAMPLE, files: [] });
+		const cloud = modalState.open({
+			kind: "open-files",
+			source: EXAMPLE,
+			accept: [],
+			multiple: false,
+		});
 		const app = modalState.open({ kind: "choose-app", file: "a.txt", apps: [] });
 		for (let closed = 0; closed < 4; closed += 1) modalState.cancel();
 		expect(await Promise.all([asked, files, cloud, app])).toEqual([false, [], null, null]);
@@ -78,7 +83,10 @@ describe("modal requests", () => {
 		const open: ModalOwner = {};
 		const shown = modalState.open(confirm("Gone, shown"), gone);
 		const shell = modalState.open(confirm("Delete file", SHELL));
-		const waiting = modalState.open({ kind: "choose-cloud", source: EXAMPLE, files: [] }, gone);
+		const waiting = modalState.open(
+			{ kind: "open-files", source: EXAMPLE, accept: [], multiple: false },
+			gone,
+		);
 		const other = modalState.open(confirm("Other app"), open);
 
 		modalState.cancelFor(gone);
@@ -95,7 +103,10 @@ describe("modal requests", () => {
 		modalState.cancelFor(gone);
 		expect(await modalState.open(confirm("Late"), gone)).toBe(false);
 		expect(
-			await modalState.open({ kind: "choose-cloud", source: EXAMPLE, files: [] }, gone),
+			await modalState.open(
+				{ kind: "open-files", source: EXAMPLE, accept: [], multiple: false },
+				gone,
+			),
 		).toBeNull();
 		expect(modalState.current()).toBeUndefined();
 	});

@@ -1,4 +1,4 @@
-import { expect, signIn, test } from "@openware/e2e";
+import { expect, fixtureFile, openFromDevice, signIn, test } from "@openware/e2e";
 import type { Page } from "@playwright/test";
 import {
 	button,
@@ -6,7 +6,8 @@ import {
 	dialog,
 	expectSpans,
 	expectTracks,
-	openWith,
+	openEditor,
+	openMenuPath,
 	selectTime,
 } from "./support.ts";
 
@@ -21,7 +22,10 @@ async function cloudProjects(page: Page): Promise<string[]> {
 
 test("audio.cloud.round-trip", async ({ page }) => {
 	await signIn(page);
-	const tool = await openWith(page, "tone.wav");
+	const tool = await openEditor(page);
+	const tone = fixtureFile("audio-editor", "tone.wav");
+	await openFromDevice(page, await openMenuPath(tool, "File", "Import", "Audio"), tone);
+	await expectTracks(tool, ["tone"]);
 	await selectTime(page, tool, { track: "tone", start: 0.25, end: 0.75 });
 	await choose(tool, "Edit", "Delete");
 	await expectSpans(tool, "tone", ["tone, 0.000 to 0.250 s", "tone, 0.250 to 0.500 s"]);

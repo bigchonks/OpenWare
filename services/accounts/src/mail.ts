@@ -143,4 +143,12 @@ export const emails = {
 			"If this was not you, sign in and change it back, then set a new password.",
 		],
 	}),
+	accountDeleted: (to: string): Email => ({
+		to,
+		subject: "Your Openware account was deleted",
+		lines: [
+			"Your Openware account was deleted",
+			"Its cloud files, sessions and sign-in details are gone and cannot be brought back. Your account details in our backups are removed within 30 days.",
+		],
+	}),
 };

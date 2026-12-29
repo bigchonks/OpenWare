@@ -1,7 +1,32 @@
 import type { CloudSaveRequest } from "@openware/tool-sdk";
 import { type CloudFile, type OpenedCloudFile, OpenwareError } from "@openware/tool-sdk";
+import { formatBytes } from "../format.ts";
 import { ApiError, api, apiJson } from "./api.ts";
 import { programWindow } from "./desktop-window.ts";
+
+/** The largest file the cloud takes, as the accounts service has it. */
+export const LARGEST_FILE = 100 * 1024 * 1024;
+
+/** A cloud file with the folder it is in, or null at the top. Apps are not told the folder. */
+export interface StoredFile extends CloudFile {
+	folder: string | null;
+}
+
+export interface Folder {
+	id: string;
+	name: string;
+	/** The folder it is in, or null at the top. */
+	parent: string | null;
+}
+
+/** Why the cloud does not take a file of this size, or undefined when it does. */
+export function tooLarge(size: number, left = Number.POSITIVE_INFINITY): string | undefined {
+	if (size > LARGEST_FILE)
+		return `The file is ${formatBytes(size)}, and the cloud takes files of up to ${formatBytes(LARGEST_FILE)}.`;
+	if (size > left)
+		return `The file is ${formatBytes(size)}, and your cloud storage has ${formatBytes(Math.max(0, left))} left.`;
+	return undefined;
+}
 
 /** What an app hears in a desktop window whose program could not reach the website. */
 export const NEEDS_CONNECTION =
@@ -18,7 +43,9 @@ function toOpenwareError(error: unknown): OpenwareError {
 		return new OpenwareError("UNAVAILABLE", "Sign in to use cloud storage");
 	if (error.code === "NOT_FOUND") return new OpenwareError("NOT_FOUND", error.message);
 	if (error.code === "QUOTA_EXCEEDED") return new OpenwareError("QUOTA_EXCEEDED", error.message);
-	if (error.code === "INVALID_REQUEST") return new OpenwareError("INVALID_REQUEST", error.message);
+	if (error.code === "INVALID_REQUEST" || error.code === "CONFLICT")
+		return new OpenwareError("INVALID_REQUEST", error.message);
+	if (error.code === "RATE_LIMITED") return new OpenwareError("UNAVAILABLE", error.message);
 	if (programWindow() !== null && unreached(error))
 		return new OpenwareError("UNAVAILABLE", NEEDS_CONNECTION);
 	return new OpenwareError("UNAVAILABLE", "Cloud storage is not available");
@@ -32,9 +59,9 @@ async function guarded<T>(call: () => Promise<T>): Promise<T> {
 	}
 }
 
-export function listCloudFiles(accept: string[] = []): Promise<CloudFile[]> {
+export function listCloudFiles(accept: string[] = []): Promise<StoredFile[]> {
 	const query = accept.length === 0 ? "" : `?accept=${encodeURIComponent(accept.join(","))}`;
-	return guarded(() => apiJson<CloudFile[]>("GET", `/files${query}`));
+	return guarded(() => apiJson<StoredFile[]>("GET", `/files${query}`));
 }
 
 /** A stored file's name and type, which the accounts service sends beside its bytes. */
@@ -67,15 +94,22 @@ export function downloadCloudFile(id: string): Promise<{ name: string; type: str
 	});
 }
 
-export function saveCloudFile(request: CloudSaveRequest): Promise<{ id: string }> {
+/** Saves a file: a new one into `folder`, or the contents of the one with the request's `id`. */
+export async function saveCloudFile(
+	request: CloudSaveRequest,
+	folder: string | null = null,
+): Promise<{ id: string }> {
+	const body = request.data instanceof Blob ? request.data : new Blob([request.data as BlobPart]);
+	const problem = tooLarge(body.size);
+	if (problem !== undefined) throw new OpenwareError("QUOTA_EXCEEDED", problem);
 	return guarded(async () => {
-		const body = request.data instanceof Blob ? request.data : new Blob([request.data as BlobPart]);
 		const path = request.id === undefined ? "/files" : `/files/${encodeURIComponent(request.id)}`;
 		const response = await api(request.id === undefined ? "POST" : "PUT", path, {
 			body,
 			headers: {
 				"Content-Type": request.type ?? "application/octet-stream",
 				"X-File-Name": encodeURIComponent(request.name),
+				...(folder === null ? {} : { "X-File-Folder": folder }),
 			},
 		});
 		const saved = (await response.json()) as CloudFile;
@@ -86,5 +120,30 @@ export function saveCloudFile(request: CloudSaveRequest): Promise<{ id: string }
 export function deleteCloudFile(id: string): Promise<void> {
 	return guarded(async () => {
 		await api("DELETE", `/files/${encodeURIComponent(id)}`);
+	});
+}
+
+/** Renames a file or moves it to another folder. What is left out stays as it is. */
+export function changeCloudFile(
+	id: string,
+	change: { name?: string; folder?: string | null },
+): Promise<StoredFile> {
+	return guarded(() => apiJson("PATCH", `/files/${encodeURIComponent(id)}`, change));
+}
+
+export const listFolders = (): Promise<Folder[]> => guarded(() => apiJson("GET", "/folders"));
+
+export const createFolder = (name: string, parent: string | null): Promise<Folder> =>
+	guarded(() => apiJson("POST", "/folders", { name, parent }));
+
+export const changeFolder = (
+	id: string,
+	change: { name?: string; parent?: string | null },
+): Promise<Folder> => guarded(() => apiJson("PATCH", `/folders/${encodeURIComponent(id)}`, change));
+
+/** Deletes a folder with everything in it. */
+export function deleteFolder(id: string): Promise<void> {
+	return guarded(async () => {
+		await api("DELETE", `/folders/${encodeURIComponent(id)}`);
 	});
 }

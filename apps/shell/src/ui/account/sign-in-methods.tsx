@@ -1,79 +1,12 @@
-import { createEffect, createSignal, type JSX, on, Show } from "solid-js";
+import { createEffect, createSignal, on, Show } from "solid-js";
 import { account } from "../../services/account.ts";
-import { ApiError } from "../../services/api.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import { LockIcon, MailIcon, ShieldIcon } from "../icons.tsx";
+import { FormButtons, Row, useSteps } from "./method-parts.tsx";
 import { CodeInput, FormError, GoogleMark, PasswordInput } from "./sign-in-parts.tsx";
 
 type Open = "email" | "password" | null;
-
-function Row(props: {
-	icon: JSX.Element;
-	name: string;
-	meta: string;
-	action?: JSX.Element;
-	children?: JSX.Element;
-}) {
-	return (
-		<li class="key-row method-row">
-			<span class="icon-chip">{props.icon}</span>
-			<span class="key-row__text">
-				<span class="key-row__name">{props.name}</span>
-				<span class="key-row__meta">{props.meta}</span>
-			</span>
-			{props.action}
-			{props.children}
-		</li>
-	);
-}
-
-/** One of the card's forms. It runs one step at a time and shows that step's failure itself. */
-function useSteps() {
-	const [busy, setBusy] = createSignal(false);
-	const [failure, setFailure] = createSignal<ApiError | null>(null);
-	const run = async (step: () => Promise<void>) => {
-		if (busy()) return;
-		setBusy(true);
-		setFailure(null);
-		try {
-			await step();
-		} catch (error) {
-			setFailure(
-				error instanceof ApiError ? error : new ApiError(0, "INTERNAL", "Something went wrong"),
-			);
-		} finally {
-			setBusy(false);
-		}
-	};
-	return { busy, failure, run };
-}
-
-function FormButtons(props: {
-	busy: boolean;
-	label: string;
-	disabled: boolean;
-	onCancel: () => void;
-}) {
-	return (
-		<span class="method-form__buttons">
-			<button
-				type="submit"
-				class="button button--primary"
-				disabled={props.disabled}
-				aria-disabled={props.busy}
-			>
-				<Show when={props.busy}>
-					<span class="spinner" aria-hidden="true" />
-				</Show>
-				{props.label}
-			</button>
-			<button type="button" class="button button--secondary" onClick={() => props.onCancel()}>
-				Cancel
-			</button>
-		</span>
-	);
-}
 
 /** Changes the account's address: the address, then the code that was sent to it. */
 function EmailForm(props: { onDone: () => void }) {

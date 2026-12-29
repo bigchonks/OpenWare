@@ -1,4 +1,4 @@
-import logo from "../assets/logo.webp";
+import logo from "../assets/logo.svg";
 
 /** Openware's logo. Decorative; pair it with the name. */
 export function Logo(props: { size?: number; class?: string }) {

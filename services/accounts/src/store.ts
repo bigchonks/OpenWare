@@ -1,5 +1,7 @@
-import postgres, { type Sql, type TransactionSql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { newToken, sha256Hex } from "./crypto.ts";
+import { isUniqueViolation, UUID } from "./database.ts";
+import { checkFolder, FolderStore } from "./folder-store.ts";
 
 export const STORAGE_LIMIT = 1024 ** 3;
 /** Files of any size count here, so empty files cannot fill an account without end. */
@@ -63,9 +65,11 @@ export interface FileRecord {
 	type: string;
 	size: number;
 	modifiedAt: number;
+	/** The folder it is in, or null at the top. */
+	folder: string | null;
 }
 
-/** A browser app's state the shell saved for the user; the state itself is kept in R2. */
+/** A browser app's state the shell saved for the user; the state itself is kept with the files. */
 export interface WorkSessionRecord {
 	id: string;
 	tool: string;
@@ -105,9 +109,6 @@ export class IdentityTakenError extends Error {}
 type Row = Record<string, unknown>;
 type Query = Sql | TransactionSql;
 
-const UNIQUE_VIOLATION = "23505";
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 function toUser(row: Row): User {
 	return {
 		id: String(row.id),
@@ -120,9 +121,6 @@ function toUser(row: Row): User {
 	};
 }
 
-const isUniqueViolation = (error: unknown) =>
-	error instanceof postgres.PostgresError && error.code === UNIQUE_VIOLATION;
-
 function toFile(row: Row): FileRecord {
 	return {
 		id: String(row.id),
@@ -130,6 +128,7 @@ function toFile(row: Row): FileRecord {
 		type: String(row.type),
 		size: Number(row.size),
 		modifiedAt: (row.modified_at as Date).getTime(),
+		folder: row.folder === null ? null : String(row.folder),
 	};
 }
 
@@ -145,10 +144,17 @@ function toWorkSession(row: Row): WorkSessionRecord {
 }
 
 export class AccountStore {
+	readonly folders: FolderStore;
 	private readonly sql: Sql;
 
 	constructor(sql: Sql) {
 		this.sql = sql;
+		this.folders = new FolderStore(sql, (userId, work) =>
+			this.sql.begin(async (tx) => {
+				await this.lockUser(tx, userId);
+				return work(tx);
+			}),
+		);
 	}
 
 	async user(id: string): Promise<User | null> {
@@ -594,12 +600,20 @@ export class AccountStore {
 	/**
 	 * Saves a file within the user's storage and file limits. The user row stays locked while `write`
 	 * stores the contents, so concurrent saves cannot together pass a limit. `id` replaces a file,
-	 * and null is the answer when the user has no such file. A new file gets the id `newId` when
-	 * its contents were stored under that id beforehand.
+	 * and null is the answer when the user has no such file. A new file goes into `folder`, the top
+	 * unless given, and gets the id `newId` when its contents were stored under that id beforehand.
+	 * Throws FolderError when the user has no such folder.
 	 */
 	async saveFile(
 		userId: string,
-		file: { id?: string; newId?: string; name: string; type: string; size: number },
+		file: {
+			id?: string;
+			newId?: string;
+			folder?: string | null;
+			name: string;
+			type: string;
+			size: number;
+		},
 		write: (id: string) => Promise<void>,
 	): Promise<FileRecord | null> {
 		if (file.id !== undefined && !UUID.test(file.id)) return null;
@@ -614,15 +628,16 @@ export class AccountStore {
 			} else {
 				const [held] = await tx`SELECT count(*) AS files FROM files WHERE user_id = ${userId}`;
 				if (Number(held?.files ?? 0) >= FILE_LIMIT) throw new QuotaError("files");
+				await checkFolder(tx, userId, file.folder ?? null);
 			}
 			const used = stored - previous + file.size;
 			if (used > STORAGE_LIMIT) throw new QuotaError("storage");
 			const [row] =
 				file.id === undefined
 					? await tx`
-						INSERT INTO files (id, user_id, name, type, size)
+						INSERT INTO files (id, user_id, name, type, size, folder)
 						VALUES (${file.newId ?? crypto.randomUUID()}, ${userId}, ${file.name}, ${file.type},
-							${file.size})
+							${file.size}, ${file.folder ?? null})
 						RETURNING *`
 					: await tx`
 						UPDATE files SET name = ${file.name}, type = ${file.type}, size = ${file.size},
@@ -632,6 +647,27 @@ export class AccountStore {
 			const saved = toFile(row as Row);
 			await write(saved.id);
 			return saved;
+		});
+	}
+
+	/**
+	 * Renames a file, moves it, or both. What is left out stays as it is, as does the day the file
+	 * was changed. Null when the user has no such file. Throws FolderError as `saveFile` does.
+	 */
+	async changeFile(
+		userId: string,
+		id: string,
+		{ name, folder }: { name?: string; folder?: string | null },
+	): Promise<FileRecord | null> {
+		if (!UUID.test(id)) return null;
+		return this.sql.begin(async (tx) => {
+			await this.lockUser(tx, userId);
+			if (folder !== undefined) await checkFolder(tx, userId, folder);
+			const [row] = await tx`
+				UPDATE files SET name = coalesce(${name ?? null}, name),
+					folder = ${folder === undefined ? tx`folder` : folder}
+				WHERE id = ${id} AND user_id = ${userId} RETURNING *`;
+			return row === undefined ? null : toFile(row);
 		});
 	}
 
@@ -656,6 +692,19 @@ export class AccountStore {
 				UPDATE users SET storage_used = storage_used - ${Number(row.size)} WHERE id = ${userId}`;
 			await remove(id);
 			return true;
+		});
+	}
+
+	/**
+	 * Deletes an account with all that refers to it. `remove` deletes the contents of its files first,
+	 * so when that fails the account stays and can be deleted again.
+	 */
+	async deleteAccount(userId: string, remove: () => Promise<void>): Promise<void> {
+		await this.sql.begin(async (tx) => {
+			await this.lockUser(tx, userId);
+			await remove();
+			const [row] = await tx`DELETE FROM users WHERE id = ${userId} RETURNING email`;
+			if (row !== undefined) await tx`DELETE FROM email_codes WHERE email = ${String(row.email)}`;
 		});
 	}
 

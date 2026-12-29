@@ -45,15 +45,6 @@ describe("modal host", () => {
 		expect(source?.textContent).toContain("Request from Openware");
 	});
 
-	it("lists cloud files without an account line on the website, whose header has the account", () => {
-		const source = appSource({ name: "Viewer", project: "viewer" });
-		const file = { id: "f1", name: "a.pdf", type: "application/pdf", size: 3, modifiedAt: 1 };
-		void modalState.open({ kind: "choose-cloud", source, files: [file] });
-		expect(button("a.pdf")).toBeDefined();
-		expect(root.querySelector(".cloud-account")).toBeNull();
-		expect(button("Sign out")).toBeUndefined();
-	});
-
 	it("shows the sign-in panel on the view asked for, named by its title", async () => {
 		const methods = { email: true, google: false };
 		vi.stubGlobal("fetch", async () => Response.json({ user: null, methods }));

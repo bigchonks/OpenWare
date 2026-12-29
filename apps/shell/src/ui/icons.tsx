@@ -42,6 +42,18 @@ export const FileIcon = icon(() => (
 	</>
 ));
 
+export const FolderIcon = icon(() => (
+	<path d="M2.75 5.25a1 1 0 0 1 1-1h3.9l1.85 2h6.75a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3.75a1 1 0 0 1-1-1z" />
+));
+
+export const UploadIcon = icon(() => (
+	<path d="M10 12.75v-9.5M6.25 7 10 3.25 13.75 7M3.75 12.75v3a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-3" />
+));
+
+export const EditIcon = icon(() => (
+	<path d="m4 16 .75-3.25 8.5-8.5a1.4 1.4 0 0 1 2 0l.5.5a1.4 1.4 0 0 1 0 2l-8.5 8.5zM11.75 5.75l2.5 2.5" />
+));
+
 export const CloudIcon = icon(() => (
 	<path d="M5.75 15.75h8.5a3.5 3.5 0 0 0 .55-6.96 4.75 4.75 0 0 0-9.17-.79A3.9 3.9 0 0 0 5.75 15.75z" />
 ));

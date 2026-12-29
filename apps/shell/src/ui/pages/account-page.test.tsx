@@ -12,6 +12,7 @@ function stubApi(start: {
 	signedIn: boolean;
 	/** The computers the Openware app is signed in on. */
 	devices?: string[];
+	hasPassword?: boolean;
 }) {
 	const service = {
 		signedIn: start.signedIn,
@@ -24,7 +25,14 @@ function stubApi(start: {
 		"GET /api/me": () =>
 			Response.json(
 				service.signedIn
-					? { user: ADA, methods, storage: { used: 1, limit: 2 }, credits: CREDITS }
+					? {
+							user: ADA,
+							methods,
+							storage: { used: 1, limit: 2 },
+							credits: CREDITS,
+							email: "ada@x.io",
+							hasPassword: start.hasPassword ?? false,
+						}
 					: { user: null, methods },
 			),
 		"GET /api/app-sessions": () =>
@@ -36,6 +44,15 @@ function stubApi(start: {
 			return done();
 		},
 	};
+	const deleteAccount = (body: string) => {
+		if (body !== JSON.stringify(start.hasPassword ? { password: "right" } : { email: "ada@x.io" }))
+			return Response.json(
+				{ error: { code: "VERIFICATION_FAILED", message: "Wrong email address or password" } },
+				{ status: 400 },
+			);
+		service.signedIn = false;
+		return done();
+	};
 	const remove = (url: string) => {
 		const id = decodeURIComponent(url.split("/").at(-1) ?? "");
 		service.appSessions = service.appSessions.filter((session) => session.id !== id);
@@ -44,6 +61,7 @@ function stubApi(start: {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async (url: string, init: RequestInit) => {
+			if (url === "/api/account") return deleteAccount(String(init.body));
 			if (init.method === "DELETE") return remove(url);
 			return routes[`${init.method} ${url}`]?.() ?? new Response("", { status: 404 });
 		}),
@@ -125,6 +143,55 @@ describe("account page", () => {
 		expect(card?.textContent).toMatch(/New credits on (24 January|January 24)/);
 		const meter = card?.querySelector("progress");
 		expect([meter?.value, meter?.max]).toEqual([1234, 3000]);
+	});
+
+	const field = () => root.querySelector<HTMLInputElement>("#delete-account-field");
+	const type = (text: string) => {
+		const input = field() as HTMLInputElement;
+		input.value = text;
+		input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+	};
+
+	it("offers a download of everything the account holds", LOADS, async () => {
+		stubApi({ signedIn: true });
+		await mount();
+		await shown("Sign out");
+		const link = root.querySelector<HTMLAnchorElement>('a[href="/api/account/data"]');
+		expect(link?.hasAttribute("download")).toBe(true);
+	});
+
+	it("deletes the account only with its password", LOADS, async () => {
+		const service = stubApi({ signedIn: true, hasPassword: true });
+		const { toastState } = await mount();
+		press(await shown("Delete"));
+		await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+		expect((await shown("Delete my account")).disabled).toBe(true);
+		type("wrong");
+		press(await shown("Delete my account"));
+		await vi.waitFor(() =>
+			expect(root.querySelector("#delete-account-error")?.textContent).toContain("Wrong"),
+		);
+		expect(service.signedIn).toBe(true);
+		type("right");
+		press(await shown("Delete my account"));
+		await shown("Forgot password?");
+		expect(toastState.toasts().at(-1)?.message).toBe("Your account was deleted");
+	});
+
+	it("deletes an account without a password by its address, and can be left", LOADS, async () => {
+		const service = stubApi({ signedIn: true });
+		await mount();
+		press(await shown("Delete"));
+		await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+		press(await shown("Cancel"));
+		await vi.waitFor(() => expect(document.activeElement?.id).toBe("delete-account"));
+		expect(field()).toBeNull();
+		press(await shown("Delete"));
+		await vi.waitFor(() => expect(field()).not.toBeNull());
+		type("ada@x.io");
+		press(await shown("Delete my account"));
+		await shown("Forgot password?");
+		expect(service.signedIn).toBe(false);
 	});
 
 	const appCard = () => root.querySelector('[aria-labelledby="openware-app-heading"]');

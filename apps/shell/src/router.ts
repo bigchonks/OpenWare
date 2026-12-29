@@ -10,6 +10,7 @@ export type Route =
 	| { name: "workspace"; id: string }
 	| { name: "files" }
 	| { name: "about" }
+	| { name: "privacy" }
 	| { name: "settings" }
 	| { name: "account" }
 	| { name: "auth-complete" }
@@ -22,6 +23,7 @@ const FIXED = new Map<string, Route>([
 	["/apps", { name: "catalog" }],
 	["/files", { name: "files" }],
 	["/about", { name: "about" }],
+	["/privacy", { name: "privacy" }],
 	["/settings", { name: "settings" }],
 	["/account", { name: "account" }],
 	["/auth/complete", { name: "auth-complete" }],
@@ -68,6 +70,8 @@ export function titleFor(route: Route, appName?: string): string {
 			return page("Files");
 		case "about":
 			return page("About");
+		case "privacy":
+			return page("Privacy");
 		case "settings":
 			return page("Settings");
 		case "account":

@@ -1,4 +1,11 @@
-import { addCloudFile, expectAccessible, openTool, signIn, testFile } from "@openware/e2e";
+import {
+	addCloudFile,
+	expectAccessible,
+	openFromDevice,
+	openTool,
+	signIn,
+	testFile,
+} from "@openware/e2e";
 import { expect, test } from "@playwright/test";
 
 test("Home is accessible", async ({ page }) => {
@@ -69,6 +76,7 @@ test("shell dialogs and notifications are accessible", async ({ page }) => {
 const PAGES: [path: string, heading: string][] = [
 	["/files", "Files"],
 	["/about", "Free apps that keep getting better"],
+	["/privacy", "Privacy"],
 	["/settings", "Settings"],
 	["/account", "Account"],
 ];
@@ -85,14 +93,13 @@ test("lists of documents, cloud files and working files are accessible", async (
 	await signIn(page);
 	await addCloudFile(page, testFile("notes.txt", "Notes", "text/plain"));
 	const tool = await openTool(page, "example");
-	const chooser = page.waitForEvent("filechooser");
-	await tool.getByRole("button", { name: "Open files" }).click();
-	await (await chooser).setFiles(testFile("wiki.txt", "Wikipedia", "text/plain"));
+	const own = testFile("wiki.txt", "Wikipedia", "text/plain");
+	await openFromDevice(page, tool.getByRole("button", { name: "Open files" }), own);
 	await expect(page.getByRole("banner").getByText("Saved", { exact: true })).toBeVisible();
 
 	await page.goto("/files");
 	await expect(page.getByRole("main").getByRole("link", { name: /^wiki\.txt/ })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Delete notes.txt" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "More for notes.txt" })).toBeVisible();
 	await expectAccessible(page);
 	await page.goto("/settings");
 	await page.getByText("Show the files").click();

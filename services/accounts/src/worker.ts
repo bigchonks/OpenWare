@@ -1,17 +1,34 @@
 import postgres from "postgres";
-import { googleSettings, mailSettings, parseConfig } from "./config.ts";
-import type { Analytics, FileBucket } from "./context.ts";
+import { fileSettings, googleSettings, mailSettings, parseConfig } from "./config.ts";
+import type { Analytics } from "./context.ts";
+import { masterKey } from "./file-cipher.ts";
 import { handleAccounts } from "./handler.ts";
 import { cloudflareMailer } from "./mail.ts";
-import { handleConfig, isConfigPath, type OwnerConfig, ownerConfig } from "./owner-config.ts";
+import { type Bucket, BucketStore, S3Store } from "./object-store.ts";
+import {
+	handleConfig,
+	isConfigPath,
+	type OwnerConfig,
+	ownerConfig,
+	type SettingsBucket,
+} from "./owner-config.ts";
 import { breached } from "./password.ts";
 import { type ReleaseCache, remembered, siteRelease } from "./site-release.ts";
 import { AccountStore } from "./store.ts";
+import { UserFiles } from "./user-files.ts";
 
 /** Bindings and settings from wrangler.jsonc. */
 interface Env {
 	HYPERDRIVE: { connectionString: string };
-	FILES: FileBucket;
+	/** What the owner sets while the service runs. */
+	SETTINGS: SettingsBucket;
+	/** The local stack's user files. The hosted service has FILES_BUCKET and its key instead. */
+	FILES?: Bucket;
+	FILES_BUCKET?: unknown;
+	FILES_ACCESS_KEY?: string;
+	FILES_SECRET_KEY?: string;
+	/** What user files are sealed with: 32 random bytes in base64. A lost key loses every file. */
+	FILES_KEY?: string;
 	SITE: { fetch(request: Request): Promise<Response> };
 	ANALYTICS?: Analytics;
 	/** A Workers rate limiter. The local stack has none: all its requests come from one address. */
@@ -36,14 +53,24 @@ interface Env {
 const noAnalytics: Analytics = { writeDataPoint: () => {} };
 const releases: ReleaseCache = new Map();
 let owner: OwnerConfig | undefined;
+let files: Promise<UserFiles> | undefined;
+
+async function userFiles(env: Env): Promise<UserFiles> {
+	const { key, s3 } = fileSettings(env);
+	if (s3 === undefined && env.FILES === undefined) throw new Error("User files have no bucket");
+	const store = s3 === undefined ? new BucketStore(env.FILES as Bucket) : new S3Store(s3);
+	return new UserFiles(store, await masterKey(key));
+}
 
 export default {
 	async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
 		const { pathname } = new URL(request.url);
 		if (pathname === "/health") return new Response("ok");
-		owner ??= ownerConfig(env.FILES);
+		owner ??= ownerConfig(env.SETTINGS);
 		if (isConfigPath(pathname)) return handleConfig(owner, request);
 		const config = parseConfig(env);
+		files ??= userFiles(env);
+		const kept = await files;
 		const sql = postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false });
 		const limiter = env.RATE_LIMIT;
 		const google = googleSettings(env);
@@ -54,7 +81,7 @@ export default {
 			return await handleAccounts(request, {
 				config,
 				store: new AccountStore(sql),
-				files: env.FILES,
+				files: kept,
 				analytics: env.ANALYTICS ?? noAnalytics,
 				owner,
 				waitUntil: (started) => work.push(started),

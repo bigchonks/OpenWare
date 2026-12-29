@@ -47,8 +47,8 @@ pub struct Facts {
     /// The window's title.
     pub name: String,
     pub version: String,
-    /// The window's icon: a square of RGBA pixels and its side.
-    pub icon: (Vec<u8>, u32),
+    /// The window's icon: a square of RGBA pixels and its side. Without one it has the system's own.
+    pub icon: Option<(Vec<u8>, u32)>,
     /// The folder of the engine's data, the window's size and the claim to be the only one.
     pub folder: PathBuf,
     /// The window's size the first time.
@@ -218,7 +218,7 @@ fn destination(window: &gtk::ApplicationWindow, suggested: &Path) -> Option<Path
 }
 
 fn icon(facts: &Facts) -> Option<Icon> {
-    let (pixels, side) = &facts.icon;
+    let (pixels, side) = facts.icon.as_ref()?;
     Icon::from_rgba(pixels.clone(), *side, *side).ok()
 }
 
@@ -575,11 +575,19 @@ mod tests {
             id: "pdf-toolkit".to_owned(),
             name: "PDF <Toolkit>".to_owned(),
             version: "0.1.7".to_owned(),
-            icon: (Vec::new(), 0),
+            icon: None,
             folder: PathBuf::new(),
             size: (0, 0),
             home: String::new(),
         }
+    }
+
+    #[test]
+    fn an_app_without_an_icon_opens_with_the_systems_own() {
+        let mut facts = facts();
+        assert!(icon(&facts).is_none());
+        facts.icon = Some((vec![255; 4 * 8 * 8], 8));
+        assert!(icon(&facts).is_some());
     }
 
     #[test]

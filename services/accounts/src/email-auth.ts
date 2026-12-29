@@ -46,7 +46,7 @@ async function send(context: AccountsContext, email: Email): Promise<void> {
 }
 
 /** Sends a notice nothing waits for: a failure is logged and the request goes on. */
-async function notify(context: AccountsContext, email: Email): Promise<void> {
+export async function notify(context: AccountsContext, email: Email): Promise<void> {
 	await context.mail?.(email).catch((error: unknown) => console.error("Notice not sent:", error));
 }
 
@@ -189,6 +189,16 @@ async function passwordUser(
 	return account.user;
 }
 
+/** Checks the password an account with one gives, in the field `name`, before a change to it. */
+export async function confirmPassword(
+	context: AccountsContext,
+	user: User,
+	body: Record<string, unknown>,
+	name: string,
+): Promise<void> {
+	await passwordUser(context, user.email, stringField(body, name, MAX_PASSWORD));
+}
+
 async function passwordLogin(context: AccountsContext, request: Request): Promise<Response> {
 	const body = await readJson(request);
 	const email = normalizeEmail(stringField(body, "email", 254));
@@ -234,8 +244,7 @@ async function resetVerify(context: AccountsContext, request: Request): Promise<
 async function setPassword(context: AccountsContext, request: Request): Promise<Response> {
 	const user = await signedIn(context, request);
 	const body = await readJson(request);
-	if (user.hasPassword)
-		await passwordUser(context, user.email, stringField(body, "current", MAX_PASSWORD));
+	if (user.hasPassword) await confirmPassword(context, user, body, "current");
 	const password = await newPassword(context, body, user.email);
 	await context.store.setPassword(
 		user.id,
@@ -254,8 +263,7 @@ async function emailStart(context: AccountsContext, request: Request, origin: En
 	const email = emailField(body);
 	if (email === user.email)
 		throw new HttpError(400, "INVALID_REQUEST", "That is already your address");
-	if (user.hasPassword)
-		await passwordUser(context, user.email, stringField(body, "password", MAX_PASSWORD));
+	if (user.hasPassword) await confirmPassword(context, user, body, "password");
 	const owner = await context.store.userByEmail(email);
 	return sendCode(context, {
 		kind: "email",

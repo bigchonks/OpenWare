@@ -275,6 +275,9 @@ catalogs:
     ajv:
       specifier: 8.20.0
       version: 8.20.0
+    aws4fetch:
+      specifier: 1.0.20
+      version: 1.0.20
     binaryen:
       specifier: 132.0.0
       version: 132.0.0
@@ -673,6 +676,12 @@ importers:
       '@openware/platform':
         specifier: 'catalog:'
         version: link:../platform
+      aws4fetch:
+        specifier: 'catalog:'
+        version: 1.0.20
+      fflate:
+        specifier: 'catalog:'
+        version: 0.8.3
       postgres:
         specifier: 'catalog:'
         version: 4.0.0
@@ -2580,6 +2589,9 @@ packages:
 
   atomically@2.1.1:
     resolution: {integrity: sha512-P4w9o2dqARji6P7MHprklbfiArZAWvo07yW7qs3pdljb3BWr12FIB7W+p0zJiuiVsUpRO0iZn1kFFcpPegg0tQ==}
+
+  aws4fetch@1.0.20:
+    resolution: {integrity: sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g==}
 
   axe-core@4.14.0:
     resolution: {integrity: sha512-9WTZxEjsZ7b13TH8JPmbV2z8CHbl80/2hm3XPEG4JgNdQLK81IBRXmSxHfMAOkSqQeRxT/0dwNDz2GOm3zzpcQ==}
@@ -5054,6 +5066,8 @@ snapshots:
     dependencies:
       stubborn-fs: 2.0.0
       when-exit: 2.1.5
+
+  aws4fetch@1.0.20: {}
 
   axe-core@4.14.0: {}
 

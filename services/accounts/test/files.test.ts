@@ -149,9 +149,22 @@ describe("cloud file contents", () => {
 		expect(await used()).toBe(6);
 	});
 
-	it("records the size that was stored, whatever the request declared", async () => {
-		const saved = await user.request("POST", "/api/files", bytes("four"), sized("b.txt", 1));
-		expect((await saved.json()).size).toBe(4);
+	it("stores nothing of a body that is not of the size declared", async () => {
+		const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+		const objects = api.files.objects.size;
+		for (const size of [1, 9]) {
+			const saved = await user.request("POST", "/api/files", bytes("four"), sized("b.txt", size));
+			expect(saved.status).toBe(500);
+		}
+		logged.mockRestore();
+		expect(api.files.objects.size).toBe(objects);
+	});
+
+	it("gives the storage nothing readable", async () => {
+		const file = await (await save(user, "letter.txt", "a private letter")).json();
+		const stored = api.files.objects.get(`users/${userId}/${file.id}`);
+		expect(stored).toBeDefined();
+		expect(new TextDecoder().decode(stored)).not.toContain("private");
 	});
 
 	it("refuses a save a full account declares, before storing anything", async () => {
@@ -202,14 +215,20 @@ describe("cloud file contents", () => {
 	it("keeps a file's contents when replacing it turns out not to fit", async () => {
 		const file = await (await save(user, "e.txt", "old")).json();
 		const before = await used();
-		await api.sql`UPDATE users SET storage_used = ${STORAGE_LIMIT - 1} WHERE id = ${userId}`;
 		const objects = api.files.objects.size;
+		const put = api.files.put;
+		// Another save fills the account while this one is on its way.
+		api.files.put = async (key, value) => {
+			await api.sql`UPDATE users SET storage_used = ${STORAGE_LIMIT - 1} WHERE id = ${userId}`;
+			return put.call(api.files, key, value);
+		};
 		const refused = await user.request(
 			"PUT",
 			`/api/files/${file.id}`,
 			bytes("much longer"),
-			sized("e.txt", 1),
+			sized("e.txt", 11),
 		);
+		api.files.put = put;
 		expect(refused.status).toBe(413);
 		expect(await contents(file.id)).toBe("old");
 		expect(api.files.objects.size).toBe(objects);

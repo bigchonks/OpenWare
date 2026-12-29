@@ -10,6 +10,8 @@ export interface Hosting {
 	tool_routes: string[];
 	/** Hosts under the tool routes that are served elsewhere, so no Worker is routed there. */
 	other_hosts: string[];
+	/** The S3 bucket for user files, whose access key is in the settings file. */
+	user_files: { endpoint: string; region: string; bucket: string };
 	/** The accounts Worker's rate limiter (docs/platform.md#hosting). */
 	rate_limit: { namespace_id: string; limit: number; period: number };
 	password_breach_api?: string;
@@ -31,6 +33,9 @@ export const ACCOUNT_SECRETS = [
 	"EMAIL_API_TOKEN",
 	"EMAIL_FROM",
 ] as const;
+
+/** The accounts Worker's secrets for user files, without which it cannot run. */
+export const FILE_SECRETS = ["FILES_ACCESS_KEY", "FILES_SECRET_KEY", "FILES_KEY"] as const;
 
 function fail(message: string): never {
 	throw new Error(`Hosting file: ${message}`);
@@ -69,6 +74,11 @@ export function parseHosting(text: string): Hosting {
 	for (const route of hosting.tool_routes ?? []) onZone(route.split("/")[0] ?? "", zone, "route");
 	for (const other of hosting.other_hosts ?? []) onZone(host(other, "other_hosts"), zone, "host");
 	if (!isText(hosting.hyperdrive)) fail("hyperdrive is needed");
+	const files = hosting.user_files;
+	if (!isText(files?.endpoint) || !isText(files.region) || !isText(files.bucket))
+		fail("user_files needs endpoint, region and bucket");
+	if (new URL(files.endpoint).origin !== files.endpoint || !files.endpoint.startsWith("https://"))
+		fail("user_files.endpoint must be an https origin");
 	const limit = hosting.rate_limit;
 	if (!isText(limit?.namespace_id) || !(limit.limit > 0) || !(limit.period > 0))
 		fail("rate_limit needs namespace_id, limit and period");
@@ -155,6 +165,10 @@ export const hyperdriveConfig = (name: string, url: string) => ({
 	caching: { disabled: true },
 });
 
+/** The R2 buckets a Worker's configuration binds. */
+export const buckets = (config: Config) =>
+	(config.r2_buckets ?? []) as { binding: string; bucket_name: string }[];
+
 const hosted = { workers_dev: false, preview_urls: false };
 
 /**
@@ -179,6 +193,7 @@ export function hostedConfigs(
 	const accountsVars: Record<string, unknown> = {
 		SECURE_COOKIES: "true",
 		ENVIRONMENTS: environments,
+		FILES_BUCKET: hosting.user_files,
 	};
 	if (isText(hosting.password_breach_api))
 		accountsVars.PASSWORD_BREACH_API = hosting.password_breach_api;
@@ -193,6 +208,7 @@ export function hostedConfigs(
 		accounts: {
 			...local.accounts,
 			...hosted,
+			r2_buckets: buckets(local.accounts).filter(({ binding }) => binding !== "FILES"),
 			hyperdrive: [{ binding: "HYPERDRIVE", id: hyperdriveId }],
 			ratelimits: [
 				{

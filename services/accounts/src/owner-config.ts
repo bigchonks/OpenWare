@@ -6,22 +6,28 @@ import {
 	withKey,
 } from "@openware/platform/assistant";
 import { type CreditsPerMonth, creditsProblem, DEFAULT_CREDITS } from "@openware/platform/credits";
-import type { FileBucket } from "./context.ts";
 import { errorResponse, HttpError, json, readJson } from "./http.ts";
 
 /** A change by the owner reaches every running Worker within this time. */
 const KEPT_MS = 30_000;
 
+/** The R2 calls the settings need. */
+export interface SettingsBucket {
+	get(key: string): Promise<{ body: ReadableStream } | null>;
+	put(key: string, value: Uint8Array<ArrayBuffer>): Promise<unknown>;
+	delete(key: string): Promise<unknown>;
+}
+
 /**
- * Something the owner sets while the service runs: an object in the accounts bucket, beside the user
- * files, which are all under users/. No database backup holds it, as the assistant's has a key.
+ * Something the owner sets while the service runs: an object in a bucket of its own. No database
+ * backup holds it, as the assistant's has a key.
  */
 export class OwnerSetting<T> {
-	private readonly bucket: FileBucket;
+	private readonly bucket: SettingsBucket;
 	private readonly key: string;
 	private kept: { at: number; value: T | null } | undefined;
 
-	constructor(bucket: FileBucket, name: string) {
+	constructor(bucket: SettingsBucket, name: string) {
 		this.bucket = bucket;
 		this.key = `config/${name}.json`;
 	}
@@ -55,7 +61,7 @@ export interface OwnerConfig {
 	credits: OwnerSetting<CreditsPerMonth>;
 }
 
-export const ownerConfig = (bucket: FileBucket): OwnerConfig => ({
+export const ownerConfig = (bucket: SettingsBucket): OwnerConfig => ({
 	assistant: new OwnerSetting(bucket, "assistant"),
 	credits: new OwnerSetting(bucket, "credits"),
 });

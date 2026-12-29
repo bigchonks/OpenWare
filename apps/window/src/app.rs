@@ -148,13 +148,12 @@ fn watch_updates(program: &Arc<Program>) {
 pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
     let app = bundle.app().clone();
     let folder = crate::cli::folder(&app);
-    // An app without an icon opens with the system's own.
-    let icon = Tile::of(&bundle).map(|tile| tile.rgba(ICON_SIDE));
+    let icon = Tile::of(&bundle).map(|tile| (tile.rgba(ICON_SIDE), ICON_SIDE));
     let facts = Facts {
         id: app.id.clone(),
         name: app.name.clone(),
         version: app.version.clone(),
-        icon: (icon.unwrap_or_default(), ICON_SIDE),
+        icon: icon.ok(),
         folder: folder.clone(),
         size: SIZE,
         home: serve::home(&app.id),

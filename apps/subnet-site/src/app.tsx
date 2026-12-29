@@ -1,5 +1,5 @@
 import { createEffect, createMemo, For, Match, on, Switch } from "solid-js";
-import logo from "./logo.webp";
+import logo from "./logo.svg";
 import { AppPage } from "./pages/app-page.tsx";
 import { GuidesPage } from "./pages/guides-page.tsx";
 import { LedgerPage } from "./pages/ledger-page.tsx";

@@ -6,8 +6,10 @@ import { parseArgs } from "node:util";
 import { CloudflareApi } from "./cloudflare.ts";
 import {
 	ACCOUNT_SECRETS,
+	buckets,
 	type Config,
 	customDomains,
+	FILE_SECRETS,
 	type Hosting,
 	hostedConfigs,
 	hyperdriveConfig,
@@ -25,7 +27,7 @@ import {
 // running it again only changes what differs.
 //   --hosting <file>             the hosting file, such as services/releases/hosting/openware.app.json
 //   --settings <file>            KEY=VALUE lines: CLOUDFLARE_API_TOKEN, NEON_DATABASE_URL and the
-//                                accounts Worker's sign-in secrets. Nothing prints a value.
+//                                accounts Worker's secrets. Nothing prints a value.
 //   --release-token-file <file>  the release service's ADMIN_TOKEN
 //   --signing-key-file <pem>     sets the release service's UPDATE_SIGNING_KEY, the Ed25519 key that
 //                                signs every download, from this file. Give it once: the key then
@@ -93,16 +95,13 @@ function run(command: string, args: string[], env: Record<string, string> = {}, 
 
 async function ensureBuckets(): Promise<void> {
 	const wanted = new Set(
-		WORKERS.flatMap((name) =>
-			((local[name].r2_buckets ?? []) as { bucket_name: string }[]).map((b) => b.bucket_name),
-		),
+		Object.values(hostedConfigs(hosting, local, "unused"))
+			.flatMap(buckets)
+			.map((bucket) => bucket.bucket_name),
 	);
-	const { buckets } = await api.call<{ buckets: { name: string }[] }>(
-		"GET",
-		`${account}/r2/buckets`,
-	);
+	const existing = await api.call<{ buckets: { name: string }[] }>("GET", `${account}/r2/buckets`);
 	for (const name of wanted) {
-		if (buckets.some((bucket) => bucket.name === name)) continue;
+		if (existing.buckets.some((bucket) => bucket.name === name)) continue;
 		await api.call("POST", `${account}/r2/buckets`, { name });
 		console.log(`R2 bucket ${name} created`);
 	}
@@ -224,6 +223,12 @@ if (!options["skip-build"]) {
 	if (only.has("subnet-site"))
 		run("pnpm", ["--filter", "@openware/subnet-site", "build"], subnetSiteBuild(hosting));
 }
+const accountSecrets = (): Record<string, string> => ({
+	...Object.fromEntries(ACCOUNT_SECRETS.map((name) => [name, settings[name] ?? ""])),
+	...Object.fromEntries(FILE_SECRETS.map((name) => [name, required(name)])),
+});
+// Missing file secrets end the deploy here, before anything has changed.
+if (only.has("accounts")) accountSecrets();
 await ensureBuckets();
 const hyperdriveId = only.has("accounts") ? await ensureHyperdrive() : "unused";
 if (only.has("accounts"))
@@ -238,6 +243,9 @@ const names = Object.fromEntries(WORKERS.map((name) => [name, String(local[name]
 const before = await existingWorkers();
 const firstSite = only.has("site") && only.has("accounts") && !before.has(names.accounts);
 const configs = hostedConfigs(hosting, local, hyperdriveId);
+// A Worker that runs already gets its secrets first, so the new code never runs without them.
+if (only.has("accounts") && before.has(names.accounts))
+	await putSecrets(names.accounts, accountSecrets());
 for (const name of WORKERS) {
 	if (!only.has(name)) continue;
 	if (name === "site" && firstSite) {
@@ -253,11 +261,8 @@ if (only.has("releases")) {
 		keyFile === undefined ? {} : { UPDATE_SIGNING_KEY: readFileSync(keyFile, "utf8") };
 	await putSecrets(names.releases, { ADMIN_TOKEN: releaseToken, ...signing });
 }
-if (only.has("accounts"))
-	await putSecrets(
-		names.accounts,
-		Object.fromEntries(ACCOUNT_SECRETS.map((name) => [name, settings[name] ?? ""])),
-	);
+if (only.has("accounts") && !before.has(names.accounts))
+	await putSecrets(names.accounts, accountSecrets());
 await setDomains(names);
 await setRoutes(names);
 await check(hosting);

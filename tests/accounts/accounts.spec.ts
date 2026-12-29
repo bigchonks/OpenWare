@@ -1,4 +1,5 @@
-import { expectAccessible, type SignedInUser, signIn } from "@openware/e2e";
+import { readFileSync } from "node:fs";
+import { addCloudFile, expectAccessible, type SignedInUser, signIn } from "@openware/e2e";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 const sidebar = (page: Page) => page.getByRole("complementary", { name: "Sidebar" });
@@ -45,10 +46,47 @@ test("the Account page shows the account, and signs out and back in", async ({ p
 	await expect(main.getByRole("heading", { name: "Ada" })).toBeVisible();
 });
 
+test("the Account page gives everything the account holds and deletes it", async ({ page }) => {
+	const user = await signIn(page, { name: "Ada" });
+	await addCloudFile(page, {
+		name: "Letter.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.from("Dear Grace"),
+	});
+	await page.goto("/account");
+	const data = page.getByRole("region", { name: "Your data" });
+	const [download] = await Promise.all([
+		page.waitForEvent("download"),
+		data.getByRole("link", { name: "Download", exact: true }).click(),
+	]);
+	expect(download.suggestedFilename()).toMatch(/^openware-\d{4}-\d\d-\d\d\.zip$/);
+	const zip = readFileSync(await download.path()).toString("latin1");
+	expect(zip).toContain("Files/Letter.txt");
+	expect(zip).toContain("Dear Grace");
+
+	const start = data.getByRole("button", { name: "Delete", exact: true });
+	await start.click();
+	const password = data.getByLabel("Your password", { exact: true });
+	await expect(password).toBeFocused();
+	await expectAccessible(page);
+	const confirm = data.getByRole("button", { name: "Delete my account" });
+	await password.fill("not the password");
+	await confirm.click();
+	await expect(data.getByRole("alert")).toBeVisible();
+	await password.fill(user.password);
+	await confirm.click();
+	await expect(page.getByText("Your account was deleted")).toBeVisible();
+	await expect(pageHeading(page)).toBeFocused();
+
+	const main = page.getByRole("main");
+	await enter(main, user);
+	await expect(main.getByRole("alert")).toContainText("Wrong email address or password");
+});
+
 test("signing in from a dialog leaves the page where it was", async ({ page }) => {
 	const user = await signIn(page, { name: "Grace Hopper" });
 	await page.goto("/files");
-	await expect(page.getByText("No files yet")).toBeVisible();
+	await expect(page.getByText("Nothing here yet")).toBeVisible();
 
 	// The sidebar's menu signs out from any page, and the page follows.
 	await accountMenu(page, "Grace Hopper").click();
@@ -63,7 +101,7 @@ test("signing in from a dialog leaves the page where it was", async ({ page }) =
 	await enter(page.getByRole("dialog"), user);
 	await expect(page.getByRole("dialog")).toBeHidden();
 	await expect(page.getByText("Signed in as Grace Hopper")).toBeVisible();
-	await expect(page.getByText("No files yet")).toBeVisible();
+	await expect(page.getByText("Nothing here yet")).toBeVisible();
 	await expect(page).toHaveURL(/\/files$/);
 });
 

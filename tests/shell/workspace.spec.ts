@@ -1,4 +1,4 @@
-import { openTool, signIn, testFile } from "@openware/e2e";
+import { openFromDevice, openTool, signIn, testFile } from "@openware/e2e";
 import { expect, type Frame, type Page, test } from "@playwright/test";
 import { sidebarOf } from "./helpers.ts";
 
@@ -81,9 +81,8 @@ test("the sidebar starts sessions and switches between them, which keep running"
 test("a signed-in person's session is saved to the account and opens again", async ({ page }) => {
 	await signIn(page, { name: "Session Keeper" });
 	const example = await openTool(page, "example");
-	const chooser = page.waitForEvent("filechooser");
-	await example.getByRole("button", { name: "Open files" }).click();
-	await (await chooser).setFiles(testFile("mix.txt", "Mix", "text/plain"));
+	const own = testFile("mix.txt", "Mix", "text/plain");
+	await openFromDevice(page, example.getByRole("button", { name: "Open files" }), own);
 	const bar = page.getByRole("banner");
 	await expect(bar.getByRole("heading", { level: 1, name: "mix.txt" })).toBeVisible();
 	await expect(bar.getByText("Saved", { exact: true })).toBeVisible();

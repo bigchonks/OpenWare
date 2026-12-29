@@ -15,7 +15,7 @@ Three groups run software. Nobody runs software on another group's machines.
 
 | Group | Runs | Where |
 |---|---|---|
-| **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, and Neon for the accounts database |
+| **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, Neon for the accounts database and Hippius for user files |
 | **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 32 GB RAM) |
 | **Miners** | The default miner, or the `miner` CLI with their own coding tools | Each miner's own machine |
 
@@ -175,7 +175,7 @@ flowchart LR
 
     releases[("Releases bucket (R2)")]
     postgres[("Postgres (Neon)<br/>through Hyperdrive")]
-    user_files[("User files bucket (R2)")]
+    user_files[("User files bucket (Hippius),<br/>encrypted")]
     analytics[("Analytics Engine")]
 
     browser -- "pages, /api/" --> site
@@ -193,7 +193,7 @@ flowchart LR
 - **Accounts behind the shell.** Browsers never call the accounts Worker directly. The site Worker forwards `/api/` on the shell origin to it through a service binding, so the session cookie belongs to the shell's origin and tools never see it. Tools get the signed-in user and cloud files only through the bridge, which the shell answers by calling `/api/` ([D35](decisions/0035-passkey-accounts.md)).
 - **Sign-in in our own Worker.** Email with a password and Google sign in to the same account, with no hosted sign-in service. Email goes out through Cloudflare Email Sending, and each way is offered only when its credentials are set ([D60](decisions/0060-email-password-google-sign-in.md), [D74](decisions/0074-accounts-without-passkeys.md)).
 - **Postgres through Hyperdrive.** Accounts, password hashes, Google identities, sessions, used credits and the details of each cloud file live in serverless Postgres, Neon, which the Worker reaches through Cloudflare Hyperdrive. Local development and tests use Postgres in Docker through the same binding ([D36](decisions/0036-serverless-postgres.md)).
-- **User files in R2.** Cloud file contents live in their own R2 bucket, `openware-user-files`, apart from the releases bucket.
+- **User files on Hippius.** The accounts Worker encrypts cloud files and saved work and keeps them in an S3 bucket on Hippius ([D83](decisions/0083-user-files-on-hippius.md)). What the owner sets is in an R2 bucket, `openware-owner-settings`.
 - **Usage events in Analytics Engine.** Events from `telemetry.event` go to Workers Analytics Engine, without cookies, IP addresses or user ids ([D38](decisions/0038-analytics-engine.md)).
 - **Releases stay read-only.** The accounts Worker asks the site Worker for the current release, to check that a tool declares an event. It never touches the releases bucket, so the release service stays its only writer.
 

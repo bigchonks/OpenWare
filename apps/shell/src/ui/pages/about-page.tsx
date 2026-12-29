@@ -45,8 +45,13 @@ const QUESTIONS: { question: string; answer: () => JSX.Element }[] = [
 	},
 	{
 		question: "Where do my files go?",
-		answer: () =>
-			"Without an account they stay on your device. While you are signed in, your work is saved to your account, with the text of your documents. What the assistant reads is sent to an AI provider.",
+		answer: () => (
+			<>
+				Without an account they stay on your device. While you are signed in, your work is saved to
+				your account, with the text of your documents, and encrypted. What the assistant reads is
+				sent to an AI provider. The <Link href="/privacy">privacy page</Link> has the details.
+			</>
+		),
 	},
 	{
 		question: "What can an app see?",

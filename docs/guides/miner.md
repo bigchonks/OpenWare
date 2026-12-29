@@ -218,6 +218,7 @@ Browser tests import `test` and `expect` from `@openware/e2e` and run against th
 | `fixtureFile(project, name)` | A shared input file from `product/fixtures/<project>/`. |
 | `signIn({ name })` | Fixture. Creates a new account and signs the page in. Returns the user: `id`, `displayName`, `plan`, `email` and `password`. Call it before opening the tool. Outside a test body, call `signIn(page, { name })`. |
 | `addCloudFile(page, file)` | Saves a file to the signed-in account's cloud storage, as `openware.cloud.save` would. |
+| `openFromDevice(page, control, files)` | On a signed-in page, presses `control`, which has the app open files, and answers with files of this device. |
 
 ```ts
 test("shows who is signed in", async ({ signIn, openTool }) => {

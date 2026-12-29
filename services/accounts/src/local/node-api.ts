@@ -3,9 +3,12 @@ import { MemoryBucket } from "@openware/platform/testing";
 import postgres from "postgres";
 import { parseConfig } from "../config.ts";
 import type { AccountsContext } from "../context.ts";
+import { MASTER_KEY_BYTES, masterKey } from "../file-cipher.ts";
 import { handleAccounts } from "../handler.ts";
+import { BucketStore } from "../object-store.ts";
 import { siteRelease } from "../site-release.ts";
 import { AccountStore } from "../store.ts";
+import { UserFiles } from "../user-files.ts";
 import { migrate } from "./migrate.ts";
 
 /** Where the emails to `?to=` are read, oldest first. Only this server for tests has it. */
@@ -34,7 +37,10 @@ export async function nodeAccountsApi(
 	const context: AccountsContext = {
 		config,
 		store: new AccountStore(sql),
-		files: new MemoryBucket(),
+		files: new UserFiles(
+			new BucketStore(new MemoryBucket()),
+			await masterKey(crypto.getRandomValues(new Uint8Array(MASTER_KEY_BYTES))),
+		),
 		analytics: { writeDataPoint: () => {} },
 		currentRelease: siteRelease(site, config),
 		mail: async ({ to, subject, lines }) => {

@@ -4,7 +4,8 @@
 // environments set the Hyperdrive id, ENVIRONMENTS for their origins, and SECURE_COOKIES
 // stays true. Google sign-in and email are off until their secrets are set: GOOGLE_CLIENT_ID and
 // GOOGLE_CLIENT_SECRET; EMAIL_ACCOUNT_ID, EMAIL_API_TOKEN and EMAIL_FROM. PASSWORD_BREACH_API
-// names a breached-password list to check new passwords against.
+// names a breached-password list to check new passwords against. Hosted, FILES_BUCKET, FILES_ACCESS_KEY
+// and FILES_SECRET_KEY name the S3 bucket for user files and FILES_KEY seals them.
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "openware-accounts",
@@ -18,11 +19,20 @@
 			"localConnectionString": "postgres://openware:openware@127.0.0.1:5433/accounts"
 		}
 	],
-	"r2_buckets": [{ "binding": "FILES", "bucket_name": "openware-user-files" }],
+	// What the owner sets while the service runs. FILES holds the local stack's user files: hosted,
+	// they go to the S3 bucket in FILES_BUCKET, and there is no FILES.
+	"r2_buckets": [
+		{ "binding": "SETTINGS", "bucket_name": "openware-owner-settings" },
+		{ "binding": "FILES", "bucket_name": "openware-user-files" }
+	],
+	// A download of everything an account holds asks for each of its files and packs up to 1 GB.
+	"limits": { "subrequests": 50000, "cpu_ms": 300000 },
 	"services": [{ "binding": "SITE", "service": "openware-site" }],
 	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "openware_usage" }],
 	"vars": {
 		"SECURE_COOKIES": "false",
+		// Seals the local stack's user files. Hosted, FILES_KEY is a secret.
+		"FILES_KEY": "bG9jYWwtc3RhY2stb25seS1ub3QtYS1zZWNyZXQtISE=",
 		"ENVIRONMENTS": [
 			{
 				"name": "production",

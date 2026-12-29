@@ -9,6 +9,7 @@ import { failsOnBase, QUICK_TIMEOUT_MS } from "./quick.ts";
 export {
 	addCloudFile,
 	type CloudFileInfo,
+	openFromDevice,
 	type SignedInUser,
 	type SignInOptions,
 	signIn,

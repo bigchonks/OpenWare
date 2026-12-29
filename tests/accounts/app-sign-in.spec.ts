@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 import { join, resolve } from "node:path";
 import { expectAccessible, signIn } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
+import { switchAssistantOn } from "../assistant-settings.ts";
 
 // Signing the Openware app in through the browser. The test stands in for the app: it makes the
 // verifier, listens on this computer for the browser's answer and exchanges the code.
@@ -251,7 +252,9 @@ test("a desktop window signs in through the browser, shows its account and signs
 	page,
 	browser,
 	baseURL,
+	request,
 }) => {
+	await switchAssistantOn(request);
 	// Two browsers and four accessibility scans take longer than one page does.
 	test.slow();
 	// The window: the shell with the mark the program leaves, and the windows it asks for kept.

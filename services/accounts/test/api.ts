@@ -4,14 +4,17 @@ import type { Sql } from "postgres";
 import { vi } from "vitest";
 import { googleSettings, mailSettings, parseConfig } from "../src/config.ts";
 import type { AccountsContext } from "../src/context.ts";
+import { masterKey } from "../src/file-cipher.ts";
 import type { GoogleSettings } from "../src/google.ts";
 import { handleAccounts } from "../src/handler.ts";
 import { SESSION_COOKIE } from "../src/http.ts";
 import { IdentityFixtures } from "../src/local/identity-fixtures.ts";
 import { cloudflareMailer, type MailSettings } from "../src/mail.ts";
+import { BucketStore } from "../src/object-store.ts";
 import { ownerConfig } from "../src/owner-config.ts";
 import { breached } from "../src/password.ts";
 import { AccountStore } from "../src/store.ts";
+import { UserFiles } from "../src/user-files.ts";
 import { freshDatabase } from "./database.ts";
 
 export const ORIGIN = "http://app.localhost:4173";
@@ -21,7 +24,9 @@ const FIXTURES = "http://fixtures.test";
 
 export interface TestApi {
 	context: AccountsContext;
+	/** The sealed user files as the storage holds them. */
 	files: MemoryBucket;
+	settings: MemoryBucket;
 	events: { indexes?: string[]; blobs?: string[]; doubles?: number[] }[];
 	releases: Map<string, Release>;
 	sql: Sql;
@@ -33,6 +38,7 @@ export interface TestApi {
 
 export async function testApi(): Promise<TestApi> {
 	const files = new MemoryBucket();
+	const settings = new MemoryBucket();
 	const events: TestApi["events"] = [];
 	const releases = new Map<string, Release>();
 	const limits: TestApi["limits"] = { asked: [], refused: new Set() };
@@ -59,7 +65,7 @@ export async function testApi(): Promise<TestApi> {
 	const context: AccountsContext = {
 		config,
 		store: new AccountStore(sql),
-		files,
+		files: new UserFiles(new BucketStore(files), await masterKey(new Uint8Array(32).fill(7))),
 		analytics: { writeDataPoint: (point) => events.push(point) },
 		currentRelease: async (environment) => releases.get(environment) ?? null,
 		limit: async (key) => {
@@ -69,10 +75,10 @@ export async function testApi(): Promise<TestApi> {
 		mail: cloudflareMailer(mailSettings(fixtures.vars) as MailSettings),
 		google: googleSettings(fixtures.vars) as GoogleSettings,
 		breached: (password) => breached(fixtures.vars.PASSWORD_BREACH_API, password),
-		owner: ownerConfig(files),
+		owner: ownerConfig(settings),
 		passwordCost: { N: 1024, r: 8, p: 1 },
 	};
-	return { context, files, events, releases, sql, limits, fixtures };
+	return { context, files, settings, events, releases, sql, limits, fixtures };
 }
 
 /** A browser on the shell's origin: it keeps the session cookie and sends Origin. */

@@ -1,13 +1,25 @@
-import type { CloudFile, DialogRequest } from "@openware/tool-sdk";
+import type { DialogRequest } from "@openware/tool-sdk";
 import { createRoot, createSignal } from "solid-js";
 import type { ShellTool } from "../releases.ts";
+import type { Folder, StoredFile } from "./cloud.ts";
 import type { AppSource, Source } from "./source.ts";
 import type { InstalledApp } from "./window-handoff.ts";
 
 export type ModalRequest =
 	| { kind: "confirm"; source: Source; request: DialogRequest }
 	| { kind: "choose-files"; source: AppSource; choose: () => Promise<File[]> }
-	| { kind: "choose-cloud"; source: AppSource; files: CloudFile[] }
+	| {
+			kind: "open-files";
+			source: AppSource;
+			accept: string[];
+			multiple: boolean;
+			/** Shows the device's own picker. Left out, only cloud files are offered. */
+			device?: () => Promise<File[]>;
+	  }
+	| { kind: "save-to"; source: AppSource; name: string; size: number }
+	| { kind: "move-to"; name: string; folders: Folder[]; from: string | null; moving?: string }
+	| { kind: "name"; title: string; label: string; value: string; confirmLabel: string }
+	| { kind: "preview"; file: StoredFile }
 	| { kind: "choose-app"; file: string; apps: (ShellTool | InstalledApp)[]; several?: boolean }
 	| { kind: "sign-in"; view: AuthView }
 	| { kind: "window-sign-in" }
@@ -19,15 +31,31 @@ export type ModalRequest =
  */
 export type AuthView = "sign-in" | "sign-up" | "verify" | "reset" | "new-password";
 
-export type ModalAnswer<R extends ModalRequest> = R["kind"] extends
-	| "confirm"
-	| "sign-in"
-	| "window-sign-in"
-	| "window-about"
-	? boolean
-	: R["kind"] extends "choose-files"
-		? File[]
-		: string | null;
+/** Files chosen to be opened: from this device, or from the cloud, not read yet. */
+export type ChosenFiles =
+	| { from: "device"; files: File[] }
+	| { from: "cloud"; files: StoredFile[] };
+
+/** Where a file is to be saved. `replaces` is the id of the cloud file it takes the place of. */
+export type SaveTarget =
+	| { to: "device"; name: string }
+	| { to: "cloud"; name: string; folder: string | null; replaces?: string };
+
+interface Answers {
+	confirm: boolean;
+	"sign-in": boolean;
+	"window-sign-in": boolean;
+	"window-about": boolean;
+	"choose-files": File[];
+	"choose-app": string | null;
+	"open-files": ChosenFiles | null;
+	"save-to": SaveTarget | null;
+	"move-to": { folder: string | null } | null;
+	name: string | null;
+	preview: null;
+}
+
+export type ModalAnswer<R extends ModalRequest> = Answers[R["kind"]];
 
 /** Marks the requests of one app session, so they leave the queue when the session ends. */
 export type ModalOwner = object;

@@ -237,7 +237,7 @@ it("names the account in the cloud's dialog, with the way to it and Sign out", a
 	const { account, modalState } = await mount();
 	const { appSource } = await import("../../services/source.ts");
 	const source = appSource({ name: "Viewer", project: "viewer" });
-	const chosen = modalState.open({ kind: "choose-cloud", source, files: [] });
+	const chosen = modalState.open({ kind: "open-files", source, accept: [], multiple: false });
 	const line = await vi.waitFor(() => {
 		const found = document.querySelector<HTMLElement>(".cloud-account");
 		expect(found).not.toBeNull();

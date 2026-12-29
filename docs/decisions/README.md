@@ -86,3 +86,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D80](0080-apps-on-phones.md) | Every feature of a browser app works on a phone: the stylesheet and the SDK turn menus, toolbars, dialogs and a long press into what a phone needs |
 | [D81](0081-drawn-app-icons.md) | Each app has an icon the owner draws, a comic tile with one object on it, in place of two letters |
 | [D82](0082-automatic-updates.md) | The Openware app and the desktop versions of browser apps install newer versions in the background, for the next start, unless the person turns it off |
+| [D83](0083-user-files-on-hippius.md) | User files are on Hippius, encrypted with a key Openware holds. Accounts can be downloaded and deleted |
+| [D84](0084-cloud-files-in-every-app.md) | Every app opens from the cloud and saves to it, as the shell asks where; files are in folders |

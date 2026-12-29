@@ -285,6 +285,14 @@ async function signOut(): Promise<void> {
 	setState(SIGNED_OUT);
 }
 
+/** Deletes the account, confirmed with its password, or with its address when it has none. */
+async function deleteAccount(confirm: { password: string } | { email: string }): Promise<void> {
+	await apiJson("DELETE", "/account", confirm);
+	supersede();
+	announce();
+	setState(SIGNED_OUT);
+}
+
 /** Shows the credits an AI feature left, without asking the service again. */
 function setCredits(credits: Credits): void {
 	setState((now) => (now.status === "signed-in" ? { ...now, credits } : now));
@@ -313,5 +321,6 @@ export const account = {
 	finishGoogle,
 	disconnectGoogle,
 	signOut,
+	deleteAccount,
 	setCredits,
 };

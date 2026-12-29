@@ -1,4 +1,4 @@
-import type { APIResponse, Page } from "@playwright/test";
+import type { APIResponse, Locator, Page } from "@playwright/test";
 import type { FilePayload } from "./fixtures.ts";
 
 /** The account `signIn` created, as the shell's `openware.user.current()` describes it. */
@@ -97,4 +97,19 @@ export async function addCloudFile(page: Page, file: FilePayload): Promise<Cloud
 		data: file.buffer,
 	});
 	return answer<CloudFileInfo>(response, `Saving ${file.name} to the cloud`);
+}
+
+/**
+ * Presses `control`, which has the app open files, and answers with files of this device. For a
+ * signed-in page only: Openware asks there whether the files come from the cloud or the device.
+ */
+export async function openFromDevice(
+	page: Page,
+	control: Locator,
+	files: FilePayload | FilePayload[],
+): Promise<void> {
+	await control.click();
+	const chooser = page.waitForEvent("filechooser");
+	await page.getByRole("dialog").getByRole("button", { name: "From this device" }).click();
+	await (await chooser).setFiles(files);
 }

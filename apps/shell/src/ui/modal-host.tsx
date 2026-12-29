@@ -1,99 +1,18 @@
-import type { CloudFile } from "@openware/tool-sdk";
-import { createEffect, createSignal, For, type JSX, Show } from "solid-js";
-import { formatBytes, formatDay } from "../format.ts";
-import { account } from "../services/account.ts";
-import { desktopWindow, inOpenwareApp, OPENS_IN_BROWSER } from "../services/desktop-window.ts";
+import { createEffect, createSignal, For, Show } from "solid-js";
+import { inOpenwareApp } from "../services/desktop-window.ts";
 import { type ModalRequest, modalState } from "../services/modal.ts";
-import { signOut } from "../services/sign-in.ts";
-import type { AppSource } from "../services/source.ts";
 import { program } from "../services/window-program.ts";
 import { windowSignIn } from "../services/window-sign-in.ts";
 import { FormError, SignIn } from "./account/sign-in.tsx";
 import { fallbackDescription } from "./app-card.tsx";
 import { AppTile } from "./app-tile.tsx";
+import { MoveToBody, NameBody, PreviewBody } from "./files/file-dialogs.tsx";
+import { OpenFilesBody } from "./files/open-files.tsx";
+import { SaveToBody } from "./files/save-to.tsx";
 import { restoreFocus } from "./focus.ts";
-import { ChevronRightIcon, CloseIcon, FileIcon } from "./icons.tsx";
-import { Link } from "./link.tsx";
+import { ChevronRightIcon } from "./icons.tsx";
+import { CancelButton, CloseButton, Frame, initialFocus, type Of } from "./modal-parts.tsx";
 import { WindowAbout, WindowAboutActions } from "./window-about.tsx";
-
-type Of<K extends ModalRequest["kind"]> = Extract<ModalRequest, { kind: K }>;
-
-/** Marks the control that takes focus when a dialog opens. */
-const initialFocus = (when: boolean) => (when ? "" : undefined);
-
-/** The app that asked for a dialog. The shell's own dialogs have none. */
-function askingApp(request: ModalRequest): AppSource | undefined {
-	if (!("source" in request)) return undefined;
-	return request.source.from === "app" ? request.source : undefined;
-}
-
-/**
- * A dialog's panel. Every control answers the request it was drawn for, so an answer that arrives
- * after its dialog has gone cannot reach the next one. An app's request shows the app's tile and
- * name, which only the shell draws; the shell's own dialogs have no such line.
- */
-function Frame(props: {
-	request: ModalRequest;
-	title: string;
-	description: string;
-	actions: JSX.Element;
-	children?: JSX.Element;
-}) {
-	return (
-		<div class="modal__panel">
-			<div class="modal__header">
-				<div class="modal__heading">
-					<h2 id="modal-title">{props.title}</h2>
-					<Show when={askingApp(props.request)}>
-						{(app) => (
-							<p class="modal__source">
-								<AppTile name={app().name} project={app().project} size="small" />
-								Request from {app().name}
-							</p>
-						)}
-					</Show>
-				</div>
-				<CloseButton request={props.request} />
-			</div>
-			<div class="modal__body">
-				<p id="modal-message">{props.description}</p>
-				{props.children}
-			</div>
-			<div class="modal__actions">{props.actions}</div>
-		</div>
-	);
-}
-
-function CloseButton(props: { request: ModalRequest }) {
-	return (
-		<button
-			type="button"
-			class="button button--quiet button--icon button--small modal__close"
-			aria-label="Close"
-			title="Close"
-			onClick={() => modalState.cancel(props.request)}
-		>
-			<CloseIcon />
-		</button>
-	);
-}
-
-function CancelButton(props: {
-	request: ModalRequest;
-	label?: string | undefined;
-	focus?: boolean;
-}) {
-	return (
-		<button
-			type="button"
-			class="button button--secondary"
-			data-autofocus={initialFocus(props.focus === true)}
-			onClick={() => modalState.cancel(props.request)}
-		>
-			{props.label ?? "Cancel"}
-		</button>
-	);
-}
 
 function ConfirmBody(props: { request: Of<"confirm"> }) {
 	const spec = props.request.request;
@@ -141,82 +60,6 @@ function ChooseFilesBody(props: { request: Of<"choose-files"> }) {
 				</>
 			}
 		/>
-	);
-}
-
-function CloudFileRow(props: { request: Of<"choose-cloud">; file: CloudFile; index: number }) {
-	const details = `cloud-file-${props.index}`;
-	return (
-		<li class="cloud-file">
-			<FileIcon size={18} class="cloud-file__icon" />
-			<button
-				type="button"
-				class="cloud-file__open"
-				title={props.file.name}
-				aria-describedby={details}
-				data-autofocus={initialFocus(props.index === 0)}
-				onClick={() => modalState.close(props.file.id, props.request)}
-			>
-				{props.file.name}
-			</button>
-			<span id={details} class="cloud-file__details">
-				<span>{formatBytes(props.file.size)}</span>
-				<span>{formatDay(props.file.modifiedAt)}</span>
-			</span>
-		</li>
-	);
-}
-
-/**
- * Whose cloud files these are, in a desktop window, which shows the account nowhere else: the
- * person's name, the way to the account on the website, and Sign out, which also closes the
- * dialog.
- */
-function WindowAccount(props: { request: Of<"choose-cloud"> }) {
-	const leave = () => {
-		modalState.cancel(props.request);
-		void signOut();
-	};
-	return (
-		<Show when={account.state().user}>
-			{(user) => (
-				<div class="cloud-account">
-					<span class="cloud-account__who">Signed in as {user().displayName}</span>
-					<Link href="/account" class="button button--quiet" title={OPENS_IN_BROWSER}>
-						Manage account
-					</Link>
-					<button type="button" class="button button--quiet" onClick={leave}>
-						Sign out
-					</button>
-				</div>
-			)}
-		</Show>
-	);
-}
-
-function ChooseCloudBody(props: { request: Of<"choose-cloud"> }) {
-	const files = props.request.files;
-	return (
-		<Frame
-			request={props.request}
-			title="Open from cloud"
-			description={`Choose a file to open in ${props.request.source.name}.`}
-			actions={<CancelButton request={props.request} focus={files.length === 0} />}
-		>
-			<Show when={desktopWindow() !== null}>
-				<WindowAccount request={props.request} />
-			</Show>
-			<Show
-				when={files.length > 0}
-				fallback={<p class="empty-state empty-state--compact">No cloud files yet.</p>}
-			>
-				<ul class="row-list cloud-files">
-					<For each={files}>
-						{(file, index) => <CloudFileRow request={props.request} file={file} index={index()} />}
-					</For>
-				</ul>
-			</Show>
-		</Frame>
 	);
 }
 
@@ -369,7 +212,11 @@ function Body(props: { request: ModalRequest }) {
 	if (request.kind === "confirm") return <ConfirmBody request={request} />;
 	if (request.kind === "choose-files") return <ChooseFilesBody request={request} />;
 	if (request.kind === "choose-app") return <ChooseAppBody request={request} />;
-	return <ChooseCloudBody request={request} />;
+	if (request.kind === "save-to") return <SaveToBody request={request} />;
+	if (request.kind === "move-to") return <MoveToBody request={request} />;
+	if (request.kind === "name") return <NameBody request={request} />;
+	if (request.kind === "preview") return <PreviewBody request={request} />;
+	return <OpenFilesBody request={request} />;
 }
 
 const [toastLayer, setToastLayer] = createSignal<HTMLElement>();

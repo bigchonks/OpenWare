@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { signIn } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
+import { switchAssistantOn } from "../assistant-settings.ts";
 import {
 	DesktopWindow,
 	OPENWARE,
@@ -26,7 +27,6 @@ import {
 // It runs where that build and the one of apps/window are, with what window-driver.ts needs.
 
 const APP = "notes";
-const RELEASES = "http://127.0.0.1:4176";
 
 /** Passes a request on to the stack, as its own shell would send it. */
 async function passOn(stack: string, request: IncomingMessage, answer: ServerResponse) {
@@ -132,18 +132,7 @@ test.describe("the Openware app", () => {
 		baseURL,
 		request,
 	}, testInfo) => {
-		const saved = await request.put(`${RELEASES}/admin/assistant`, {
-			headers: { Authorization: "Bearer local-admin" },
-			data: {
-				api: "openai",
-				url: "http://127.0.0.1:4179/model",
-				model: "test-model",
-				api_key: "test-model-key",
-				settings: {},
-				prices: { input: 3, cached: 0.06, output: 12 },
-			},
-		});
-		expect(await saved.text()).toContain('"configured":true');
+		await switchAssistantOn(request);
 		await signIn(page, { name: "Ada" });
 		const source = await appSite(readFileSync(packaged(APP)), String(baseURL));
 		const home = testInfo.outputPath("home");

@@ -90,6 +90,9 @@ describe("the hosting file", () => {
 			),
 		).toThrow(/https origin/);
 		expect(() => parseHosting(edited((h) => delete h.rate_limit))).toThrow(/rate_limit/);
+		expect(() => parseHosting(edited((h) => delete h.user_files))).toThrow(/user_files/);
+		const files = { endpoint: "http://s3.example", region: "auto", bucket: "files" };
+		expect(() => parseHosting(edited((h) => (h.user_files = files)))).toThrow(/https origin/);
 	});
 });
 
@@ -129,7 +132,15 @@ describe("hosted Worker configurations", () => {
 			SECURE_COOKIES: "true",
 			ENVIRONMENTS: hosting.environments,
 			PASSWORD_BREACH_API: "https://api.pwnedpasswords.com/range",
+			FILES_BUCKET: {
+				endpoint: "https://s3.hippius.com",
+				region: "decentralized",
+				bucket: "openware-user-files",
+			},
 		});
+		expect(configs.accounts.r2_buckets).toEqual([
+			{ binding: "SETTINGS", bucket_name: "openware-owner-settings" },
+		]);
 		expect(JSON.stringify(configs)).not.toContain("localhost");
 		expect(JSON.stringify(configs)).not.toContain("localConnectionString");
 	});

@@ -26,6 +26,7 @@ catalog:
   '@wasm-audio-decoders/flac': 0.2.11
   '@wasm-audio-decoders/ogg-vorbis': 0.1.20
   ajv: 8.20.0
+  aws4fetch: 1.0.20
   binaryen: 132.0.0
   chrome-launcher: 1.2.2
   dependency-cruiser: 18.7.1

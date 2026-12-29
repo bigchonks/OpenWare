@@ -40,7 +40,7 @@ export function createHandlers(
 	const source = appSource(tool);
 	return {
 		"files.open": (options) => openFilesFor(tool, options, session),
-		"files.save": async (request) => ({ saved: await saveFileFor(tool, request) }),
+		"files.save": async (request) => ({ saved: await saveFileFor(tool, request, session) }),
 		"files.send": ({ files }) => sendFilesFor(tool, files, session),
 		"files.print": async (request) => {
 			await printFor(request, session);
@@ -75,7 +75,8 @@ export function createHandlers(
 			return { jobId: `render-${renderJobs}` };
 		},
 		"user.current": () => account.currentUser(),
-		"cloud.list": ({ accept }) => listCloudFiles(accept),
+		"cloud.list": async ({ accept }) =>
+			(await listCloudFiles(accept)).map(({ folder: _, ...file }) => file),
 		"cloud.save": async (request) => {
 			await offerSignIn();
 			return saveCloudFile(request);
@@ -88,9 +89,12 @@ export function createHandlers(
 		"cloud.open": async ({ id }) => {
 			if (id !== undefined) return openCloudFile(id);
 			await offerSignIn();
-			const files = await listCloudFiles();
-			const chosen = await modalState.open({ kind: "choose-cloud", source, files }, session);
-			return chosen === null ? null : openCloudFile(chosen);
+			// Asked first, so an app whose person did not sign in hears so instead of seeing no files.
+			await listCloudFiles();
+			const request = { kind: "open-files" as const, source, accept: [], multiple: false };
+			const chosen = await modalState.open(request, session);
+			const file = chosen?.from === "cloud" ? chosen.files[0] : undefined;
+			return file === undefined ? null : openCloudFile(file.id);
 		},
 	};
 }

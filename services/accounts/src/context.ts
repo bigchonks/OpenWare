@@ -7,14 +7,7 @@ import type { Mailer } from "./mail.ts";
 import type { OwnerConfig } from "./owner-config.ts";
 import type { PasswordCost } from "./password.ts";
 import { type AccountStore, SESSION_SECONDS, type User } from "./store.ts";
-
-/** The R2 calls user files need. */
-export interface FileBucket {
-	get(key: string): Promise<{ body: ReadableStream } | null>;
-	/** Stores bytes, or a stream whose length R2 knows, and answers the size it stored. */
-	put(key: string, value: Uint8Array<ArrayBuffer> | ReadableStream): Promise<{ size: number }>;
-	delete(key: string): Promise<unknown>;
-}
+import type { UserFiles } from "./user-files.ts";
 
 /** A Workers Analytics Engine dataset. */
 export interface Analytics {
@@ -24,7 +17,7 @@ export interface Analytics {
 export interface AccountsContext {
 	config: AccountsConfig;
 	store: AccountStore;
-	files: FileBucket;
+	files: UserFiles;
 	analytics: Analytics;
 	currentRelease: (environment: EnvironmentConfig["name"]) => Promise<Release | null>;
 	/**
