@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from openware_coordinator.context import listed_items
 from openware_coordinator.controls import current_round
 from openware_coordinator.ledger_store import append
 from openware_coordinator.models import FixedBug, MetCriterion, OwnerMerge
@@ -25,6 +26,7 @@ from openware_harness.merge import MergeRefusedError, push_merge
 from openware_harness.pipeline import Submission, build_only, main_outcomes
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import HarnessError
+from openware_shared.spec import Spec
 
 log = logging.getLogger("openware_coordinator.owner_merges")
 
@@ -160,38 +162,69 @@ def _passing(coordinator: Coordinator, project: str, commit: str, name: str) -> 
     return {item for item, outcome in outcomes.items() if outcome == "passed"}
 
 
+def _list_passing(
+    session: Session, project: str, spec: Spec | None, passing: set[str], number: int
+) -> dict[str, list[str]]:
+    """Lists what passes and was not listed yet as met and fixed. Returns what that is."""
+    bug_ids = {bug.id for bug in spec.bugs} if spec else set()
+    items = set(spec.items()) if spec else set()
+    newly = (passing & items) - listed_items(session)[project]
+    criteria, bugs = sorted(newly - bug_ids), sorted(newly & bug_ids)
+    session.add_all(
+        MetCriterion(criterion=criterion, project=project, round=number) for criterion in criteria
+    )
+    session.add_all(FixedBug(bug=bug, project=project, round=number) for bug in bugs)
+    return {"criteria": criteria, "bugs": bugs}
+
+
+def count(coordinator: Coordinator, project: str, passing: set[str], reason: str) -> dict[str, Any]:
+    """Lists what a native project's tests pass on main as the owner measured it, since the
+    sandbox here cannot run them, and says so in the ledger. It opens nothing again. Raises
+    ValueError."""
+    main = coordinator.main()
+    known = coordinator.projects(main).get(project)
+    if known is None:
+        raise ValueError(f"{project} is not a project")
+    if not known.native:
+        raise ValueError(f"{project} is tested here, so its owner merges count what it meets")
+    spec = coordinator.spec(project, main)
+    unknown = passing - set(spec.items() if spec else ())
+    if unknown:
+        raise ValueError(f"{project} has no {', '.join(sorted(unknown)[:5])}")
+    with coordinator.sessions.begin() as session:
+        number = current_round(session)
+        listed = _list_passing(session, project, spec, passing, number)
+        body = {"action": "count", "target": project, "reason": reason, "commit": main, **listed}
+        append(session, coordinator.keys, "control", number, body)
+    return listed
+
+
 def record(coordinator: Coordinator, merge_id: int) -> None:
-    """Brings the project's met criteria and fixed bugs in line with what the merge changed, and
-    writes its ledger record, in one transaction. What main's tests newly pass is met by the
-    owner; what they no longer pass is open again."""
+    """Brings the project's met criteria and fixed bugs in line with main after the merge, and
+    writes its ledger record, in one transaction. What main's tests pass is met, by the owner
+    where nobody met it before, also when an earlier push of the owner's brought it. What they
+    passed before the merge and no longer do is open again."""
     with coordinator.sessions() as session:
         row = session.get(OwnerMerge, merge_id)
         assert row is not None and row.commit and row.main_before
         project, commit, parent = row.project, row.commit, row.main_before
-    before = _passing(coordinator, project, parent, "owner-merge-before")
+        listed = listed_items(session)[project]
     after = _passing(coordinator, project, commit, "owner-merge-after")
+    # Only this merge's own doing is opened again: another merge may be listed by now whose work
+    # the commit does not have. Without anything to open, one run of the tests is enough.
+    lost = listed - after
+    if lost:
+        lost &= _passing(coordinator, project, parent, "owner-merge-before")
     spec = coordinator.spec(project, commit)
-    bug_ids = {bug.id for bug in spec.bugs} if spec else set()
-    criterion_ids = set(spec.items()) - bug_ids if spec else set()
-    newly, lost = after - before, before - after
-    changes: dict[str, list[str]] = {
-        "criteria": sorted(newly & criterion_ids),
-        "bugs": sorted(newly & bug_ids),
-        "reopened_criteria": [],
-        "reopened_bugs": [],
-    }
+    changes: dict[str, list[str]] = {"reopened_criteria": [], "reopened_bugs": []}
     with coordinator.sessions.begin() as session:
         row = session.get(OwnerMerge, merge_id)
         assert row is not None
         number = current_round(session)
-        for criterion in changes["criteria"]:
-            if session.get(MetCriterion, criterion) is None:
-                session.add(MetCriterion(criterion=criterion, project=project, round=number))
-        for bug in changes["bugs"]:
-            if session.get(FixedBug, bug) is None:
-                session.add(FixedBug(bug=bug, project=project, round=number))
+        changes |= _list_passing(session, project, spec, after, number)
         for item in sorted(lost):
-            met, fixed = session.get(MetCriterion, item), session.get(FixedBug, item)
+            met = session.get(MetCriterion, (item, project))
+            fixed = session.get(FixedBug, (item, project))
             if met is not None:
                 session.delete(met)
                 changes["reopened_criteria"].append(item)

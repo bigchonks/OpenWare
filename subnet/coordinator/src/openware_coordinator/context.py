@@ -1,5 +1,6 @@
 """Spec state for the public pages and the evaluation context validators pass to the harness."""
 
+from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
@@ -10,15 +11,15 @@ from openware_coordinator.models import Control, FixedBug, MetCriterion, Submiss
 from openware_shared.scoring import Scoring
 
 
-def met_criteria(session: Session, project: str | None = None) -> list[str]:
-    query = select(MetCriterion.criterion)
-    if project:
-        query = query.where(MetCriterion.project == project)
-    return sorted(session.scalars(query))
-
-
-def fixed_bugs(session: Session) -> list[str]:
-    return sorted(session.scalars(select(FixedBug.bug)))
+def listed_items(session: Session) -> dict[str, set[str]]:
+    """Each project's criteria that are listed as met and its bugs that are listed as fixed."""
+    found: dict[str, set[str]] = defaultdict(set)
+    for project, item in [
+        *session.execute(select(MetCriterion.project, MetCriterion.criterion)),
+        *session.execute(select(FixedBug.project, FixedBug.bug)),
+    ]:
+        found[project].add(item)
+    return found
 
 
 def controls(session: Session, kind: str) -> set[str]:

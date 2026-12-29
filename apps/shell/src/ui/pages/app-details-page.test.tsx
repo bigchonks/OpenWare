@@ -1,5 +1,5 @@
 import { render } from "solid-js/web";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ShellTool } from "../../releases.ts";
 import { AppDetailsPage } from "./app-details-page.tsx";
 
@@ -141,6 +141,26 @@ describe("app details", () => {
 		const root = mount(tool({ capabilities: [capability] }));
 		const note = root.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent;
 		expect(note?.replace(/\s+/g, " ")).toContain(said);
+	});
+
+	it("shows how much of the app is built, and nothing where the site does not know", async () => {
+		const answers = { projects: { editor: { met: 377, total: 618 }, sound: { met: 0, total: 9 } } };
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Response.json(answers)),
+		);
+		const card = (root: ParentNode) => root.querySelector("[aria-labelledby=app-progress-heading]");
+		const shown = mount(tool());
+		await vi.waitFor(() => expect(card(shown)).not.toBeNull());
+		expect(texts(card(shown) as Element, "p")).toEqual([
+			"61% complete",
+			"377 of 618 planned behaviours are built and pass their test.",
+		]);
+		const unknown = mount(tool({ project: "sound" }));
+		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+		await new Promise((done) => setTimeout(done));
+		expect(card(unknown)).toBeNull();
+		vi.unstubAllGlobals();
 	});
 
 	it("tells the Openware app's page apart: its own privacy note, and no hint to itself", () => {

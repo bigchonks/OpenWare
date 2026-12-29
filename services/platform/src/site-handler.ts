@@ -5,6 +5,7 @@ import {
 	toolOrigin,
 	toolsWildcard,
 } from "./environments.ts";
+import type { ProgressSource } from "./progress.ts";
 import {
 	type DownloadSystem,
 	OPENWARE_APP_ID,
@@ -18,6 +19,7 @@ import type { ReleaseSource } from "./store.ts";
 
 export const MANIFEST_PATH = "/releases/current.json";
 const CATALOG_PATH = "/releases/apps.json";
+const PROGRESS_PATH = "/releases/progress.json";
 const FEED_PREFIX = "/releases/apps/";
 
 /** What the shell reads at runtime: the environment's current release and where its tools live. */
@@ -79,6 +81,8 @@ export interface SiteContext {
 	assets: (request: Request) => Promise<Response>;
 	/** The accounts service, which answers /api/* on every shell origin. */
 	api?: (request: Request) => Promise<Response>;
+	/** How far each app is built. Without it the shell shows none. */
+	progress?: ProgressSource;
 }
 
 function json(status: number, body: unknown): Response {
@@ -86,6 +90,19 @@ function json(status: number, body: unknown): Response {
 		status,
 		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
 	});
+}
+
+async function progress(source: ProgressSource | undefined): Promise<Response> {
+	const missing = (status: number) =>
+		json(status, { error: { code: "UNAVAILABLE", message: "The progress is not known" } });
+	if (source === undefined) return missing(404);
+	try {
+		const answer = json(200, await source());
+		answer.headers.set("Cache-Control", "public, max-age=300");
+		return answer;
+	} catch {
+		return missing(503);
+	}
 }
 
 async function manifest(source: ReleaseSource, config: EnvironmentConfig): Promise<Response> {
@@ -210,6 +227,7 @@ export async function serveSite(request: Request, context: SiteContext): Promise
 		return context.api === undefined
 			? json(404, { error: { code: "UNAVAILABLE", message: "Accounts are not available" } })
 			: context.api(request);
+	if (url.pathname === PROGRESS_PATH) return progress(context.progress);
 	if (url.pathname === MANIFEST_PATH) return manifest(context.source, config);
 	if (url.pathname === CATALOG_PATH) return catalog(context.source, config);
 	if (url.pathname.startsWith(FEED_PREFIX)) return feed(context.source, config, url.pathname);

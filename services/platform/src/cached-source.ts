@@ -15,7 +15,7 @@ const REFRESH_MS = 2000;
  * While one request reads anew, the others are answered with the value before it rather than
  * reading as well.
  */
-function held<T>(read: () => Promise<T>, ms: number, now: () => number): () => Promise<T> {
+export function held<T>(read: () => Promise<T>, ms: number, now: () => number): () => Promise<T> {
 	let last: { at: number; value: T } | undefined;
 	let refreshingSince: number | undefined;
 	/** Whether a value read at `at` answers a request at `time` without another read. */

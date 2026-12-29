@@ -196,6 +196,28 @@
 	gap: var(--openware-space-4);
 }
 
+.app-progress__figure > strong {
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-2xl);
+	line-height: var(--openware-line-height-tight);
+}
+
+.app-progress__bar {
+	display: block;
+	block-size: var(--openware-space-2);
+	margin-block: var(--openware-space-3);
+	overflow: hidden;
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-surface-active);
+}
+
+.app-progress__bar > span {
+	display: block;
+	block-size: 100%;
+	border-radius: inherit;
+	background: var(--openware-accent-fill);
+}
+
 .app-details__main {
 	display: grid;
 	gap: var(--openware-space-10);

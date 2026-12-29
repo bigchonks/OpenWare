@@ -30,6 +30,7 @@ import { AppFrame } from "./ui/frame/app-frame.tsx";
 import { WindowFrame } from "./ui/frame/workspace-frame.tsx";
 import { Launcher } from "./ui/launcher/launcher.tsx";
 import { ModalHost } from "./ui/modal-host.tsx";
+import { AboutPage } from "./ui/pages/about-page.tsx";
 import { AccountPage } from "./ui/pages/account-page.tsx";
 import { AppDetailsPage } from "./ui/pages/app-details-page.tsx";
 import { AppSignInEndPage, AppSignInPage } from "./ui/pages/app-sign-in-page.tsx";
@@ -75,6 +76,9 @@ function SitePages() {
 			<Match when={appTool()}>{(tool) => <AppDetailsPage tool={tool()} />}</Match>
 			<Match when={route().name === "files"}>
 				<FilesPage />
+			</Match>
+			<Match when={route().name === "about"}>
+				<AboutPage />
 			</Match>
 			<Match when={route().name === "settings"}>
 				<SettingsPage />

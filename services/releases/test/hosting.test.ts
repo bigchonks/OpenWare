@@ -102,7 +102,10 @@ describe("hosted Worker configurations", () => {
 			main: "src/workers/site.ts",
 			r2_buckets: local.site.r2_buckets,
 			services: [{ binding: "ACCOUNTS", service: "openware-accounts" }],
-			vars: { ENVIRONMENTS: hosting.environments },
+			vars: {
+				ENVIRONMENTS: hosting.environments,
+				SPEC_URL: "https://coordinator.openware.app/v1/spec",
+			},
 			workers_dev: false,
 			preview_urls: false,
 		});

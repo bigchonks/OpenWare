@@ -1,5 +1,6 @@
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -10,10 +11,10 @@ from e2e.scenario import change_files
 from openware_chain.keys import verify
 from openware_coordinator import owner_merges
 from openware_coordinator.api import BODY_LIMIT
-from openware_coordinator.models import OwnerMerge, Submission
+from openware_coordinator.models import FixedBug, MetCriterion, OwnerMerge, Submission
 from openware_coordinator.owner_merges import OwnerMergeWorker
 from openware_harness.git import run_git
-from openware_harness.pipeline import build_only
+from openware_harness.pipeline import build_only, main_outcomes
 from openware_shared.ledger import Record, banned_coldkeys, chain_problems, replay_scores
 
 pytestmark = pytest.mark.loop
@@ -158,6 +159,90 @@ def test_a_later_owner_merge_opens_again_what_main_no_longer_meets(
     assert met(loop, "example") == set()
     actions = [(r.body["owner_merge"], r.body["reopened_criteria"]) for r in ledger(loop)]
     assert actions == [(first, []), (second, sorted(criteria))]
+
+
+def test_a_merge_also_lists_what_an_earlier_push_of_the_owner_brought(
+    loop: Loop, worker: OwnerMergeWorker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exported = [f"example.export.{step}" for step in STEPS]
+    converted = [f"example.convert.{step}" for step in STEPS]
+    clone = loop.tmp / "owner"
+    run_git(loop.tmp, "clone", "--quiet", str(loop.bare), clone.name)
+    for path, lines in files("example", "export", exported).items():
+        (clone / path).parent.mkdir(parents=True, exist_ok=True)
+        (clone / path).write_text("\n".join(lines) + "\n")
+    run_git(clone, "add", "--all")
+    identity = ("-c", "user.name=Owner", "-c", "user.email=owner@localhost")
+    run_git(clone, *identity, "commit", "--quiet", "-m", "Owner update")
+    run_git(clone, "push", "--quiet", "origin", "HEAD:refs/heads/main")
+    assert met(loop, "example") == set(), "a push alone is not counted"
+
+    runs: list[str] = []
+
+    def counted(config: Any, project: str) -> dict[str, str]:
+        runs.append(project)
+        return main_outcomes(config, project)
+
+    monkeypatch.setattr(owner_merges, "main_outcomes", counted)
+    merge_id = queue(loop, "example", "convert", converted)
+    worker.step()
+    assert state(loop, merge_id)["criteria"] == sorted([*exported, *converted])
+    assert met(loop, "example") == {*exported, *converted}
+    assert runs == ["example"], "with nothing to open again, the tests run once"
+
+
+def test_two_projects_with_the_same_ids_are_counted_apart(
+    loop: Loop, worker: OwnerMergeWorker
+) -> None:
+    criteria = [f"example.convert.{step}" for step in STEPS]
+    with loop.coordinator.sessions.begin() as session:
+        for criterion in criteria:
+            session.add(MetCriterion(criterion=criterion, project="pdf-toolkit", round=0))
+        session.add(FixedBug(bug=BUG, project="pdf-toolkit", round=0))
+    assert met(loop, "example") == set(), "what another project meets says nothing of this one"
+
+    merge_id = queue(loop, "example", "convert", [*criteria, BUG])
+    worker.step()
+    found = state(loop, merge_id)
+    assert (found["recorded"], found["criteria"], found["bugs"]) == (True, sorted(criteria), [BUG])
+    assert met(loop, "example") == {*criteria, BUG}
+    with loop.coordinator.sessions() as session:
+        assert session.query(MetCriterion).count() == 2 * len(criteria)
+
+
+def test_what_the_owner_measured_of_a_native_project_is_listed_and_in_the_ledger(
+    loop: Loop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passing = [f"example.export.{step}" for step in STEPS]
+
+    def send_count(project: str, ids: list[str], headers: dict[str, str] = ADMIN) -> Any:
+        body = {"project": project, "passing": ids, "reason": "measured on the dev sim"}
+        return loop.http.post("/v1/admin/count", json=body, headers=headers)
+
+    assert send_count("example", passing, {}).status_code == 401
+    refused = send_count("example", passing)
+    assert refused.status_code == 409 and "is tested here" in refused.json()["detail"]
+    assert send_count("no-such", passing).status_code == 409
+
+    known = loop.coordinator.projects()
+    native = known | {"example": replace(known["example"], kind="native")}
+    monkeypatch.setattr(loop.coordinator, "projects", lambda *_: native)
+    assert "example.none" in send_count("example", ["example.none"]).json()["detail"]
+    assert send_count("example", [*passing, BUG]).json() == {
+        "criteria": sorted(passing),
+        "bugs": [BUG],
+    }
+    assert met(loop, "example") == {*passing, BUG}
+    assert send_count("example", passing).json() == {"criteria": [], "bugs": []}
+    first = ledger(loop)[0]
+    assert (first.kind, first.body["action"], first.body["commit"]) == (
+        "control",
+        "count",
+        loop.main(),
+    )
+    signer = loop.coordinator.keys.hotkey_ss58
+    assert chain_problems(ledger(loop), signer, verify) == []
+    assert replay_scores(ledger(loop)) == {}
 
 
 def test_a_change_out_of_scope_or_that_does_not_apply_is_refused_and_main_stays(

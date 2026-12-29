@@ -82,12 +82,13 @@ describe("the app search", () => {
 			"Audio editor (desktop)",
 			"All apps",
 			"Files",
+			"About",
 			"Settings",
 			"Account",
 		]);
 		expect(search.selected()).toBe(0);
 		search.press("ArrowUp");
-		expect(search.selected()).toBe(6);
+		expect(search.selected()).toBe(7);
 	});
 
 	it("opens the first result on Enter and finds pages by name", () => {

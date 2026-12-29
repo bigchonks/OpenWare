@@ -12,6 +12,7 @@ describe("parseRoute", () => {
 		["/t/pdf-toolkit/", { name: "workspace", id: "pdf-toolkit" }],
 		["/files", { name: "files" }],
 		["/settings/", { name: "settings" }],
+		["/about", { name: "about" }],
 		["/account", { name: "account" }],
 		["/account/app", { name: "app-sign-in" }],
 		["/account/app/", { name: "app-sign-in" }],

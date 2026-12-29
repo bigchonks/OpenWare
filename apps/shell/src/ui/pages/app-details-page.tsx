@@ -1,6 +1,6 @@
 import type { VersionChanges } from "@openware/platform/manifest";
 import type { Capability } from "@openware/tool-sdk";
-import { type Component, For, Match, Show, Switch } from "solid-js";
+import { type Component, createResource, For, Match, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { tileColours } from "../../app-tile.ts";
 import { CAPABILITY_TEXT } from "../../capabilities.ts";
@@ -16,6 +16,7 @@ import {
 } from "../../downloads.ts";
 import { formatBytes, formatDate, formatDay } from "../../format.ts";
 import { OPENWARE_APP_ID, releases, type ShellDownload, type ShellTool } from "../../releases.ts";
+import { percentOf, readProgress } from "../../services/progress.ts";
 import { keepsWork } from "../../services/sessions.ts";
 import {
 	DesktopBadge,
@@ -28,6 +29,7 @@ import {
 	AlertIcon,
 	ArrowRightIcon,
 	BoltIcon,
+	CheckIcon,
 	ChevronRightIcon,
 	CloudIcon,
 	DeviceIcon,
@@ -357,6 +359,33 @@ function PrivacyNote(props: { tool: ShellTool }) {
 	);
 }
 
+/** How much of what is planned for the app is built, when the site knows it. */
+function Progress(props: { tool: ShellTool }) {
+	const [progress] = createResource(() => props.tool.project, readProgress);
+	return (
+		<Show when={progress()}>
+			{(known) => (
+				<section class="card app-details__card" aria-labelledby="app-progress-heading">
+					<h2 id="app-progress-heading" class="card-title">
+						<CheckIcon />
+						Progress
+					</h2>
+					<p class="app-progress__figure">
+						<strong>{percentOf(known())}%</strong> complete
+					</p>
+					<span class="app-progress__bar" aria-hidden="true">
+						<span style={{ "inline-size": `${percentOf(known())}%` }} />
+					</span>
+					<p class="muted">
+						{known().met.toLocaleString("en")} of {known().total.toLocaleString("en")} planned
+						behaviours are built and pass their test.
+					</p>
+				</section>
+			)}
+		</Show>
+	);
+}
+
 function VersionFacts(props: { tool: ShellTool }) {
 	return (
 		<section class="card app-details__card" aria-labelledby="app-version-heading">
@@ -419,6 +448,7 @@ export function AppDetailsPage(props: { tool: ShellTool }) {
 					<WhatsNew tool={props.tool} />
 				</div>
 				<div class="app-details__aside">
+					<Progress tool={props.tool} />
 					<Show when={isDesktop(props.tool)} fallback={<PrivacyNote tool={props.tool} />}>
 						<DesktopPrivacyNote tool={props.tool} />
 					</Show>

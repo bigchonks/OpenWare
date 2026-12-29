@@ -26,6 +26,7 @@
 		"./build-id": "./src/build-id.ts",
 		"./credits": "./src/credits.ts",
 		"./environments": "./src/environments.ts",
+		"./progress": "./src/progress.ts",
 		"./release": "./src/release.ts",
 		"./store": "./src/store.ts",
 		"./testing": "./src/testing.ts",

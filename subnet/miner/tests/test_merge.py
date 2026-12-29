@@ -165,3 +165,27 @@ def test_merge_reports_a_refusal_and_a_project_the_repository_lacks(
     assert "Refused: MINER_BUILD: build failed" in capsys.readouterr().err
     assert cli.main([*arguments, "--project", "unknown"]) == 1
     assert "Not merged: unknown is no project of this repository" in capsys.readouterr().err
+
+
+def test_the_count_command_sends_the_tests_that_passed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sent: list[Any] = []
+
+    def request(_: cli.AdminClient, method: str, path: str, data: Any = None) -> Any:
+        sent.append((method, path, data))
+        return {"criteria": ["audio.import.wav"], "bugs": []}
+
+    monkeypatch.setattr(cli, "load_local_env", lambda: None)
+    monkeypatch.setenv("OPENWARE_ADMIN_TOKEN", "secret")
+    monkeypatch.setattr(cli.AdminClient, "request", request)
+    outcomes = tmp_path / "outcomes.txt"
+    outcomes.write_text("passed   audio.import.wav\nfailed   audio.export.mp3\nnot a line of it\n")
+    arguments = ["count", "--project", "audio", "--outcomes", str(outcomes), "--reason", "sim"]
+    assert cli.main([*arguments, "--coordinator", "http://coordinator.test"]) == 0
+    body = {"project": "audio", "passing": ["audio.import.wav"], "reason": "sim"}
+    assert sent == [("POST", "/v1/admin/count", body)]
+    assert "1 criteria met" in capsys.readouterr().out
+    outcomes.write_text("failed   audio.export.mp3\n")
+    with pytest.raises(SystemExit, match="names no test that passed"):
+        cli.main([*arguments, "--coordinator", "http://coordinator.test"])

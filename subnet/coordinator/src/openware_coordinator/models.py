@@ -124,12 +124,12 @@ class LedgerRow(Base):
 
 
 class MetCriterion(Base):
-    """A spec criterion main meets. `submission_id` is the merged submission that met it, or
-    None when an owner merge did."""
+    """A spec criterion main meets in a project; two projects may have the same ids.
+    `submission_id` is the merged submission that met it, or None when an owner merge did."""
 
     __tablename__ = "met_criteria"
     criterion: Mapped[str] = mapped_column(String(160), primary_key=True)
-    project: Mapped[str] = mapped_column(String(64), index=True)
+    project: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
     submission_id: Mapped[str | None] = mapped_column(String(160))
     round: Mapped[int] = mapped_column(Integer)
 
@@ -140,7 +140,7 @@ class FixedBug(Base):
 
     __tablename__ = "fixed_bugs"
     bug: Mapped[str] = mapped_column(String(160), primary_key=True)
-    project: Mapped[str] = mapped_column(String(64), index=True)
+    project: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
     submission_id: Mapped[str | None] = mapped_column(String(160))
     round: Mapped[int] = mapped_column(Integer)
 

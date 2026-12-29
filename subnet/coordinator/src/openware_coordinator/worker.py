@@ -621,7 +621,7 @@ class RoundWorker:
                 submission.status = "merged"
                 submission.merged_commit = outcome.commit
                 for criterion in result.criteria:
-                    if session.get(MetCriterion, criterion) is None:
+                    if session.get(MetCriterion, (criterion, outcome.project)) is None:
                         session.add(
                             MetCriterion(
                                 criterion=criterion,
@@ -631,7 +631,7 @@ class RoundWorker:
                             )
                         )
                 for bug in result.bugs:
-                    if session.get(FixedBug, bug) is None:
+                    if session.get(FixedBug, (bug, outcome.project)) is None:
                         session.add(
                             FixedBug(
                                 bug=bug,

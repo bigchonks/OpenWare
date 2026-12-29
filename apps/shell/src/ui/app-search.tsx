@@ -11,6 +11,7 @@ import {
 	ArrowRightIcon,
 	FileIcon,
 	type IconProps,
+	InfoIcon,
 	SearchIcon,
 	SettingsIcon,
 	UserIcon,
@@ -21,6 +22,7 @@ const APP_LIMIT = 6;
 const PAGES: { href: string; label: string; icon: Component<IconProps> }[] = [
 	{ href: "/apps", label: "All apps", icon: AppsIcon },
 	{ href: "/files", label: "Files", icon: FileIcon },
+	{ href: "/about", label: "About", icon: InfoIcon },
 	{ href: "/settings", label: "Settings", icon: SettingsIcon },
 	{ href: "/account", label: "Account", icon: UserIcon },
 ];

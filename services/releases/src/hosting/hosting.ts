@@ -170,7 +170,12 @@ export function hostedConfigs(
 	withoutAccounts = false,
 ): Record<WorkerName, Config> {
 	const environments = hosting.environments;
-	const site = { ...local.site, ...hosted, vars: { ENVIRONMENTS: environments } };
+	const spec = `${hosting.subnet_site.coordinator_url}/v1/spec`;
+	const site = {
+		...local.site,
+		...hosted,
+		vars: { ENVIRONMENTS: environments, SPEC_URL: spec },
+	};
 	const accountsVars: Record<string, unknown> = {
 		SECURE_COOKIES: "true",
 		ENVIRONMENTS: environments,

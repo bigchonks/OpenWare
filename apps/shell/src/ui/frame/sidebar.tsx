@@ -38,6 +38,7 @@ import {
 	FileIcon,
 	HomeIcon,
 	type IconProps,
+	InfoIcon,
 	PlusIcon,
 	SettingsIcon,
 	SidebarIcon,
@@ -302,7 +303,7 @@ function Pages() {
 
 /**
  * The sidebar beside every page and app: a new session of any browser app, the pages, the sessions
- * open in this tab and the ones saved in the account, and the settings and the account at its foot.
+ * open in this tab and the ones saved in the account, and About, the settings and the account at its foot.
  */
 export function Sidebar() {
 	createEffect(on(sidebar.open, (open) => open && void sessions.refresh()));
@@ -359,6 +360,9 @@ export function Sidebar() {
 				</Show>
 			</div>
 			<div class="sidebar__foot">
+				<PageLink href="/about" icon={InfoIcon}>
+					About
+				</PageLink>
 				<PageLink href="/settings" icon={SettingsIcon}>
 					Settings
 				</PageLink>

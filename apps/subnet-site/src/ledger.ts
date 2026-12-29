@@ -20,6 +20,8 @@ export function describeRecord(record: LedgerRecord): string {
 		case "control":
 			if (body.action === "owner_merge")
 				return `Owner merge into ${text(body.target)} as ${shortCommit(text(body.commit))}, ${count(body.criteria)} criteria and ${count(body.bugs)} bugs: ${text(body.reason)}`;
+			if (body.action === "count")
+				return `Owner's count of ${text(body.target)}, ${count(body.criteria)} criteria and ${count(body.bugs)} bugs: ${text(body.reason)}`;
 			return `Owner control ${text(body.action)} ${text(body.target)}: ${text(body.reason)}`;
 	}
 }

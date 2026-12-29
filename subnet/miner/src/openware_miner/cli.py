@@ -128,22 +128,41 @@ def submit_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def merge_command(args: argparse.Namespace) -> int:
-    """The owner's direct path: the project's change goes to main without a round."""
+def _admin(args: argparse.Namespace) -> AdminClient:
     token = os.environ.get(TOKEN_ENV, "")
     if not args.coordinator or not token:
         raise SystemExit(
             f"Set OPENWARE_COORDINATOR_URL and {TOKEN_ENV}, for example in subnet/.env.local"
         )
+    return AdminClient(args.coordinator, token)
+
+
+def count_command(args: argparse.Namespace) -> int:
+    """Sends what a native project's tests pass, as the development sim measured it."""
+    rows = [line.split() for line in args.outcomes.read_text("utf-8").splitlines()]
+    passing = [row[1] for row in rows if len(row) == 2 and row[0] == "passed"]
+    if not passing:
+        raise SystemExit(f"{args.outcomes} names no test that passed")
+    body = {"project": args.project, "passing": passing, "reason": args.reason}
+    try:
+        listed = _admin(args).request("POST", "/v1/admin/count", body)
+    except MergeError as error:
+        print(f"Not counted: {error}", file=sys.stderr)
+        return 1
+    print(f"New: {len(listed['criteria'])} criteria met and {len(listed['bugs'])} bugs fixed")
+    return 0
+
+
+def merge_command(args: argparse.Namespace) -> int:
+    """The owner's direct path: the project's change goes to main without a round."""
+    client = _admin(args)
     repo = (args.repo or find_root()).resolve()
     try:
         change = project_change(repo, args.main, args.project, args.base)
         if change.tool_dir is None:
             raise PatchError(f"{args.project} is no project of this repository")
         _say_left_out(change, "are not part of the merge")
-        state = owner_merge(
-            AdminClient(args.coordinator, token), change, args.reason, args.wait_minutes * 60
-        )
+        state = owner_merge(client, change, args.reason, args.wait_minutes * 60)
     except (PatchError, MergeError) as error:
         print(f"Not merged: {error}", file=sys.stderr)
         return 1
@@ -234,6 +253,19 @@ def main(argv: list[str] | None = None) -> int:
     direct.add_argument(
         "--wait-minutes", type=float, default=60, help="How long to wait for the outcome"
     )
+    counted = commands.add_parser(
+        "count",
+        help="Owner only: list what a native project meets, as the development sim measured it",
+    )
+    counted.add_argument("--project", required=True)
+    counted.add_argument(
+        "--outcomes",
+        type=Path,
+        required=True,
+        help="What `openware-devsim acceptance run --project <project>` printed",
+    )
+    counted.add_argument("--coordinator", default=os.environ.get("OPENWARE_COORDINATOR_URL"))
+    counted.add_argument("--reason", default="", help="Why, for the ledger")
     args = parser.parse_args(argv)
     handlers = {
         "check": check,
@@ -241,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         "submit": submit_command,
         "status": status,
         "merge": merge_command,
+        "count": count_command,
     }
     return handlers[args.command](args)
 

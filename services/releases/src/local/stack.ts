@@ -47,6 +47,7 @@ const { values: options } = parseArgs({
 		fixtures: { type: "boolean", default: process.env.OPENWARE_TEST_TOOLS === "1" },
 		environments: { type: "string" },
 		"allowed-origins": { type: "string" },
+		"spec-url": { type: "string" },
 		"site-port": { type: "string", default: "4173" },
 		"tools-port": { type: "string", default: "4174" },
 		"release-port": { type: "string", default: "4176" },
@@ -311,7 +312,8 @@ if (!options["without-accounts"]) {
 		});
 	}
 }
-worker(resolve(PLATFORM, "wrangler.site.jsonc"), sitePort, environments);
+const spec = options["spec-url"] === undefined ? [] : ["--var", `SPEC_URL:${options["spec-url"]}`];
+worker(resolve(PLATFORM, "wrangler.site.jsonc"), sitePort, [...environments, ...spec]);
 await ready(sitePort);
 worker(resolve(PLATFORM, "wrangler.tools.jsonc"), toolsPort, environments);
 scheduleNextTick();

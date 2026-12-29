@@ -10,6 +10,8 @@ export interface WorkerEnv {
 	 * *.example.com/*, and other names under it may be served elsewhere.
 	 */
 	OTHER_HOSTS?: string;
+	/** The address of the subnet's spec, which says how far each app is built. */
+	SPEC_URL?: string;
 	ASSETS?: { fetch(request: Request): Promise<Response> };
 	ACCOUNTS?: { fetch(request: Request): Promise<Response> };
 }

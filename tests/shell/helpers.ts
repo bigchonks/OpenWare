@@ -53,6 +53,10 @@ export const PAGES: { path: string; ready: (page: Page) => Locator[] }[] = [
 	},
 	{ path: "/files", ready: (page) => [page.getByText("No files yet")] },
 	{
+		path: "/about",
+		ready: (page) => [page.getByRole("heading", { name: "Good to know" })],
+	},
+	{
 		path: "/settings",
 		ready: (page) => [
 			page.getByText("No app is using storage in this browser."),

@@ -1,0 +1,306 @@
+/* The About page: the headline beside the apps circling the Openware mark, then how it works. */
+.about {
+	padding-block-start: var(--openware-space-6);
+	/* The apps swing past the end of their rings, and may not make the page wider. */
+	overflow-x: clip;
+}
+
+.about-hero {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	align-items: center;
+	gap: var(--openware-space-10);
+}
+
+.about-hero h1 {
+	margin: 0;
+	font-size: clamp(2.5rem, 4.6vw, 4rem);
+	font-weight: 720;
+	line-height: 1.04;
+	letter-spacing: -0.04em;
+}
+
+.about-hero__lead {
+	max-inline-size: 30em;
+	margin: var(--openware-space-6) 0 var(--openware-space-8);
+	color: var(--openware-text-muted);
+	font-size: clamp(var(--openware-font-size-lg), 1.4vw, 19px);
+	line-height: 1.6;
+}
+
+/*
+ * The orbit: two rings tilted away from the viewer, turning together around the Openware mark.
+ * Each tile turns back by the ring's turn and tilt, so it always faces the viewer, and fades as it
+ * passes behind the mark.
+ */
+@property --spin {
+	syntax: "<angle>";
+	inherits: true;
+	initial-value: 0deg;
+}
+
+.orbit {
+	--tilt: 60deg;
+	--tile: 60px;
+	position: relative;
+	justify-self: center;
+	inline-size: min(100%, 560px);
+	aspect-ratio: 1;
+	margin-block: -10%;
+	perspective: 1600px;
+	transform-style: preserve-3d;
+	animation: orbit-spin 54s linear infinite;
+}
+
+.orbit__core {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	display: grid;
+	translate: -50% -50%;
+	filter: drop-shadow(0 24px 48px color-mix(in srgb, var(--openware-accent-fill) 60%, transparent));
+}
+
+.orbit__plane {
+	position: absolute;
+	inset: 0;
+	transform-style: preserve-3d;
+	transform: rotateX(var(--tilt)) rotateZ(var(--spin));
+}
+
+.orbit__plane[data-ring="0"] {
+	--r: 30%;
+}
+
+.orbit__plane[data-ring="1"] {
+	--r: 47%;
+	--tile: 72px;
+}
+
+.orbit__path {
+	position: absolute;
+	inset: calc(50% - var(--r));
+	border: 1px solid color-mix(in srgb, var(--openware-accent) 24%, transparent);
+	border-radius: 50%;
+}
+
+.orbit__slot {
+	position: absolute;
+	inset-block-start: calc(50% + sin(var(--turn) * 1turn) * var(--r));
+	inset-inline-start: calc(50% + cos(var(--turn) * 1turn) * var(--r));
+	translate: -50% -50%;
+	transform-style: preserve-3d;
+}
+
+.orbit__face {
+	display: block;
+	opacity: calc(0.7 + 0.3 * sin(var(--turn) * 1turn + var(--spin)));
+	transform: rotateZ(calc(-1 * var(--spin))) rotateX(calc(-1 * var(--tilt)));
+}
+
+.app-tile.orbit__tile {
+	--tile-size: var(--tile);
+	display: grid;
+}
+
+@keyframes orbit-spin {
+	to {
+		--spin: 360deg;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.orbit {
+		animation: none;
+	}
+}
+
+.about-section {
+	margin-block-start: clamp(var(--openware-space-12), 7vw, 6rem);
+}
+
+.about-section__head {
+	margin-block-end: var(--openware-space-8);
+}
+
+.about-section__head h2 {
+	margin: 0;
+	font-size: clamp(1.75rem, 3vw, 2.5rem);
+	letter-spacing: -0.03em;
+}
+
+.about-section__head p {
+	margin: var(--openware-space-2) 0 0;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-lg);
+}
+
+/* The four steps on one line that leads from each picture to the next. */
+.about-steps {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: var(--openware-space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.about-steps > li {
+	position: relative;
+}
+
+.about-steps > li:not(:last-child)::before {
+	content: "";
+	position: absolute;
+	inset: 52px calc(-1 * var(--openware-space-8)) auto 112px;
+	border-block-start: 3px dashed color-mix(in srgb, var(--openware-accent) 45%, transparent);
+}
+
+.about-steps img {
+	display: block;
+}
+
+.about-steps h3 {
+	margin: var(--openware-space-4) 0 var(--openware-space-2);
+	font-size: var(--openware-font-size-xl);
+}
+
+.about-steps p {
+	margin: 0;
+	color: var(--openware-text-muted);
+	line-height: 1.6;
+}
+
+.about-built {
+	display: grid;
+	gap: var(--openware-space-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.about-built > li {
+	display: grid;
+	grid-template-columns: auto minmax(8em, 12em) minmax(0, 1fr) 3.5em;
+	align-items: center;
+	gap: var(--openware-space-4);
+	font-size: var(--openware-font-size-lg);
+}
+
+.about-built a {
+	color: var(--openware-text);
+	text-decoration: none;
+}
+
+.about-built a:hover {
+	text-decoration: underline;
+}
+
+.about-built .app-progress__bar {
+	block-size: var(--openware-space-3);
+	margin: 0;
+}
+
+.about-built strong {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.about-questions {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--openware-space-8) var(--openware-space-12);
+	margin: 0;
+}
+
+.about-questions dt {
+	font-size: var(--openware-font-size-lg);
+	font-weight: var(--openware-font-weight-bold);
+}
+
+.about-questions dd {
+	margin: var(--openware-space-2) 0 0;
+	color: var(--openware-text-muted);
+	line-height: 1.6;
+}
+
+.about-questions a {
+	color: var(--openware-accent);
+}
+
+.about-questions a > .icon {
+	margin-inline-start: var(--openware-space-1);
+	vertical-align: -2px;
+}
+
+@media (max-width: 1099.98px) {
+	.about-steps {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.about-steps > li:nth-child(2)::before {
+		display: none;
+	}
+}
+
+@media (max-width: 719.98px) {
+	.about-hero,
+	.about-questions {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.orbit {
+		--tile: 48px;
+		order: -1;
+		inline-size: min(82%, 340px);
+		margin-block: -12% -16%;
+	}
+
+	.orbit__plane[data-ring="1"] {
+		--tile: 56px;
+	}
+
+	.about-steps {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.about-steps > li {
+		display: grid;
+		grid-template-columns: 72px minmax(0, 1fr);
+		column-gap: var(--openware-space-4);
+	}
+
+	.about-steps img {
+		grid-row: 1 / 3;
+		inline-size: 72px;
+		block-size: 72px;
+	}
+
+	.about-steps h3 {
+		margin-block-start: 0;
+	}
+
+	.about-steps > li:not(:last-child)::before {
+		inset: 80px auto calc(-1 * var(--openware-space-6)) 35px;
+		display: block;
+		border-block-start: 0;
+		border-inline-start: 3px dashed color-mix(in srgb, var(--openware-accent) 45%, transparent);
+	}
+
+	.about-built > li {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+
+	.about-built .app-progress__bar {
+		grid-column: 2 / 4;
+		grid-row: 2;
+	}
+
+	.about-built > li > .app-tile {
+		grid-row: 1 / 3;
+	}
+
+	.about-built > li {
+		row-gap: var(--openware-space-1);
+	}
+}

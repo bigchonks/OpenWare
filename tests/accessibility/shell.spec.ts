@@ -68,6 +68,7 @@ test("shell dialogs and notifications are accessible", async ({ page }) => {
 
 const PAGES: [path: string, heading: string][] = [
 	["/files", "Files"],
+	["/about", "Free apps that keep getting better"],
 	["/settings", "Settings"],
 	["/account", "Account"],
 ];

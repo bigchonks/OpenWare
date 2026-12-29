@@ -20,7 +20,7 @@ from openware_chain.keys import verify
 from openware_coordinator import spec_view
 from openware_coordinator.audit_model import load as load_model
 from openware_coordinator.audit_model import model_file
-from openware_coordinator.context import controls, fixed_bugs, met_criteria
+from openware_coordinator.context import controls, listed_items
 from openware_coordinator.controls import revert_merge, set_control
 from openware_coordinator.dashboard import audits, merge_risks, round_summaries
 from openware_coordinator.ledger_store import latest, records
@@ -33,6 +33,7 @@ from openware_coordinator.models import (
     Round,
     Submission,
 )
+from openware_coordinator.owner_merges import count
 from openware_coordinator.owner_merges import newest as newest_owner_merges
 from openware_coordinator.owner_merges import queue as queue_owner_merge
 from openware_coordinator.owner_merges import to_json as owner_merge_json
@@ -81,6 +82,12 @@ class MergeRequest(BaseModel):
     project: str = Field(min_length=1, max_length=64)
     base_commit: str = Field(pattern=r"^[0-9a-f]{7,40}$")
     patch: str = Field(min_length=1)
+    reason: str = ""
+
+
+class CountRequest(BaseModel):
+    project: str = Field(min_length=1, max_length=64)
+    passing: list[str] = Field(min_length=1, max_length=5000)
     reason: str = ""
 
 
@@ -490,7 +497,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
     def spec() -> dict[str, Any]:
         main = coordinator.main()
         with coordinator.sessions() as session:
-            done = {*met_criteria(session), *fixed_bugs(session)}
+            done = listed_items(session)
             paused = controls(session, "project_paused")
         names = coordinator.app_names(main)
         feature_base = coordinator.scoring(main).value.feature_base
@@ -500,7 +507,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
             if loaded is None:
                 continue
             projects[project.id] = spec_view.summary(
-                project, names[project.id], loaded, done, feature_base
+                project, names[project.id], loaded, done[project.id], feature_base
             ) | {"paused": project.id in paused}
         return {"main_commit": main, "projects": projects}
 
@@ -655,6 +662,15 @@ def create_app(coordinator: Coordinator) -> FastAPI:
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         return {"id": merge_id}
+
+    @app.post("/v1/admin/count")
+    def owner_count(posted: CountRequest, request: Request) -> dict[str, Any]:
+        """Lists what a native project meets, as the owner measured it."""
+        admin(request)
+        try:
+            return count(coordinator, posted.project, set(posted.passing), posted.reason)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
 
     @app.get("/v1/admin/merges/{merge_id}")
     def owner_merge_state(merge_id: int, request: Request) -> dict[str, Any]:
