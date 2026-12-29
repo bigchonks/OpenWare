@@ -91,7 +91,7 @@ interface:
   - "Pointing at a table shows its move handle at the top-left corner, which selects the table, a sizing handle at the bottom-right corner, and an Insert button between two rows or columns at the table's edge. Dragging a cell border changes the column width or row height."
   - "A right-click opens a menu with the commands for what is under the pointer, Cut, Copy and Paste first: text, a misspelt word, a link, a list, a field, a note, a tracked change, a comment, a table, a picture, a shape, an equation or a page number. Every command in it is also in the menu bar or a task pane."
   - The Navigation pane is a region named Navigation with the Search document box and the tabs Headings, Pages and Results. Headings is a tree of the document's headings that moves the cursor, and dragging a heading moves its text with it.
-  - "The side panel holds the open task pane, such as Styles, Comments, Reviewing, Format Picture or Mail Merge: a region named after the pane with a header holding its name and a Close button. Opening another pane replaces it. Changes made in a task pane apply at once, each one undo step. On a window narrower than 1,024 pixels the side panel moves below the workspace."
+  - "The side panel holds the open task pane, such as Styles, Comments, Reviewing, Format Picture or Mail Merge: a region named after the pane with a header holding its name and a Close button. Opening another pane replaces it. Changes made in a task pane apply at once, each one undo step. Below 1,024 pixels the side panel lies below the workspace, and on a phone it covers the tool."
   - "Comments show as cards in a margin to the right of the page beside the text they are on. Tracked insertions are underlined and deletions struck through in their author's colour, with a change bar in the left margin. An author's colour is one of Openware's accent, success, warning, danger and info colours, taken in the order the authors first appear."
   - "The status bar holds a status element named Status reading Page <n> of <N>, then the word count, which opens Word Count, the Spelling button, the Track Changes toggle, the Focus toggle, the view buttons Read Mode, Print Layout and Web Layout, the Zoom Out and Zoom In buttons, the Zoom slider and the zoom percentage, which opens the Zoom dialog."
   - Actions that need options open a dialog named after them, as Word names it, such as Font, Paragraph or Insert Table, with its settings, OK and Cancel; Escape cancels. A dialog with tabs keeps every tab's settings until OK. Numbers are spinbuttons named by their label, and lengths show in the unit Options sets, centimetres at first, while commands take points.
@@ -108,10 +108,14 @@ interface:
   - "Spelling and hyphenation work without a connection, from the dictionaries and patterns of @openware/typesetting for English (United Kingdom), English (United States), French, German, Spanish, Italian, Portuguese (Brazil) and Dutch. Text in any other language keeps its language in the file and is not checked."
   - A problem, such as a file that cannot be read, shows as an alert and leaves the document as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the document as it was.
   - "The frame follows Openware's theme in light and dark; pages keep the document's own colours, like pictures, unless Switch Modes draws them dark. The area around the pages is surface-sunken, selection frames and handles are accent, misspelt words have a danger wavy underline, and formatting marks are text-subtle."
-  - The tool is made for a window at least 1,024 pixels wide. In a narrower window the toolbars wrap onto more rows, the Navigation pane closes and the page fits the width left. Typing stays responsive in a document of 300 pages, and layout beyond the visible pages follows in the background.
+  - In a window narrower than 1,024 pixels the toolbars wrap onto more rows, the Navigation pane closes and the page fits the width left. Typing stays responsive in a document of 300 pages, and layout beyond the visible pages follows in the background.
+  - "On a phone, upright from 360 pixels wide or on its side, every feature works as docs/styling.md (Phones) says: the menus are behind the Menu button, a row of toolbars is swiped sideways, and menus and dialogs are sheets. Nothing runs off the side of the screen. The only exception is what a key does and no control does."
+  - "Held upright, a phone gives the document at least half of the tool's height, its pages drawn to the width of the screen. The Navigation pane covers the tool while it is open, comments and tracked changes show in their panes instead of a margin, and the status bar is one row that is swiped. The line being typed stays in view above the phone's keyboard."
+  - "On a touch screen a tap is a click, two taps a double-click and a long press a right-click, but on text it selects a word, with the phone's own handles to change the selection. A finger on a selected object or a handle drags it, elsewhere it scrolls, and two fingers zoom. While Select Several is on, a tap adds an object to the selection or removes it."
   - "Every word the interface shows comes from the tool's catalogs in locales/, one for each of Openware's languages, through src/text.ts (docs/languages.md). English is the source: the spec names every control in it and the headless session answers in it."
 ui_check:
   open: [report.docx]
+  workspace: {role: textbox, name: "Document"}
   focus: {role: textbox, name: "Document"}
   setup:
     - {command: text.select, args: {paragraph: 3, start: 4, end: 9}}
@@ -243,6 +247,7 @@ features:
           objects: "a list of the objects' names, as the Selection pane shows them, such as [Rectangle 1]"
           mode: "single, the default, selects only these objects; toggle adds each one to the selection or removes it, as Shift or Ctrl and a click do"
     controls:
+      - {role: button, name: "Select Several", note: "a toggle at the start of the status bar, shown on touch screens only"}
       - {role: group, name: "<object>", note: "in the Document, one per picture, shape, text box, chart, SmartArt graphic and equation, named after it; a click selects it, Shift or Ctrl and a click adds or removes it, and a click in its text puts the cursor there"}
       - {role: menuitem, name: "Select", menu: ["Edit"], note: "in the Edit menu; a submenu with Select All, Select Objects, Select Text with Similar Formatting, Extend Selection, Shrink Selection and Column Selection"}
       - {role: menuitem, name: "Select All", menu: ["Edit", "Select"], command: select.all, note: "first in Edit > Select; Ctrl+A; selects everything in the text the cursor is in"}
@@ -11876,3 +11881,11 @@ features:
         given: fox.docx is open
         when: the user opens the dialog of each of the feature's commands and changes each setting to another value it allows
         then: "each dialog opens with the default the command lists for every setting and shows each changed value; dialog.settings for mail.labels resolves with print Full page of the same label, row 1, column 1 and product L7160"
+bugs:
+  - id: press.workspace.bug-phone
+    feature: press.workspace
+    severity: critical
+    summary: "Press does not fit a phone: its toolbars take the whole height and leave none for the document"
+    given: fox.docx is open
+    when: a person uses it with a finger on a phone, upright and on its side
+    then: "every feature works as the interface's phone rules and docs/styling.md (Phones) say: the menus behind Menu, one toolbar that is swiped, closable side panels, and half of the height for the document. Nothing runs off the side, what is dragged follows a finger, and a wide window stays as it is"

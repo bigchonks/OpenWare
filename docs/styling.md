@@ -43,18 +43,18 @@ Every browser tool inherits one stylesheet, [`packages/tool-sdk/styles/openware.
 
 | Part | Elements and classes |
 |---|---|
-| Page | `body`, headings, links, `code`, focus rings, `.visually-hidden` |
-| Frame | `.frame`, `.toolbar`, `.toolbar__divider`, `.toolbar__end`, `.workspace`, `.side-panel`, `.panel-header` |
+| Page | `body`, headings, links, `code`, focus rings, `.visually-hidden`, `.touch-only` |
+| Frame | `.frame`, `.toolbar`, `.toolbar__group`, `.toolbar__divider`, `.toolbar__end`, `.workspace`, `.side-panel`, `.side-panel--closable`, `.panel-header` |
 | Buttons | `button`, `.primary`, `.quiet`, `.danger`, a toggle button with `aria-pressed="true"` |
 | Icon buttons | `.icon-button`, `.icon-button--small`, `.icon-button__control`, `.icon-button__tooltip` |
-| Menus | `.menu`, `.menu__list`, `role="menuitem"`, `role="menuitemcheckbox"` and `role="menuitemradio"` with their `aria-checked` mark, and the arrow of an item that opens a submenu |
+| Menus | `.menu-bar`, `.menu-bar__open`, `.menu`, `.menu__list`, `role="menuitem"`, `role="menuitemcheckbox"` and `role="menuitemradio"` with their `aria-checked` mark, and the arrow of an item that opens a submenu |
 | Selection | each `role="option"` in a `role="listbox"`, hovered and `aria-selected` |
 | Inputs | `input`, `select`, `textarea`, also when disabled, `.field`, `.well` |
 | Dialogs | `dialog` |
 | Tables | `.table`, `.table__number` |
 | States | `.empty-state`, `.empty-state__title`, `progress`, `.notice`, `.notice--success`, `.notice--warning`, `.notice--danger` |
 
-Its rules sit in the `openware` cascade layer and a tool's rules sit outside any layer, so a tool's rule always wins over Openware's, whatever its selector. To change a part for one tool, write the rule in the tool's stylesheet: `.toolbar { gap: var(--openware-space-4); }` widens that tool's toolbar gaps and leaves the rest of the toolbar as it is. The rules below apply to a tool's own CSS as they do everywhere. Class names are only ever added, never renamed or removed. Native tools do not use the stylesheet; they take the same tokens.
+Its rules sit in the `openware` cascade layer and a tool's rules sit outside any layer, so a tool's rule always wins over Openware's, whatever its selector. The one exception is where menus and dialogs lie [on a phone](#phones). To change a part for one tool, write the rule in the tool's stylesheet: `.toolbar { gap: var(--openware-space-4); }` widens that tool's toolbar gaps and leaves the rest of the toolbar as it is. The rules below apply to a tool's own CSS as they do everywhere. Class names are only ever added, never renamed or removed. Native tools do not use the stylesheet; they take the same tokens.
 
 ## Rules
 
@@ -391,7 +391,7 @@ Other panels in the same tool have their own status elements, so a test finds th
 - **Spacing and corners.** Take padding, gaps and margins from `space-*`, corners from `radius-*`, and control heights from `control-height-*`.
 - **Focus.** Every control shows a focus ring: Openware stylesheet draws `outline: 2px solid var(--openware-focus)` with `outline-offset: 2px` on `:focus-visible`, so keep it.
 - **No assumed background.** The shell is dark, and token values can change in any release. Take every colour from a token, and never write a rule that only works on a dark or a light background.
-- **Phone width.** Every screen works from 360px wide without scrolling sideways: toolbars and panel headers wrap, panels stack, and long names wrap with `overflow-wrap: anywhere`.
+- **Phone width.** Every screen works from 360px wide without scrolling sideways ([Phones](#phones)). Long names wrap with `overflow-wrap: anywhere`.
 - **Icons.** Inline SVG icons use `fill="currentColor"` or `stroke="currentColor"` so they take the text colour, and `aria-hidden="true"` when text says the same. A button that shows only an icon needs an accessible name, such as `aria-label="Remove page"`.
 - **Motion.** Time transitions with `duration-fast` or `duration` and `easing`, and only run them when the person allows motion:
 
@@ -404,6 +404,46 @@ Other panels in the same tool have their own status elements, so a test finds th
 ```
 
 - **Classes, not inline styles.** Keep styles in `main.css` and in the stylesheet next to each component. A `style` attribute is only for values computed at runtime, such as a width in pixels.
+
+## Phones
+
+A browser tool works on a phone as it does on a computer: every feature is there, and a finger can use it. Openware stylesheet and the SDK do most of it when the tool uses their parts. Below 720px wide, or 480px high for a phone on its side:
+
+| Part | On a phone |
+|---|---|
+| `.menu-bar` | Hidden behind the Menu button, which opens it over the tool. A menu opens in place, under its name, and a submenu under its item. It closes once an item ran |
+| `.toolbar` | One row that is swiped sideways. The Menu button stays at its start and `.toolbar__end`, such as Save, at its end |
+| Every other `.menu__list` | A sheet at the bottom of the screen, also for a right-click menu |
+| `dialog` | A sheet as wide as the screen and at most as high. One opened with `show()` takes at most half the height, so the work stays in view |
+| `.side-panel` | Below the workspace. One the person opens and closes, with `.side-panel--closable`, covers the tool, so its header needs a Close button |
+
+Where menus and dialogs lie is set with `!important`, so a place the tool works out for a wide window, such as next to the pointer, does no harm there.
+
+On every touch screen, tablets too, buttons and inputs are 44px high, tooltips stay hidden, and **a long press sends `contextmenu`**, so a right-click menu opens without more code. Text being edited keeps the browser's own long press, which selects words. The SDK also keeps hover events from a finger (`pointerenter`, `mouseenter` and the ones that go with them), which a browser sends just before the tap: a submenu that opened then would move the list under the finger. A tool gets the tap alone, so whatever opens on hovering has to open on a click too.
+
+All menus go in one menu bar, inside the toolbar or in a row of its own right above it:
+
+```tsx
+<header class="toolbar">
+	<button type="button" class="menu-bar__open quiet" popovertarget="menus">{t("menu.open")}</button>
+	<nav id="menus" class="menu-bar" popover aria-label={t("menu.bar")}>
+		<div class="menu">...File...</div>
+		<div class="menu">...Edit...</div>
+	</nav>
+	<div class="toolbar__group" role="toolbar" aria-label={t("toolbar.font")}>...</div>
+	<button type="button" class="primary toolbar__end">{t("file.save")}</button>
+</header>
+```
+
+The Menu button is named Menu, and is not shown in a wide window. What is left to the tool:
+
+- **Give the work the room.** On a phone held upright, the document takes at least half of the tool's height. Keep the frame to the toolbar, the workspace and one short status row, and hide what a phone has no room for, such as a pane of thumbnails, behind a button.
+- **Use the parts above** instead of rows, panels and popups of the tool's own, which wrap or run off the screen.
+- **Never rely on hovering or on the keyboard alone.** Whatever a shortcut, a hover or a drag does is also in a menu or a button.
+- **Let people pick several things.** There is no Ctrl or Shift to hold. A toggle button named Select Several makes each tap add to the selection or remove from it. Give it the class `.touch-only`, which hides it where there is a mouse.
+- **Follow a finger.** Use pointer events, not mouse events, and put `touch-action: none` on what is dragged, such as a handle, so that the page does not scroll instead.
+
+The [winner check](validation.md#on-a-phone) uses every control on a phone and measures whether the tool and its dialogs fit. To see it yourself, open the tool in a browser's device mode at 390 x 664, or run the default miner's `look`.
 
 ## Native tools
 

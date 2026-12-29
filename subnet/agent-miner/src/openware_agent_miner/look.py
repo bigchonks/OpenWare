@@ -22,6 +22,7 @@ from openware_harness.local.run import command_env, run_command
 from openware_harness.local.serve import served
 from openware_shared.projects import Project, load_project
 from openware_shared.scoring import load_scoring
+from openware_shared.spec import load_spec
 
 DEFAULT_AFTER = (1.0, 4.0)
 """When pictures are taken unless the agent says otherwise: one soon after the commands, one a few
@@ -48,6 +49,8 @@ class Seen:
     shots: list[tuple[float, Path]]
     ran: list[str]
     problems: list[str]
+    phone: Path | None = None
+    """The picture of a browser tool on a phone."""
 
 
 def parse_run(texts: list[str]) -> tuple[tuple[str, dict[str, Any]], ...]:
@@ -115,12 +118,16 @@ def _browser(
     if not built.ok:
         return Seen([], [], [f"The build failed:\n{built.output[-4000:]}"])
     shots = _shots(out, request.after)
+    phone = out / "phone.png"
+    workspace = load_spec(repo, request.project).ui_check.workspace
     plan = {
         "origin": f"http://app.localhost:{tree.ports[0]}",
         "tool": tool,
         "files": [str(path) for path in files],
         "run": [{"command": command, "args": args} for command, args in request.run],
         "shots": [{"after": after, "path": str(path)} for after, path in shots],
+        "phone": {"after": max(request.after, default=1.0), "path": str(phone)},
+        "workspace": {"role": workspace[0], "name": workspace[1]} if workspace else None,
         "result": str(out / "result.json"),
     }
     (out / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
@@ -128,7 +135,7 @@ def _browser(
     with served(repo, tree.ports, out / "platform.log"):
         step = run_command(
             ("node", LOOK_SPEC), repo, command_env({"OPENWARE_LOOK": str(out / "plan.json")}),
-            120 + int(max(request.after, default=0)), out / "look.log",
+            180 + 2 * int(max(request.after, default=0)), out / "look.log",
         )  # fmt: skip
     if not (out / "result.json").is_file():
         return Seen([], [], [f"The look did not run:\n{step.output[-3000:]}"])
@@ -136,7 +143,8 @@ def _browser(
     problems = list(result["problems"])
     if not result["session"]:
         problems.insert(0, "the interface registered no headless session, so no file was opened")
-    return Seen([s for s in shots if s[1].is_file()], list(result["ran"]), problems)
+    seen = [shot for shot in shots if shot[1].is_file()]
+    return Seen(seen, list(result["ran"]), problems, phone if phone.is_file() else None)
 
 
 def _linux_script(shots: list[tuple[float, Path]]) -> str:
@@ -334,6 +342,8 @@ def describe(seen: Seen, request: Request, files: list[Path]) -> str:
     asked = ", ".join(command for command, _ in request.run) or "no command"
     lines = [f"Looked at {request.project} with {opened} open and {asked} run."]
     lines += [f"- {path}: {after:g} s after the commands" for after, path in seen.shots]
+    if seen.phone is not None:
+        lines.append(f"- {seen.phone}: the same on a phone")
     if not seen.shots:
         lines.append("No picture was taken.")
     missing = [command for command, _ in request.run if command not in seen.ran]
@@ -352,6 +362,11 @@ def describe(seen: Seen, request: Request, files: list[Path]) -> str:
             "nothing cut off, wrapped, overlapping or outside the window, the icons Openware's, "
             "and what you just built where the spec's interface lines put it. Fix what is wrong "
             "before the full check."
+        )
+    if seen.phone is not None:
+        lines.append(
+            "On the phone, every control is within reach of a finger, the menus are behind the Menu "
+            "button and the work has at least half of the height (docs/styling.md, Phones)."
         )
     return "\n".join(lines)
 

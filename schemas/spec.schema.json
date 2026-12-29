@@ -64,6 +64,10 @@
 						}
 					}
 				},
+				"workspace": {
+					"description": "The part of the tool that holds the work, such as the document. On a phone held upright it takes at least half of the tool's height, which the interface check measures.",
+					"$ref": "#/$defs/focusTarget"
+				},
 				"focus": {
 					"description": "Where the interface check puts the keyboard focus before it presses a shortcut, such as the track area.",
 					"$ref": "#/$defs/focusTarget"

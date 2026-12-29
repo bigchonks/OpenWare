@@ -37,11 +37,13 @@ Each tool's state type is in `packages/tool-sdk/src/headless/<tool>.ts`, such as
 | `menu` | a menu item | The menu bar button, then each submenu down to the one holding the item |
 | `dialog`, `opens` | a control | The dialog the control is in, or the one it opens |
 | `sounds` | a native tool's control that plays audio | The criterion that says so, such as `audio.playback.sound`. Once a build meets it, the winner check records the playback device while it uses the control and expects to hear sound. It also starts the tool with a minute of audio at another sample rate beside the `ui_check` fixtures, and expects to hear sound within two seconds of using the control |
-| `ui_check` | the top | Fixtures the winner check opens, commands it runs before it checks each control, and `focus`: the control that holds the keyboard focus while it presses a shortcut, such as the track area |
+| `ui_check` | the top | Fixtures the winner check opens, commands it runs before it checks each control, `workspace`: the part that holds the work, whose room [on a phone](#on-a-phone) is measured, and `focus`: the control that holds the keyboard focus while it presses a shortcut, such as the track area |
 
 `open` and `save` are commands every tool has: they are the session's own open and save.
 
 ## Writing validation tests
+
+[Writing specs and their tests](writing-specs.md) has the rules for the words of a criterion and for a fair test. This section says how the tests work.
 
 Each project lists its test folders in [`product/projects.yaml`](../product/projects.yaml) (`validation`, by default `tests/validation/<project>`). The two audio editors share `tests/validation/audio`, with their own extra criteria in `tests/validation/audio-editor` and `tests/validation/audio-editor-native`.
 
@@ -184,7 +186,7 @@ A control that is present but disabled passes, and a setup command the build doe
 When a round closes, its submissions are validated and ranked. The best one goes through the winner check before it merges:
 
 1. The tool is built: a browser tool's bundle, or a native tool's release binary.
-2. In Chromium, Firefox and WebKit, or in the native session: the interface check (each control and shortcut above, for every command the build implements) and, for a browser tool, the accessibility spec. A failure runs once more before it counts. Tests a miner wrote for its own tool are not run: nothing a miner writes decides anything on our side.
+2. In Chromium, Firefox and WebKit and [on a phone](#on-a-phone), or in the native session: the interface check (each control and shortcut above, for every command the build implements) and, for a browser tool, the accessibility spec. A failure runs once more before it counts. Tests a miner wrote for its own tool are not run: nothing a miner writes decides anything on our side.
 3. The same run on the staging commit it builds on, kept for every winner on that commit, says what is new. A merged winner's own run is kept as staging's on the commit it became, and a kept run stands for later commits until something the check reads changes, as a project's results do, so staging's run is seldom made twice.
 4. Once everything above passed, the winner's newly passing validation tests run again with a seed drawn as the check runs ([Seeds](#seeds)): the tests that pass on the winner and not on main or staging, apart from the bad-input tests, whose inputs come from the spec and whose outcomes depend on timing. For a native tool the sim first builds the headless binary in the checked tree. A test that fails, and fails again when its file runs once more, is a medium issue, unpredictable values, naming the test and the seed: it passed with the public inputs because the tool returned results prepared for them. A rerun that reaches the validation time limit is the same issue; one that leaves no result means the check could not run. There is no rerun with scripted evidence.
 5. Once everything above passed, the project's [damaged-file tests](#damaged-file-tests) run on the winner with the public seed, so a miner can run beforehand exactly what runs here. When one fails, the same tests run on staging, and those it does not pass are kept with the commit. A test that staging passes, and that fails again when the tests run once more on the winner, is a medium issue, damaged files, naming the file and the damage. That holds for a kind of file the winner is the first to open too: staging refuses it, which passes. A run that leaves no result means the check could not run: the tool runs in processes of its own, so the fault is the server's.
@@ -201,6 +203,22 @@ Each new problem is an issue:
 A native tool's winner check watches what the tool does. The native session ([`tests/harness/native-session.sh`](../tests/harness/native-session.sh)) starts the tool's app and its headless binary under strace, which records each connection they and every process they start attempt, and each program they start. Each is a finding in the run's security record, as a browser tool's requests are, and each one that staging's run does not have is a high issue: a connection names its address and port, such as `203.0.113.7 port 443` or `127.0.0.53 port 53, a name lookup`, or its socket; a program names its path and arguments. A connection counts whether or not it succeeded, except to the session's own sockets (its display, its D-Bus and accessibility buses and its sound server), to the C library's name service cache socket, which it tries on every user lookup, and to a loopback port one of the tool's own processes listens on, as the platform's crate does to hand files to an open window or to let an agent in. The tool's own program is no finding, nor is anything the session itself starts. A trace that cannot be read or was changed, and a record line that is no finding, are high issues too. Before any test the session checks with a probe that a connection and a program start are recorded; a session that cannot watch the tool, such as one without strace, runs no test, and the check counts as one that could not run.
 
 A winner with an issue is not merged. Its score loses the penalty for its worst issue (`winner_check.penalty` in [`product/scoring.yaml`](../product/scoring.yaml); the score can fall below 0), and the next best submission goes through the check. A check that cannot run, such as one whose browsers do not start, merges nothing that round and penalises no one. Staging's own run reaching the time limit, or ending before any test ran, is such a case: it is no baseline and is not kept, and nothing of the project merges on that commit until its run fits the limit. So is a build the server itself stopped, could not start or left without disk, on staging or on the winner: only a build the compiler or bundler refused, or one that ran over its time, counts against the tree that was built.
+
+### On a phone
+
+A browser tool's interface check runs a fourth time, as `phone`: in WebKit, the engine of every iPhone browser, with an iPhone's screen of 390 x 664 pixels, at one pixel each to save time, and a finger ([D80](decisions/0080-apps-on-phones.md)). It leaves the shortcuts out and taps where the other runs click. A menu the tool keeps behind its Menu button is reached through it.
+
+Three more things are looked at there, by [`tests/harness/phone-support.ts`](../tests/harness/phone-support.ts):
+
+| Check | Fails when |
+|---|---|
+| The tool fits the screen, upright and on its side | It is wider than the screen, a control lies off the side where no swipe reaches it, or a button is under 24 pixels high or wide |
+| The work has its room, upright | The spec's `ui_check` names a `workspace` and it has less than about half of the tool's height |
+| Each dialog fits the screen | It, or a control in it, runs off the side |
+
+A failure is an issue as in the other runs, and only when it is new. A tool that never fitted a phone is not held up by it, but one that fits can no longer lose that, and a new app has to fit from its first feature. The default miner's [`look`](guides/default-miner.md#look-at-your-work) lists the same things beside its picture of the phone, so a miner sees them first.
+
+An app from before this rule lists the work as a bug, `<prefix>.workspace.bug-phone`. Its validation test ([`tests/harness/phones.ts`](../tests/harness/phones.ts)) runs without a browser, so it reads the source: whether the menus, the toolbar, the closable panels and Select Several are Openware's phone parts, and whether what is dragged follows a finger. Once it passes it has to keep passing. How the result looks, only the phone run measures.
 
 ### On the public subnet
 

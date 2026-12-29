@@ -243,3 +243,12 @@ def test_an_agent_that_can_see_pictures_is_told_to_look_at_the_tool() -> None:
     assert "a label cut off or broken across lines" in text
     blind = " ".join(task_prompt(facts(frozenset()), NOW, "pdf.merge").split())
     assert "To see what you built" not in blind and "look at the tool" not in blind
+
+
+def test_only_a_browser_tool_is_told_about_phones() -> None:
+    seeing = replace(facts(frozenset()), look="run `agent-miner look`")
+    text = " ".join(task_prompt(seeing, NOW, "pdf.merge").split())
+    assert "the same with a finger on a phone" in text
+    assert "and one of the tool on a phone, with what does not fit there. Open" in text
+    native = task_prompt(replace(seeing, native=True), NOW, "pdf.merge")
+    assert "phone" not in native.split("## The spec")[0]

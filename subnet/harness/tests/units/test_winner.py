@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,9 @@ def test_the_plan_checks_each_control_that_runs_a_command_and_each_shortcut() ->
         "focus": {"role": "listbox", "name": "Pages"},
     }
     assert interface_plan(SPEC, PROJECT, frozenset({"demo.pages.add"}))["checks"][0]["built"]
+    assert plan["workspace"] is None
+    work = replace(SPEC, ui_check=replace(SPEC.ui_check, workspace=("listbox", "Pages")))
+    assert interface_plan(work, PROJECT)["workspace"] == {"role": "listbox", "name": "Pages"}
 
 
 def _key(title: str, browser: str = "chromium") -> tuple[str, str, str]:

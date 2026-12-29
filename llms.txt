@@ -25,6 +25,7 @@
 - Tools reach the platform only through `@openware/tool-sdk` (`packages/tool-sdk/README.md`) and the network only on their own origin.
 - Text the interface shows comes from the tool's catalogs, `tools/<project>/locales/<code>.json`, one for each language in `packages/tool-sdk/src/languages.json`: `t("key")` from `src/text.ts` in a browser tool, `openware_native::text::t` in a native one. A new text gets a key in `en.json` and a translation in every other catalog. See `docs/languages.md`.
 - Styles use only the SDK theme tokens, `var(--openware-<name>)`: no colour literals, fonts or font sizes of their own, no unknown tokens, no `!important`, and `tool.yaml` declares `ui.theme`. `docs/styling.md` explains the rules and the recommended layout patterns.
+- Every feature of a browser app works on a phone, from 360 pixels wide. Put menus in `.menu-bar`, tools in `.toolbar` and options in `<dialog>`, which Openware stylesheet turns into what a phone can show, and never rely on hovering, a held key or a shortcut alone (`docs/styling.md`, Phones).
 
 ## How a change is judged
 
@@ -32,7 +33,7 @@
 - Validators run those tests on main and on your change. A test that fails on main and passes with the change is what the change newly meets. A feature counts only when all its criteria pass and every feature it depends on is complete. A bug counts when its test newly passes.
 - Every validation test that passes on main must still pass: never break a merged criterion.
 - No model judges anything, and no API key is needed.
-- If a change is its round's best, the owner checks its interface before it merges: each spec control and shortcut of a command the build implements must run its command, in Chromium, Firefox and WebKit, and the accessibility spec must pass. A winner with a new issue is not merged and loses score. So wire each control to its command as the spec describes it.
+- If a change is its round's best, the owner checks its interface before it merges: each spec control and shortcut of a command the build implements must run its command, in Chromium, Firefox and WebKit and, without the shortcuts, with a finger on a phone, and the accessibility spec must pass. A winner with a new issue is not merged and loses score. So wire each control to its command as the spec describes it.
 - [docs/validation.md](docs/validation.md) explains the headless session, the command conventions and the winner check.
 
 ## Commands (from `subnet/`)

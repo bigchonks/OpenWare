@@ -111,9 +111,10 @@ def served(settings: Settings) -> Iterator[tuple[Settings, Store]]:
         listener.bind((settings.host, 0))
         settings = replace(settings, port=listener.getsockname()[1])
         store = Store(settings.db)
-        context = AppContext(
-            settings, store, Auth(store, settings.owner_token_file), Operations(settings, store)
-        )
+        operations = Operations(settings, store)
+        # Reading every spec takes seconds, and a test's first request would wait for it.
+        operations.projects()
+        context = AppContext(settings, store, Auth(store, settings.owner_token_file), operations)
         server = uvicorn.Server(uvicorn.Config(create_app(context), log_level="warning"))
         thread = threading.Thread(target=server.run, args=([listener],), daemon=True)
         thread.start()

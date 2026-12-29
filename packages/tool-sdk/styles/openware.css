@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: on a phone Openware places menus and dialogs, over a tool's own rules */
 /*
  * Openware stylesheet. @openware/tool-build adds it to every browser tool before the tool's own
  * styles. Every rule sits in the `openware` cascade layer, so any rule in a tool's stylesheet wins
@@ -132,6 +133,14 @@
 		inline-size: 1px;
 		margin-block: var(--openware-space-2);
 		background: var(--openware-border);
+	}
+
+	/* A named toolbar inside the row, such as Font: role="toolbar" with its aria-label. */
+	.toolbar__group {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--openware-space-1);
 	}
 
 	/* The element before it gets margin-inline-end: auto, or it takes this class. */
@@ -407,6 +416,31 @@
 		inset-inline: auto 100%;
 	}
 
+	/* The menu bar: every menu of the tool in one .menu-bar, an element with an id and popover,
+	 * and before it .menu-bar__open, the button named Menu with that id as its popovertarget. It is
+	 * a row of menus, and on a phone the button opens it over the tool. */
+	@media (min-width: 720px) and (min-height: 480px) {
+		.menu-bar {
+			position: static;
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--openware-space-1);
+			inline-size: auto;
+			block-size: auto;
+			margin: 0;
+			padding: 0;
+			overflow: visible;
+			color: inherit;
+			background: none;
+			border: 0;
+		}
+
+		.menu-bar__open {
+			display: none;
+		}
+	}
+
 	/* Things the user picks: options in a listbox, hovered and selected. */
 	[role="listbox"] [role="option"] {
 		border-radius: var(--openware-radius);
@@ -654,5 +688,190 @@
 	.notice--danger {
 		background: var(--openware-danger-subtle);
 		color: var(--openware-danger);
+	}
+
+	/* Fingers. The tokens are set on the root element itself, which only !important wins over. A text
+	 * box with smaller text makes a phone zoom in when it is tapped. */
+	@media (pointer: coarse) {
+		:root {
+			--openware-control-height-small: 32px !important;
+			--openware-control-height: 44px !important;
+			--openware-control-height-large: 48px !important;
+		}
+
+		button,
+		select,
+		input,
+		[role="option"] {
+			touch-action: manipulation;
+		}
+
+		input,
+		select,
+		textarea {
+			font-size: max(1em, 16px);
+		}
+
+		input:is([type="checkbox"], [type="radio"]) {
+			inline-size: 24px;
+			block-size: 24px;
+		}
+	}
+
+	/* For what only a finger needs, such as Select Several. */
+	@media not (pointer: coarse) {
+		.touch-only {
+			display: none !important;
+		}
+	}
+
+	@media (hover: none) {
+		.icon-button__tooltip {
+			display: none;
+		}
+	}
+
+	/* Phones, upright or on their side. Where a menu, a dialog or a panel lies is Openware's here,
+	 * so those rules are !important: a place a tool worked out for a wide window would be off the
+	 * screen or cut off. */
+	@media (max-width: 719.98px), (max-height: 479.98px) {
+		/* One row, swiped sideways. Menu stays at its start and the main action at its end. */
+		.toolbar {
+			flex-wrap: nowrap;
+			padding-inline: var(--openware-space-2);
+			overflow-x: auto;
+			overscroll-behavior-x: contain;
+			scrollbar-width: none;
+		}
+
+		.toolbar > *,
+		.toolbar__group {
+			flex: none;
+			flex-wrap: nowrap;
+		}
+
+		.toolbar > :is(.menu-bar__open, .toolbar__end) {
+			position: sticky;
+			z-index: 1;
+			box-shadow: 0 0 0 var(--openware-space-1) var(--openware-surface);
+		}
+
+		.toolbar > .menu-bar__open {
+			inset-inline-start: 0;
+		}
+
+		.toolbar > .toolbar__end {
+			inset-inline-end: 0;
+		}
+
+		/* The menu bar covers the tool below the toolbar, where Menu stays to close it again. A menu
+		 * opens in place, under its button. */
+		.menu-bar:popover-open {
+			position: fixed;
+			inset: calc(var(--openware-control-height) + 2 * var(--openware-space-1)) 0 0;
+			display: flex;
+			flex-direction: column;
+			align-items: stretch;
+			gap: 0;
+			inline-size: auto;
+			max-inline-size: none;
+			block-size: auto;
+			max-block-size: none;
+			margin: 0;
+			padding: var(--openware-space-2);
+			overflow-y: auto;
+			color: var(--openware-text);
+			background: var(--openware-surface);
+			border: 0;
+		}
+
+		.menu-bar > .menu {
+			display: grid;
+		}
+
+		.menu-bar > .menu > button {
+			justify-content: flex-start;
+		}
+
+		/* Every other menu is a sheet at the bottom of the screen. */
+		.menu__list {
+			position: fixed !important;
+			inset: auto 0 0 !important;
+			inline-size: auto !important;
+			min-inline-size: 0 !important;
+			max-inline-size: none !important;
+			max-block-size: 70dvh !important;
+			margin: 0 !important;
+			translate: none !important;
+			padding-block-end: max(var(--openware-space-2), env(safe-area-inset-bottom));
+			overflow-y: auto !important;
+			overscroll-behavior: contain;
+			border-width: 1px 0 0;
+			border-radius: var(--openware-radius-large) var(--openware-radius-large) 0 0;
+			box-shadow: var(--openware-shadow-large);
+		}
+
+		/* On its own: in one rule with translate, the build's minifier drops one of the two. */
+		.menu__list,
+		dialog[open] {
+			transform: none !important;
+		}
+
+		/* A menu of the open menu bar, and a submenu, lie inside what they belong to. */
+		.menu-bar .menu__list,
+		.menu__list .menu__list {
+			position: static !important;
+			max-block-size: none !important;
+			padding-block: 0;
+			padding-inline: var(--openware-space-4) 0;
+			overflow: visible !important;
+			background: none;
+			border: 0;
+			box-shadow: none;
+		}
+
+		.menu__list [aria-haspopup="menu"]::after,
+		.menu__list [aria-haspopup="menu"]:dir(rtl)::after {
+			rotate: 135deg;
+		}
+
+		.menu__list :is([role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]) {
+			white-space: normal;
+			text-align: start;
+		}
+
+		/* A dialog is a sheet as wide as the screen and, when it needs to be, as high. One that lets
+		 * the person go on working leaves them half of it. */
+		dialog[open] {
+			position: fixed !important;
+			inset: auto 0 0 !important;
+			inline-size: auto !important;
+			min-inline-size: 0 !important;
+			max-inline-size: none !important;
+			max-block-size: 100dvh !important;
+			margin: 0 !important;
+			translate: none !important;
+			padding: var(--openware-space-4);
+			padding-block-end: max(var(--openware-space-4), env(safe-area-inset-bottom));
+			overflow: auto !important;
+			overscroll-behavior: contain;
+			border-width: 1px 0 0;
+			border-radius: var(--openware-radius-large) var(--openware-radius-large) 0 0;
+		}
+
+		dialog[open]:not(:modal) {
+			z-index: var(--openware-z-modal);
+			max-block-size: 50dvh !important;
+		}
+
+		/* A panel the person opens and closes, such as Styles, covers the tool. */
+		.side-panel--closable {
+			position: fixed;
+			inset: 0;
+			z-index: var(--openware-z-modal);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+			box-shadow: none;
+		}
 	}
 }

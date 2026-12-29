@@ -18,6 +18,7 @@ from openware_devsim import agents, gitrepo, theme, updatekey
 from openware_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
 from openware_devsim.settings import DEFAULT_DATA, DEFAULT_SOURCE, SANDBOX_FILE, Settings, ports
 from openware_devsim.snapshot import snapshot
+from openware_devsim.spec_check import join, spec_problems
 from openware_devsim.store import Store
 from openware_harness.local import sandbox
 from openware_harness.local.base import prepare_base
@@ -265,6 +266,20 @@ def acceptance(settings: Settings, args: argparse.Namespace) -> int:
     return 0
 
 
+def spec_command(settings: Settings, args: argparse.Namespace) -> int:
+    """Checks a spec, or the parts of one in a folder, which `--write` makes the project's spec."""
+    path = settings.source / "product/spec" / f"{args.project}.yaml"
+    text = join(Path(args.parts)) if args.parts else path.read_text("utf-8")
+    problems = spec_problems(text, settings.source / "schemas")
+    print("\n".join(problems) or f"The {args.project} spec fits together")
+    if problems:
+        return 1
+    if args.write:
+        path.write_text(text, "utf-8")
+        print(f"Wrote {path}")
+    return 0
+
+
 def _gateway_options(commands: Any) -> None:
     gateway = commands.add_parser(
         "testnet-gateway",
@@ -367,6 +382,10 @@ def parser() -> argparse.ArgumentParser:
         item = tests.add_parser(name)
         item.add_argument("--project", required=True)
         item.add_argument("--commit", required=name == "run")
+    spec = commands.add_parser("spec", help="check that a spec's features fit together")
+    spec.add_argument("--project", required=True)
+    spec.add_argument("--parts", metavar="FOLDER", help="a folder with HEAD.yaml and parts/*.yaml")
+    spec.add_argument("--write", action="store_true", help="write the joined parts to product/spec")
     commands.add_parser("theme", help="regenerate theme.json from the tool SDK")
     commands.add_parser(
         "agents", help="regenerate product/agents/<project>.json from the specs and the tool SDK"
@@ -411,6 +430,7 @@ COMMANDS: dict[str, Callable[[Settings, argparse.Namespace], int]] = {
     "full-test": lambda settings, args: full_test(settings, args.server, not args.no_wait),
     "publish": lambda settings, args: _queue(settings, args, "/api/owner/republish"),
     "acceptance": acceptance,
+    "spec": spec_command,
     "theme": lambda settings, _: _theme(settings),
     "agents": lambda settings, _: _agents(settings),
 }

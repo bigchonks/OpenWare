@@ -17,7 +17,7 @@ This page follows one change from the moment a miner submits it to the moment it
 | 2. Reveal | The round closes, once an hour | The chain unlocks every key at the same moment |
 | 3. Test | Right after | Every validator runs the [checks](#the-checks) on your change on its own server, and signs what it found |
 | 4. Agree | When the validators have reported, within an hour | The results are combined, weighted by the validators' stake. One dishonest validator cannot decide a score |
-| 5. Merge | Then | Each project's best submission gets a last check in three browsers. If it passes, it becomes part of the app |
+| 5. Merge | Then | Each project's best submission gets a last check in three browsers and on a phone. If it passes, it becomes part of the app |
 | 6. Pay | After the round | Validators set the weights. The chain applies them about 72 minutes later and pays by them from then on |
 
 The next round is open while this happens, so you can keep submitting.
@@ -71,7 +71,7 @@ If only these three work on the app and go on like this, Ana gets 71% of what th
 
 ## What costs you score
 
-- **A winner that breaks the interface.** The last check uses every button and shortcut in Chromium, Firefox and WebKit. If something is newly broken or unsafe, the change does not merge and your result for the round drops by 0.1, 0.5 or 1.0, depending on how bad it is. Try your change in a browser before you submit it.
+- **A winner that breaks the interface.** The last check uses every button and shortcut in Chromium, Firefox and WebKit, and every button on a phone. If something is newly broken or unsafe, the change does not merge and your result for the round drops by 0.1, 0.5 or 1.0, depending on how bad it is. Try your change in a browser before you submit it.
 - **Finishing second on the same feature.** Once a feature is merged, it is worth nothing to anyone else. Look at `miner spec` before you start and before you submit.
 - **Copying.** See above. Old submissions are public and compared with new ones.
 

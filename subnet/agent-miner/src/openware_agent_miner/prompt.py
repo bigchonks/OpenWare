@@ -124,10 +124,21 @@ each step. Never compress code to make a change shorter.
 
 If your change wins its round, the owner checks the interface before merging it: each control
 the spec gives a command must be in the interface and run that command, each shortcut must run
-its command, and the accessibility spec must pass{_where(f)}.
+its command, and the accessibility spec must pass{_where(f)}.{_phone(f)}
 A winner that breaks any of this, or that reaches anything outside the platform, is not merged
 and loses score: the most for a security issue, less for something that stopped working, least
 for a new accessibility violation."""
+
+
+def _phone(f: PromptFacts) -> str:
+    """What the winner check asks of a browser tool on a phone."""
+    if f.native:
+        return ""
+    return (
+        " It does the same with a finger on a phone, 390 pixels wide, where nothing may run off "
+        "the side, every dialog fits and the work has half of the height: docs/styling.md, "
+        "Phones, says how."
+    )
 
 
 def _folders(f: PromptFacts) -> str:
@@ -379,11 +390,12 @@ def _look(f: PromptFacts) -> str:
     """The step no test stands in for: opening the tool and looking at it."""
     if not f.look:
         return ""
+    phone = "" if f.native else ", and one\n  of the tool on a phone, with what does not fit there"
     return f"""
 - To see what you built: {f.look}. It builds the tool as it is, opens it with a file a person
   would open (a three-minute song for an audio tool; `--files` names another sample, a fixture or
   a path), runs the session commands you give after `--run`, such as `--run transport.play`, and
-  prints where it saved pictures of the window, by default 1 and 4 seconds after the commands.
+  prints where it saved pictures of the window, by default 1 and 4 seconds after the commands{phone}.
   Open the pictures and look at them."""
 
 

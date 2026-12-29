@@ -107,6 +107,8 @@ class UiCheck:
     setup: tuple[SetupStep, ...] = ()
     focus: tuple[str, str] | None = None
     """(role, name) of the control that holds the focus while a shortcut is pressed."""
+    workspace: tuple[str, str] | None = None
+    """(role, name) of the part that holds the work, which gets half of an upright phone."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,7 +224,7 @@ class Spec:
         return next((t for t in self.perf_targets if t.benchmark == benchmark), None)
 
 
-def _check(spec: Spec) -> list[str]:
+def check_spec(spec: Spec) -> list[str]:
     problems: list[str] = []
     seen: set[str] = set()
     for feature in spec.features:
@@ -419,6 +421,7 @@ def _ui_check(data: dict[str, Any]) -> UiCheck:
             for step in data.get("setup", [])
         ),
         focus=_focus(data.get("focus")),
+        workspace=_focus(data.get("workspace")),
     )
 
 
@@ -427,7 +430,7 @@ def load_spec(root: Path, project: str) -> Spec:
     if not path.is_file():
         return Spec(project=project, features=(), perf_targets=())
     spec = parse_spec(load_validated(path, root / "schemas", "spec.schema.json"))
-    problems = _check(spec)
+    problems = check_spec(spec)
     if spec.project != project:
         problems.append(f"project is {spec.project}, expected {project}")
     if problems:

@@ -4,6 +4,7 @@ import { OpenwareError } from "./errors.ts";
 import { type ConnectMessage, PROTOCOL, PROTOCOL_VERSION } from "./protocol.ts";
 import { type Catalog, direction, setLanguage } from "./text.ts";
 import { applyTheme } from "./theme.ts";
+import { followTouch } from "./touch.ts";
 import { createPortTransport } from "./transport.ts";
 
 export interface ConnectOptions {
@@ -18,6 +19,7 @@ export async function connect(options: ConnectOptions = {}): Promise<Openware> {
 	if (window.parent === window) {
 		throw new OpenwareError("UNAVAILABLE", "The tool must run inside the shell");
 	}
+	followTouch(document);
 	const channel = new MessageChannel();
 	const transport = createPortTransport(channel.port1, { answer: answerCall });
 	const message: ConnectMessage = {

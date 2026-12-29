@@ -182,6 +182,18 @@ def folder_tree(repo: Path, commit: str, folder: str) -> str | None:
     return found or None
 
 
+def has_patch(repo: Path, patch: str) -> bool:
+    """Whether the tree has all of `patch` already: it could be taken out again."""
+    found = repo / WORK_DIR / "merged.patch"
+    found.parent.mkdir(exist_ok=True)
+    found.write_bytes(patch.encode("utf-8"))
+    try:
+        git(repo, "apply", "--reverse", "--check", str(found))
+    except GitError:
+        return False
+    return True
+
+
 def move_work(repo: Path, base: str, branch: str | None, label: str, patch: str, keep: str) -> bool:
     """Checks out `base`, already fetched, and applies `patch`, the work under `keep` from an
     earlier base, three-way where it does not apply as it is. Returns False when it conflicts: the

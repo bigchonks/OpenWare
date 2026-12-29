@@ -8,6 +8,7 @@ import { defineConfig, devices, type Project } from "@playwright/test";
 // OPENWARE_FILES     comma-separated spec files to run; command-line filters do not reach chained projects
 // OPENWARE_WORKERS   parallel workers (default 1)
 // OPENWARE_BROWSERS  comma-separated browsers for a single origin: chromium, firefox, webkit (default chromium),
+//                 phone for WebKit as a phone has it, with a small screen and a finger,
 //                 or native for a native tool's tests, which launch OPENWARE_NATIVE_APP instead of a browser
 
 const origins = JSON.parse(
@@ -24,7 +25,11 @@ const DEVICES: Record<string, (typeof devices)[string]> = {
 	chromium,
 	firefox: devices["Desktop Firefox"],
 	webkit: devices["Desktop Safari"],
+	phone: devices["iPhone 13"],
 };
+
+/** The tests that only the phone runs, by how their titles start. */
+const ON_A_PHONE = /\bon a phone, /;
 
 // A native tool's tests read its accessibility tree over D-Bus, so polls and whole tests get longer.
 const NATIVE_TIMEOUTS = { timeout: 120_000, expect: { timeout: 15_000 } };
@@ -33,7 +38,11 @@ function perBrowser(origin: string): Project[] {
 	return browsers.map((name) =>
 		name === "native"
 			? { name, ...NATIVE_TIMEOUTS }
-			: { name, use: { ...(DEVICES[name] ?? chromium), baseURL: origin } },
+			: {
+					name,
+					use: { ...(DEVICES[name] ?? chromium), baseURL: origin },
+					...(name === "phone" ? {} : { grepInvert: ON_A_PHONE }),
+				},
 	);
 }
 

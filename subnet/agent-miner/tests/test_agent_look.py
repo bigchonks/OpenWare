@@ -53,6 +53,11 @@ def test_what_was_seen_names_each_picture_and_what_went_wrong(tmp_path: Path) ->
     moving = describe(Seen([(1.0, first), (4.0, second)], ["transport.play"], []), request, [])
     assert "Nothing on screen changed" not in moving and "did not run" not in moving
     assert "Open each picture and look at it as a user would" in moving
+    assert "phone" not in moving
+    phone = Seen([(1.0, first)], ["transport.play"], ["on a phone, Save is cut off"], second)
+    held = describe(phone, request, [])
+    assert f"- {second}: the same on a phone" in held and "docs/styling.md, Phones" in held
+    assert "Problem: on a phone, Save is cut off" in held
     assert "No picture was taken." in describe(Seen([], [], ["The build failed"]), request, [])
 
 

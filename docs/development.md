@@ -36,7 +36,7 @@ What each folder holds, how to build and run everything on your own machine, and
 | `tests/subnet-site/`, `tests/lighthouse/` | Browser tests of the built subnet site against fixed service answers, and the Lighthouse audit that `pnpm lighthouse` runs | Owner |
 | `structure.yaml` | Every allowed file role, naming rule, import rule and function limit | Owner |
 | `vendor/` | Vendored Rust crates, so builds run offline | Owner |
-| `docs/guides/` | [Miner](guides/miner.md), [default miner](guides/default-miner.md), [rewards](guides/rewards.md), [development sim miner](guides/devsim-miner.md), [validator](guides/validator.md) and [operations](guides/operations.md) guides | Owner |
+| `docs/guides/` | [Miner](guides/miner.md), [default miner](guides/default-miner.md), [rewards](guides/rewards.md), [development sim miner](guides/devsim-miner.md), [validator](guides/validator.md), [operations](guides/operations.md) and [new app](guides/new-app.md) guides | Owner |
 | `llms.txt` | The repository explained for coding agents working for miners | Owner |
 | `docs/decisions/` | Decision records | Owner |
 

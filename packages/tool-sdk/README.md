@@ -16,6 +16,8 @@ const openware = await connect();
 
 `connect()` applies the shell's theme tokens to the page and keeps them in sync. It fails with `UNAVAILABLE` when the page is not inside the shell. The shell covers the tool with a loading screen until `connect()` reaches it, and offers a reload when that takes more than 15 seconds.
 
+On a touch screen `connect()` also turns a long press into a right-click, keeps hover events from a finger, and closes the open menu bar once an item ran ([phones](../../docs/styling.md#phones)).
+
 ## Theme tokens
 
 With the `ui.theme` capability, every token is set on the page as a `--openware-<name>` CSS custom property, for example `var(--openware-surface)`. The shell has one theme, dark, and a browser tool always receives it. Native tools and the subnet site also use the light theme. Style a tool only with these tokens so it matches the shell in both themes.

@@ -35,7 +35,7 @@ from openware_harness.gates.playwright_report import TestKey
 from openware_harness.gates.record import GateLog
 from openware_harness.gates.verify import ACCESSIBILITY_SPEC
 from openware_harness.local.browser import (
-    ALL_BROWSERS,
+    INTERFACE_BROWSERS,
     NATIVE,
     NativeRun,
     OpenwareResult,
@@ -225,6 +225,7 @@ def interface_plan(
         "project": project.id,
         "open": list(spec.ui_check.open),
         "setup": [{"command": s.command, "args": dict(s.args)} for s in spec.ui_check.setup],
+        "workspace": _focus(spec.ui_check.workspace),
         "checks": checks,
     }
 
@@ -347,7 +348,7 @@ def interface_run(inputs: InterfaceInputs) -> InterfaceRun:
     if native is not None:
         env["OPENWARE_HEADLESS"] = str(inputs.tree / "target/native/release/headless")
     tool = inputs.project.tool_dir.removeprefix("tools/")
-    browsers = NATIVE if native is not None else ALL_BROWSERS
+    browsers = NATIVE if native is not None else INTERFACE_BROWSERS
     first = run_openware(
         inputs.tree, inputs.tree, _files(inputs, native is not None), inputs.ports, out / "run",
         tool=tool, timeout=inputs.timeout, browsers=browsers, workers=inputs.workers,

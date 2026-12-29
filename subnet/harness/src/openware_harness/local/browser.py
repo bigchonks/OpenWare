@@ -17,6 +17,8 @@ from openware_shared.projects import Project
 CHROMIUM = ("chromium",)
 OTHER_BROWSERS = ("firefox", "webkit")
 ALL_BROWSERS = (*CHROMIUM, *OTHER_BROWSERS)
+# The interface is also used on a phone: WebKit with a small screen and a finger.
+INTERFACE_BROWSERS = (*ALL_BROWSERS, "phone")
 # Native tools' tests run in one Playwright project without a browser, against the built binary.
 NATIVE = ("native",)
 FIRST_RUN = (*CHROMIUM, *NATIVE)

@@ -203,7 +203,7 @@ Two things to look at before you choose a project, both in [`product/projects.ya
 
 ### The interface
 
-Validation never opens a browser, so it does not see your interface. The round's best submission goes through the owner's winner check before it merges: each control and shortcut the spec lists for a command your build implements is used in Chromium, Firefox and WebKit, and the accessibility spec runs. A winner whose interface has a new issue is not merged, loses a penalty from its round result and is not tried again ([scoring.md](../scoring.md#winners-and-merging)). So wire each feature's controls to its commands as the spec describes them, and try them in a browser before you submit. [validation.md](../validation.md#controls-the-winner-check-can-use) says how each kind of control is used.
+Validation never opens a browser, so it does not see your interface. The round's best submission goes through the owner's winner check before it merges: each control and shortcut the spec lists for a command your build implements is used in Chromium, Firefox and WebKit and on a phone, and the accessibility spec runs. A winner whose interface has a new issue is not merged, loses a penalty from its round result and is not tried again ([scoring.md](../scoring.md#winners-and-merging)). So wire each feature's controls to its commands as the spec describes them, and try them in a browser before you submit. [validation.md](../validation.md#controls-the-winner-check-can-use) says how each kind of control is used.
 
 ### Your own browser tests
 

@@ -8,6 +8,8 @@ project: pdf-toolkit
 interface:
   - The PDF toolkit is one editor for one document at a time, like the page tools of a desktop PDF editor. The user opens a PDF once, and every feature works on that open document.
   - "The frame has three parts: a toolbar across the top, the workspace with the document's pages, and a side panel with the document's details. On a narrow screen the side panel moves below the workspace."
+  - "On a phone, upright from 360 pixels wide or on its side, every feature works as docs/styling.md (Phones) says: the menus are behind the Menu button, a row of toolbars is swiped sideways, and menus and dialogs are sheets. Nothing runs off the side of the screen. The only exception is what a key does and no control does."
+  - "On a touch screen a tap is a click and two taps are a double-click. While Select Several is on, a tap adds a page to the selection or removes it, as Control and a click does. A long press picks a page up, the finger then drags it, and lifting the finger drops it."
   - "The toolbar holds, in order: the File and Document menus, Undo and Redo, the page actions, and Save PDF last, with a thin divider between these groups. A menu opens from its button, holds menu items, moves between them with the arrow keys and closes on Escape or after an item is chosen."
   - "Undo, Redo and the page actions are icon buttons: square, with an icon and no text. Pointing at one, or focusing it with the keyboard, shows a tooltip with its name and its shortcut when it has one, such as Undo (Ctrl+Z). Its accessible name is the name alone. The menus and Save PDF show their names as text."
   - The workspace shows the pages as a grid of tiles in document order, in a listbox named Pages that allows selecting several pages. With no document open, it says how to start and offers an Open PDF button.
@@ -37,6 +39,8 @@ features:
       - {role: menuitem, name: Open PDF, menu: [File], command: open, note: "in the File menu; opens a file chooser for one PDF, which replaces the open document"}
       - {role: button, name: Open PDF, note: "in the workspace while no document is open; does the same as the menu item"}
       - {role: listbox, name: Pages, note: allows several selected pages}
+      - {role: menuitem, name: Select All, menu: [Document], command: pages.select-all, note: "first in the Document menu; Ctrl+A; selects every page; disabled with no document open"}
+      - {role: button, name: Select Several, note: "a toggle above the grid, shown on touch screens only"}
       - {role: option, name: "<file> page <n>", command: pages.select, note: "one per page, in document order; <n> is the page's number in that file, which stays the same when pages move, for example alpha.pdf page 2"}
       - {role: status, name: Document, note: "in the workspace; names the document after the file it was opened from, and its page count, for example alpha.pdf, 3 pages"}
       - {role: button, name: Save PDF, command: save, note: last in the toolbar; downloads the document with every change}
@@ -526,6 +530,13 @@ features:
         when: the user adds photo.png as a text file
         then: an alert names photo.png as not a text file and no page is added; adding notes.txt then gives a one-page PDF with its text
 bugs:
+  - id: pdf.workspace.bug-phone
+    feature: pdf.workspace
+    severity: critical
+    summary: "On a phone, pages cannot be picked one by one or moved with a finger"
+    given: alpha.pdf is open
+    when: a person uses it with a finger on a phone, upright and on its side
+    then: "every feature works as the interface's phone rules and docs/styling.md (Phones) say: the menus behind Menu, one toolbar that is swiped, and Select Several. A long press picks a page up to move it. Nothing runs off the side, what is dragged follows a finger, and a wide window stays as it is"
   - id: pdf.workspace.bug-one-language
     feature: pdf.workspace
     severity: critical

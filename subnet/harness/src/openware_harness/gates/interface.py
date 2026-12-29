@@ -12,7 +12,7 @@ from typing import Any
 from openware_harness.gates.build import sandbox_limits
 from openware_harness.gates.playwright_report import TestKey, test_errors, test_outcomes
 from openware_harness.gates.verify import ACCESSIBILITY_SPEC, PLAYWRIGHT
-from openware_harness.local.browser import ALL_BROWSERS, title_filter
+from openware_harness.local.browser import INTERFACE_BROWSERS, title_filter
 from openware_harness.local.winner import INTERFACE_SPEC, InterfaceRun, interface_plan
 from openware_harness.sandbox.docker import Container
 from openware_harness.sandbox.trees import Tree
@@ -119,7 +119,7 @@ def interface_run(
             raise HarnessError(
                 ErrorCode.VALIDATOR_DOCKER, f"Cannot serve the build: {served.output}"
             )
-        first = _Pass("first", files, ALL_BROWSERS)
+        first = _Pass("first", files, INTERFACE_BROWSERS)
         step = container.run(_script(tree, tool, workers, first), timeout=timeout)
         if step.timed_out or not container.started:
             return InterfaceRun({}, {}, [], [], timed_out=True, log=step.output)

@@ -20,6 +20,7 @@ from openware_agent_miner.repo import (
     undo_outside,
     work_copy,
 )
+from openware_agent_miner.workflow import carry_onto
 from openware_harness.local.changes import working_tree_patch
 
 
@@ -160,3 +161,38 @@ def test_a_file_the_agent_left_as_intent_to_add_does_not_stop_a_move_or_a_stash(
     clear_index(clone)
     git(clone, "stash", "push", "-q", "--include-untracked", "-m", "leftover")
     assert not edit.exists() and "leftover" in git(clone, "stash", "list")
+
+
+def test_work_goes_on_from_a_merged_push_when_the_owner_changed_the_tool_too(clone: Path) -> None:
+    tool, branch = "tools/pdf-toolkit", "devsim/pdf-toolkit"
+    base = git(clone, "rev-parse", "HEAD").strip()
+    git(clone, "checkout", "-q", "-B", branch)
+    split = clone / tool / "src/split.ts"
+    split.write_text("export const split = 1;\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "pushed")
+    pushed = git(clone, "rev-parse", "HEAD").strip()
+    git(clone, "checkout", "-q", "--detach")
+    (clone / tool / "tsconfig.json").write_text("{}\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "merged, with a change of the owner's")
+    merged = git(clone, "rev-parse", "HEAD").strip()
+    git(clone, "checkout", "-q", branch)
+    split.write_text("export const split = 2;\n")
+    git(clone, "commit", "-qam", "held")
+    held = git(clone, "rev-parse", "HEAD").strip()
+
+    assert carry_onto(clone, branch, tool, base, merged, pushed)
+    assert git(clone, "rev-parse", "HEAD").strip() == merged
+    assert split.read_text() == "export const split = 2;\n"
+    assert (clone / tool / "tsconfig.json").is_file()
+
+    git(clone, "checkout", "-q", "-f", "-B", branch, held)
+    git(clone, "checkout", "-q", "--detach", base)
+    split.write_text("export const other = 3;\n")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-qm", "another's split")
+    clash = git(clone, "rev-parse", "HEAD").strip()
+    git(clone, "checkout", "-q", branch)
+    assert not carry_onto(clone, branch, tool, base, clash, pushed), "the push never merged there"
+    assert split.read_text() == "export const other = 3;\n"

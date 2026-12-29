@@ -62,7 +62,10 @@ interface:
   - A message that needs only OK, such as a result or a reason an action cannot run, is a dialog named after the command, with its text and OK; Escape closes it. A prompt for a name is a dialog named after its command, such as Save Preset, with one textbox named after what it asks for, such as Preset name, and OK and Cancel. Tools menu dialogs follow the effect dialog pattern, with Apply.
   - A problem, such as a file that cannot be read, shows as an alert and leaves the project as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the project as it was.
   - "The tool follows Openware theme in light and dark: the track area on surface-sunken, clips on surface-raised with title bars in accent-subtle, waveforms in accent, the selection in accent-subtle, the play head and clipped samples in danger. Spectrograms keep their own colour schemes, like pictures."
-  - The tool is made for a window at least 1,024 pixels wide. In a narrower window the toolbars wrap onto more rows and the track area keeps its width and scrolls.
+  - In a window narrower than 1,024 pixels the toolbars wrap onto more rows and the track area keeps its width and scrolls.
+  - "On a phone, upright from 360 pixels wide or on its side, every feature works as docs/styling.md (Phones) says: the menus are behind the Menu button, a row of toolbars is swiped sideways, and menus and dialogs are sheets. Nothing runs off the side of the screen. The only exception is what a key does and no control does."
+  - "Held upright, a phone gives the Timeline ruler and the track area at least half of the tool's height. A track's control panel is a row above the track's content, which takes the whole width, and is swiped when it is wider. The bottom row is one row that is swiped, and a track's realtime effects cover the tool while they are open."
+  - "On a touch screen a tap is a click, two taps a double-click and a long press a right-click. In the track area a finger moved sideways selects time, as dragging the mouse does, and moved up or down it scrolls the tracks. Two fingers scroll along the timeline and zoom it. A finger on a clip's title bar or a handle drags it."
   - "Playback starts at once, whatever the sample rates of the tracks and of the playback device: mixing and resampling never hold up the interface, which stays responsive while audio is prepared."
 features:
   - id: audio.workspace
@@ -4416,6 +4419,13 @@ features:
 # The bug's validation test, in tests/validation/audio-editor/bad-input.test.ts, gives each command the cases of
 # its bad-input test (tests/harness/hostile.ts).
 bugs:
+  - id: audio.workspace.bug-phone
+    feature: audio.workspace
+    severity: critical
+    summary: "The audio editor does not fit a phone: it runs off the side of the screen and leaves the tracks almost no height"
+    given: tone.wav is imported
+    when: a person uses it with a finger on a phone, upright and on its side
+    then: "every feature works as the interface's phone rules and docs/styling.md (Phones) say: the menus behind Menu, one toolbar that is swiped, a closable effects panel, and half of the height for the tracks. Nothing runs off the side, what is dragged follows a finger, and a wide window stays as it is"
   - id: audio.workspace.bug-one-language
     feature: audio.workspace
     severity: critical
@@ -4453,6 +4463,7 @@ bugs:
     then: the file matches gap.wav with the selected time reversed sample for sample; the clips reach as far as the audio in them
 ui_check:
   open: [tone.wav]
+  workspace: {role: region, name: "Track area"}
   focus: {role: region, name: "Track area"}
   setup:
     - {command: select.time, args: {start: 0.25, end: 0.75, tracks: [0]}}

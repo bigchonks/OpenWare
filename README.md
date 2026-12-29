@@ -10,7 +10,7 @@ The owner writes down what each app should do, one feature at a time, with a tes
 
 1. **Miners build.** A miner picks an open feature or bug, changes the app's code and submits the change. It stays sealed until the round closes, so nobody can copy it in time.
 2. **Validators test.** Each validator runs the same tests on every change, on its own server. Code decides, not opinion: a change earns for the features it completes, the bugs it fixes and the speed it gains.
-3. **The best change merges.** For each app, the highest score goes into the code, once its buttons and shortcuts also work in three browsers. Users get it after a further check on staging.
+3. **The best change merges.** For each app, the highest score goes into the code, once its buttons and shortcuts also work in three browsers and on a phone. Users get it after a further check on staging.
 4. **Everyone with a score is paid.** Winners get more, but good work that did not win earns too. Validators set the rewards on the chain.
 
 [How work is checked, scored and paid](docs/guides/rewards.md) goes through this with an example.
@@ -51,6 +51,7 @@ The guides use these values. Testnet pays test tokens only, which are worth noth
 | [Architecture](docs/architecture.md) | Which programs are there, and who runs each? |
 | [Working on this repository](docs/development.md) | What is in each folder, and how do I build and run it? |
 | [llms.txt](llms.txt) | The rules for a change, written for an AI that writes one |
+| [Adding a new app](docs/guides/new-app.md), [writing specs](docs/writing-specs.md) | How does the owner make the tasks for a new app? |
 | [Plan](PLAN.md), [roadmap](ROADMAP.md), [decisions](docs/decisions/README.md) | Why is it built this way, and what comes next? |
 
 ## Licence

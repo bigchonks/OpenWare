@@ -64,7 +64,7 @@ interface:
   - "A selected object shows its frame in accent with eight sizing handles, a rotation handle and, where its shape has them, adjustment handles. A click selects one object, Shift or Ctrl and a click adds or removes one, dragging on an empty part of the slide selects the objects inside the rectangle, Ctrl+A selects all, Tab and Shift+Tab move to the next and previous object and Escape selects none."
   - A click inside an object's text puts the text cursor there, and typing edits it; Escape while editing selects the object again. A new slide's empty placeholders start editing on a click. Text typed into a placeholder takes the formatting its layout gives it.
   - The notes pane below the slide editor is a textbox named Notes holding the current slide's speaker notes, with the prompt Click to add notes while it is empty. The status bar's Notes button shows or hides it.
-  - "The side panel holds the open task pane, such as Format Shape, Animation Pane, Selection or Comments: a region named after the pane with a header holding its name and a Close button. Opening another pane replaces it. Changes made in a task pane apply at once, each one undo step. On a window narrower than 1,024 pixels the side panel moves below the workspace."
+  - "The side panel holds the open task pane, such as Format Shape, Animation Pane, Selection or Comments: a region named after the pane with a header holding its name and a Close button. Opening another pane replaces it. Changes made in a task pane apply at once, each one undo step. Below 1,024 pixels the side panel lies below the workspace, and on a phone it covers the tool."
   - "The status bar holds a status element named Status reading Slide <n> of <N>, then the Notes button, the view buttons Normal, Slide Sorter, Reading View and Start Slide Show from Current Slide, the Zoom Out and Zoom In buttons, the Zoom slider, the zoom percentage, which opens the Zoom dialog, and Fit slide to current window."
   - Actions that need options open a dialog named after them, as PowerPoint names it, such as Font, Paragraph or Insert Table, with its settings, OK and Cancel; Escape cancels. Numbers are spinbuttons named by their label, such as Size, and lengths show in centimetres, or inches where the browser's language is US English, while commands take points.
   - Every change to the presentation is one step in the undo history, named after its command. Changes stay in the open presentation until Save writes it; File > Open and File > New with unsaved changes first ask whether to save them.
@@ -78,10 +78,14 @@ interface:
   - "Every slide master has the layouts Title Slide, Title and Content, Section Header, Two Content, Comparison, Title Only, Blank, Content with Caption, Picture with Caption, Title and Vertical Text and Vertical Title and Text, in that order. The Title Slide's title is 60 pt and its subtitle 24 pt, as a new presentation's first slide shows."
   - A problem, such as a file that cannot be read, shows as an alert and leaves the presentation as it was. An operation that takes more than a moment shows a progress dialog with a Cancel button, and cancelling leaves the presentation as it was.
   - "The frame follows Openware's theme in light and dark; slides keep their own colours, like pictures. The slide editor's surround is surface-sunken, the selection frame, handles and the selected thumbnail's outline accent, smart guides and the insertion line while dragging slides accent, and hidden slides' thumbnails text-subtle."
-  - The tool is made for a window at least 1,024 pixels wide. In a narrower window the toolbars wrap onto more rows, the thumbnail pane narrows and the slide editor fits the slide to the space left. Editing stays responsive with 100 slides open, and thumbnails redraw in the background after each change.
+  - In a window narrower than 1,024 pixels the toolbars wrap onto more rows, the thumbnail pane narrows and the slide editor fits the slide to the space left. Editing stays responsive with 100 slides open, and thumbnails redraw in the background after each change.
+  - "On a phone, upright from 360 pixels wide or on its side, every feature works as docs/styling.md (Phones) says: the menus are behind the Menu button, a row of toolbars is swiped sideways, and menus and dialogs are sheets. Nothing runs off the side of the screen. The only exception is what a key does and no control does."
+  - "Held upright, a phone gives the slide editor at least half of the tool's height, with the slide fitted to its width. The thumbnail pane is a row of slides below it that is swiped, the notes pane one line that grows while it is edited, and the status bar one row that is swiped. On its side, the thumbnail pane stays on the left."
+  - "On a touch screen a tap is a click, two taps a double-click and a long press a right-click. A finger on a selected object or a handle drags it, elsewhere it scrolls, and two fingers zoom. While Select Several is on, a tap adds a slide or an object to the selection or removes it, as Ctrl and a click does."
   - "Every word the interface shows comes from the tool's catalogs in locales/, one for each of Openware's languages, through src/text.ts (docs/languages.md). English is the source: the spec names every control in it and the headless session answers in it."
 ui_check:
   open: [deck.pptx]
+  workspace: {role: region, name: "Slide editor"}
   focus: {role: region, name: "Slide editor"}
   setup:
     - {command: slide.select, args: {slide: 3}}
@@ -202,6 +206,7 @@ features:
           end: the offset just after the last character selected
           cell: "for a table, the cell as [row, column] counting from 1"
     controls:
+      - {role: button, name: "Select Several", note: "a toggle at the start of the status bar, shown on touch screens only"}
       - {role: option, name: "<slide>", command: slide.select, note: "in Slides, one per slide, named after its title or Slide <n>; a click selects it alone, Ctrl and a click adds or removes it, Shift and a click selects the range; Up and Down select the previous and next slide, Home and End the first and last"}
       - {role: group, name: "<object>", note: "in the Slide editor, one per object of the current slide, named after it; a click selects it, Shift or Ctrl and a click adds or removes it, a click in its text puts the text cursor there, dragging from an empty part selects what the rectangle holds"}
       - {role: menuitem, name: "Select All", menu: ["Edit"], command: select.all, note: "in the Edit menu; Ctrl+A; selects every object on the current slide, or all of the text being edited; with the thumbnail pane focused, every slide"}
@@ -6851,6 +6856,13 @@ features:
         when: the test reads tools/slides/locales and the source of the interface
         then: "every text the interface shows comes from the catalog through src/text.ts, and each of Openware's languages has a catalog with every key of en.json, translated, as the test's lines say"
 bugs:
+  - id: slides.workspace.bug-phone
+    feature: slides.workspace
+    severity: critical
+    summary: "Slides does not fit a phone: it runs off the side of the screen and leaves the slide a sixth of the height"
+    given: deck.pptx is open
+    when: a person uses it with a finger on a phone, upright and on its side
+    then: "every feature works as the interface's phone rules and docs/styling.md (Phones) say: the menus behind Menu, one toolbar that is swiped, closable side panels, and half of the height for the slide editor. Nothing runs off the side, what is dragged follows a finger, and a wide window stays as it is"
   - id: slides.workspace.bug-refused-file-replaces-deck
     feature: slides.workspace
     severity: high

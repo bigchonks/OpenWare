@@ -64,7 +64,9 @@ from openware_agent_miner.repo import (
     discard,
     fetch,
     folder_tree,
+    git,
     has_commit,
+    has_patch,
     head,
     holds_work_on,
     is_final,
@@ -272,17 +274,27 @@ def carry_onto(
     repo: Path, branch: str | None, tool_dir: str, old: str, new: str, pushed: str | None
 ) -> bool:
     """Moves the work under `tool_dir` from base `old` onto `new`, fetched already. When `new` has
-    exactly the pushed commit's tool directory, as after that push merged, only the work since the
-    push moves. False when it conflicts; the work then stays in the stash."""
-    merged = (
-        pushed is not None
-        and has_commit(repo, pushed)
-        and folder_tree(repo, pushed, tool_dir) not in (None, folder_tree(repo, old, tool_dir))
-        and folder_tree(repo, pushed, tool_dir) == folder_tree(repo, new, tool_dir)
+    the pushed commit's work, as after that push merged, only the work since the push moves, also
+    when the owner changed something else in the directory. False when it conflicts; the work then
+    stays in git, in its commits and the stash."""
+    sent = later = ""
+    if pushed is not None and has_commit(repo, pushed):
+        sent = git(repo, "diff", "--binary", old, pushed, "--", tool_dir)
+        later = working_tree_patch(repo, pushed, (tool_dir,))
+    label = f"moving onto {new[:9]}"
+    merged = pushed is not None and folder_tree(repo, pushed, tool_dir) == folder_tree(
+        repo, new, tool_dir
     )
-    since = pushed if merged and pushed is not None else old
-    patch = working_tree_patch(repo, since, (tool_dir,))
-    return move_work(repo, new, branch, f"moving onto {new[:9]}", patch, tool_dir)
+    if sent.strip() and merged:
+        return move_work(repo, new, branch, label, later, tool_dir)
+    patch = working_tree_patch(repo, old, (tool_dir,))
+    if move_work(repo, new, branch, label, patch, tool_dir):
+        return True
+    return (
+        bool(sent.strip())
+        and has_patch(repo, sent)
+        and move_work(repo, new, branch, label, later, tool_dir)
+    )
 
 
 def _background(work: Callable[..., Path], *args: Any) -> "Future[Path]":
