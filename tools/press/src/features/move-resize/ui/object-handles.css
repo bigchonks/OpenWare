@@ -28,6 +28,7 @@
 .object-handles__edge rect {
 	cursor: move;
 	pointer-events: stroke;
+	touch-action: none;
 }
 
 .object-handles__handle {
@@ -39,6 +40,16 @@
 	border-radius: var(--openware-radius-full);
 	background: var(--openware-accent);
 	pointer-events: auto;
+	touch-action: none;
+}
+
+/* The room round a handle that a finger hits too. */
+@media (pointer: coarse) {
+	.object-handles__handle::after {
+		position: absolute;
+		inset: -12px;
+		content: "";
+	}
 }
 
 /* In the margin beside the paragraph that the object is anchored to. */

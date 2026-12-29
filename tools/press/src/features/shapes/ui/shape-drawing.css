@@ -5,6 +5,7 @@
 	inline-size: 100%;
 	block-size: 100%;
 	cursor: crosshair;
+	touch-action: none;
 }
 
 /* The shape that letting go of the pointer would draw. */

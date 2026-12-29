@@ -87,11 +87,14 @@ function DrawingLayer(props: { session: HeadlessSession; page: number; id: Shape
 	const [drag, setDrag] = createSignal<Drag | null>(null);
 	let layer: SVGSVGElement | undefined;
 	const size = () => shownLayout().pages[props.page] ?? { width: 1, height: 1 };
-	const press = (event: MouseEvent & { currentTarget: SVGSVGElement }) => {
+	/** Keeps a press from the pages, which would put the cursor under the pointer. */
+	const keepPress = (event: MouseEvent) => {
 		event.preventDefault();
-		// The pages would put the cursor under the pointer.
 		event.stopPropagation();
-		if (event.button !== 0) return;
+	};
+	const press = (event: PointerEvent & { currentTarget: SVGSVGElement }) => {
+		keepPress(event);
+		if (event.button !== 0 || !event.isPrimary) return;
 		focusDocument();
 		const { point } = pointUnder(event, event.currentTarget, size());
 		setDrag({ from: point, to: point, isDrag: false, ...heldKeys(event) });
@@ -115,8 +118,9 @@ function DrawingLayer(props: { session: HeadlessSession; page: number; id: Shape
 	onMount(() => {
 		const listening = new AbortController();
 		const { signal } = listening;
-		document.addEventListener("mousemove", follow, { signal });
-		document.addEventListener("mouseup", release, { signal });
+		document.addEventListener("pointermove", follow, { signal });
+		document.addEventListener("pointerup", release, { signal });
+		document.addEventListener("pointercancel", () => setDrag(null), { signal });
 		onCleanup(() => listening.abort());
 	});
 	return (
@@ -125,7 +129,8 @@ function DrawingLayer(props: { session: HeadlessSession; page: number; id: Shape
 			class="shape-drawing"
 			viewBox={`0 0 ${size().width} ${size().height}`}
 			aria-hidden="true"
-			on:mousedown={press}
+			on:pointerdown={press}
+			on:mousedown={keepPress}
 		>
 			<Show when={frame()}>{(drawn) => <DrawnShape id={props.id} frame={drawn()} />}</Show>
 		</svg>

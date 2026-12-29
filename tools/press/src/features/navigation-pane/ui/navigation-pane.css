@@ -4,10 +4,16 @@
 	flex-direction: column;
 	gap: var(--openware-space-3);
 	box-sizing: border-box;
-	inline-size: min(18rem, 40%);
 	padding: var(--openware-space-3);
 	background: var(--openware-surface);
 	border-inline-end: 1px solid var(--openware-border);
+}
+
+/* On a phone it covers the tool, as Openware's closable panels do. */
+@media (min-width: 720px) and (min-height: 480px) {
+	.navigation-pane {
+		inline-size: min(18rem, 40%);
+	}
 }
 
 .navigation-pane h2 {

@@ -42,6 +42,7 @@ import { shownLayout } from "../../model/shown-layout.ts";
 import { setSidePane, sidePane } from "../../model/side-pane.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
 import type { TextLook } from "../../model/text-look.ts";
+import { isPhone } from "../../model/touch.ts";
 import { authorArgument, timeNow } from "../../model/tracking.ts";
 import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
@@ -92,12 +93,13 @@ export function startComments(): void {
 /** Where threads show now, or null while only markers do. */
 export function shownPlace(): ShownPlace | null {
 	if (sidePane() === "comments") return "list";
-	return hasCards() ? "contextual" : null;
+	return hasCards() && !isPhone() ? "contextual" : null;
 }
 
+/** Shows threads in a place, or nowhere. A phone has no room beside the page, so they show in the pane there. */
 function showIn(place: ShownPlace | null): void {
 	batch(() => {
-		if (place === "list") setSidePane("comments");
+		if (place === "list" || (place !== null && isPhone())) setSidePane("comments");
 		else if (sidePane() === "comments") setSidePane(null);
 		setHasCards(place === "contextual");
 		if (place !== null) setLastPlace(place);

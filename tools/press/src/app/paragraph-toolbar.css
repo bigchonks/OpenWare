@@ -1,5 +1,11 @@
 .paragraph-toolbar {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
+}
+
+/* On a phone the toolbars are one row that is swiped. */
+@media (min-width: 720px) and (min-height: 480px) {
+	.paragraph-toolbar {
+		flex-wrap: wrap;
+	}
 }

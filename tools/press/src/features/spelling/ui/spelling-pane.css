@@ -1,4 +1,4 @@
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-height: 480px) {
 	.spelling-pane {
 		inline-size: 18rem;
 	}

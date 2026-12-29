@@ -31,7 +31,7 @@ import { ChangeMarks } from "../features/track-changes/index.ts";
 import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
 import { LayoutOptions } from "../features/wrap-text/index.ts";
-import { wheelZoom } from "../features/zoom/index.ts";
+import { pinchZoom, wheelZoom } from "../features/zoom/index.ts";
 import { isPickingColour } from "../model/colour-picking.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { borderTool } from "../model/table-pen.ts";
@@ -55,6 +55,7 @@ export function Workspace(props: {
 	onMount(() => window.addEventListener("blur", noteLeaving));
 	onCleanup(() => window.removeEventListener("blur", noteLeaving));
 	const hasCards = createMemo(showsCards);
+	const pinch = pinchZoom(props.session);
 	const cards = () => <CommentMargin session={props.session} />;
 	return (
 		<div
@@ -66,6 +67,9 @@ export function Workspace(props: {
 				"press-frame__workspace--sampling": borderTool() === "sampler" || isPickingColour(),
 			}}
 			on:wheel={wheelZoom(props.session)}
+			on:touchstart={pinch.press}
+			on:touchend={pinch.press}
+			on:touchmove={pinch.move}
 		>
 			<DocumentInput
 				session={props.session}

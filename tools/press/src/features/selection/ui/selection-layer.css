@@ -46,3 +46,40 @@
 		animation: none;
 	}
 }
+
+/* A pin below each end of the selected text, which a finger takes hold of. */
+.selection-layer__end {
+	border-inline-start: 2px solid var(--openware-accent);
+	pointer-events: auto;
+	touch-action: none;
+}
+
+.selection-layer__end::before {
+	position: absolute;
+	inset-block-start: 100%;
+	left: -1px;
+	inline-size: 16px;
+	block-size: 16px;
+	background: var(--openware-accent);
+	border-radius: 0 50% 50% 50%;
+	content: "";
+}
+
+.selection-layer__end--start::before {
+	translate: -100% 0;
+	border-radius: 50% 0 50% 50%;
+}
+
+/* The room round a pin that a finger hits too. */
+.selection-layer__end::after {
+	position: absolute;
+	inset-block-start: 100%;
+	left: -9px;
+	inline-size: 32px;
+	block-size: 32px;
+	content: "";
+}
+
+.selection-layer__end--start::after {
+	left: -23px;
+}

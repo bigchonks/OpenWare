@@ -10,6 +10,7 @@
 	color: var(--openware-text);
 	cursor: default;
 	pointer-events: auto;
+	touch-action: none;
 }
 
 .corner-handles__place--move {

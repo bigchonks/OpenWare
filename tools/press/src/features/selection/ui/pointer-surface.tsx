@@ -34,8 +34,10 @@ import {
 	type TextSelection,
 } from "../../../model/selection.ts";
 import { shownLayout } from "../../../model/shown-layout.ts";
+import { selectsSeveral, setUsesFinger, usesFinger } from "../../../model/touch.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { nearestArea } from "../logic/nearest-area.ts";
+import { nextTap, type Tap } from "../logic/next-tap.ts";
 
 /** Where the part of a page that shows is in the window, given where all of it is. */
 function shownPart({ left, right, top, bottom, height }: DOMRect, number: number) {
@@ -158,7 +160,7 @@ function followsLinks(event: MouseEvent): boolean {
 
 /** Whether a click on an object follows the link that the object has. */
 function followsLinkOf(event: MouseEvent, { drawing }: PlacedObject): boolean {
-	return drawing.link !== null && followsLinks(event);
+	return drawing.link !== null && !selectsSeveral() && followsLinks(event);
 }
 
 function isSelected(name: string): boolean {
@@ -172,10 +174,10 @@ function isInMargin(point: PagePoint, place: PressPlace): boolean {
 	return place.in === null && point.x < margin;
 }
 
-/** The unit that a click selects, or undefined where it puts the cursor. */
-function unitOf(event: MouseEvent, isBesideLine: boolean): string | undefined {
-	if (event.detail === 2) return "word";
-	if (event.detail > 2) return "paragraph";
+/** The unit that a click selects, given how many came in a row, or undefined where it puts the cursor. */
+function unitOf(event: MouseEvent, clicks: number, isBesideLine: boolean): string | undefined {
+	if (clicks === 2) return "word";
+	if (clicks > 2) return "paragraph";
 	if (event.ctrlKey || event.metaKey) return "sentence";
 	return isBesideLine ? "line" : undefined;
 }
@@ -218,15 +220,18 @@ function selectAgain(session: HeadlessSession): void {
 	}
 }
 
-/** Has Format Painter and the highlighter pen wait until the button that is pressed is let go. Only the left one selects something to paint. */
-function paintOnRelease(session: HeadlessSession): void {
+/** Has Format Painter and the highlighter pen wait until the button that is pressed is let go, which `release` tells. Only the left one selects something to paint. */
+function paintOnRelease(session: HeadlessSession, release: Release): void {
 	if (painter() === "off" && highlighter() === null) return;
 	holdPainter();
 	const onUp = ({ button }: MouseEvent) => {
 		if (releasePainter() && button === 0) selectAgain(session);
 	};
-	document.addEventListener("mouseup", onUp, { once: true });
+	document.addEventListener(release, onUp, { once: true });
 }
+
+/** The event that ends a press: a finger that drags sends no mouse events. */
+type Release = "mouseup" | "pointerup";
 
 /** Whether selected text holds a place. */
 function holdsPlace(selected: TextSelection, place: PressPlace | undefined): boolean {
@@ -278,6 +283,135 @@ interface PointerHandlers {
 	readonly onGrabObject: (event: MouseEvent, point: PagePoint) => PointerDrag | undefined;
 }
 
+/** Whether a finger drags what it is on, which its style keeps from scrolling the pages. */
+function isGrip(target: EventTarget | null): boolean {
+	const page = target instanceof Element ? target.closest("[data-page]") : null;
+	for (let part = target; part instanceof Element; part = part.parentElement) {
+		if (getComputedStyle(part).touchAction === "none") return true;
+		if (part === page) return false;
+	}
+	return false;
+}
+
+/** Whether a finger is on a page or something drawn there, and not on a button of that. */
+function isOnPage(target: EventTarget | null): boolean {
+	if (!(target instanceof Element) || target.closest("[data-page]") === null) return false;
+	return target.closest("button") === null || isGrip(target);
+}
+
+/** Whether a press drags the selected object under it, though it is on its text too. */
+function dragsObject(event: MouseEvent, object: PlacedObject | undefined): boolean {
+	if (event.type !== "pointerdown" || object === undefined) return false;
+	return isSelected(pressedName(event, object));
+}
+
+/** The lines of the object on a page that hold the text with a place, or undefined for a text of the page itself. */
+function linesAround(place: PressPlace, page: number): Pick<PlacedObject, "lines"> | undefined {
+	const name = objectAround(place.in);
+	const { objects = [] } = shownLayout().pages[page] ?? {};
+	const around = objects.find(({ drawing }) => drawing.name === name || holdsObject(drawing, name));
+	if (name === undefined || around === undefined) return undefined;
+	const isOwn = ({ box }: PlacedLine) => objectAround(box.block.story.where) === name;
+	return { lines: around.lines.filter(isOwn) };
+}
+
+/** The pin that is pressed at an end of the selected text, and the other end, which stays where it is. */
+function pressedEnd({ target }: MouseEvent) {
+	const pin = target instanceof Element ? target.closest("[data-selection-end]") : null;
+	const selected = selection();
+	if (pin === null || selected.kind !== "text") return undefined;
+	const { paragraph, start, to, end } = rangeOf(selected);
+	const isStart = pin.getAttribute("data-selection-end") === "start";
+	const spot = isStart ? { paragraph: to, offset: end } : { paragraph, offset: start };
+	const { left, top, bottom } = pin.getBoundingClientRect();
+	const fixed: PressPlace = { in: selected.in, ...spot };
+	return { fixed, line: { x: left, y: (top + bottom) / 2 } };
+}
+
+/** How long a finger rests on a page before it does what the right button does, in milliseconds. */
+const LONG_PRESS = 500;
+
+/** How far a finger may slip and still rest, in CSS pixels. */
+const SLIP = 8;
+
+/** What a finger does beyond the clicks that the browser makes of its taps. */
+interface FingerHandlers {
+	/** Whether dragging from a press does something, in place of scrolling the pages. */
+	readonly holds: (pressed: PointerEvent) => boolean;
+	readonly onDrag: (pressed: PointerEvent) => void;
+	readonly onRest: (pressed: PointerEvent) => void;
+}
+
+/** Follows a finger from a press until it drags, rests or is lifted. */
+class Finger {
+	private readonly handlers: FingerHandlers;
+	private pressed: PointerEvent | undefined;
+	private timer: ReturnType<typeof setTimeout> | undefined;
+	private isHolding = false;
+	private hasRested = false;
+	private tap: Tap | undefined;
+
+	constructor(handlers: FingerHandlers) {
+		this.handlers = handlers;
+	}
+
+	press(event: PointerEvent): void {
+		this.lift();
+		setUsesFinger(event.pointerType !== "mouse");
+		this.isHolding = false;
+		this.hasRested = false;
+		if (!usesFinger() || !event.isPrimary) return;
+		const { clientX: x, clientY: y, timeStamp: time } = event;
+		this.tap = nextTap(this.tap, { x, y, time });
+		if (!isOnPage(event.target)) return;
+		this.pressed = event;
+		this.isHolding = this.handlers.holds(event);
+		this.timer = setTimeout(() => this.rest(event), LONG_PRESS);
+	}
+
+	move({ clientX, clientY }: PointerEvent): void {
+		const { pressed } = this;
+		if (pressed === undefined) return;
+		if (Math.hypot(clientX - pressed.clientX, clientY - pressed.clientY) <= SLIP) return;
+		this.lift();
+		if (this.isHolding) this.handlers.onDrag(pressed);
+	}
+
+	/** Forgets the press, whose finger has left the page or the browser scrolls with. */
+	lift(): void {
+		clearTimeout(this.timer);
+		this.pressed = undefined;
+	}
+
+	/** Keeps the browser from scrolling with a finger that drags something. */
+	keepStill(event: TouchEvent): void {
+		if (this.isHolding && event.cancelable) event.preventDefault();
+	}
+
+	/** Whether a press of the mouse is what the browser makes of a finger that has rested, which has done its work. */
+	isDone({ isTrusted }: MouseEvent): boolean {
+		return isTrusted && usesFinger() && this.hasRested;
+	}
+
+	/** How many clicks or taps came in a row. */
+	clicks(event: MouseEvent): number {
+		return usesFinger() ? (this.tap?.count ?? 1) : event.detail;
+	}
+
+	private rest(pressed: PointerEvent): void {
+		this.lift();
+		this.hasRested = true;
+		this.handlers.onRest(pressed);
+	}
+}
+
+/** Has what a finger rests on take a click of the right button there. */
+function pressRight({ target, clientX, clientY }: PointerEvent): void {
+	const place = { bubbles: true, cancelable: true, button: 2, detail: 1, clientX, clientY };
+	target?.dispatchEvent(new MouseEvent("mousedown", place));
+	target?.dispatchEvent(new MouseEvent("contextmenu", place));
+}
+
 /** What the pointer does on the pages inside `surface`. */
 class PointerSelection {
 	private readonly surface: HTMLElement;
@@ -285,6 +419,10 @@ class PointerSelection {
 	private readonly handlers: PointerHandlers;
 	/** Ends the dragging that is under way. */
 	private dragging = new AbortController();
+	private drag: PointerDrag | undefined;
+	private release: Release = "mouseup";
+	/** How many clicks the press is the last of, and 0 for a finger that drags. */
+	private clicks = 0;
 
 	constructor(surface: HTMLElement, session: HeadlessSession, handlers: PointerHandlers) {
 		this.surface = surface;
@@ -292,24 +430,80 @@ class PointerSelection {
 		this.handlers = handlers;
 	}
 
-	press(event: MouseEvent): void {
+	press(event: MouseEvent, clicks: number): void {
 		this.dragging.abort();
 		const point = pointUnder(this.surface, event);
 		if (point === undefined) return;
-		paintOnRelease(this.session);
+		this.release = event.type === "pointerdown" ? "pointerup" : "mouseup";
+		this.clicks = clicks;
+		if (this.pressEnd(event, point)) return;
+		paintOnRelease(this.session, this.release);
 		const handle = this.handlers.onPressHandle(event, point);
 		if (handle === undefined) this.pressPage(event, point);
 		else this.follow(handle);
+	}
+
+	/** Whether a finger that is pressed down drags what is under it. */
+	holds(event: PointerEvent): boolean {
+		if (isGrip(event.target)) return true;
+		const point = pointUnder(this.surface, event);
+		return point !== undefined && dragsObject(event, objectUnder(event, point.page));
+	}
+
+	/** Selects the word that a finger rests on, or elsewhere does what the right button does. */
+	rest(event: PointerEvent): void {
+		const point = pointUnder(this.surface, event);
+		const word = point && this.wordUnder(event, point);
+		if (word === undefined) pressRight(event);
+		else void this.session.run("select.unit", { ...word, unit: "word" });
 	}
 
 	stop(): void {
 		this.dragging.abort();
 	}
 
+	/** Ends the dragging that is under way without doing anything. */
+	cancel(): void {
+		if (this.dragging.signal.aborted) return;
+		this.stop();
+		this.drag?.cancel?.();
+	}
+
+	/** The place in the text that a finger is on, or undefined where it is on none or on what is selected. */
+	private wordUnder(event: PointerEvent, point: PagePoint): PressPlace | undefined {
+		if (headerSideAt(shownLayout(), point) !== editedHeader()?.side) return undefined;
+		const object = objectUnder(event, point.page);
+		if (dragsObject(event, object)) return undefined;
+		const nearest = placeUnder(event, point, object);
+		const place = nearest && characterUnder(shownLayout(), nearest, point);
+		const selected = selection();
+		const isKept = selected.kind === "text" && holdsPlace(selected, place);
+		return isKept ? undefined : place;
+	}
+
+	/** Drags the end of the selected text whose pin is pressed. Tells whether one is. */
+	private pressEnd(event: MouseEvent, point: PagePoint): boolean {
+		const end = pressedEnd(event);
+		if (end === undefined) return false;
+		// The pin hangs below the line, which the finger so leaves in sight.
+		const line = pointUnder(
+			this.surface,
+			new MouseEvent("move", { clientX: end.line.x, clientY: end.line.y }),
+		);
+		const away = { x: point.x - (line?.x ?? point.x), y: point.y - (line?.y ?? point.y) };
+		const within = linesAround(end.fixed, point.page);
+		this.follow({
+			move: ({ page, x, y }) =>
+				this.selectFrom(end.fixed, { page, x: x - away.x, y: y - away.y }, within),
+		});
+		return true;
+	}
+
 	private pressPage(event: MouseEvent, point: PagePoint): void {
 		const object = objectUnder(event, point.page);
 		if (this.leavesText(event, point, object)) return;
-		const place = placeUnder(event, point, object);
+		const isForObject = dragsObject(event, object) || (object !== undefined && selectsSeveral());
+		const place = isForObject ? undefined : placeUnder(event, point, object);
 		if (keepsSelection(event, place, object)) return;
 		if (this.pressTable(event, point, object)) return;
 		if (place !== undefined) this.pressText(event, point, { place, object });
@@ -321,7 +515,7 @@ class PointerSelection {
 		const { page } = point;
 		const side = headerSideAt(shownLayout(), point);
 		const header = side && { side, page };
-		const isDouble = event.button === 0 && event.detail === 2;
+		const isDouble = event.button === 0 && this.clicks === 2;
 		this.handlers.onPointHeader(null);
 		if (editedHeader() !== undefined) return this.leavesHeader(header, isDouble, object);
 		if (header === undefined || object !== undefined) return false;
@@ -368,7 +562,7 @@ class PointerSelection {
 
 	/** Follows the mark of a note that is double-clicked. Tells whether one was. */
 	private pressNoteMark(event: MouseEvent, point: PagePoint, nearest: PressPlace): boolean {
-		if (event.button !== 0 || event.detail !== 2) return false;
+		if (event.button !== 0 || this.clicks !== 2) return false;
 		const place = characterUnder(shownLayout(), nearest, point);
 		if (place === undefined) return false;
 		const kind = noteMarkAfter(paragraphAt(currentDocument(), place), place.offset);
@@ -396,7 +590,7 @@ class PointerSelection {
 		if (this.pressSelected(event, point, place)) return;
 		const isBeside = isInMargin(point, place) && placeInDropCap(point, place) === undefined;
 		this.clickText(event, place, object === undefined && isBeside);
-		if (event.button === 0 && event.detail === 1) this.startDragging(object);
+		if (event.button === 0 && this.clicks <= 1) this.startDragging(object);
 	}
 
 	/** Moves the selected text as far as the pointer is dragged, where that is pressed on and no highlighter pen draws over it. A click on it puts the cursor there once the button is let go. Tells whether it was pressed on. */
@@ -417,7 +611,7 @@ class PointerSelection {
 	}
 
 	private clickText(event: MouseEvent, place: PressPlace, isBesideLine: boolean): void {
-		const unit = unitOf(event, isBesideLine);
+		const unit = unitOf(event, this.clicks, isBesideLine);
 		const from = event.shiftKey ? selectionStart() : undefined;
 		if (from !== undefined) selectTo(this.session, from, place);
 		else if (unit === undefined) void this.session.run("text.place", { ...place });
@@ -441,7 +635,8 @@ class PointerSelection {
 
 	private clickObject(event: MouseEvent, object: PlacedObject): void {
 		const follows = followsLinkOf(event, object);
-		const adds = !follows && (event.shiftKey || event.ctrlKey || event.metaKey);
+		const hasKey = event.shiftKey || event.ctrlKey || event.metaKey;
+		const adds = !follows && (hasKey || selectsSeveral());
 		const mode = adds ? "toggle" : "single";
 		void this.session.run("object.select", { objects: [clickedName(event, object, adds)], mode });
 		if (follows) this.handlers.onFollowLink();
@@ -462,18 +657,24 @@ class PointerSelection {
 	/** Selects as far as the pointer goes, inside one object or in the body. */
 	private startDragging(within: PlacedObject | undefined): void {
 		const from = selectionStart();
-		this.follow({
-			move: (point) => {
-				const to = placeAt(point, within);
-				if (from === undefined || to === undefined) return;
-				selectTo(this.session, ...draggedPlaces(from, to, point));
-			},
-		});
+		if (from === undefined) return;
+		this.follow({ move: (point) => this.selectFrom(from, point, within) });
+	}
+
+	/** Selects from a place to a point, inside one object or in the body. */
+	private selectFrom(
+		from: PressPlace,
+		point: PagePoint,
+		within: Pick<PlacedObject, "lines"> | undefined,
+	): void {
+		const to = placeAt(point, within);
+		if (to !== undefined) selectTo(this.session, ...draggedPlaces(from, to, point));
 	}
 
 	/** Tells a drag each point that the pointer goes to until its button is let go, or Escape cancels it. */
 	private follow(drag: PointerDrag): void {
 		this.dragging = new AbortController();
+		this.drag = drag;
 		const { signal } = this.dragging;
 		const onMove = (event: MouseEvent) => {
 			const point = pointUnder(this.surface, event);
@@ -487,11 +688,11 @@ class PointerSelection {
 			if (event.key !== "Escape" || drag.cancel === undefined) return;
 			event.preventDefault();
 			event.stopPropagation();
-			this.stop();
-			drag.cancel();
+			this.cancel();
 		};
-		document.addEventListener("mousemove", onMove, { signal });
-		document.addEventListener("mouseup", onUp, { signal });
+		document.addEventListener("pointermove", onMove, { signal });
+		document.addEventListener(this.release, onUp, { signal });
+		document.addEventListener("pointercancel", () => this.cancel(), { signal });
 		document.addEventListener("keydown", onKey, { signal, capture: true });
 	}
 }
@@ -506,14 +707,44 @@ export function PointerSurface(
 		if (surface === undefined) return;
 		pointer = new PointerSelection(surface, props.session, props);
 	});
-	onCleanup(() => pointer?.stop());
+	const finger = new Finger({
+		holds: (pressed) => pointer?.holds(pressed) ?? false,
+		onDrag: (pressed) => pointer?.press(pressed, 0),
+		onRest: (pressed) => pointer?.rest(pressed),
+	});
+	onCleanup(() => {
+		finger.lift();
+		pointer?.stop();
+	});
+	const onPointerDown = (event: PointerEvent) => {
+		// A second finger zooms, and so ends what the first one drags.
+		if (!event.isPrimary) pointer?.cancel();
+		finger.press(event);
+	};
 	const onMouseDown = (event: MouseEvent) => {
 		event.preventDefault();
+		if (finger.isDone(event)) return;
 		focusDocument();
-		pointer?.press(event);
+		pointer?.press(event, finger.clicks(event));
+	};
+	/** Leaves out the browser's own right-click of a long press, which Finger has made already. */
+	const onContextMenu = (event: MouseEvent) => {
+		if (!event.isTrusted || !usesFinger()) return;
+		event.preventDefault();
+		event.stopPropagation();
 	};
 	return (
-		<div ref={surface} role="none" onMouseDown={onMouseDown}>
+		<div
+			ref={surface}
+			role="none"
+			onPointerDown={onPointerDown}
+			onPointerMove={(event) => finger.move(event)}
+			onPointerUp={() => finger.lift()}
+			onPointerCancel={() => finger.lift()}
+			on:touchmove={{ handleEvent: (event) => finger.keepStill(event), passive: false }}
+			onMouseDown={onMouseDown}
+			onContextMenu={onContextMenu}
+		>
 			{props.children}
 		</div>
 	);

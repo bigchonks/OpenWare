@@ -191,3 +191,44 @@
 	background: var(--openware-accent-subtle);
 	box-shadow: inset 0 0 0 1px var(--openware-accent);
 }
+
+/* On a phone a menu is as wide as the screen: what stands in a grid shares that, large enough for a finger. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.menu-list__colours,
+	.menu-list__sizes {
+		grid-template-columns: repeat(10, minmax(0, 2.5rem));
+		min-inline-size: 0;
+	}
+
+	.menu__list .menu-list__colours .menu-list__colour,
+	.menu__list .menu-list__sizes .menu-list__size {
+		block-size: auto;
+		aspect-ratio: 1;
+	}
+
+	.menu-list__drawings,
+	.menu-list__group {
+		min-inline-size: 0;
+	}
+
+	.menu-list__drawings {
+		grid-template-columns: repeat(auto-fill, 2.75rem);
+	}
+
+	.menu-list__drawings:has(.menu-list__drawn-item--sketch) {
+		grid-template-columns: repeat(auto-fill, 4.5rem);
+	}
+
+	.menu__list .menu-list__drawn-place .menu-list__drawn-item:not(.menu-list__drawn-item--sketch) {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+	}
+
+	.menu-list__group:has(> .menu-list__drawn, > .menu > .menu-list__drawn) {
+		grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+	}
+
+	.menu-list__detail {
+		white-space: pre-line;
+	}
+}

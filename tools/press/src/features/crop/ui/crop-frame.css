@@ -7,6 +7,7 @@
 .crop-frame__picture {
 	cursor: move;
 	opacity: 0.4;
+	touch-action: none;
 }
 
 .crop-frame__picture img {
@@ -24,6 +25,7 @@
 	translate: -50% -50%;
 	border: 0 solid var(--openware-accent);
 	filter: drop-shadow(0 0 1px var(--openware-surface));
+	touch-action: none;
 }
 
 .crop-frame__handle[data-handle^="top"] {

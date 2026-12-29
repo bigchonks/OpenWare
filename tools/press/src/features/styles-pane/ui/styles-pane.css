@@ -1,4 +1,4 @@
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-height: 480px) {
 	.styles-pane {
 		inline-size: 18rem;
 	}
@@ -17,7 +17,7 @@
 }
 
 /* Beside the workspace there is room for one in a line, which shows its name whole. */
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (min-height: 480px) {
 	.styles-pane__switches,
 	.styles-pane__buttons {
 		flex-direction: column;

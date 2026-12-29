@@ -21,3 +21,19 @@
 .status-bar p {
 	margin: 0;
 }
+
+/* On a phone it is one row that is swiped. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.status-bar {
+		/* Holds the texts for screen readers alone, which would else widen the window. */
+		position: relative;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+
+	.status-bar > * {
+		flex: none;
+	}
+}

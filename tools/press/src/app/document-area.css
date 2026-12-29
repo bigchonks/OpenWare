@@ -27,23 +27,3 @@
 		display: none;
 	}
 }
-
-/* On the narrowest ones they stand above the document. */
-@media (max-width: 640px) {
-	.document-area {
-		flex-direction: column;
-	}
-
-	.document-area > :is(section, dialog) {
-		inline-size: auto;
-		max-block-size: 50%;
-	}
-
-	.document-area > dialog {
-		order: -1;
-	}
-
-	.document-area__document {
-		min-block-size: 0;
-	}
-}

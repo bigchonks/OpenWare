@@ -1,8 +1,9 @@
 import type { PressZoom } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { currentLayout } from "./state.ts";
+import { isPhone } from "./touch.ts";
 import { view } from "./view.ts";
-import { FULL_ZOOM, withinZooms, type ZoomChoice, zoomChoice } from "./zoom.ts";
+import { FULL_ZOOM, isZoomChosen, withinZooms, type ZoomChoice, zoomChoice } from "./zoom.ts";
 
 /** The size of a point at a zoom of 100 per cent, in CSS pixels. */
 const FULL_SIZE = 96 / 72;
@@ -66,9 +67,23 @@ export function percentOf(choice: ZoomChoice): number {
 	return withinZooms(Math.floor((fittedSize(choice) / FULL_SIZE) * 100));
 }
 
+const PAGE_WIDTH: ZoomChoice = { fit: "page-width" };
+
+/** The zoom a view is drawn at: the one chosen, but on a phone pages are as wide as the screen until one is. */
+function drawnChoice(shown: ReturnType<typeof view>): ZoomChoice {
+	const choice = zoomChoice(shown);
+	if (!isPhone() || shown !== "print-layout" || isZoomChosen(shown)) return choice;
+	return percentOf(PAGE_WIDTH) < percentOf(choice) ? PAGE_WIDTH : choice;
+}
+
+/** The whole per cent of the zoom that Print Layout is saved with, whatever a phone draws it at. */
+export function savedPercent(): number {
+	return percentOf(zoomChoice("print-layout"));
+}
+
 /** The zoom of a view, or of the one that is shown, as the state tells it. */
 export function shownZoom(shown = view()): PressZoom {
-	const choice = zoomChoice(shown);
+	const choice = drawnChoice(shown);
 	const { across, down } = choice.fit === "many-pages" ? choice : { across: 1, down: 1 };
 	return { percent: percentOf(choice), fit: choice.fit, across, down };
 }
@@ -85,8 +100,9 @@ export function roomInPoints(): Room {
 	return { width: width / size, height: height / size };
 }
 
-/** Whether pages wider than the window are drawn as wide as it is: only those zoomed in on are scrolled across. */
+/** Whether pages wider than the window are drawn as wide as it is: only those zoomed in on are scrolled across, and on a phone those whose zoom was chosen. */
 export function shrinksToWindow(): boolean {
+	if (isPhone() && view() === "print-layout") return false;
 	const { fit, percent } = shownZoom();
 	return fit === "none" && percent <= FULL_ZOOM;
 }

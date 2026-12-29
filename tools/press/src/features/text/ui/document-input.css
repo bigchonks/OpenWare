@@ -8,6 +8,8 @@
 	caret-color: transparent;
 	cursor: text;
 	user-select: none;
+	/* One finger scrolls the pages. Two fingers zoom them, and not the whole window. */
+	touch-action: pan-x pan-y;
 }
 
 /* Holds only what an input method is composing, shown over the page at the cursor. Without a height the

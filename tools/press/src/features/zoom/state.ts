@@ -171,3 +171,52 @@ export function wheelZoom(session: HeadlessSession) {
 	};
 	return { handleEvent, passive: false };
 }
+
+/** Two fingers on the pages: how far apart they are and the point between them, in CSS pixels. */
+interface Fingers {
+	readonly apart: number;
+	readonly x: number;
+	readonly y: number;
+}
+
+function fingersOf({ touches }: TouchEvent): Fingers | undefined {
+	const [one, other] = touches;
+	if (one === undefined || other === undefined) return undefined;
+	return {
+		apart: Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY),
+		x: (one.clientX + other.clientX) / 2,
+		y: (one.clientY + other.clientY) / 2,
+	};
+}
+
+/** How much farther or less apart two fingers go before they zoom, as a share: until then they only scroll. */
+const PINCH_START = 0.1;
+
+/** Zooms the pages as two fingers go apart or together, and scrolls them along with both. */
+export function pinchZoom(session: HeadlessSession) {
+	let start: (Fingers & { readonly percent: number }) | undefined;
+	let last: Fingers | undefined;
+	let isZooming = false;
+	const press = (event: TouchEvent) => {
+		last = fingersOf(event);
+		start = last && { ...last, percent: shownZoom().percent };
+		isZooming = false;
+	};
+	const zoom = ({ apart }: Fingers) => {
+		if (start === undefined) return;
+		const ratio = apart / Math.max(1, start.apart);
+		isZooming ||= Math.abs(ratio - 1) > PINCH_START;
+		const percent = withinZooms(Math.round(start.percent * ratio));
+		if (isZooming && percent !== shownZoom().percent) zoomToPercent(session, percent);
+	};
+	const move = (event: TouchEvent & { currentTarget: HTMLElement }) => {
+		const now = fingersOf(event);
+		if (now === undefined || last === undefined) return;
+		event.preventDefault();
+		const pages = event.currentTarget.querySelector("[role='textbox']");
+		pages?.scrollBy(last.x - now.x, last.y - now.y);
+		last = now;
+		zoom(now);
+	};
+	return { press, move: { handleEvent: move, passive: false } };
+}

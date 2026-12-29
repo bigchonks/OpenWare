@@ -54,6 +54,7 @@ import { removeBackgroundAction } from "../features/remove-background/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
 import { isSettingGrid, rulerActions } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
+import { SelectSeveralButton } from "../features/selection/index.ts";
 import {
 	isSelectionPaneOpen,
 	SelectionPane,
@@ -119,6 +120,7 @@ import { paragraphTab } from "../model/paragraph-dialog.ts";
 import { styleDialog } from "../model/style-dialogs.ts";
 import { optionsDialog } from "../model/table-options-dialog.ts";
 import { openTabs, tabsDialogAction } from "../model/tabs-dialog.ts";
+import { setIsPhone } from "../model/touch.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
@@ -558,6 +560,15 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 	};
 }
 
+/** Closes the menu bar that a phone has open on Escape, with every menu that is open in it. */
+function closeMenus(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+	const { currentTarget: menus, key } = event;
+	if (key !== "Escape" || !menus.matches(":popover-open")) return;
+	event.preventDefault();
+	event.stopPropagation();
+	menus.hidePopover();
+}
+
 /** The menus, and the open file's name after them. */
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
@@ -568,7 +579,13 @@ function MenuBar(props: { actions: FrameActions }) {
 	const { navigation, outline, rulers } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
-		<div class="press-frame__menus">
+		<nav
+			id="menus"
+			class="press-frame__menus menu-bar"
+			popover
+			aria-label={t("menu.bar")}
+			on:keydown={{ handleEvent: closeMenus, capture: true }}
+		>
 			<Show when={isOutlineShown()}>
 				<MenuButton label={t("outline.menu")} actions={outline().menu} />
 			</Show>
@@ -626,7 +643,7 @@ function MenuBar(props: { actions: FrameActions }) {
 				/>
 			</Show>
 			<p class="press-frame__document">{documentName()}</p>
-		</div>
+		</nav>
 	);
 }
 
@@ -635,10 +652,14 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 	const session = props.host.session;
 	const { format, tables, pictures, links, comments } = props.actions;
 	return (
-		<div class="press-frame__toolbars">
+		<div class="press-frame__toolbars toolbar">
+			<button type="button" class="menu-bar__open quiet" popovertarget="menus">
+				{t("menu.open")}
+			</button>
 			<div role="toolbar" aria-label={t("toolbar.quick-access")} class="press-frame__quick-access">
 				<UndoButtons session={session} state={props.state} />
 				<PainterButton session={session} state={props.state} />
+				<SelectSeveralButton />
 			</div>
 			<hr class="toolbar__divider" aria-orientation="vertical" />
 			<StylesToolbar session={session} state={props.state}>
@@ -665,7 +686,7 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 				<ModeSelect session={session} state={props.state} />
 				<button
 					type="button"
-					class="primary"
+					class="primary press-frame__save"
 					title={t("button.tip", { label: t("file.save"), shortcut: "Ctrl+S" })}
 					onClick={() => void requestSave(props.host)}
 				>
@@ -676,6 +697,18 @@ function Toolbars(props: { host: Host; state: PressSessionState; actions: FrameA
 	);
 }
 
+/** The windows that Openware's stylesheet lays out as a phone. */
+const PHONE = "(max-width: 719.98px), (max-height: 479.98px)";
+
+/** Keeps up to date whether the window is a phone's. Returns what stops it. */
+function followPhone(): () => void {
+	const phone = window.matchMedia(PHONE);
+	const follow = () => setIsPhone(phone.matches);
+	follow();
+	phone.addEventListener("change", follow);
+	return () => phone.removeEventListener("change", follow);
+}
+
 /** The whole tool, from the menu bar down to the status bar. Every command it runs goes through `session`. */
 export function Frame(props: { openware: Openware; session: HeadlessSession<PressSessionState> }) {
 	const { openware, session } = props;
@@ -684,6 +717,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 	const actions = frameActions(host, session, state);
 	const pages = pageProps(session, actions);
 	const { spelling, wordCount, tracking, views, zoom } = actions;
+	onMount(() => onCleanup(followPhone()));
 	onMount(() => onCleanup(openware.files.onOffered(() => void requestOpen(host))));
 	return (
 		<main class="press-frame">

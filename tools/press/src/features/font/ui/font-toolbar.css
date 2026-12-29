@@ -1,10 +1,16 @@
 .font-toolbar {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 }
 
 /* Font Colour and its arrow are one control with two parts. */
 .font-toolbar__pair {
 	display: inline-flex;
+}
+
+/* On a phone the toolbars are one row that is swiped. */
+@media (min-width: 720px) and (min-height: 480px) {
+	.font-toolbar {
+		flex-wrap: wrap;
+	}
 }

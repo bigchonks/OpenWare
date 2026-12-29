@@ -15,6 +15,7 @@ import { fontChoice, showFontSamples } from "../../model/font-choices.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { LineDrawing } from "../../model/shape-icon.ts";
 import type { SketchedSheet } from "../../model/sketch-sheet.ts";
+import { isPhone } from "../../model/touch.ts";
 import { moveInRows } from "../move-in-rows.ts";
 import { LineSample } from "./line-sample.tsx";
 import { SheetMarks } from "./sheet-marks.tsx";
@@ -68,6 +69,11 @@ function keepInWindow(list: HTMLElement, isSubmenu: boolean): void {
 /** Keeps a list inside the window as its pictures load, which have no height before. Their loading tells only those who listen on the way down. */
 function keepWithPictures(list: HTMLElement | undefined, isSubmenu: boolean): void {
 	list?.addEventListener("load", () => keepInWindow(list, isSubmenu), { capture: true });
+}
+
+/** Focuses the item that the pointer moves on. A finger that moves scrolls the menu, and the focus would close what is open in it. */
+function focusPointed(event: PointerEvent & { currentTarget: HTMLElement }): void {
+	if (event.pointerType !== "touch") event.currentTarget.focus();
 }
 
 /** The names of fonts, each drawn in itself. */
@@ -196,7 +202,7 @@ function Item(props: ItemProps & { isCovered?: boolean }) {
 			aria-describedby={props.action.detail === undefined ? undefined : detailId}
 			aria-keyshortcuts={props.action.shortcuts?.join(" ").replaceAll("Ctrl", "Control")}
 			onMouseDown={(event) => event.preventDefault()}
-			onPointerMove={(event) => props.isCovered || event.currentTarget.focus()}
+			onPointerMove={(event) => props.isCovered || focusPointed(event)}
 			onClick={() => props.onChoose(props.action)}
 		>
 			<ItemText action={props.action} detailId={detailId} />
@@ -330,7 +336,7 @@ function DrawnItem(props: ItemProps & { onFocus: () => void }) {
 					title={props.action.label}
 					disabled={props.action.disabled}
 					onMouseDown={(event) => event.preventDefault()}
-					onPointerMove={(event) => isCovered() || event.currentTarget.focus()}
+					onPointerMove={(event) => isCovered() || focusPointed(event)}
 					onPointerEnter={() => props.action.preview?.(true)}
 					onPointerLeave={leave}
 					onFocus={() => props.onFocus()}
@@ -382,6 +388,8 @@ function SubmenuItem(props: ItemProps) {
 		trigger?.focus();
 		setOpen(false);
 	};
+	/** Opens the submenu. On a phone, where that lies under its item, a second tap closes it. */
+	const onPress = () => setOpen(!isPhone() || !open());
 	const onTriggerKey = (event: KeyboardEvent) => {
 		if (event.key !== "ArrowRight") return;
 		event.preventDefault();
@@ -400,7 +408,7 @@ function SubmenuItem(props: ItemProps) {
 				onMouseDown={(event) => event.preventDefault()}
 				onPointerEnter={() => setOpen(true)}
 				onKeyDown={onTriggerKey}
-				onClick={() => setOpen(true)}
+				onClick={onPress}
 			>
 				<ItemText action={props.action} />
 			</button>

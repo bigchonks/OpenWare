@@ -67,6 +67,12 @@ function Trigger(props: {
 	);
 }
 
+/** Whether a press leaves the menu at `root` open until the click: in the menu bar that a phone opens, closing it would move the button that is pressed from under the finger. */
+function waitsForClick({ type, target }: Event, root: HTMLElement | undefined): boolean {
+	if (type !== "pointerdown" || !(target instanceof Element)) return false;
+	return root !== undefined && target.closest(".menu-bar:popover-open")?.contains(root) === true;
+}
+
 /**
  * A button that opens a list of actions (the WAI-ARIA menu button): a menu of the menu bar, with
  * `icon` a toolbar's button showing that icon, or with `isArrow` the arrow beside one. Only the
@@ -84,14 +90,23 @@ export function MenuButton(props: MenuButtonProps) {
 	};
 	const choose = (action: MenuAction) => {
 		setOpen(false);
+		// Before the action runs, as that may draw the menu anew without the item that was tapped.
+		root?.closest<HTMLElement>(".menu-bar")?.hidePopover();
 		focusDocument();
 		action.run?.();
 	};
-	const onOutside = (event: PointerEvent) => {
-		if (!root?.contains(event.target as Node)) setOpen(false);
+	const onOutside = (event: Event) => {
+		const isInside = root?.contains(event.target as Node);
+		if (!isInside && !waitsForClick(event, root)) setOpen(false);
 	};
-	onMount(() => document.addEventListener("pointerdown", onOutside));
-	onCleanup(() => document.removeEventListener("pointerdown", onOutside));
+	onMount(() => {
+		const listening = new AbortController();
+		const { signal } = listening;
+		document.addEventListener("pointerdown", onOutside, { signal });
+		document.addEventListener("click", onOutside, { signal });
+		root?.closest(".menu-bar")?.addEventListener("toggle", () => setOpen(false), { signal });
+		onCleanup(() => listening.abort());
+	});
 
 	const button = (tip?: string) => (
 		<Trigger

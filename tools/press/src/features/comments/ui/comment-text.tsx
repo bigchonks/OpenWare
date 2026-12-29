@@ -93,7 +93,7 @@ function pointerIn(session: HeadlessSession, comment: () => number) {
 			const { paragraph: to, offset: end } = spotUnder(root, event);
 			void session.run("text.select", { ...where(), paragraph, start, to, end });
 		};
-		document.addEventListener("mousemove", onMove, { signal });
+		document.addEventListener("pointermove", onMove, { signal });
 		document.addEventListener("mouseup", stop, { signal });
 	};
 	const press = (event: MouseEvent & { currentTarget: HTMLElement }) => {

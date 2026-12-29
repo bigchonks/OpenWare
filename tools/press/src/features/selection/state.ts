@@ -331,6 +331,27 @@ function readAreas(layout: Layout, selected: Selection): SelectedAreas {
 	return { layout, selected, text, objects: [], groups: [], cursor };
 }
 
+/** An end of the selected text, and where it is drawn. */
+interface SelectionEnd {
+	readonly side: "start" | "end";
+	readonly area: PageArea;
+}
+
+/** The ends of the selected text that are on a page, which a finger drags to change the selection. */
+export function endsOnPage(page: number): readonly SelectionEnd[] {
+	const selected = selection();
+	if (selected.kind !== "text" || isEmpty(selected)) return [];
+	const { paragraph, start, to, end } = rangeOf(selected);
+	const ends = [
+		{ side: "start", spot: { paragraph, offset: start } },
+		{ side: "end", spot: { paragraph: to, offset: end } },
+	] as const;
+	return ends.flatMap(({ side, spot }) => {
+		const area = cursorArea(shownLayout(), cursorAt({ in: selected.in, ...spot }));
+		return area?.page === page ? [{ side, area }] : [];
+	});
+}
+
 /** What a page shows of the selection. Every page asks, so the areas are worked out once for them all. */
 export function areasOnPage(page: number) {
 	const layout = shownLayout();

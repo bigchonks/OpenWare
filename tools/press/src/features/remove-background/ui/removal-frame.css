@@ -5,6 +5,7 @@
 
 .removal-frame--marking {
 	cursor: crosshair;
+	touch-action: none;
 }
 
 .removal-frame__picture {

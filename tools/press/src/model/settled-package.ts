@@ -5,7 +5,7 @@ import { withoutLostComments } from "./edit-comments.ts";
 import { withoutLostNotes } from "./edit-notes.ts";
 import { withHiddenSpelling } from "./hidden-spelling.ts";
 import type { OfficePackage } from "./package.ts";
-import { shownZoom } from "./shown-zoom.ts";
+import { savedPercent } from "./shown-zoom.ts";
 import { withStyleOptions } from "./style-options.ts";
 import { withTracking } from "./tracking.ts";
 import { withWorkingView } from "./view.ts";
@@ -20,5 +20,5 @@ export function settledPackage(): OfficePackage {
 	const listed = withStyleOptions(withChangeIds(tracked), main);
 	const checked = withHiddenSpelling(listed, main);
 	const viewed = withWorkingView(checked, main);
-	return withZoom(viewed, main, shownZoom("print-layout").percent);
+	return withZoom(viewed, main, savedPercent());
 }

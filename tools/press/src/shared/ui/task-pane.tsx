@@ -1,5 +1,6 @@
 import { X } from "lucide-solid";
 import { createUniqueId, type JSX } from "solid-js";
+import { closeCoveringPane } from "../../model/covering-pane.ts";
 import { focusDocument } from "../focus-document.ts";
 import { IconButton } from "./icon-button.tsx";
 import "./task-pane.css";
@@ -21,6 +22,7 @@ export function TaskPane(props: {
 		props.onClose();
 		focusDocument();
 	};
+	closeCoveringPane(close);
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.key !== "Escape" || event.defaultPrevented) return;
 		event.preventDefault();
@@ -29,7 +31,7 @@ export function TaskPane(props: {
 	return (
 		<section
 			ref={(pane) => props.onReady?.(pane)}
-			class={`task-pane ${props.class}`}
+			class={`task-pane side-panel--closable ${props.class}`}
 			tabIndex={props.onReady === undefined ? undefined : -1}
 			aria-labelledby={`${id}-title`}
 			onKeyDown={onKeyDown}

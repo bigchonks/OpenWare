@@ -64,3 +64,8 @@
 	text-overflow: ellipsis;
 	translate: 0 -50%;
 }
+
+/* A finger drags the selected object and scrolls with the others. */
+.object-item--selected {
+	touch-action: none;
+}

@@ -1,5 +1,5 @@
 import type { PressZoom } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import type { OfficePackage } from "./package.ts";
 import { settingsOf, withSetting } from "./settings.ts";
 import type { view } from "./view.ts";
@@ -25,12 +25,23 @@ const FULL_SIZE_CHOICE: ZoomChoice = { fit: "none", percent: FULL_ZOOM };
 /** The zoom chosen in each view; the others show at full size. */
 const [choices, setChoices] = createSignal<Partial<Record<ShownView, ZoomChoice>>>({});
 
+/** The views whose zoom was chosen since the document was opened. */
+const [chosenViews, setChosenViews] = createSignal<readonly ShownView[]>([]);
+
+/** Whether the zoom of a view was chosen, and is not only what the document was saved with. */
+export function isZoomChosen(shown: ShownView): boolean {
+	return chosenViews().includes(shown);
+}
+
 export function zoomChoice(shown: ShownView): ZoomChoice {
 	return choices()[shown] ?? FULL_SIZE_CHOICE;
 }
 
 export function chooseZoom(shown: ShownView, choice: ZoomChoice): void {
-	setChoices({ ...choices(), [shown]: choice });
+	batch(() => {
+		setChoices({ ...choices(), [shown]: choice });
+		setChosenViews([...new Set([...chosenViews(), shown])]);
+	});
 }
 
 /** The per cent nearest to a number that a view can show. */
@@ -58,7 +69,10 @@ function savedChoice(pack: OfficePackage, main: string): ZoomChoice {
 
 /** Takes up the zoom that the document at `main` was saved with, and full size in the other views. */
 export function openZoom(pack: OfficePackage, main: string): void {
-	setChoices({ "print-layout": savedChoice(pack, main) });
+	batch(() => {
+		setChoices({ "print-layout": savedChoice(pack, main) });
+		setChosenViews([]);
+	});
 }
 
 /** The package with the zoom of Print Layout, which comes to `percent` now. */

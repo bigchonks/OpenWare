@@ -25,6 +25,7 @@
 	color: var(--openware-accent);
 	cursor: grab;
 	pointer-events: auto;
+	touch-action: none;
 }
 
 .rotation-handles__handle--inside {
@@ -43,4 +44,13 @@
 
 .rotation-handles__handle--inside::after {
 	inset-block: auto 100%;
+}
+
+/* The room round a handle that a finger hits too. */
+@media (pointer: coarse) {
+	.rotation-handles__handle::before {
+		position: absolute;
+		inset: -10px;
+		content: "";
+	}
 }

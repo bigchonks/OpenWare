@@ -3,7 +3,7 @@ import type { PageArea } from "../../../model/hit-test.ts";
 import { points } from "../../../shared/points.ts";
 import { turnStyle } from "../../../shared/turn-style.ts";
 import { turnedPlace } from "../../../shared/turned-place.ts";
-import { areasOnPage } from "../state.ts";
+import { areasOnPage, endsOnPage } from "../state.ts";
 import "./selection-layer.css";
 
 function placeOf(area: PageArea): JSX.CSSProperties {
@@ -58,6 +58,7 @@ function Cursor(props: { area: PageArea }) {
 /** What is selected on a page: the text, the frames of objects, or the cursor. */
 export function SelectionLayer(props: { page: number }) {
 	const areas = createMemo(() => areasOnPage(props.page));
+	const ends = createMemo(() => endsOnPage(props.page));
 	return (
 		<div class="selection-layer" aria-hidden="true">
 			<Index each={areas().text}>
@@ -68,6 +69,15 @@ export function SelectionLayer(props: { page: number }) {
 			</Index>
 			<Index each={areas().objects}>
 				{(area) => <span class="selection-layer__object" style={turnedPlace(area())} />}
+			</Index>
+			<Index each={ends()}>
+				{(end) => (
+					<span
+						class={`touch-only selection-layer__end selection-layer__end--${end().side}`}
+						data-selection-end={end().side}
+						style={placeOf(end().area)}
+					/>
+				)}
 			</Index>
 			<Show when={areas().cursor}>{(area) => <Cursor area={area()} />}</Show>
 		</div>

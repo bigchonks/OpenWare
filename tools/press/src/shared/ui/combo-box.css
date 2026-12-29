@@ -79,3 +79,23 @@
 	padding: var(--openware-space-1) var(--openware-space-2);
 	border-radius: var(--openware-radius-small);
 }
+
+/* On a phone the toolbar's row cuts off what hangs from it, so its lists lie across the screen right below, where the phone's keyboard does not cover them. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.combo-box:not(.combo-box--field) .combo-box__list {
+		position: fixed;
+		inset: calc(var(--openware-control-height) + 2 * var(--openware-space-1)) 0 auto;
+		max-block-size: 40dvh;
+		overscroll-behavior: contain;
+		border-inline-width: 0;
+		border-radius: 0;
+	}
+}
+
+/* As high as a finger needs. */
+@media (pointer: coarse) {
+	.combo-box__option {
+		min-block-size: var(--openware-control-height);
+		align-content: center;
+	}
+}

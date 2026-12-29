@@ -6,6 +6,7 @@ import type { MenuAction } from "../../../model/menu-action.ts";
 import { removingBackground } from "../../../model/removing-background.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
 import { textMenuCalls } from "../../../model/text-menu.ts";
+import { isPhone } from "../../../model/touch.ts";
 import { view } from "../../../model/view.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { pressedKeys } from "../../../shared/pressed-keys.ts";
@@ -35,6 +36,14 @@ function placeSink(host: HTMLElement, sink: HTMLElement): void {
 	if (cursor === undefined) return;
 	sink.style.left = `${cursor.left - corner.left + host.scrollLeft}px`;
 	sink.style.top = `${cursor.top - corner.top + host.scrollTop}px`;
+}
+
+/** Takes the sink along with the cursor. A phone's keyboard covers part of the window, which only the browser knows and scrolls the sink clear of. */
+function showSink(host: HTMLElement, sink: HTMLElement): void {
+	placeSink(host, sink);
+	if (isPhone() && document.hasFocus()) {
+		sink.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}
 }
 
 /** How many frames a starting Press tries to take the keyboard focus. */
@@ -119,7 +128,7 @@ export function DocumentInput(props: {
 		if (sink !== undefined) document.getSelection()?.collapse(sink, 0);
 	};
 	const followCursor = () => {
-		if (host !== undefined && sink !== undefined) placeSink(host, sink);
+		if (host !== undefined && sink !== undefined) showSink(host, sink);
 	};
 	const onCompositionEnd = (event: CompositionEvent) => {
 		if (sink !== undefined) sink.textContent = "";

@@ -33,6 +33,8 @@
 .heading-tree__item[aria-selected="true"] {
 	background: var(--openware-accent-subtle);
 	box-shadow: inset 0 0 0 2px var(--openware-accent);
+	/* A finger drags the selected heading and scrolls with the others. */
+	touch-action: none;
 }
 
 .heading-tree:focus-visible > .heading-tree__item[aria-selected="true"] {
@@ -65,4 +67,11 @@
 .heading-tree__empty {
 	margin-block: 0;
 	color: var(--openware-text-muted);
+}
+
+/* As high as a finger needs. */
+@media (pointer: coarse) {
+	.heading-tree__item {
+		min-block-size: var(--openware-control-height);
+	}
 }

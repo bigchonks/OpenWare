@@ -40,6 +40,7 @@ import type { TableBlock } from "../../model/stories.ts";
 import { rowsOnPage, type TableBox, tableAtCursor, tablesOnPage } from "../../model/table-boxes.ts";
 import { MOST_WIDTH } from "../../model/table-limits.ts";
 import { sumOf } from "../../model/table-parts.ts";
+import { usesFinger } from "../../model/touch.ts";
 import { pointsFromTwips } from "../../model/units.ts";
 import { t } from "../../text.ts";
 import { measuredTable, type Stretch } from "./logic/measured-table.ts";
@@ -391,7 +392,8 @@ export function pressTable(
 	const held = handleUnder(pressed);
 	const press = { pressed, from };
 	if (held === undefined) {
-		const border = pressed.button === 0 ? borderAt(from) : undefined;
+		// A finger hits no border: it would take one for nearly every tap in a small table.
+		const border = pressed.button === 0 && !usesFinger() ? borderAt(from) : undefined;
 		return border && pressBorder(session, press, border);
 	}
 	const { box, isMove } = held;

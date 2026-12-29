@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal, Index } from "solid-js";
+import { selectsSeveral } from "../../../model/touch.ts";
 import { dropSide } from "../../../shared/drop-side.ts";
 import { indexAfterKey } from "../../../shared/index-after-key.ts";
 import { t } from "../../../text.ts";
@@ -9,7 +10,7 @@ import "./object-list.css";
 
 /** Whether a click or a key press adds to what is selected. */
 function isAdding(event: MouseEvent): boolean {
-	return event.ctrlKey || event.metaKey;
+	return event.ctrlKey || event.metaKey || selectsSeveral();
 }
 
 /** The objects of the page, which are clicked to select them, double-clicked to rename them and dragged to reorder them. The arrow keys move among them. */

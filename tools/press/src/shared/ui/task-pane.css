@@ -4,7 +4,6 @@
 	flex-direction: column;
 	gap: var(--openware-space-3);
 	box-sizing: border-box;
-	inline-size: 20rem;
 	padding: 0 var(--openware-space-3) var(--openware-space-3);
 	overflow-y: auto;
 	/* What scrolls into view stands below the header, which stays. */
@@ -32,10 +31,15 @@
 	background: var(--openware-surface);
 }
 
-/* On a narrower window the side panel stands below the workspace. */
-@media (max-width: 1023px) {
+@media (min-width: 1024px) and (min-height: 480px) {
 	.task-pane {
-		inline-size: auto;
+		inline-size: 20rem;
+	}
+}
+
+/* On a narrower window the side panel stands below the workspace. On a phone it covers the tool, as Openware's closable panels do. */
+@media (min-width: 720px) and (max-width: 1023px) and (min-height: 480px) {
+	.task-pane {
 		max-block-size: 50%;
 		border-block-start: 1px solid var(--openware-border);
 		border-inline-start: 0;

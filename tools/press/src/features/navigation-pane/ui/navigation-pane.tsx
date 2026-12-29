@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { X } from "lucide-solid";
 import { createUniqueId, type JSX, Match, Switch } from "solid-js";
+import { closeCoveringPane } from "../../../model/covering-pane.ts";
 import { navigationTab } from "../../../model/navigation.ts";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
@@ -21,8 +22,9 @@ export function NavigationPane(props: {
 }) {
 	const id = createUniqueId();
 	const close = { label: t("navigation.close"), run: () => closePane(props.session) };
+	closeCoveringPane(close.run);
 	return (
-		<section class="navigation-pane" aria-labelledby={`${id}-title`}>
+		<section class="navigation-pane side-panel--closable" aria-labelledby={`${id}-title`}>
 			<div class="panel-header">
 				<h2 id={`${id}-title`}>{t("navigation.title")}</h2>
 				<IconButton name={t("navigation.close")} action={close} icon={X} />
