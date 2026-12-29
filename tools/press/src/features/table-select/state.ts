@@ -4,9 +4,10 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { runCommand } from "../../model/command-actions.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { sameWhere, storyArgument, tableAround } from "../../model/places.ts";
+import { sameWhere, tableAround } from "../../model/places.ts";
 import { cursorAt } from "../../model/selection.ts";
 import type { TableBlock } from "../../model/stories.ts";
+import { cellOfTable, rowCells, tableArgument } from "../../model/table-argument.ts";
 import { cursorCell } from "../../model/table-cells.ts";
 import {
 	CELL_UNITS,
@@ -38,20 +39,6 @@ interface CornerNames {
 const FROM: CornerNames = { row: "row", column: "column" };
 const TO: CornerNames = { row: "toRow", column: "toColumn" };
 
-/** The table that arguments name, or the one the cursor is in. */
-function tableArgument(args: Arguments): TableBlock {
-	const document = currentDocument();
-	const cursor = cursorCell();
-	if (cursor !== undefined && args.table === undefined && args.in === undefined) {
-		return tableAround(document, cursor);
-	}
-	const story = storyArgument(document, args.in);
-	const number = wholeNumber(args, "table");
-	const table = story.tables[number - 1];
-	if (table === undefined) throw new Error(t("problem.no-table", { number }));
-	return table;
-}
-
 /** The cell that arguments name as a corner, its row and column each left out as `usual` has it. */
 function cornerArgument(
 	table: TableBlock,
@@ -60,13 +47,10 @@ function cornerArgument(
 	usual: Corner,
 ): PressCellIn {
 	const row = args[names.row] === undefined ? usual.row : wholeNumber(args, names.row);
-	const cells = table.rows[row - 1]?.cells;
-	if (cells === undefined) throw new Error(t("problem.no-row", { number: table.number, row }));
+	const cells = rowCells(table, row);
 	const nearest = Math.max(1, Math.min(usual.column, cells.length));
 	const column = args[names.column] === undefined ? nearest : wholeNumber(args, names.column);
-	const cell = textCell(table, row, column);
-	if (cell === undefined) throw new Error(t("problem.no-column", { row, column }));
-	return cell;
+	return cellOfTable(table, row, column);
 }
 
 /** The selected cells of a table, or the one the cursor is in: none when they are in another table. */

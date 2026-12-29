@@ -7,6 +7,7 @@ import { languageAt } from "../../model/date-fields.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import type { Change } from "../../model/edit-text.ts";
 import { cellOver, gridOf } from "../../model/grid-cells.ts";
+import type { HeadingPart } from "../../model/headings.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import {
@@ -18,11 +19,7 @@ import {
 } from "../../model/proofing-languages.ts";
 import type { Selection } from "../../model/selection.ts";
 import { shownPieces } from "../../model/shown-pieces.ts";
-import {
-	headingsWithText,
-	paragraphsSorted,
-	type SortedBlocks,
-} from "../../model/sort-paragraphs.ts";
+import { headingsWithText, paragraphsSorted } from "../../model/sort-paragraphs.ts";
 import { checkUnmerged, rowsSorted } from "../../model/sort-rows.ts";
 import {
 	type RowsSource,
@@ -169,9 +166,9 @@ function unitsOf(
 	document: OpenDocument,
 	source: TextSource,
 	{ sortBy }: SortSettings,
-): SortedBlocks[] {
+): HeadingPart[] {
 	if (sortBy === HEADINGS) return headingsWithText(document, source);
-	return source.paragraphs.map((block): SortedBlocks => [block]);
+	return source.paragraphs.map((block): HeadingPart => [block]);
 }
 
 /** The field with a name in each of some texts, empty where one has fewer, or undefined where none has it. */

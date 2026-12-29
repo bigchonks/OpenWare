@@ -1,0 +1,23 @@
+.crop-section,
+.crop-section__group {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.crop-section legend {
+	padding: 0 0 var(--openware-space-2);
+	font-weight: var(--openware-font-weight-bold);
+}
+
+.crop-section__group legend {
+	font-weight: inherit;
+}
+
+.crop-section__none {
+	margin-block: 0;
+	color: var(--openware-text-muted);
+}

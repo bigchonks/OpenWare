@@ -124,12 +124,15 @@ class BorderReader {
 		const opposite = ({ top: "bottom", bottom: "top", left: "right", right: "left" } as const)[
 			side
 		];
+		const isAfter = side === "bottom" || side === "right";
 		const lines = this.beyond(placed, side).map((each) => {
 			const other = this.claim(each, opposite);
-			const isAfter = side === "bottom" || side === "right";
 			return (isAfter ? strongerOf(own, other) : strongerOf(other, own)).border;
 		});
-		return lines.includes(null) ? null : (lines[0] ?? own.border);
+		const [line] = lines;
+		if (line === undefined) return own.border;
+		if (line === null || lines.includes(null)) return null;
+		return isAfter ? { ...line, isReversed: true } : line;
 	}
 
 	read(): Map<TableCell, Sides<Border | null>> {

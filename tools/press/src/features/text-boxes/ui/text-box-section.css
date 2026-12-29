@@ -22,13 +22,6 @@
 	margin: 0;
 }
 
-.text-box-section__margin {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--openware-space-2);
-}
-
 .text-box-section__none {
 	margin-block: 0;
 	color: var(--openware-text-muted);

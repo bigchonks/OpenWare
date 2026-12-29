@@ -1,14 +1,16 @@
 import type { HeadlessSession, PressTabStop } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
-import { choice, numberWithin } from "../../model/arguments.ts";
+import { numberWithin } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { runCommand } from "../../model/command-actions.ts";
 import { currentDocument } from "../../model/document.ts";
+import { editedStops, type StopChanges } from "../../model/edited-stops.ts";
 import {
 	formatParagraphs,
 	hasNoParagraph,
 	selectedParagraphs,
 } from "../../model/format-paragraphs.ts";
+import { formatTarget, giveTarget } from "../../model/format-target.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import {
@@ -16,25 +18,22 @@ import {
 	isStopAt,
 	namedStops,
 	TAB_ALIGNMENTS,
-	TAB_LEADERS,
 	type TabAlignment,
 	withTabStops,
 } from "../../model/paragraph-tabs.ts";
 import { withoutProperties } from "../../model/properties.ts";
 import { withSetting } from "../../model/settings.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
+import { stopAlignment, stopPosition, stopsGiven } from "../../model/tab-arguments.ts";
 import { closeTabsDialog } from "../../model/tabs-dialog.ts";
 import { POINTS_PER_CENTIMETRE, twipsOf } from "../../model/units.ts";
 import { element, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
-import { editedStops, type StopChanges } from "./logic/edited-stops.ts";
 
 const FORMAT = "format.tabs";
 const ADD = "paragraph.add-tab";
 const MOVE = "paragraph.move-tab";
 
-/** The furthest a tab stop goes to either side, in points. */
-export const MOST_POSITION = 1584;
 export const DEFAULT_STOPS_RANGE = [1, 1584] as const;
 
 /** What the Tabs dialog changes. */
@@ -58,36 +57,14 @@ export function chooseNextAlignment(): void {
 
 // Arguments
 
-function positionOf(value: unknown): number {
-	const message = t("problem.tab-position", { least: -MOST_POSITION, most: MOST_POSITION });
-	const position = numberWithin(value, [-MOST_POSITION, MOST_POSITION], message);
-	if (position === undefined) throw new Error(message);
-	return position;
-}
-
-function alignmentOf(args: Arguments): TabAlignment {
-	return choice(args, "alignment", { choices: TAB_ALIGNMENTS, usual: "Left" });
-}
-
-function stopOf(value: unknown): PressTabStop {
-	if (typeof value !== "object" || value === null) throw new Error(t("problem.tab-stops"));
-	const args: Arguments = { ...value };
-	return {
-		position: positionOf(args.position),
-		alignment: alignmentOf(args),
-		leader: choice(args, "leader", { choices: TAB_LEADERS, usual: "None" }),
-	};
-}
-
 function stopsOf({ stops = [] }: Arguments): PressTabStop[] {
-	if (!Array.isArray(stops)) throw new Error(t("problem.tab-stops"));
-	return stops.map(stopOf);
+	return stopsGiven(stops);
 }
 
 function clearOf({ clear = [] }: Arguments): StopChanges["clear"] {
 	if (clear === "all") return clear;
 	if (!Array.isArray(clear)) throw new Error(t("problem.tab-clear"));
-	return clear.map(positionOf);
+	return clear.map(stopPosition);
 }
 
 function defaultStopsOf({ defaultStops }: Arguments): number | undefined {
@@ -159,10 +136,10 @@ function changeStops(
 
 // The commands
 
-/** What the Tabs dialog shows once some changes are made in it. */
-export function shownTabs(changes: TabChanges) {
+/** Tab stops and how far apart the default ones are, once some changes are made to them. */
+function tabsWith(stops: readonly PressTabStop[], changes: TabChanges) {
 	return {
-		stops: editedStops(sharedStops(), changes),
+		stops: editedStops(stops, changes),
 		defaultStops: changes.defaultStops ?? currentDocument().defaultTab,
 	};
 }
@@ -175,14 +152,14 @@ const format: Command = {
 	disabled: hasNoParagraph,
 	dialog: (typed) => {
 		const changes = changesOf(typed);
-		return { ...shownTabs(changes), clear: changes.clear };
+		return { ...tabsWith(sharedStops(), changes), clear: changes.clear };
 	},
 };
 
 const add: Command = {
 	run(args) {
-		const position = positionOf(args.position);
-		const stop: PressTabStop = { position, alignment: alignmentOf(args), leader: "None" };
+		const position = stopPosition(args.position);
+		const stop: PressTabStop = { position, alignment: stopAlignment(args), leader: "None" };
 		changeStops(t("tabs.add"), (before) => editedStops(before, { clear: [], stops: [stop] }));
 	},
 	disabled: hasNoParagraph,
@@ -202,8 +179,8 @@ function movedStops(
 
 const move: Command = {
 	run(args) {
-		const position = positionOf(args.position);
-		const to = args.to === undefined ? undefined : positionOf(args.to);
+		const position = stopPosition(args.position);
+		const to = args.to === undefined ? undefined : stopPosition(args.to);
 		const isThere = (block: ParagraphBlock) =>
 			stopsIn(block).some((stop) => isStopAt(stop, position));
 		if (!selectedParagraphs().some(isThere)) {
@@ -224,8 +201,18 @@ export function lengthText(points: number): string {
 	return t("ruler.length", { length: (points / POINTS_PER_CENTIMETRE).toFixed(2) });
 }
 
+/** What the Tabs dialog shows once some changes are made in it: the tab stops of the style that it is for, or of the selected paragraphs. */
+export function shownTabs(changes: TabChanges) {
+	return tabsWith(formatTarget()?.shown().tabs ?? sharedStops(), changes);
+}
+
 /** Makes the changes of the Tabs dialog and closes it. On a problem it stays open and shows that. */
 export async function acceptTabs(session: HeadlessSession, changes: TabChanges): Promise<void> {
+	const target = formatTarget();
+	if (target !== null) {
+		giveTarget(target, "tabs", { stops: shownTabs(changes).stops }, closeTabsDialog);
+		return;
+	}
 	try {
 		await session.run(FORMAT, { ...changes });
 		closeTabsDialog();

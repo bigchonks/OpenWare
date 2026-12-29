@@ -6,6 +6,7 @@ const PANES = {
 	spelling: () => t("spelling.title"),
 	comments: () => t("comments.menu"),
 	"format-shape": () => t("shapes.format"),
+	"format-picture": () => t("pictures.format"),
 	"alt-text": () => t("alt-text.title"),
 	styles: () => t("styles.styles"),
 } as const;

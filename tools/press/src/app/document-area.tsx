@@ -1,13 +1,16 @@
 import { type ComponentProps, Show } from "solid-js";
 import { AdvancedFind, BoxFormat, FormatDialogs } from "../features/advanced-find/index.ts";
-import { FindDialog, NavigationPane, paneOpen } from "../features/find/index.ts";
+import { FindDialog, ResultsPanel, SearchBox } from "../features/find/index.ts";
 import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
+import { NavigationPane } from "../features/navigation-pane/index.ts";
 import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
 import { ApplyStylesDialog } from "../features/styles-pane/index.ts";
 import { SymbolDialog } from "../features/symbols/index.ts";
 import { RulerTabs, TabAlignmentButton } from "../features/tabs/index.ts";
+import { PagePicture } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
+import { navigationShown } from "../model/navigation.ts";
 import { Workspace } from "./workspace.tsx";
 import "./document-area.css";
 
@@ -17,8 +20,13 @@ export function DocumentArea(
 ) {
 	return (
 		<div class="document-area">
-			<Show when={paneOpen()}>
-				<NavigationPane session={props.session} state={props.state} />
+			<Show when={navigationShown()}>
+				<NavigationPane
+					session={props.session}
+					search={<SearchBox session={props.session} />}
+					results={() => <ResultsPanel session={props.session} state={props.state} />}
+					picture={(page, number) => <PagePicture page={page()} number={number} />}
+				/>
 			</Show>
 			<div class="document-area__document">
 				<Show when={rulerShown()}>

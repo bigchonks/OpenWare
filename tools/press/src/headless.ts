@@ -17,8 +17,10 @@ import { commands as clipping, startClipboard } from "./features/clipboard/state
 import { commands as settingColumns } from "./features/columns/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
 import { commands as listingContents } from "./features/contents/state.ts";
+import { commands as cropping, startCrop } from "./features/crop/state.ts";
 import { commands as keepingWords } from "./features/custom-dictionary/state.ts";
 import { commands as dropping } from "./features/drop-cap/state.ts";
+import { commands as editingStyles } from "./features/edit-styles/state.ts";
 import { exportPdf, exportSettings } from "./features/export-pdf/state.ts";
 import { commands as finding, searchState, startSearch } from "./features/find/state.ts";
 import { commands as formatting, startFontChoices } from "./features/font/state.ts";
@@ -40,6 +42,11 @@ import { commands as linking } from "./features/links/state.ts";
 import { commands as valuingLists } from "./features/list-values/state.ts";
 import { commands as pageSetup } from "./features/margins/state.ts";
 import { commands as moving } from "./features/move-resize/state.ts";
+import {
+	commands as navigating,
+	navigationState,
+	startNavigation,
+} from "./features/navigation-pane/state.ts";
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as borderingPages } from "./features/page-borders/state.ts";
@@ -47,8 +54,13 @@ import { commands as formattingNumbers } from "./features/page-number-formats/st
 import { commands as numberingPages } from "./features/page-numbers/state.ts";
 import { commands as settingUpPages } from "./features/page-setup/state.ts";
 import { commands as settingParagraphs } from "./features/paragraph-dialog/state.ts";
+import { commands as adjusting, startPictureAdjust } from "./features/picture-adjust/state.ts";
 import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
 import { commands as printing } from "./features/print/state.ts";
+import {
+	commands as removingBackgrounds,
+	startRemoveBackground,
+} from "./features/remove-background/state.ts";
 import { commands as turning } from "./features/rotate/state.ts";
 import { saveDocument, saveSettings } from "./features/save/state.ts";
 import { commands as selecting } from "./features/selection/state.ts";
@@ -70,6 +82,7 @@ import {
 } from "./features/styles-pane/state.ts";
 import { recentSymbols, startSymbols, commands as symbols } from "./features/symbols/state.ts";
 import { commands as aligningCells } from "./features/table-alignment/state.ts";
+import { commands as borderingCells } from "./features/table-borders/state.ts";
 import { commands as designingTables } from "./features/table-design/state.ts";
 import { commands as draggingTables } from "./features/table-handles/state.ts";
 import { commands as mergingCells } from "./features/table-merge/state.ts";
@@ -100,6 +113,7 @@ import { optionalSettings } from "./model/arguments.ts";
 import { startBrowsing } from "./model/browsing.ts";
 import { resetShapes } from "./model/chosen-shape.ts";
 import { type Arguments, Cancelled, type Command, Question } from "./model/command.ts";
+import { endCropElsewhere } from "./model/crop-mode.ts";
 import { loadCustomDictionary } from "./model/custom-dictionary.ts";
 import { loadWantedDictionaries } from "./model/dictionaries.ts";
 import { problem, setProblem } from "./model/document.ts";
@@ -110,9 +124,12 @@ import { loadWantedFonts } from "./model/fonts.ts";
 import { highlighter } from "./model/highlighter.ts";
 import { loadNewDocumentDefaults } from "./model/new-document-defaults.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
+import { endRemovingElsewhere } from "./model/removing-background.ts";
 import { shownZoom } from "./model/shown-zoom.ts";
 import { sidePaneName } from "./model/side-pane.ts";
 import { currentLayout, documentState } from "./model/state.ts";
+import { closeStyleDialog } from "./model/style-dialogs.ts";
+import { startTableTools, tableToolsState } from "./model/table-pen.ts";
 import { t } from "./text.ts";
 
 /** Press's state as this build answers it. */
@@ -135,11 +152,14 @@ export type PressSessionState = ReturnType<typeof documentState> & {
 	readonly pressed: readonly string[];
 	readonly problem: string | null;
 	readonly menus: readonly string[];
+	readonly navigation: ReturnType<typeof navigationState>;
 	readonly search: ReturnType<typeof searchState>;
 	/** The matches that Reading Highlight marks. */
 	readonly readingHighlight: ReturnType<typeof readingHighlight>;
 	readonly misspellings: ReturnType<typeof misspellings>;
 	readonly painter: PainterMode;
+	/** The pen and the switches of the Table menu. */
+	readonly tableTools: ReturnType<typeof tableToolsState>;
 	/** The colour of the highlighter pen while it is on, or null. */
 	readonly highlighter: string | null;
 	/** The symbols used last, the newest first. */
@@ -176,6 +196,7 @@ const COMMANDS = new Map<string, Command>(
 		...dropping,
 		...styling,
 		...stylingPane,
+		...editingStyles,
 		...bulleting,
 		...numbering,
 		...valuingLists,
@@ -192,6 +213,9 @@ const COMMANDS = new Map<string, Command>(
 		...watermarking,
 		...tables,
 		...picturing,
+		...cropping,
+		...adjusting,
+		...removingBackgrounds,
 		...shaping,
 		...boxing,
 		...sizing,
@@ -209,6 +233,7 @@ const COMMANDS = new Map<string, Command>(
 		...draggingTables,
 		...aligningCells,
 		...designingTables,
+		...borderingCells,
 		...settingTables,
 		...linking,
 		...markingPlaces,
@@ -225,6 +250,7 @@ const COMMANDS = new Map<string, Command>(
 		...checkingSpelling,
 		...keepingWords,
 		...viewing,
+		...navigating,
 		...zooming,
 		"dialog.settings": { run: dialogSettings },
 	}),
@@ -290,10 +316,12 @@ function state(): PressSessionState {
 			...(isPictureSelected() ? [t("pictures.name")] : []),
 			...(isShapeSelected() ? [t("shapes.format-menu")] : []),
 		],
+		navigation: navigationState(),
 		search: searchState(),
 		readingHighlight: readingHighlight(),
 		misspellings: misspellings(),
 		painter: painter(),
+		tableTools: tableToolsState(),
 		highlighter: highlighter(),
 		recentSymbols: recentSymbols(),
 		taskPane: sidePaneName(),
@@ -320,6 +348,8 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 	setProblem(null);
 	try {
 		const result = await action();
+		endCropElsewhere();
+		endRemovingElsewhere();
 		await settleLayout();
 		await settleSpelling();
 		await keepSession();
@@ -362,11 +392,14 @@ export async function createSession(
 	startPainter();
 	startHighlighter();
 	startBoxChoices();
+	startPictureAdjust();
 	startBulletChoices();
 	startNumberChoices();
 	startTableChoices();
+	startTableTools();
 	startBrowsing();
 	startSearch();
+	startNavigation();
 	startAdvancedFind();
 	startSymbols();
 	startWordCount();
@@ -377,8 +410,11 @@ export async function createSession(
 	resetShapes();
 	startAlign();
 	startStylesPane();
+	closeStyleDialog();
 	startGroups();
 	startAltText();
+	startCrop();
+	startRemoveBackground();
 	await restoreSession(platform);
 	await settleLayout();
 	await settleSpelling();

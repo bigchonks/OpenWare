@@ -1,0 +1,33 @@
+.removal-frame {
+	position: absolute;
+	overflow: hidden;
+}
+
+.removal-frame--marking {
+	cursor: crosshair;
+}
+
+.removal-frame__picture {
+	position: absolute;
+}
+
+.removal-frame__picture img,
+.removal-frame__picture canvas,
+.removal-frame__mark {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	max-inline-size: none;
+	block-size: 100%;
+}
+
+.removal-frame__mark {
+	stroke: var(--openware-danger);
+	stroke-width: 3px;
+	stroke-linecap: round;
+	filter: drop-shadow(0 0 1px var(--openware-surface));
+}
+
+.removal-frame__mark--keep {
+	stroke: var(--openware-success);
+}

@@ -1,0 +1,16 @@
+.search-box {
+	position: relative;
+}
+
+.search-box > input {
+	inline-size: 100%;
+	padding-inline-end: var(--openware-space-8);
+}
+
+.search-box > .menu {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--openware-space-1);
+	display: flex;
+	align-items: center;
+}

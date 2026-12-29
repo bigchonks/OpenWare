@@ -10,12 +10,12 @@ import {
 	NUMBER_FORM_NAMES,
 	NUMBER_SPACING_NAMES,
 } from "../../../model/typography.ts";
+import { typedNumber } from "../../../shared/typed-number.ts";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { SettingBox } from "../../../shared/ui/setting-box.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
-import { typedNumber } from "../logic/typed-number.ts";
 
 const SCALES = [
 	{

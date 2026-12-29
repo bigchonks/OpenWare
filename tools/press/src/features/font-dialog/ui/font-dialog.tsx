@@ -1,22 +1,15 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, createSignal, createUniqueId, Show } from "solid-js";
+import { changedFormat } from "../../../model/changed-format.ts";
 import type { Arguments } from "../../../model/command.ts";
+import { closeFontDialog, fontTab, isFontOpen, openFontTab } from "../../../model/font-dialog.ts";
+import { formatTarget } from "../../../model/format-target.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
 import { SetDefaultDialog } from "../../../shared/ui/set-default-dialog.tsx";
 import { t } from "../../../text.ts";
-import { changedFont } from "../logic/changed-font.ts";
-import {
-	acceptFont,
-	acceptFontDefault,
-	closeFontDialog,
-	defaultQuestion,
-	fontTab,
-	isFontOpen,
-	openFontTab,
-	shownFont,
-} from "../state.ts";
+import { acceptFont, acceptFontDefault, defaultQuestion, shownFont } from "../state.ts";
 import { AdvancedTab } from "./advanced-tab.tsx";
 import { FontPreview } from "./font-preview.tsx";
 import { FontTab } from "./font-tab.tsx";
@@ -31,7 +24,7 @@ function FontForm(props: {
 	const id = createUniqueId();
 	const tab = () => fontTab() ?? "font";
 	const settings = typedSettings(shownFont, () => props.typed);
-	const change = (changed: Arguments) => props.onType(changedFont(props.typed, changed));
+	const change = (changed: Arguments) => props.onType(changedFormat(props.typed, changed));
 	return (
 		<div class="font-dialog">
 			<span id={`${id}-tabs`} class="visually-hidden">
@@ -61,11 +54,13 @@ function FontForm(props: {
 				</Show>
 				<FontPreview typed={props.typed} />
 			</div>
-			<div>
-				<button type="button" onClick={() => props.onSetDefault()}>
-					{t("paragraph.set-default")}
-				</button>
-			</div>
+			<Show when={formatTarget() === null}>
+				<div>
+					<button type="button" onClick={() => props.onSetDefault()}>
+						{t("paragraph.set-default")}
+					</button>
+				</div>
+			</Show>
 		</div>
 	);
 }

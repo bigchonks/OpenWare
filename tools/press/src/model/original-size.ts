@@ -17,9 +17,9 @@ export function naturalSize({
 /** The size in points that a picture's file gives the part of it that shows, or undefined for other objects and files that Press cannot read. */
 export function originalSize(
 	{ parts }: OfficePackage,
-	{ image, vector, uncropped }: Pick<Drawing, "image" | "uncropped"> & Partial<Drawing>,
+	{ image, vector, removal, uncropped }: Pick<Drawing, "image" | "uncropped"> & Partial<Drawing>,
 ): { width: number; height: number } | undefined {
-	const bytes = parts.get(vector ?? image ?? "");
+	const bytes = parts.get(removal?.original ?? vector ?? image ?? "");
 	const picture = bytes instanceof Uint8Array ? readPicture(bytes) : undefined;
 	if (picture === undefined) return undefined;
 	const { width, height } = naturalSize(picture);

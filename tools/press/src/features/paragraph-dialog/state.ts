@@ -9,6 +9,7 @@ import {
 	hasNoParagraph,
 	selectedParagraphs,
 } from "../../model/format-paragraphs.ts";
+import { acceptFormat, formatTarget } from "../../model/format-target.ts";
 import {
 	canWrapTight,
 	givenChange,
@@ -30,8 +31,8 @@ const FORMAT = "format.paragraph";
 const RESET = "paragraph.reset";
 const SET_DEFAULT = "format.paragraph-default";
 
-/** The settings that are disabled in the dialog for the selected paragraphs. */
-export function lockedSettings() {
+/** The settings that do not go on the selected paragraphs. */
+function lockedForSelection() {
 	const document = currentDocument();
 	const { looks } = document;
 	const paragraphs = selectedParagraphs();
@@ -41,32 +42,42 @@ export function lockedSettings() {
 	};
 }
 
+/** The settings that are disabled in the dialog, which tells nothing of the text round a style's paragraphs. */
+export function lockedSettings() {
+	const target = formatTarget();
+	if (target === null) return lockedForSelection();
+	return { outlineLevel: target.isHeading(), tightWrap: true };
+}
+
 // The dialog
 
-/** What the dialog shows as it opens: what the selected paragraphs have, blank where they differ. */
-function openedSettings(): ShownSettings {
+/** The settings that the selected paragraphs have, blank where they differ. */
+function selectedSettings(): ShownSettings {
 	const { looks } = currentDocument();
 	const all = selectedParagraphs().map((block) => settingsOf(looks.paragraph(block).look));
 	const [first = settingsOf(readParagraphLook(new Map())), ...others] = all;
 	return sharedValues(first, others);
 }
 
-/** What the dialog shows once `typed` is typed into it. */
-export function shownSettings(typed: Arguments): ShownSettings {
-	const opened = openedSettings();
+function settingsWith(opened: ShownSettings, typed: Arguments): ShownSettings {
 	return withTyped(opened, givenSettings(typed, opened));
+}
+
+/** What the dialog shows once `typed` is typed into it: the settings of the style that it is for, or of the selected paragraphs. */
+export function shownSettings(typed: Arguments): ShownSettings {
+	return settingsWith(formatTarget()?.shown().paragraph ?? selectedSettings(), typed);
 }
 
 // The commands
 
 const format: Command = {
 	run(args) {
-		const given = givenSettings(args, openedSettings());
+		const given = givenSettings(args, selectedSettings());
 		const change = givenChange(currentDocument(), given);
 		formatParagraphs(t("paragraph.title"), change, readyFor(given));
 	},
 	disabled: hasNoParagraph,
-	dialog: (typed) => ({ ...shownSettings(typed) }),
+	dialog: (typed) => ({ ...settingsWith(selectedSettings(), typed) }),
 };
 
 /** What Reset Paragraph Formatting leaves of a paragraph's own properties: its style, and what is no formatting of the paragraph. */
@@ -89,8 +100,13 @@ export function defaultQuestion(): string {
 
 /** What Normal takes of the dialog: all that it shows but what is blank and what is about the selected paragraphs alone. */
 function defaultSettings(typed: Arguments): GivenSettings {
-	const { collapsed: _, tightWrap: __, outlineLevel, ...others } = shownSettings(typed);
-	const shown = lockedSettings().outlineLevel ? others : { ...others, outlineLevel };
+	const {
+		collapsed: _,
+		tightWrap: __,
+		outlineLevel,
+		...others
+	} = settingsWith(selectedSettings(), typed);
+	const shown = lockedForSelection().outlineLevel ? others : { ...others, outlineLevel };
 	return Object.fromEntries(Object.entries(shown).filter(([, value]) => value !== null));
 }
 
@@ -118,9 +134,15 @@ export function paragraphActions(session: HeadlessSession, state: CommandState) 
 	} satisfies Readonly<Record<string, MenuAction>>;
 }
 
-/** Sets what is typed in both tabs on the paragraphs. */
+/** Sets what is typed in both tabs on the style that the dialog is for, or on the paragraphs. */
 export function acceptParagraph(session: HeadlessSession, typed: Arguments): Promise<void> {
-	return acceptDialog(session, FORMAT, typed, closeParagraphDialog);
+	const dialog = {
+		command: FORMAT,
+		part: "paragraph",
+		typed,
+		close: closeParagraphDialog,
+	} as const;
+	return acceptFormat(session, dialog);
 }
 
 /** Makes what the dialog shows the default of some documents. */

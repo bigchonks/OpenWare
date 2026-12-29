@@ -15,6 +15,8 @@ import {
 } from "./pdf-canvas.ts";
 import type { Pen } from "./pdf-pen.ts";
 import { textWidth } from "./pdf-text.ts";
+import { pictureBox } from "./picture-crop.ts";
+import { pictureOutline } from "./picture-outline.ts";
 import { type PartPaint, type ShapePart, shapeParts } from "./shape-parts.ts";
 
 /** The look of the place of an object that is not drawn. */
@@ -56,13 +58,21 @@ function drawPart({ canvas }: Pen, part: ShapePart, line: DrawnLine, area: Area)
 	}
 }
 
+/** Draws an object's picture, cut to the object's outline. One in several parts has the picture drawn in each. */
+function drawCut({ canvas }: Pen, drawing: Drawing, drawImage: (area: Area) => void): void {
+	const area = pictureBox(drawing);
+	const outline = pictureOutline(drawing);
+	if (outline.length === 0) drawImage(area);
+	for (const path of outline) canvas.withinPath(path, () => drawImage(area));
+}
+
 /** Draws an object without its text: its picture, then its shape, filled and outlined. */
 function drawShape(pen: Pen, drawing: Drawing): void {
 	const { canvas } = pen;
 	const { width, height, flipH, flipV } = drawing;
 	const area = { left: 0, top: 0, width, height };
 	const paths = shownImages(drawing);
-	const [drawImage] = paths.flatMap((path) => pen.pictureAt(path) ?? []);
+	const [drawImage] = paths.flatMap((path) => pen.pictureAt(path, drawing.look) ?? []);
 	if (isPlaceOnly(drawing) || (paths.length > 0 && drawImage === undefined)) {
 		drawPlace(pen, drawing, area);
 		return;
@@ -72,7 +82,10 @@ function drawShape(pen: Pen, drawing: Drawing): void {
 		...([flipH ? width : 0, flipV ? height : 0] as const),
 	];
 	canvas.within(flipped, () => {
-		drawImage?.(area);
+		if (drawImage !== undefined) {
+			const opacity = 1 - drawing.look.transparency / 100;
+			canvas.faded(opacity, () => drawCut(pen, drawing, drawImage));
+		}
 		for (const part of shapeParts(drawing)) drawPart(pen, part, drawing.line, area);
 	});
 }

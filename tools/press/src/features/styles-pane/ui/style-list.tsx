@@ -3,6 +3,7 @@ import { ChevronDown } from "lucide-solid";
 import { createEffect, createMemo, createSignal, Index, Show } from "solid-js";
 import { loadSampleFonts, styleSample } from "../../../model/style-look.ts";
 import { styleOptions } from "../../../model/style-options.ts";
+import { menuPlace, type Point } from "../../../shared/menu-place.ts";
 import { LabelledList } from "../../../shared/ui/labelled-list.tsx";
 import { ListOption } from "../../../shared/ui/list-option.tsx";
 import { PointerMenu } from "../../../shared/ui/pointer-menu.tsx";
@@ -42,12 +43,6 @@ function EntryText(props: { entry: PaneEntry; onOpenMenu: (event: MouseEvent) =>
 	);
 }
 
-/** A point of the window, in CSS pixels. */
-interface Point {
-	readonly x: number;
-	readonly y: number;
-}
-
 /** An entry of the list, the cursor's style selected. */
 function StyleOption(props: {
 	id: string;
@@ -82,15 +77,6 @@ interface OpenMenu {
 
 function menuActions(session: HeadlessSession, entry: PaneEntry | undefined) {
 	return entry?.style === undefined ? [] : styleMenu(session, entry.style);
-}
-
-/** What a right-click or the menu key on the list opens a menu for: the number of an option and the point it opens at. */
-function menuPlace(event: MouseEvent, options: readonly Element[], active: number) {
-	const pressed = options.findIndex((option) => option.contains(event.target as Node));
-	if (pressed >= 0) return { index: pressed, at: { x: event.clientX, y: event.clientY } };
-	// The menu key asks for it on the list, which keeps the focus, and gets it under the active option.
-	const box = options[active]?.getBoundingClientRect();
-	return box && { index: active, at: { x: box.left, y: box.bottom } };
 }
 
 /** The options of the pane's list. Loads the fonts that their names are drawn in while they show those. */

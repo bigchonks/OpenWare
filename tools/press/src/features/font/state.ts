@@ -16,7 +16,6 @@ import {
 	hasNoTextToFormat,
 	isTextLocked,
 	shownLooks,
-	type TextFormatting,
 } from "../../model/format-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
@@ -25,6 +24,7 @@ import { withOnly, withProperty } from "../../model/properties.ts";
 import { isEmpty, type Selection } from "../../model/selection.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { colourElement, colourHex } from "../../model/text-colour.ts";
+import type { TextFormatting } from "../../model/text-formatting.ts";
 import { isWhole, selectedParts, type TextPart } from "../../model/text-parts.ts";
 import {
 	clearedText,

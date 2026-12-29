@@ -1,6 +1,7 @@
 import { readInline } from "./inline.ts";
 import type { OpenDocument } from "./open-document.ts";
-import { type ParagraphBlock, paragraphsWithin } from "./stories.ts";
+import { remembered } from "./remembered.ts";
+import { type Block, type ParagraphBlock, paragraphsWithin } from "./stories.ts";
 
 /** A heading of the document's body. */
 export interface Heading {
@@ -25,4 +26,29 @@ export function headingsIn(document: OpenDocument): Heading[] {
 		const text = headingText(paragraph);
 		return text === "" ? [] : [{ paragraph, level, text }];
 	});
+}
+
+function readBodyHeadings(document: OpenDocument): readonly Heading[] {
+	return headingsIn(document).filter(({ paragraph }) => paragraph.story === document.body);
+}
+
+/** The headings of the body without those in its tables, which the Navigation pane lists and numbers from 1. */
+export const bodyHeadings = remembered(readBodyHeadings);
+
+/** A heading with all that is under it, up to the next one of its level or a higher one. */
+export type HeadingPart = readonly [ParagraphBlock, ...Block[]];
+
+/** The outline level of a block, infinity for one that is no heading with text. */
+export function headingLevel({ looks }: OpenDocument, block: Block): number {
+	if (block.kind === "table" || headingText(block) === "") return Number.POSITIVE_INFINITY;
+	return looks.paragraph(block).look.outline ?? Number.POSITIVE_INFINITY;
+}
+
+/** A heading with the blocks that go with it. */
+export function headingPart(document: OpenDocument, heading: ParagraphBlock): HeadingPart {
+	const { blocks } = heading.story;
+	const level = headingLevel(document, heading);
+	const under = blocks.slice(blocks.indexOf(heading) + 1);
+	const end = under.findIndex((block) => headingLevel(document, block) <= level);
+	return [heading, ...under.slice(0, end < 0 ? under.length : end)];
 }

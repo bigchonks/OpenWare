@@ -1,7 +1,9 @@
 import { createUniqueId, For, type JSX, Show } from "solid-js";
+import { createPictureUrl } from "../../../model/adjusted-url.ts";
 import { dashLengths } from "../../../model/dash-lengths.ts";
 import { type Drawing, shownImages } from "../../../model/drawing.ts";
-import { imageUrl } from "../../../model/image-url.ts";
+import { pictureBox } from "../../../model/picture-crop.ts";
+import { pictureOutline } from "../../../model/picture-outline.ts";
 import { type PartPaint, type ShapePart, shapeParts } from "../../../model/shape-parts.ts";
 import { cssColour } from "../../../shared/css-colour.ts";
 import { points } from "../../../shared/points.ts";
@@ -53,6 +55,32 @@ function PartView(props: { part: ShapePart; line: Drawing["line"] }) {
 	);
 }
 
+/** The image that an object shows, cut to the object's crop and outline. */
+function ShownImage(props: { object: Drawing; path: string }) {
+	const id = createUniqueId();
+	const box = () => pictureBox(props.object);
+	const outline = () => pictureOutline(props.object);
+	const url = createPictureUrl(() => ({ path: props.path, look: props.object.look }));
+	return (
+		<>
+			<clipPath id={id}>
+				<For each={outline()}>{(path) => <path d={path} clip-rule="evenodd" />}</For>
+			</clipPath>
+			<g clip-path={outline().length === 0 ? undefined : `url(#${id})`}>
+				<image
+					href={url()}
+					opacity={1 - props.object.look.transparency / 100}
+					x={box().left}
+					y={box().top}
+					width={box().width}
+					height={box().height}
+					preserveAspectRatio="none"
+				/>
+			</g>
+		</>
+	);
+}
+
 /** An object's shape, filled and outlined, and the image it shows, if any. */
 export function ObjectShape(props: { object: Drawing }) {
 	const image = () => shownImages(props.object)[0];
@@ -76,16 +104,7 @@ export function ObjectShape(props: { object: Drawing }) {
 			preserveAspectRatio="none"
 			style={frame().style}
 		>
-			<Show when={image()}>
-				{(path) => (
-					<image
-						href={imageUrl(path())}
-						width={props.object.width}
-						height={props.object.height}
-						preserveAspectRatio="none"
-					/>
-				)}
-			</Show>
+			<Show when={image()}>{(path) => <ShownImage object={props.object} path={path()} />}</Show>
 			<For each={shapeParts(props.object)}>
 				{(part) => <PartView part={part} line={props.object.line} />}
 			</For>

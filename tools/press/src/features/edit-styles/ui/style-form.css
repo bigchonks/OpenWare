@@ -1,0 +1,73 @@
+.style-form {
+	display: grid;
+	gap: var(--openware-space-3);
+}
+
+.style-form fieldset {
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.style-form legend {
+	padding: 0 0 var(--openware-space-1);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.style-form .style-form__part {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+	gap: var(--openware-space-3);
+}
+
+.style-form .style-form__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--openware-space-1);
+}
+
+.style-form .style-form__formatting {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.style-form__description {
+	max-block-size: 5rem;
+	overflow-y: auto;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.style-form__switches {
+	display: grid;
+	gap: var(--openware-space-2);
+}
+
+.style-form__switches label {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+/* A list is no wider than its place, however long its longest choice is. */
+.style-form__part select {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.style-form__part > * {
+	min-inline-size: 0;
+}
+
+/* The font and its size fill a row, with the buttons in the next one. */
+.style-form__buttons .field:first-child {
+	flex: 2 1 14rem;
+}
+
+.style-form__buttons .field {
+	flex: 1 1 11rem;
+	min-inline-size: 0;
+}

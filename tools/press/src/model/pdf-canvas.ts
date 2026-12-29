@@ -179,6 +179,14 @@ export class Canvas {
 		this.push(popGraphicsState());
 	}
 
+	/** Draws something without what is outside an SVG path, which is written as for `path`. */
+	withinPath(path: string, draw: () => void): void {
+		const cut = PDFOperator.of(PDFOperatorNames.ClipEvenOdd);
+		this.push(pushGraphicsState(), ...pathOperators(path), cut, endPath());
+		draw();
+		this.push(popGraphicsState());
+	}
+
 	/** Draws something that lets what is behind it through, `opacity` being the part of it that shows. */
 	faded(opacity: number, draw: () => void): void {
 		this.push(pushGraphicsState());

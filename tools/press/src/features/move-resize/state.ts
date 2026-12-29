@@ -2,6 +2,7 @@ import type { HeadlessSession, PressPlace } from "@openware/tool-sdk/headless";
 import { movedAnchor, ownAnchor } from "../../model/anchor-on-page.ts";
 import { flag, requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
+import { croppedPicture } from "../../model/crop-mode.ts";
 import { objectNamed } from "../../model/delete-objects.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import {
@@ -29,6 +30,7 @@ import type { OfficePackage } from "../../model/package.ts";
 import { type Point, pageArgument, pointArgument } from "../../model/page-arguments.ts";
 import { storyAt } from "../../model/places.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
+import { reframedObject } from "../../model/reframed-object.ts";
 import {
 	floats,
 	frameOf,
@@ -40,7 +42,8 @@ import {
 } from "../../model/selected-objects.ts";
 import { cursorAt } from "../../model/selection.ts";
 import { drawingLayout } from "../../model/shown-layout.ts";
-import { checkedLength, type SizedObject, sizeObjects } from "../../model/size-objects.ts";
+import { type SizedObject, sizeObjects } from "../../model/size-objects.ts";
+import { HANDLES } from "../../model/sizing-handles.ts";
 import type { TurnedFrame } from "../../shared/turned-point.ts";
 import { t } from "../../text.ts";
 import { handlePull } from "./logic/handle-pull.ts";
@@ -74,18 +77,6 @@ const DIRECTIONS = {
 type Direction = keyof typeof DIRECTIONS;
 
 const DIRECTION_NAMES: readonly Direction[] = ["up", "down", "left", "right"];
-
-/** The sizing handles clockwise from the top-left corner, each with the sides of the frame it is on. */
-export const HANDLES = [
-	{ name: "top-left", side: { x: -1, y: -1 } },
-	{ name: "top", side: { x: 0, y: -1 } },
-	{ name: "top-right", side: { x: 1, y: -1 } },
-	{ name: "right", side: { x: 1, y: 0 } },
-	{ name: "bottom-right", side: { x: 1, y: 1 } },
-	{ name: "bottom", side: { x: 0, y: 1 } },
-	{ name: "bottom-left", side: { x: -1, y: 1 } },
-	{ name: "left", side: { x: -1, y: 0 } },
-] as const;
 
 type HandleName = (typeof HANDLES)[number]["name"];
 
@@ -360,52 +351,11 @@ interface Reframed {
 	readonly frame: PulledFrame;
 }
 
-/** Where the frame that an object gets is saved: from its anchor for one that floats, and in its group for one inside that. */
-function newCorner(
-	layout: Layout,
-	{ object, frame }: Reframed,
-): Pick<SizedObject, "offsets" | "shift"> {
-	const { drawing, placed, page, left, top, around } = object;
-	if (isInside(object)) {
-		// The corner goes as far as the middle does, less half of what the sides gain.
-		const gained = { x: (frame.width - drawing.width) / 2, y: (frame.height - drawing.height) / 2 };
-		const middle = { x: frame.left - left + gained.x, y: frame.top - top + gained.y };
-		const way = wayInside(middle, around[0]?.frame);
-		return { shift: { across: way.x - gained.x, down: way.y - gained.y } };
-	}
-	if (!floats(object)) return {};
-	const { line } = ownAnchor(layout, placed);
-	return { offsets: offsetsAt(drawing, frame, { page, line }) };
-}
-
-function sizedObject(layout: Layout, reframed: Reframed): SizedObject {
-	const { object, frame } = reframed;
-	const { drawing, placed } = object;
-	const width = checkedLength(frame.width);
-	const height = checkedLength(frame.height);
-	return {
-		drawing,
-		placed,
-		size: {
-			width,
-			height,
-			// A side that keeps its length goes on following the page.
-			relativeWidth: width === drawing.width ? drawing.relativeWidth : undefined,
-			relativeHeight: height === drawing.height ? drawing.relativeHeight : undefined,
-			rotation: drawing.rotation,
-			keepsRatio: drawing.keepsRatio,
-			flipH: drawing.flipH !== frame.flipsH,
-			flipV: drawing.flipV !== frame.flipsV,
-		},
-		...newCorner(layout, reframed),
-	};
-}
-
 /** Gives the selected objects other frames, as one step of Undo. */
 function reframe(objects: readonly Reframed[], repeat: () => void): void {
 	if (objects.length === 0) return;
 	const layout = drawingLayout();
-	const sized = objects.map((each) => sizedObject(layout, each));
+	const sized = objects.map(({ object, frame }) => reframedObject(layout, object, frame));
 	applyEdit({
 		name: t("move-resize.resize"),
 		pack: sizeObjects(layout, currentDocument(), sized),
@@ -554,7 +504,7 @@ interface HandledObject {
 	readonly frame: TurnedFrame;
 }
 
-/** The selected objects of a page, by its place from 0, that have handles, and the marks of their anchors. */
+/** The selected objects of a page, by its place from 0, that have handles, and the marks of their anchors. A picture in crop mode has other handles. */
 export function handledOnPage(page: number): {
 	objects: HandledObject[];
 	anchors: { left: number; top: number }[];
@@ -563,7 +513,7 @@ export function handledOnPage(page: number): {
 	const layout = drawingLayout();
 	const selected = selectedObjects(layout);
 	const objects = selected
-		.filter(({ placed }) => placed.page === page)
+		.filter(({ drawing, placed }) => placed.page === page && drawing.name !== croppedPicture())
 		.map((object) => ({
 			name: object.drawing.name,
 			frame: frameOf(object),

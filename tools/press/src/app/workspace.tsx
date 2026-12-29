@@ -4,6 +4,7 @@ import { ReadingMarks } from "../features/advanced-find/index.ts";
 import { clipboardHandlers, grabText, noteLeaving } from "../features/clipboard/index.ts";
 import { CommentMargin, CommentMarks, showsCards } from "../features/comments/index.ts";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
+import { CropFrame, pressCrop } from "../features/crop/index.ts";
 import { SearchMarks } from "../features/find/index.ts";
 import { NoteAreas, showNotes } from "../features/footnotes/index.ts";
 import { isPainting } from "../features/format-painter/index.ts";
@@ -12,10 +13,13 @@ import { editHeader, setPointedHeader, shownHeader } from "../features/headers/i
 import { isHighlighting } from "../features/highlight/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { grabObject, ObjectHandles, pressHandle } from "../features/move-resize/index.ts";
+import { pressColour } from "../features/picture-adjust/index.ts";
+import { pressPicture, RemovalFrame } from "../features/remove-background/index.ts";
 import { pressRotation, RotationHandles } from "../features/rotate/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { SpellingMarks } from "../features/spelling/index.ts";
+import { pressBorder } from "../features/table-borders/index.ts";
 import { pressTable, TableSizing } from "../features/table-handles/index.ts";
 import { askWhatToDelete, InsertButtons } from "../features/table-rows/index.ts";
 import { TableHandles } from "../features/table-select/index.ts";
@@ -25,7 +29,9 @@ import { onlyPage } from "../features/views/index.ts";
 import { DocumentPages } from "../features/workspace/index.ts";
 import { LayoutOptions } from "../features/wrap-text/index.ts";
 import { wheelZoom } from "../features/zoom/index.ts";
+import { isPickingColour } from "../model/colour-picking.ts";
 import type { MenuAction } from "../model/menu-action.ts";
+import { borderTool } from "../model/table-pen.ts";
 
 /** The document's pages with what the features draw on them and do there. */
 export function Workspace(props: {
@@ -53,6 +59,8 @@ export function Workspace(props: {
 			classList={{
 				"press-frame__workspace--painting": isPainting(),
 				"press-frame__workspace--highlighting": isHighlighting(),
+				"press-frame__workspace--bordering": borderTool() === "painter",
+				"press-frame__workspace--sampling": borderTool() === "sampler" || isPickingColour(),
 			}}
 			on:wheel={wheelZoom(props.session)}
 		>
@@ -73,8 +81,12 @@ export function Workspace(props: {
 					onEditHeader={(place) => editHeader(props.session, place)}
 					onPointHeader={setPointedHeader}
 					onPressHandle={(event, point) =>
+						pressPicture(props.session, event, point) ??
+						pressColour(props.session, event, point) ??
+						pressCrop(props.session, event, point) ??
 						pressRotation(props.session, event) ??
 						pressHandle(props.session, event, point) ??
+						pressBorder(props.session, event, point) ??
 						pressTable(props.session, event, point)
 					}
 					onGrabText={(event, place, placeAt) => grabText(props.session, event, { place, placeAt })}
@@ -88,6 +100,8 @@ export function Workspace(props: {
 							<>
 								<SelectionLayer page={page} />
 								<TableSizing page={page} />
+								<RemovalFrame page={page} />
+								<CropFrame page={page} />
 								<ObjectHandles page={page} />
 								<RotationHandles page={page} />
 								<LayoutOptions page={page} actions={props.wrapping} />

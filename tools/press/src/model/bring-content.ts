@@ -4,25 +4,12 @@ import { bringMarks } from "./bring-marks.ts";
 import { bringNotes, notesMarked } from "./bring-notes.ts";
 import { type Brought, bringRelations } from "./bring-relations.ts";
 import { StyleBringer } from "./bring-styles.ts";
-import { ensurePart } from "./ensure-part.ts";
 import type { OpenDocument } from "./open-document.ts";
-import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { isInBody } from "./places.ts";
 import { rebuilt } from "./rebuilt.ts";
 import type { Story } from "./stories.ts";
-import { withChildren, type XmlElement } from "./xml.ts";
-
-/** The package with more styles for the document at `main`. */
-function withStyles(
-	pack: OfficePackage,
-	main: string,
-	added: readonly XmlElement[],
-): OfficePackage {
-	if (added.length === 0) return pack;
-	const { pack: holder, path } = ensurePart(pack, main, "styles");
-	const root = readPart(holder, path);
-	return withPart(holder, path, withChildren(root, [...root.children, ...added]));
-}
+import { addStyles } from "./style-elements.ts";
+import type { XmlElement } from "./xml.ts";
 
 /**
  * Blocks of another document made anew to stand in a text of this one, whose package gets the
@@ -52,7 +39,7 @@ export function bringContent(
 		return element === undefined ? [] : [{ ...note, element }];
 	});
 	const added = listed.elements.slice(styled.length, styled.length + own);
-	const pack = withStyles(listed.pack, main, added);
+	const pack = addStyles({ pack: listed.pack, main }, added);
 	const noted = bringNotes({ pack, main }, origin, content, comingNotes);
 	return bringRelations(
 		{ pack: noted.pack, path: part },

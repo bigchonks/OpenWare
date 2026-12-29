@@ -6,14 +6,11 @@ import { type OfficePackage, readPart, withPart } from "./package.ts";
 import type { GivenSettings } from "./paragraph-arguments.ts";
 import { readParagraphLook } from "./paragraph-look.ts";
 import { settingsOf, withSettings, withTyped } from "./paragraph-settings.ts";
-import { propertiesOf } from "./properties.ts";
+import { propertiesOf, withProperty } from "./properties.ts";
 import { readStyles } from "./styles.ts";
 import { readTextLook } from "./text-look.ts";
 import { textSettings, withTextSettings } from "./text-settings.ts";
-import { childElements, childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
-
-/** The formatting that a style holds, in the order of the schema. */
-const PARTS = ["w:pPr", "w:rPr", "w:tblPr", "w:trPr", "w:tcPr", "w:tblStylePr"];
+import { childrenNamed, element, findChild, withChildren, type XmlElement } from "./xml.ts";
 
 /** The styles of a document with the one that paragraphs have when they name none, which is Normal. */
 function withDefaultStyle(root: XmlElement): { root: XmlElement; id: string } {
@@ -32,13 +29,14 @@ function withStyleProperties(
 	part: "w:pPr" | "w:rPr",
 	change: (own: XmlElement) => XmlElement,
 ): XmlElement {
-	const children = childElements(style);
-	const own = children.find(({ name }) => name === part) ?? element(part);
-	const others = children.filter(({ name }) => name !== part);
-	const later = PARTS.slice(PARTS.indexOf(part) + 1);
-	const after = others.findIndex(({ name }) => later.includes(name));
-	const at = after < 0 ? others.length : after;
-	return withChildren(style, [...others.slice(0, at), change(own), ...others.slice(at)]);
+	return withProperty(style, change(findChild(style, part) ?? element(part)));
+}
+
+/** The document's package with a style for paragraphs that name none, and that style's id. */
+export function ensureNormal({ pack, main }: Pick<OpenDocument, "pack" | "main">) {
+	const { pack: holder, path } = ensurePart(pack, main, "styles");
+	const { root, id } = withDefaultStyle(readPart(holder, path));
+	return { pack: withPart(holder, path, root), id };
 }
 
 /** The part of a document with its styles, to change that of Normal in. */

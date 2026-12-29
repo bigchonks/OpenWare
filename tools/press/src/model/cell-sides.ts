@@ -1,13 +1,13 @@
 import { pointsFromTwips } from "./units.ts";
 import { findChild, numberAttribute, type XmlElement } from "./xml.ts";
 
-type Side = "top" | "bottom" | "left" | "right";
+export type CellSide = "top" | "bottom" | "left" | "right";
 
 /** A value for each side of a cell or a table. */
-export type Sides<Value> = Readonly<Record<Side, Value>>;
+export type Sides<Value> = Readonly<Record<CellSide, Value>>;
 
 /** The sides in the order that the schema gives the margins of cells. */
-export const CELL_SIDES: readonly Side[] = ["top", "left", "bottom", "right"];
+export const CELL_SIDES: readonly CellSide[] = ["top", "left", "bottom", "right"];
 
 /** The names files give the left and right sides since they may also call them start and end. */
 const OTHER_NAMES: Sides<string> = { top: "top", bottom: "bottom", left: "start", right: "end" };
@@ -16,11 +16,11 @@ const OTHER_NAMES: Sides<string> = { top: "top", bottom: "bottom", left: "start"
 const USUAL_MARGINS: Sides<number> = { top: 0, bottom: 0, left: 5.4, right: 5.4 };
 
 /** What an element such as a w:tcBorders or a w:tcMar holds for a side. */
-export function sideOf(holder: XmlElement | undefined, side: Side): XmlElement | undefined {
+export function sideOf(holder: XmlElement | undefined, side: CellSide): XmlElement | undefined {
 	return findChild(holder, `w:${side}`) ?? findChild(holder, `w:${OTHER_NAMES[side]}`);
 }
 
-export function bySide<Value>(value: (side: Side) => Value): Sides<Value> {
+export function bySide<Value>(value: (side: CellSide) => Value): Sides<Value> {
 	return { top: value("top"), bottom: value("bottom"), left: value("left"), right: value("right") };
 }
 

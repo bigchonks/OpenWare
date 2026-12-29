@@ -5,9 +5,13 @@ import { shownLayout } from "../../model/shown-layout.ts";
 
 type Session = Awaited<ReturnType<typeof createSession>>;
 
-/** The commands that stay in Read Mode: they change nothing of the document, or close it. */
+/** The commands that stay in Read Mode as they only go somewhere in the document, select or search. */
+const GOING =
+	/^(text\.(place|select|move)|select\.|object\.select|arrange\.align-to-(page|margin)|table\.select|edit\.(find-pane|search|find|reading-highlight$|go-to|browse-)|bookmark\.(go-to|list)$|outline\.(go-to|select)-|note\.(next|previous)-|tracking\.(next$|previous|select))/;
+
+/** The others that stay in Read Mode: they change nothing of the document, or close it. */
 const HARMLESS =
-	/^(open|save|file\.(new|print|send-to)|dialog\.settings|text\.(place|select|move)|select\.|object\.select|arrange\.align-to-(page|margin)|table\.select|format\.copy-formatting|edit\.(find-pane|search|find|reading-highlight$|go-to|browse-)|bookmark\.(go-to|list)$|note\.(next|previous)-|tracking\.(mode|next$|previous|select)|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
+	/^(open|save|file\.(new|print|send-to)|dialog\.settings|format\.copy-formatting|tracking\.mode|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
 
 let session: Session;
 
@@ -77,7 +81,7 @@ test("Read Mode disables every command that changes the document", async () => {
 	await session.run("view.read-mode");
 	const { disabled } = session.state();
 	const enabled = session.commands().filter((id) => !disabled.includes(id));
-	expect(enabled.filter((id) => !HARMLESS.test(id))).toEqual([]);
+	expect(enabled.filter((id) => !GOING.test(id) && !HARMLESS.test(id))).toEqual([]);
 	expect(session.state().pressed).toEqual(["Align Left", "Read Mode"]);
 	await session.run("view.read-mode", { on: false });
 	expect(session.state()).toMatchObject({ view: "print-layout", reading: null });

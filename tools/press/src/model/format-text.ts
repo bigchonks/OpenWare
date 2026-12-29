@@ -1,3 +1,11 @@
+import {
+	automaticStyle,
+	type TakenFormats,
+	takenFormats,
+	textTaken,
+	withoutTaken,
+	withTaken,
+} from "./automatic-styles.ts";
 import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import {
 	applyEdit,
@@ -15,21 +23,10 @@ import { paragraphIn, storyAt } from "./places.ts";
 import { type Properties, propertiesOf, withoutProperties, withProperty } from "./properties.ts";
 import { isEmpty, rangeOf, type Selection, type TextSelection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
+import type { FormatChange } from "./text-formatting.ts";
 import type { TextLook } from "./text-look.ts";
-import { piecesOf, selectedParts, type TextPart } from "./text-parts.ts";
+import { isWhole, piecesOf, selectedParts, type TextPart } from "./text-parts.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
-
-/** The formatting of a piece of text, for a command to change. */
-export interface TextFormatting {
-	/** Its own character properties, a w:rPr. */
-	readonly own: XmlElement;
-	readonly look: TextLook;
-	/** How its styles alone make it look. */
-	readonly styled: TextLook;
-}
-
-/** The own character properties that a command makes of a piece of text's. */
-export type FormatChange = (formatting: TextFormatting) => XmlElement;
 
 const NO_PROPERTIES = element("w:rPr");
 
@@ -102,13 +99,33 @@ export function formatTyping(selected: TextSelection, change: FormatChange): voi
 	setTypingFormat(changeIn(document, block, change)(own) ?? NO_PROPERTIES);
 }
 
-/** Changes the formatting of the selected text, of the word the cursor is in, or else of what is typed next. */
+/** What a change makes of text, of whose paragraphs those whole in `parts` leave to their styles what these took over. */
+function changesBeside(
+	document: OpenDocument,
+	parts: readonly TextPart[],
+	{ change, taken }: { readonly change: FormatChange; readonly taken: TakenFormats },
+): Map<ParagraphBlock, ParagraphChange> {
+	const styleOf = (part: TextPart) =>
+		isWhole(part) ? automaticStyle(document, part.paragraph) : undefined;
+	const byStyle = Map.groupBy(parts, styleOf);
+	const changes = [...byStyle].flatMap(([id, inStyle]) => {
+		const ofStyle = taken.get(id ?? "")?.text;
+		const beside: FormatChange = (formatting) => withoutTaken(change(formatting), ofStyle);
+		return [...formatChanges(document, inStyle, beside)];
+	});
+	return new Map(changes);
+}
+
+/** Changes the formatting of the selected text, of the word the cursor is in, or else of what is typed next. Styles that update automatically take over that of whole paragraphs. */
 export function formatSelection(name: string, change: FormatChange): void {
 	const document = currentDocument();
 	const selected = selection();
 	const parts = selectedParts(document, selected);
 	if (parts.length > 0) {
-		const pack = changeParagraphs(document, formatChanges(document, parts, change));
+		const whole = parts.filter(isWhole).map(({ paragraph }) => paragraph);
+		const taken = takenFormats(document, whole, textTaken(document, change));
+		const changes = changesBeside(document, parts, { change, taken });
+		const pack = changeParagraphs({ pack: withTaken(document, taken) }, changes);
 		const repeat = () => {
 			if (!hasNoTextToFormat()) formatSelection(name, change);
 		};

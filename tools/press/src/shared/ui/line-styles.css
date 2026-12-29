@@ -19,15 +19,3 @@
 	padding: var(--openware-space-1) var(--openware-space-2);
 	font-size: var(--openware-font-size-sm);
 }
-
-.line-styles__sample {
-	inline-size: 100%;
-	block-size: 0.75rem;
-	fill: none;
-	stroke: currentColor;
-}
-
-/* The lit line of a border in relief. */
-.line-styles__lit {
-	stroke-opacity: 0.4;
-}

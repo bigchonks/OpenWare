@@ -4,16 +4,14 @@ import { choice } from "../../model/arguments.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { selection } from "../../model/document.ts";
-import {
-	formatSelection,
-	hasNoTextToFormat,
-	type TextFormatting,
-} from "../../model/format-text.ts";
+import { formatSelection, hasNoTextToFormat } from "../../model/format-text.ts";
 import { endHighlighter, highlighter, setHighlighter } from "../../model/highlighter.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { endPainter, isSettled } from "../../model/painter.ts";
 import { withoutProperties, withProperty } from "../../model/properties.ts";
 import { isEmpty } from "../../model/selection.ts";
+import { setBorderTool } from "../../model/table-pen.ts";
+import type { TextFormatting } from "../../model/text-formatting.ts";
 import { HIGHLIGHTS } from "../../model/text-look.ts";
 import { element, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
@@ -94,7 +92,9 @@ const highlight: Command = {
 		if (isAtCursor()) endPainter();
 		else highlightSelection(colour);
 		// A pen that is on goes on in the colour chosen last, which its button shows.
-		if (isAtCursor() || isHighlighting()) setHighlighter(colour);
+		if (!isAtCursor() && !isHighlighting()) return;
+		setBorderTool(null);
+		setHighlighter(colour);
 	},
 	disabled: hasNoTextToFormat,
 	pressed: () => (isHighlighting() ? t("highlight.colour") : undefined),

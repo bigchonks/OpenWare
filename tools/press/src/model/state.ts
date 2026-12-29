@@ -44,6 +44,7 @@ import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
 import { pageStates } from "./page-states.ts";
 import { namedStops } from "./paragraph-tabs.ts";
+import { pictureState } from "./picture-state.ts";
 import { paragraphAt, storyAt } from "./places.ts";
 import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangesOf, type Selection } from "./selection.ts";
@@ -108,7 +109,10 @@ type ObjectState = Pick<
 	| "wrapping"
 	| "fill"
 	| "line"
-> & { readonly children: readonly ObjectState[] };
+> & {
+	readonly picture: ReturnType<typeof pictureState>;
+	readonly children: readonly ObjectState[];
+};
 
 /** The layout of the document that is open, as it is looked at now. */
 export function currentLayout(): Layout {
@@ -276,6 +280,7 @@ function objectState(placed: PlacedObject): ObjectState {
 		...{ page: page + 1, left, top },
 		fill: { kind: fill.kind, colour: colour(fill.colour) },
 		line: { kind: line.kind, colour: colour(line.colour), width: line.width },
+		picture: pictureState(drawing),
 		children: drawing.children.map((child) =>
 			objectState({
 				...placed,

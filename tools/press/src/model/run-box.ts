@@ -1,7 +1,7 @@
 import { NO_SHADING } from "./box-elements.ts";
 import type { BoxChange, BoxLook, BoxSide, SideLine } from "./box-sides.ts";
-import type { TextFormatting } from "./format-text.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
+import type { TextFormatting } from "./text-formatting.ts";
 import type { TextLook } from "./text-look.ts";
 import { element, type XmlElement } from "./xml.ts";
 

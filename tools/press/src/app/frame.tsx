@@ -15,12 +15,14 @@ import { clipboardActions } from "../features/clipboard/index.ts";
 import { columnsAction, isSettingColumns } from "../features/columns/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
+import { cropActions, isPicturePaneOpen } from "../features/crop/index.ts";
 import { customDictionaryActions, isEditingWords } from "../features/custom-dictionary/index.ts";
 import { dropCapActions, isDropping } from "../features/drop-cap/index.ts";
+import { createStyleAction } from "../features/edit-styles/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
-import { fontDialogActions, isFontOpen } from "../features/font-dialog/index.ts";
+import { fontDialogActions } from "../features/font-dialog/index.ts";
 import { footnoteActions } from "../features/footnotes/index.ts";
 import { PainterButton, painterActions } from "../features/format-painter/index.ts";
 import { formattingMarksAction } from "../features/formatting-marks/index.ts";
@@ -33,6 +35,7 @@ import { indentActions } from "../features/indents/index.ts";
 import { linkActions, linking } from "../features/links/index.ts";
 import { listDialog, listValueActions } from "../features/list-values/index.ts";
 import { pageSetupActions } from "../features/margins/index.ts";
+import { navigationAction } from "../features/navigation-pane/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
 import { pageBordersAction } from "../features/page-borders/index.ts";
@@ -40,8 +43,10 @@ import { isNumberingPages, numberFormatActions } from "../features/page-number-f
 import { pageNumberActions } from "../features/page-numbers/index.ts";
 import { isSettingPages, pageSetupItems } from "../features/page-setup/index.ts";
 import { paragraphActions } from "../features/paragraph-dialog/index.ts";
+import { adjustActions } from "../features/picture-adjust/index.ts";
 import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
+import { removeBackgroundAction } from "../features/remove-background/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
 import { rulerAction } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
@@ -66,6 +71,7 @@ import {
 } from "../features/styles-pane/index.ts";
 import { symbolActions, symbolTab } from "../features/symbols/index.ts";
 import { cellAlignmentActions } from "../features/table-alignment/index.ts";
+import { tableBorderActions } from "../features/table-borders/index.ts";
 import { tableDesignActions } from "../features/table-design/index.ts";
 import { isSplitting, tableMergeActions } from "../features/table-merge/index.ts";
 import { isSettingTable, tablePropertiesAction } from "../features/table-properties/index.ts";
@@ -94,15 +100,18 @@ import type { PressSessionState } from "../headless.ts";
 import { askedQuestion } from "../model/asked-question.ts";
 import { bordersTab } from "../model/borders-dialog.ts";
 import { documentName, selection } from "../model/document.ts";
+import { isFontOpen } from "../model/font-dialog.ts";
 import { layoutTab } from "../model/layout-dialog.ts";
 import type { MenuAction } from "../model/menu-action.ts";
 import { paragraphTab } from "../model/paragraph-dialog.ts";
+import { styleDialog } from "../model/style-dialogs.ts";
 import { optionsDialog } from "../model/table-options-dialog.ts";
 import { openTabs, tabsDialogAction } from "../model/tabs-dialog.ts";
 import { MenuButton } from "../shared/ui/menu-button.tsx";
 import { t } from "../text.ts";
 import { Dialogs } from "./dialogs.tsx";
 import { DocumentArea } from "./document-area.tsx";
+import { FormatPicturePane } from "./format-picture-pane.tsx";
 import { FormatShapePane } from "./format-shape-pane.tsx";
 import { InsertToolbar } from "./insert-toolbar.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
@@ -177,7 +186,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 	const pane = stylesPaneActions(session, state);
 	const styles = styleActions(session, state, {
 		styleMenu: pane.styleMenu,
-		more: [...pane.menu, clear],
+		more: [createStyleAction(state), ...pane.menu, clear],
 	});
 	const text = [
 		...[font.bold, font.italic, font.underline, dialog.underlines],
@@ -232,17 +241,37 @@ function tableMenus(session: HeadlessSession, state: PressSessionState) {
 	const { insert, menu } = tableActions(session, state);
 	const changing = [rows, merging, sizing, cellAlignmentActions(session, state)];
 	const design = tableDesignActions(session, state);
+	const borders = tableBorderActions(session, state);
 	const properties = tablePropertiesAction(state);
-	const onCells = [...rows.context(), ...merging.context, ...sizing.context, properties];
+	const onCells = [
+		...[...rows.context(), ...merging.context, ...sizing.context],
+		...[...borders.context, properties],
+	];
 	return {
 		insert,
 		menu: [
-			...[tableSelectMenu(session), ...design.menu, ...changing.flatMap((each) => each.menu)],
-			...[...menu, properties],
+			...[tableSelectMenu(session), ...design.menu, ...borders.menu],
+			...[...changing.flatMap((each) => each.menu), ...menu, properties],
 		],
 		context: isInTable() ? onCells : [],
 		/** Those of a table come before those that the same keys run elsewhere. */
-		keys: isInTable() ? merging.keys : {},
+		keys: { ...(isInTable() ? merging.keys : {}), ...borders.keys },
+	};
+}
+
+/** The actions for pictures, with the item that opens the Format Picture pane. */
+function pictureMenus(host: Host, session: HeadlessSession, state: PressSessionState) {
+	const { crop, format } = cropActions(session, state);
+	const { menu, context, ...inserting } = pictureActions(host, state);
+	const adjusting = adjustActions(session, state);
+	const removeBackground = removeBackgroundAction(session, state);
+	return {
+		...inserting,
+		keys: adjusting.keys,
+		menu: (size: MenuAction) =>
+			menu({ removeBackground, adjusting: adjusting.menu, crop, size, format }),
+		context: (others: Omit<Parameters<typeof context>[0], "format">) =>
+			context({ ...others, format }),
 	};
 }
 
@@ -314,10 +343,11 @@ function isAsking(): boolean {
 		isNumberingPages(),
 		isSettingPages(),
 	];
+	const styling = [styleDialog() !== null];
 	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
 	const open = [
 		...[writing, linkingTo, defining, changingTables, sizing, formatting],
-		...[listing, drawing, settingPages, beside],
+		...[listing, drawing, settingPages, styling, beside],
 	];
 	return open.flat().includes(true);
 }
@@ -334,7 +364,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const breaks = createMemo(() => breakActions(session, state()));
 	const pageSetup = createMemo(() => pageActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
-	const pictures = createMemo(() => pictureActions(host, state()));
+	const pictures = createMemo(() => pictureMenus(host, session, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
 	const textBoxes = createMemo(() => textBoxActions(session, state()));
 	const layout = createMemo(() => layoutActions(state()));
@@ -384,7 +414,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			bookmark,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
-		...{ comments, views, zoom, symbols, dropCap },
+		...{ comments, views, zoom, symbols, dropCap, navigation: () => navigationAction(session) },
 	};
 }
 
@@ -398,6 +428,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 	if (isReading()) return always;
 	const others = [
 		actions.undoing().run,
+		actions.pictures().keys,
 		actions.clipboard().keys,
 		actions.finding().keys,
 		actions.browsing,
@@ -480,6 +511,7 @@ function MenuBar(props: { actions: FrameActions }) {
 	const { group, altText, textBoxes, bookmark, dropCap, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
+	const { navigation } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
@@ -516,7 +548,7 @@ function MenuBar(props: { actions: FrameActions }) {
 			/>
 			<MenuButton
 				label={t("menu.view")}
-				actions={[...Object.values(views()), rulerAction(), zoom().menu]}
+				actions={[...Object.values(views()), rulerAction(), navigation(), zoom().menu]}
 			/>
 			<Show when={isInHeader()}>
 				<MenuButton label={t("headers.menu")} actions={headers().menu} />
@@ -619,6 +651,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						</Show>
 						<Show when={isShapePaneOpen()}>
 							<FormatShapePane session={session} state={state()} />
+						</Show>
+						<Show when={isPicturePaneOpen()}>
+							<FormatPicturePane session={session} state={state()} />
 						</Show>
 						<Show when={isAltTextPaneOpen()}>
 							<AltTextPane session={session} state={state()} />

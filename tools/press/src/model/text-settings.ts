@@ -4,9 +4,9 @@ import { choice, numberWithin, optionalFlag, optionalText } from "./arguments.ts
 import type { Arguments } from "./command.ts";
 import { fontName } from "./font-name.ts";
 import { LEAST_SIZE, MOST_SIZE } from "./font-sizes.ts";
-import type { TextFormatting } from "./format-text.ts";
 import { type Properties, withoutProperties, withProperty } from "./properties.ts";
 import { colourElement } from "./text-colour.ts";
+import type { TextFormatting } from "./text-formatting.ts";
 import { MOST_SCALE, type TextLook } from "./text-look.ts";
 import {
 	switchElement,

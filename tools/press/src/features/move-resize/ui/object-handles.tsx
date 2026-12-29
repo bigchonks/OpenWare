@@ -1,45 +1,26 @@
 import { Anchor } from "lucide-solid";
-import { createMemo, For, Index, Show } from "solid-js";
+import { createMemo, Index, Show } from "solid-js";
 import { preview } from "../../../model/drag-preview.ts";
 import { points } from "../../../shared/points.ts";
 import { turnStyle } from "../../../shared/turn-style.ts";
 import { turnedPlace } from "../../../shared/turned-place.ts";
 import type { TurnedFrame } from "../../../shared/turned-point.ts";
-import { HANDLES, handledOnPage } from "../state.ts";
+import { FrameHandles } from "../../../shared/ui/frame-handles.tsx";
+import { handledOnPage } from "../state.ts";
 import "./object-handles.css";
-
-/** The pointers over the handles from the top-left corner on, the same on opposite sides. */
-const CURSORS = ["nwse-resize", "ns-resize", "nesw-resize", "ew-resize"] as const;
-
-/** The angle between two neighbouring handles, in degrees. */
-const HANDLE_ANGLE = 45;
-
-/** How far along a side of the frame a handle is: at its start, its middle or its end. */
-function along(side: number): string {
-	return `${(side + 1) * 50}%`;
-}
 
 /** The eight sizing handles of a selected object, and the edge of its frame that moves it. */
 function Handles(props: { name: string; frame: TurnedFrame }) {
-	const cursorOf = (index: number) => {
-		const turned = index + Math.round(props.frame.rotation / HANDLE_ANGLE);
-		return CURSORS[turned % CURSORS.length];
-	};
 	return (
 		<div class="object-handles__frame" style={turnedPlace(props.frame)}>
 			<svg class="object-handles__edge" aria-hidden="true">
 				<rect data-object-edge="" width="100%" height="100%" />
 			</svg>
-			<For each={HANDLES}>
-				{({ name, side }, index) => (
-					<span
-						class="object-handles__handle"
-						data-handle={name}
-						data-of={props.name}
-						style={{ left: along(side.x), top: along(side.y), cursor: cursorOf(index()) }}
-					/>
-				)}
-			</For>
+			<FrameHandles
+				class="object-handles__handle"
+				name={props.name}
+				rotation={props.frame.rotation}
+			/>
 		</div>
 	);
 }

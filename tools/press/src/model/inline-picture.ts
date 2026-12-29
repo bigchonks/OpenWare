@@ -16,9 +16,9 @@ export interface InlinePicture {
 	readonly height: number;
 }
 
-/** The a:prstGeom of a picture with no other outline. */
-export function plainOutline(): XmlElement {
-	return element("a:prstGeom", { prst: "rect" }, [element("a:avLst")]);
+/** The a:prstGeom of a picture in the outline of a preset shape. */
+export function presetGeometry(preset: string): XmlElement {
+	return element("a:prstGeom", { prst: preset }, [element("a:avLst")]);
 }
 
 /** The pic:pic that draws a picture. */
@@ -29,7 +29,7 @@ function pictureElement({ identity, blip, width, height }: InlinePicture): XmlEl
 	return element("pic:pic", { "xmlns:pic": PICTURE }, [
 		element("pic:nvPicPr", {}, [element("pic:cNvPr", { id, name }), element("pic:cNvPicPr")]),
 		element("pic:blipFill", {}, [blip, element("a:stretch", {}, [element("a:fillRect")])]),
-		element("pic:spPr", {}, [frame, plainOutline()]),
+		element("pic:spPr", {}, [frame, presetGeometry("rect")]),
 	]);
 }
 

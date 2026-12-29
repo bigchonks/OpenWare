@@ -18,6 +18,8 @@ export interface Border {
 	readonly hasShadow: boolean;
 	/** Whether it is a side of a 3-D frame. */
 	readonly isFrame: boolean;
+	/** Whether its lines go from the inside out, as those of a cell do where the cell after it draws the same border from the outside in. */
+	readonly isReversed?: boolean;
 }
 
 /** The line that an element such as a w:top draws, or null for none. */

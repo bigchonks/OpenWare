@@ -1,5 +1,4 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
 import { moreColours, pickerColours } from "../../model/colour-picker.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
@@ -11,6 +10,7 @@ import {
 } from "../../model/command-actions.ts";
 import { defaultCommand, type Scope } from "../../model/default-command.ts";
 import { currentDocument } from "../../model/document.ts";
+import { closeFontDialog, openFontTab } from "../../model/font-dialog.ts";
 import {
 	completedFont,
 	fontSettingsOf,
@@ -18,6 +18,7 @@ import {
 	type ShownFont,
 	withFontTyped,
 } from "../../model/font-settings.ts";
+import { acceptFormat, formatTarget } from "../../model/format-target.ts";
 import { formatSelection, hasNoTextToFormat, shownLooks } from "../../model/format-text.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { keepFontDefault } from "../../model/new-document-defaults.ts";
@@ -43,44 +44,29 @@ const FORMAT = "format.font";
 const SET_DEFAULT = "format.font-default";
 const UNDERLINE = "text.underline-style";
 
-/** The tabs of the Font dialog. */
-export type FontTab = "font" | "advanced";
-
-/** The tab that the dialog shows, or null while it is closed. */
-const [fontTab, setFontTab] = createSignal<FontTab | null>(null);
-
-export { fontTab };
-
-/** Whether the dialog is open. */
-export function isFontOpen(): boolean {
-	return fontTab() !== null;
-}
-
-/** Opens the dialog at a tab, or turns to that. */
-export function openFontTab(tab: FontTab): void {
-	setFontTab(tab);
-}
-
-export function closeFontDialog(): void {
-	setFontTab(null);
-}
-
 function currentTheme() {
 	return currentDocument().looks.theme;
 }
 
 // The dialog
 
-/** What the dialog shows as it opens: what the text has, blank where that differs. */
-function openedSettings(): ShownFont {
+/** The settings that the selected text has, blank where they differ. */
+function selectedSettings(): ShownFont {
 	const [first, ...others] = shownLooks().map(fontSettingsOf);
 	const usual = () => fontSettingsOf(readTextLook(new Map(), currentTheme()));
 	return sharedValues(first ?? usual(), others);
 }
 
-/** What the dialog shows once `typed` is typed into it. */
+/** The settings of the selected text once `typed` is typed over them. */
+function selectedFont(typed: Arguments): ShownFont {
+	return withFontTyped(selectedSettings(), typed, currentTheme());
+}
+
+/** What the dialog shows once `typed` is typed into it: the settings of the style that it is for, or of the selected text. */
 export function shownFont(typed: Arguments): ShownFont {
-	return withFontTyped(openedSettings(), typed, currentTheme());
+	const target = formatTarget();
+	if (target === null) return selectedFont(typed);
+	return withFontTyped(target.shown().font, typed, currentTheme());
 }
 
 /** How text looks that has all that the dialog shows, on paper of a colour. */
@@ -96,12 +82,12 @@ export function previewedLook(typed: Arguments, paper: string | null): TextLook 
 
 const format: Command = {
 	run(args) {
-		const settings = textSettings(completedFont(args, shownFont(args)), currentTheme());
+		const settings = textSettings(completedFont(args, selectedFont(args)), currentTheme());
 		if (settings.length === 0) return;
 		formatSelection(t("font.font"), (formatting) => withTextSettings(settings, formatting));
 	},
 	disabled: hasNoTextToFormat,
-	dialog: (typed) => ({ ...shownFont(typed) }),
+	dialog: (typed) => ({ ...selectedFont(typed) }),
 };
 
 /** The question that Set As Default asks. */
@@ -112,7 +98,7 @@ export function defaultQuestion(): string {
 const setDefault = defaultCommand({
 	name: () => t("font-dialog.set-default"),
 	question: defaultQuestion,
-	settingsOf: (typed) => knownFont(shownFont(typed)),
+	settingsOf: (typed) => knownFont(selectedFont(typed)),
 	give: withNormalFont,
 	keep: keepFontDefault,
 	disabled: hasNoTextToFormat,
@@ -249,9 +235,9 @@ export function fontDialogActions(session: HeadlessSession, state: CommandState)
 	};
 }
 
-/** Sets what is typed in both tabs on the text. */
+/** Sets what is typed in both tabs on the style that the dialog is for, or on the text. */
 export function acceptFont(session: HeadlessSession, typed: Arguments): Promise<void> {
-	return acceptDialog(session, FORMAT, typed, closeFontDialog);
+	return acceptFormat(session, { command: FORMAT, part: "font", typed, close: closeFontDialog });
 }
 
 /** Makes what the dialog shows the default of some documents. */

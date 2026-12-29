@@ -1,0 +1,5 @@
+/* Out of the dialog's own box, which would cut it off or scroll. */
+.dialog-menu .menu__list {
+	position: fixed;
+	inset: var(--dialog-menu-top) auto auto var(--dialog-menu-left);
+}

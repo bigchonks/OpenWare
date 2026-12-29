@@ -2,6 +2,7 @@ import type { HeadlessPlatform } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
 import type { Arguments } from "./command.ts";
 import { setProblem } from "./document.ts";
+import { stylesToKeep, withKeptStyles } from "./kept-styles.ts";
 import { newDocumentPackage } from "./new-document.ts";
 import { withNormalFont, withNormalSettings } from "./normal-style.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
@@ -45,7 +46,14 @@ const PAGE: KeptLook = {
 	give: (document, settings) => withPageLook(document, document.sections, givenLook(settings)),
 };
 
-const LOOKS = [PARAGRAPH, FONT, PAGE];
+const STYLES: KeptLook = {
+	path: "new-documents/styles.json",
+	read: (kept) => kept,
+	give: withKeptStyles,
+};
+
+/** The styles come first, as the others are set in Normal. */
+const LOOKS = [STYLES, PARAGRAPH, FONT, PAGE];
 
 /** The scratch storage of this device, or undefined for a session that keeps nothing. */
 let scratch: HeadlessPlatform["scratch"] | undefined;
@@ -92,6 +100,15 @@ export function keepFontDefault(chosen: Arguments): Promise<void> {
 /** Has new documents start with pages set up as Page Setup has them, on this device from now on. */
 export function keepPageDefault(chosen: Arguments): Promise<void> {
 	return keep(PAGE, chosen);
+}
+
+/** Has new documents start with a style of a document as it is there, on this device from now on. */
+export async function keepStyleDefault(document: OpenDocument, id: string): Promise<void> {
+	await keep(STYLES, { ...settings.get(STYLES), ...stylesToKeep(document, id) });
+	if (id !== document.looks.styles.paragraphDefault) return;
+	// Normal is kept whole, so what was set in it before has no more say.
+	await keep(PARAGRAPH, {});
+	await keep(FONT, {});
 }
 
 /** The package of a new document with the look that this device keeps for them. */

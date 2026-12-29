@@ -9,9 +9,3 @@
 	justify-content: flex-start;
 	inline-size: 100%;
 }
-
-/* Out of the dialog's own box, which would cut it off or scroll. */
-.colour-field .menu__list {
-	position: fixed;
-	inset: var(--colour-field-top) auto auto var(--colour-field-left);
-}

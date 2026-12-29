@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { problem } from "../../../model/document.ts";
+import { canChangeStyle, openStyleDialog } from "../../../model/style-dialogs.ts";
 import { SideDialog } from "../../../shared/ui/side-dialog.tsx";
 import { StyleBox } from "../../../shared/ui/style-box.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
@@ -15,8 +16,10 @@ import {
 } from "../state.ts";
 import "./apply-styles-dialog.css";
 
-/** The dialog's buttons. Press can modify no styles yet. */
+/** The dialog's buttons. */
 function ApplyButtons(props: {
+	/** The name of the style, which there may be none with. */
+	name: string;
 	/** Whether the style is the one that the cursor is in. */
 	isAgain: boolean;
 	isOff: boolean;
@@ -29,7 +32,11 @@ function ApplyButtons(props: {
 			<button type="button" class="primary" disabled={props.isOff} onClick={() => props.onApply()}>
 				{props.isAgain ? t("styles-pane.reapply") : t("styles-pane.apply")}
 			</button>
-			<button type="button" disabled>
+			<button
+				type="button"
+				disabled={!canChangeStyle(props.name)}
+				onClick={() => openStyleDialog({ kind: "modify", style: props.name })}
+			>
 				{t("styles-pane.modify")}
 			</button>
 			<button type="button" onClick={() => props.onStyles()}>
@@ -108,6 +115,7 @@ export function ApplyStylesDialog(props: {
 				)}
 			</Show>
 			<ApplyButtons
+				name={name()}
 				isAgain={name() === props.state.styleBox}
 				isOff={isOff() || name().trim() === ""}
 				onApply={() => void apply()}

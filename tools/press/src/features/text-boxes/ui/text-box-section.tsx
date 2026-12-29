@@ -4,9 +4,8 @@ import type { Arguments } from "../../../model/command.ts";
 import { type CommandState, runCommand } from "../../../model/command-actions.ts";
 import { MOST_POINTS } from "../../../model/size-objects.ts";
 import { MARGIN_SIDES, TEXT_ANCHORS, TEXT_DIRECTIONS } from "../../../model/text-body.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { CentimetreField } from "../../../shared/ui/centimetre-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
-import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import {
@@ -28,11 +27,6 @@ function SectionFields(props: {
 	onChange: (command: string, args: Arguments) => void;
 }) {
 	const change = (args: Arguments) => props.onChange(BODY, args);
-	/** Sets a margin given in centimetres, to a thousandth of a point. An empty box sets none, and reads as before once it is left. */
-	const setMargin = (side: string, centimetres: number) => {
-		const points = Number((centimetres * POINTS_PER_CENTIMETRE).toFixed(3));
-		if (!Number.isNaN(points)) change({ [side]: points });
-	};
 	return (
 		<>
 			<ListSetting
@@ -65,19 +59,13 @@ function SectionFields(props: {
 			/>
 			<For each={MARGIN_SIDES}>
 				{(side) => (
-					<div class="text-box-section__margin">
-						<span aria-hidden="true">{t(`text-boxes.margin-${side}`)}</span>
-						<NumberBox
-							label={t(`text-boxes.margin-${side}`)}
-							unit={t("text-boxes.centimetres")}
-							value={props.settings[side] / POINTS_PER_CENTIMETRE}
-							least={0}
-							most={MOST_POINTS / POINTS_PER_CENTIMETRE}
-							step={0.1}
-							disabled={props.isLocked(BODY)}
-							onChange={(centimetres) => setMargin(side, centimetres)}
-						/>
-					</div>
+					<CentimetreField
+						label={t(`text-boxes.margin-${side}`)}
+						value={props.settings[side]}
+						range={[0, MOST_POINTS]}
+						disabled={props.isLocked(BODY)}
+						onChange={(points) => change({ [side]: points })}
+					/>
 				)}
 			</For>
 			<TickBox

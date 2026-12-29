@@ -11,6 +11,13 @@ import { applyEdit, currentDocument, isReadOnly, select, selection } from "../..
 import { isDeletedRange } from "../../model/edit-text.ts";
 import { type MarkedStretches, markedStretches } from "../../model/marked-stretches.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import {
+	navigationQuery,
+	navigationShown,
+	navigationTab,
+	setNavigationQuery,
+	showNavigation,
+} from "../../model/navigation.ts";
 import { type OpenDocument, openDocument } from "../../model/open-document.ts";
 import {
 	comparePassagePlaces,
@@ -46,24 +53,19 @@ import { resultSnippet, type Snippet } from "./logic/result-snippet.ts";
 /** The tabs of the Find and Replace dialog. */
 export type FindTab = "find" | "replace" | "go-to";
 
-/** Whether the Navigation pane is open on its Results tab. */
-const [paneOpen, setPaneOpen] = createSignal(false);
-/** How often the pane was asked for, each time putting the cursor in its box. */
-const [paneCalls, setPaneCalls] = createSignal(0);
-/** What Search document holds. */
-const [query, setQuery] = createSignal("");
+/** Whether Find asked for the cursor to go in Search document, and it is not there yet. */
+const [boxWanted, setBoxWanted] = createSignal(false);
 /** The tab that the Find and Replace dialog shows, or null while it is closed. */
 const [findTab, setFindTab] = createSignal<FindTab | null>(null);
 /** How often the dialog was asked for, each time putting the cursor in Find what. */
 const [dialogCalls, setDialogCalls] = createSignal(0);
 
-export { dialogCalls, findTab, paneCalls, paneOpen, query, setFindTab };
+export { boxWanted, dialogCalls, findTab, setBoxWanted, setFindTab };
 
 /** Starts a session that has searched for nothing. */
 export function startSearch(): void {
 	batch(() => {
-		setPaneOpen(false);
-		setQuery("");
+		setBoxWanted(false);
 		setFindTab(null);
 	});
 }
@@ -112,7 +114,7 @@ function matchesOf(document: OpenDocument, wanted: Search | undefined): readonly
 /** The pane's search, or undefined while its box is empty and for wildcards that make no pattern, which are often typed only in part. */
 function paneSearch(): Search | undefined {
 	try {
-		return query() === "" ? undefined : currentSearch(query());
+		return navigationQuery() === "" ? undefined : currentSearch(navigationQuery());
 	} catch {
 		return undefined;
 	}
@@ -136,7 +138,7 @@ function results(): Results {
 
 /** The Navigation pane's search as the session's state gives it. */
 export function searchState() {
-	return { open: paneOpen(), results: results().ranges };
+	return { open: navigationShown() && navigationTab() === "results", results: results().ranges };
 }
 
 /** The place of the selected match among the results, or -1. */
@@ -165,7 +167,8 @@ export function markedResults(): MarkedStretches {
 
 /** Searches the document for the pane's text and selects the first match from the selection on. */
 function searchFor(text: string): number {
-	setQuery(text);
+	setNavigationQuery(text);
+	if (text !== "" && navigationShown()) showNavigation("results");
 	const wanted = text === "" ? undefined : currentSearch(text);
 	if (wanted === undefined) return 0;
 	browseMatches(text);
@@ -185,8 +188,8 @@ export function selectedWords(): string {
 const findPane: Command = {
 	run: () =>
 		batch(() => {
-			setPaneOpen(true);
-			setPaneCalls(paneCalls() + 1);
+			showNavigation("results");
+			setBoxWanted(true);
 			const words = selectedWords();
 			if (words !== "") searchFor(plainSearch(words, searchOptions()));
 		}),
@@ -219,14 +222,6 @@ const searchPrevious: Command = {
 	},
 	disabled: hasNoResults,
 };
-
-/** Closes the Navigation pane and ends its search. */
-export function closePane(): void {
-	batch(() => {
-		setPaneOpen(false);
-		setQuery("");
-	});
-}
 
 // Find and Replace
 

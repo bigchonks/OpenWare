@@ -5,6 +5,12 @@ import { ColumnsDialog } from "../features/columns/index.ts";
 import { UpdateContentsDialog } from "../features/contents/index.ts";
 import { CustomDictionaryDialog } from "../features/custom-dictionary/index.ts";
 import { DropCapDialog } from "../features/drop-cap/index.ts";
+import {
+	CreateStyleDialog,
+	DeleteStyleDialog,
+	ModifyStyleDialog,
+	RenameStyleDialog,
+} from "../features/edit-styles/index.ts";
 import { ExportDialog } from "../features/export-pdf/index.ts";
 import { ColoursDialog } from "../features/font/index.ts";
 import { FontDialog } from "../features/font-dialog/index.ts";
@@ -55,6 +61,10 @@ const SESSION_DIALOGS = [
 	LinkDialog,
 	BookmarkDialog,
 	LayoutDialog,
+	CreateStyleDialog,
+	ModifyStyleDialog,
+	RenameStyleDialog,
+	DeleteStyleDialog,
 	FontDialog,
 	ParagraphDialog,
 	TabsDialog,

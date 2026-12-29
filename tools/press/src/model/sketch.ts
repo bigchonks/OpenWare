@@ -2,6 +2,7 @@ import { type FontFace, faceHolding } from "./fonts.ts";
 import type { Area, Corner, LineLook, Matrix, Paint } from "./pdf-canvas.ts";
 import type { Surface } from "./pdf-pen.ts";
 import { missingBox, type PlacedCharacter, type PlainText, placedCharacters } from "./pdf-text.ts";
+import type { PictureLook } from "./picture-look.ts";
 
 /** Characters of one font on one baseline, each at a place of its own, or a ligature. */
 interface TextMark {
@@ -26,13 +27,21 @@ export type Mark =
 	| { readonly kind: "faded"; readonly opacity: number; readonly marks: readonly Mark[] }
 	/** What shows of some marks inside an area. */
 	| { readonly kind: "window"; readonly area: Area; readonly marks: readonly Mark[] }
+	/** What shows of some marks inside an SVG path. */
+	| { readonly kind: "cut"; readonly path: string; readonly marks: readonly Mark[] }
 	| {
 			readonly kind: "path";
 			readonly path: string;
 			readonly fill: Paint | undefined;
 			readonly outline: LineLook | undefined;
 	  }
-	| { readonly kind: "picture"; readonly path: string; readonly area: Area }
+	| {
+			readonly kind: "picture";
+			readonly path: string;
+			readonly area: Area;
+			/** What changes how it looks, but for its transparency as a whole. */
+			readonly look: PictureLook | undefined;
+	  }
 	| TextMark;
 
 /** Keeps what is drawn on it as marks, which the interface shows, where a canvas writes it to a PDF. */
@@ -46,6 +55,10 @@ export class Sketch implements Surface {
 
 	clipped(area: Area, draw: () => void): void {
 		this.marks.push({ kind: "window", area, marks: this.drawnBy(draw) });
+	}
+
+	withinPath(path: string, draw: () => void): void {
+		this.marks.push({ kind: "cut", path, marks: this.drawnBy(draw) });
 	}
 
 	faded(opacity: number, draw: () => void): void {
@@ -66,8 +79,8 @@ export class Sketch implements Surface {
 		this.marks.push({ kind: "path", path, fill, outline });
 	}
 
-	picture(path: string, area: Area): void {
-		this.marks.push({ kind: "picture", path, area });
+	picture(path: string, area: Area, look?: PictureLook): void {
+		this.marks.push({ kind: "picture", path, area, look });
 	}
 
 	/** Draws text at the places that its layout gives its characters, without its spaces. */

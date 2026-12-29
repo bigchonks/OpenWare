@@ -62,6 +62,11 @@ describe("keyCommand", () => {
 		expect(keyCommand("Delete", "objects")).toEqual({ command: "text.delete" });
 	});
 
+	it("keeps what is removed of a background on Enter", () => {
+		expect(keyCommand("Enter", "removal")).toEqual({ command: "picture.keep-changes" });
+		expect(keyCommand("Escape", "removal")).toEqual({ command: "select.none" });
+	});
+
 	it("leaves other keys to the browser and the menus", () => {
 		for (const keys of ["Shift+Tab", "Ctrl+S", "A"]) expect(keyCommand(keys)).toBeUndefined();
 	});

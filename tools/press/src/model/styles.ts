@@ -53,6 +53,8 @@ export interface StyleEntry {
 	readonly isQuick: boolean;
 	/** Whether it is the user's own and no built-in one. */
 	readonly isCustom: boolean;
+	/** Whether formatting set on a whole paragraph in it changes the style instead. */
+	readonly isAutomatic: boolean;
 	/** Its place in lists of styles, the smaller first. */
 	readonly priority: number;
 	/** When lists show it. */
@@ -99,7 +101,7 @@ function shownTableName(style: string, accent: string): string {
 }
 
 /** A style's name as Press shows it: files hold some in small letters, such as heading 1. */
-function shownName(written: string): string {
+export function shownName(written: string): string {
 	const renamed = RENAMED[written];
 	if (renamed !== undefined) return renamed;
 	const [, coloured, accent = ""] = COLOURED_TABLE.exec(written) ?? [];
@@ -131,9 +133,10 @@ function readAliases(style: XmlElement): string[] {
 function readEntry(style: XmlElement): StyleEntry {
 	const isCustom = booleanAttribute(style, "w:customStyle") ?? false;
 	const usualPriority = isCustom ? CUSTOM_PRIORITY : 0;
+	const written = childValue(style, "w:name") ?? "";
 	return {
 		id: style.attributes["w:styleId"] ?? "",
-		name: shownName(childValue(style, "w:name") ?? ""),
+		name: isCustom ? written : shownName(written),
 		type: style.attributes["w:type"] ?? "paragraph",
 		link: childValue(style, "w:link"),
 		basedOn: childValue(style, "w:basedOn"),
@@ -141,6 +144,7 @@ function readEntry(style: XmlElement): StyleEntry {
 		isDefault: booleanAttribute(style, "w:default") ?? false,
 		isQuick: isOn(findChild(style, "w:qFormat")),
 		isCustom,
+		isAutomatic: isOn(findChild(style, "w:autoRedefine")),
 		priority: numberAttribute(findChild(style, "w:uiPriority"), "w:val", usualPriority),
 		shown: shownWhen(style),
 	};

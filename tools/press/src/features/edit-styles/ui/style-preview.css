@@ -1,0 +1,8 @@
+.style-preview {
+	display: block;
+	box-sizing: border-box;
+	inline-size: 100%;
+	aspect-ratio: 45 / 13;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}

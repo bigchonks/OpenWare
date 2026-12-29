@@ -19,6 +19,9 @@ export interface SelectedObject {
 	readonly top: number;
 	/** How far it is turned on the page, with the groups around it. */
 	readonly rotation: number;
+	/** Whether it is mirrored on the page left to right and top to bottom, with the groups around it. */
+	readonly flipH: boolean;
+	readonly flipV: boolean;
 	/** The groups around it, the innermost first. */
 	readonly around: readonly DrawnObject[];
 }
@@ -39,8 +42,8 @@ export function selectedObjects(layout: Layout): SelectedObject[] {
 		const page = sizingPageOf(layout, placed.page);
 		if (page === undefined || !names.some((name) => holdsObject(placed.drawing, name))) return [];
 		return drawnObjects(placed).map(({ drawing, frame, around }) => {
-			const { left, top, rotation } = frame;
-			return { drawing, placed, page, left, top, rotation, around };
+			const { left, top, rotation, flipH, flipV } = frame;
+			return { drawing, placed, page, left, top, rotation, flipH, flipV, around };
 		});
 	});
 	return names.flatMap((name) => objects.filter(({ drawing }) => drawing.name === name));

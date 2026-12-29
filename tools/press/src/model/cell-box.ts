@@ -1,5 +1,6 @@
 import { NO_SHADING } from "./box-elements.ts";
 import type { BoxChange, BoxLook, BoxSide, SideLine, SideLook } from "./box-sides.ts";
+import type { CellSide } from "./cell-sides.ts";
 import { changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import { cellOver, type Grid, type GridCell, gridOf } from "./grid-cells.ts";
 import type { Looks } from "./looks.ts";
@@ -8,8 +9,6 @@ import type { TableBlock, TableCell } from "./stories.ts";
 import { type CellFrame, readTableFrame } from "./table-frame.ts";
 import type { GridArea } from "./table-grid.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
-
-type EdgeSide = "top" | "bottom" | "left" | "right";
 
 const OPPOSITE = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
 
@@ -30,7 +29,7 @@ const DIAGONALS = [
 /** An edge of a cell, and the cells on the other side of it that reach no further than it does. */
 interface CellEdge {
 	readonly cell: TableCell;
-	readonly side: EdgeSide;
+	readonly side: CellSide;
 	/** Which border of the cells together it is part of. */
 	readonly name: BoxSide;
 	readonly beyond: readonly TableCell[];
@@ -78,12 +77,13 @@ function uprightEdges(grid: Grid, row: number, placed: GridCell, area: GridArea)
 
 /** The cells that reach into an area of a table, the parts of merged ones too, each with its row. */
 function cellsInside(grid: Grid, area: GridArea): { row: number; placed: GridCell }[] {
-	return grid.flatMap((cells, row) => {
-		if (row < area.top || row > area.bottom) return [];
-		return cells
-			.filter(({ left, right }) => left <= area.right && right >= area.left)
-			.map((placed) => ({ row, placed }));
-	});
+	return grid
+		.slice(area.top, area.bottom + 1)
+		.flatMap((cells, below) =>
+			cells
+				.filter(({ left, right }) => left <= area.right && right >= area.left)
+				.map((placed) => ({ row: area.top + below, placed })),
+		);
 }
 
 function edgesInside(grid: Grid, area: GridArea): CellEdge[] {
@@ -149,10 +149,10 @@ function withLines(own: XmlElement, lines: CellLines): XmlElement {
 	return withProperty(own, withChildren(before, borders));
 }
 
-/** What a change to the borders of the cells in an area makes of each cell on either side of them. */
+/** What a change to the borders of the cells in some areas makes of each cell on either side of them. */
 function changedLines(
 	grid: Grid,
-	area: GridArea,
+	areas: readonly GridArea[],
 	sides: ReadonlyMap<BoxSide, SideLine | null>,
 ): Map<TableCell, CellLines> {
 	const changed = new Map<TableCell, CellLines>();
@@ -160,29 +160,32 @@ function changedLines(
 		const lines: CellLines = changed.get(cell) ?? new Map();
 		changed.set(cell, lines.set(name, line));
 	};
-	for (const { cell, side, name, beyond } of edgesInside(grid, area)) {
+	for (const { cell, side, name, beyond } of areas.flatMap((area) => edgesInside(grid, area))) {
 		const line = sides.get(name);
 		if (line === undefined) continue;
 		put(cell, `w:${side}`, line);
 		for (const each of beyond) put(each, `w:${OPPOSITE[side]}`, line);
 	}
+	const inside = areas.flatMap((area) => cellsInside(grid, area));
 	for (const [side, name] of DIAGONALS) {
 		const line = sides.get(side);
 		if (line === undefined) continue;
-		for (const { placed } of cellsInside(grid, area)) put(placed.cell, name, line);
+		for (const { placed } of inside) put(placed.cell, name, line);
 	}
 	return changed;
 }
 
-/** What a change makes of the cells in an area of a table, and of those beside it that share its edges. */
+/** What a change makes of the cells in each of some areas of a table, and of those beside them that share their edges. */
 export function cellBoxChanges(
 	table: TableBlock,
-	area: GridArea,
+	areas: readonly GridArea[],
 	{ sides = new Map(), shading }: BoxChange,
 ): Map<TableCell, ParagraphChange> {
 	const grid = gridOf(table);
-	const lines = changedLines(grid, area, sides);
-	const inside = new Set(cellsInside(grid, area).map(({ placed }) => placed.cell));
+	const lines = changedLines(grid, areas, sides);
+	const inside = new Set(
+		areas.flatMap((area) => cellsInside(grid, area)).map(({ placed }) => placed.cell),
+	);
 	const filled = shading === undefined ? [] : inside;
 	const cells = new Set([...lines.keys(), ...filled]);
 	const change = (cell: TableCell) => (own: XmlElement) => {

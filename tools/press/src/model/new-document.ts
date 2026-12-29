@@ -72,10 +72,14 @@ export function newDocumentPackage(): OfficePackage {
 	return pack;
 }
 
-/** The package of a new document with other blocks in place of its empty paragraph. */
-export function withBody(pack: OfficePackage, blocks: readonly XmlElement[]): OfficePackage {
+/** The package of a new document with other blocks in place of its empty paragraph, and with another page where one is given. */
+export function withBody(
+	pack: OfficePackage,
+	blocks: readonly XmlElement[],
+	page?: XmlElement,
+): OfficePackage {
 	const root = readPart(pack, MAIN);
-	const section = childrenNamed(findChild(root, "w:body"), "w:sectPr");
+	const section = page ? [page] : childrenNamed(findChild(root, "w:body"), "w:sectPr");
 	const body = element("w:body", {}, [...blocks, ...section]);
 	return withPart(pack, MAIN, withChildren(root, [body]));
 }

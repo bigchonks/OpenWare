@@ -1,0 +1,11 @@
+.line-sample {
+	inline-size: 100%;
+	block-size: 0.75rem;
+	fill: none;
+	stroke: currentColor;
+}
+
+/* The lit line of a border in relief. */
+.line-sample__lit {
+	stroke-opacity: 0.4;
+}

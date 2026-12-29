@@ -12,8 +12,9 @@ import {
 	labelFormat,
 	labelParts,
 } from "../../model/label-format.ts";
-import { ListChoices, NO_LIST } from "../../model/list-choices.ts";
+import { ListChoices } from "../../model/list-choices.ts";
 import { commonKey, selectedLevels, usedLevels } from "../../model/list-levels.ts";
+import { NO_LIST } from "../../model/list-names.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import {
 	FIRST_NUMBER,

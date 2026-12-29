@@ -1,0 +1,31 @@
+/* The list takes the height that the pane has left and scrolls in it. */
+.page-list {
+	display: grid;
+	flex: 1;
+	min-block-size: 0;
+}
+
+.page-list > div {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+}
+
+.page-list__pages {
+	flex: 1;
+	min-block-size: 0;
+	padding: var(--openware-space-2);
+	overflow-y: auto;
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+}
+
+.page-list__pages > .page-list__page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--openware-space-1);
+	align-items: center;
+	padding: var(--openware-space-2);
+	font-size: var(--openware-font-size-sm);
+}

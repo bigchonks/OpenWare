@@ -1,6 +1,12 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice, optionalText } from "../../model/arguments.ts";
+import {
+	BORDER_CHOICES,
+	type BorderChoice,
+	isDrawn,
+	sidesThere,
+} from "../../model/border-choices.ts";
 import { openBordersTab } from "../../model/borders-dialog.ts";
 import { AUTOMATIC, NO_COLOUR, shadingElement, sideLine } from "../../model/box-elements.ts";
 import {
@@ -10,7 +16,7 @@ import {
 	givenBox,
 	type SharedBox,
 } from "../../model/box-settings.ts";
-import { BOX_SIDES, type BoxLook, type BoxSide } from "../../model/box-sides.ts";
+import { BOX_SIDES, type BoxSide } from "../../model/box-sides.ts";
 import { fillColours } from "../../model/colour-picker.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
@@ -24,6 +30,7 @@ import {
 	usualScope,
 } from "../../model/format-box.ts";
 import { hasNoParagraph } from "../../model/format-paragraphs.ts";
+import { type FormatTarget, formatTarget } from "../../model/format-target.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { colourHex } from "../../model/text-colour.ts";
 import { USUAL_FROM_TEXT } from "../../model/text-spaces.ts";
@@ -33,29 +40,6 @@ import { t } from "../../text.ts";
 const SHADING = "format.shading";
 const BORDERS = "format.borders";
 const DIALOG = "format.borders-shading";
-
-const AROUND = ["top", "bottom", "left", "right"] as const;
-const INSIDE = ["inside-horizontal", "inside-vertical"] as const;
-
-/** The borders that each item of Borders draws or takes away, in the order of the menu. */
-const BORDER_SIDES = {
-	bottom: ["bottom"],
-	top: ["top"],
-	left: ["left"],
-	right: ["right"],
-	"no-border": BOX_SIDES,
-	all: [...AROUND, ...INSIDE],
-	outside: AROUND,
-	inside: INSIDE,
-	"inside-horizontal": ["inside-horizontal"],
-	"inside-vertical": ["inside-vertical"],
-	"diagonal-down": ["diagonal-down"],
-	"diagonal-up": ["diagonal-up"],
-} as const satisfies Readonly<Record<string, readonly BoxSide[]>>;
-
-export type BorderChoice = keyof typeof BORDER_SIDES;
-
-const BORDER_CHOICES = Object.keys(BORDER_SIDES) as readonly BorderChoice[];
 
 /** The items that go round selected characters. The others are for their paragraph. */
 const ROUND_TEXT: ReadonlySet<BorderChoice> = new Set(["outside", "all", "no-border"]);
@@ -102,20 +86,6 @@ function scopeFor(border: BorderChoice): BoxScope {
 	return isInTable() ? "Cell" : "Paragraph";
 }
 
-/** The borders of an item that something has the places of. */
-function sidesThere(border: BorderChoice, looks: readonly BoxLook[]): readonly BoxSide[] {
-	const wanted: readonly BoxSide[] = BORDER_SIDES[border];
-	return wanted.filter((side) => looks.some(({ sides }) => sides.has(side)));
-}
-
-/** Whether all that is selected has the borders of an item, or none at all for No Border. */
-function isDrawn(border: BorderChoice, looks: readonly BoxLook[]): boolean {
-	const sides = sidesThere(border, looks);
-	const lines = looks.flatMap((look) => sides.map((side) => look.sides.get(side) ?? null));
-	if (lines.length === 0) return false;
-	return lines.every((line) => (line === null) === (border === "no-border"));
-}
-
 const drawBorders: Command = {
 	run(args) {
 		const border = choice(args, "border", { choices: BORDER_CHOICES, usual: lastBorder() });
@@ -153,14 +123,33 @@ function shownWith(given: GivenBox): ShownBox {
 	return { ...sharedValues(first ?? plain, others), applyTo, ...given };
 }
 
+/** What the borders of a style go on. */
+function targetScope(target: FormatTarget): BoxScope {
+	return target.isOfText() ? "Text" : "Paragraph";
+}
+
+/** What the dialog's Apply to lists. */
+export function shownScopes(): readonly BoxScope[] {
+	const target = formatTarget();
+	return target === null ? boxScopes() : [targetScope(target)];
+}
+
 /** Whether a scope holds several paragraphs or rows, which a line can part. */
 export function hasInside(scope: BoxScope): boolean {
+	if (formatTarget() !== null) return scope === "Paragraph";
 	return boxLooks(scope).some(({ sides }) => sides.has("inside-horizontal"));
 }
 
-/** What the dialog shows once `typed` is typed into it. */
-export function shownBox(typed: Arguments): ShownBox {
+function selectedBox(typed: Arguments): ShownBox {
 	return shownWith(givenBox(typed, currentDocument().looks.theme));
+}
+
+/** What the dialog shows once `typed` is typed into it: the settings of the style that it is for, or of what is selected. */
+export function shownBox(typed: Arguments): ShownBox {
+	const target = formatTarget();
+	if (target === null) return selectedBox(typed);
+	const given = givenBox(typed, currentDocument().looks.theme);
+	return { ...target.shown().borders, applyTo: targetScope(target), ...given };
 }
 
 const applyDialog: Command = {
@@ -173,7 +162,7 @@ const applyDialog: Command = {
 		formatBox(t("borders.title"), shown.applyTo, change);
 	},
 	disabled: hasNoBox,
-	dialog: (typed) => ({ ...shownBox(typed) }),
+	dialog: (typed) => ({ ...selectedBox(typed) }),
 };
 
 export const commands: Commands = {

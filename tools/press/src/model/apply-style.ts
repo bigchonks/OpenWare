@@ -5,7 +5,7 @@ import { applyEdit, currentDocument, selection } from "./document.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { findNamed } from "./find-named.ts";
 import { hasNoParagraph, selectedParagraphs } from "./format-paragraphs.ts";
-import { type FormatChange, formatChanges, formatTyping, typingAt } from "./format-text.ts";
+import { formatChanges, formatTyping, typingAt } from "./format-text.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, relatedPart } from "./package.ts";
 import { withOnly, withoutProperties, withProperty } from "./properties.ts";
@@ -13,6 +13,7 @@ import { isEmpty, type Selection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { styleOptions } from "./style-options.ts";
 import { readStyles, type StyleEntry } from "./styles.ts";
+import type { FormatChange } from "./text-formatting.ts";
 import { isWhole, piecesOf, selectedParts, type TextPart, wholePart } from "./text-parts.ts";
 import { KEPT_FORMATTING } from "./text-properties.ts";
 import { childElements, element, findChild, withChildren, type XmlElement } from "./xml.ts";
@@ -28,9 +29,17 @@ export function availableStyles({ looks }: Pick<OpenDocument, "looks">): StyleEn
 	return [...own, ...others].filter(({ type }) => type === "paragraph" || type === "character");
 }
 
+/** A style by its name or by another name it goes by, whatever the capitals, or undefined for none. */
+export function findStyle(document: Pick<OpenDocument, "looks">, name: string) {
+	const styles = availableStyles(document);
+	const wanted = name.trim();
+	const isWanted = (alias: string) => alias.toLowerCase() === wanted.toLowerCase();
+	return findNamed(styles, wanted) ?? styles.find(({ aliases }) => aliases.some(isWanted));
+}
+
 /** The style with a name, whatever its capitals. Throws a problem when there is none. */
 export function styleNamed(name: string): StyleEntry {
-	const style = findNamed(availableStyles(currentDocument()), name.trim());
+	const style = findStyle(currentDocument(), name);
 	if (style !== undefined) return style;
 	throw new Error(t("problem.no-style", { name }));
 }
@@ -82,6 +91,16 @@ function commonFormatting({ looks }: OpenDocument, block: ParagraphBlock): Reado
 	return new Set(common.map(([key]) => key));
 }
 
+/** What applying a style that was just made or changed starts from. */
+export interface StyleChanged {
+	/** The document's package with the style as it is then. */
+	readonly pack: OfficePackage;
+	/** The own text formatting, a w:rPr, that went into the style, and so out of the text. */
+	readonly taken: XmlElement;
+	/** Whether whole paragraphs get the style even where part of one is selected. */
+	readonly isForParagraphs?: boolean;
+}
+
 /** Text's own properties without the formatting that most of its paragraph had. */
 function withoutCommon(common: ReadonlySet<string>): FormatChange {
 	const isKept = (property: XmlElement) =>
@@ -97,13 +116,20 @@ function propertiesInStyle(own: XmlElement, { id, isDefault }: StyleEntry): XmlE
 	return isDefault ? kept : withProperty(kept, element("w:pStyle", { "w:val": id }));
 }
 
+/** A style that paragraphs get, and the text formatting that went into it from them. */
+interface StyleGiven {
+	readonly style: StyleEntry;
+	readonly taken?: XmlElement | undefined;
+}
+
 /** What putting it in a paragraph style makes of a paragraph. */
 function styleParagraph(
 	document: OpenDocument,
 	block: ParagraphBlock,
-	style: StyleEntry,
+	{ style, taken }: StyleGiven,
 ): ParagraphChange {
-	const clear = withoutCommon(commonFormatting(document, block));
+	const common = commonFormatting(document, block);
+	const clear = withoutCommon(new Set([...common, ...childElements(taken).map(keyOf)]));
 	const clearText = formatChanges(document, [wholePart(block)], clear).get(block);
 	return (paragraph) =>
 		changeProperties(clearText?.(paragraph) ?? paragraph, (own) => propertiesInStyle(own, style));
@@ -120,9 +146,9 @@ function characterChange({ id, isDefault }: Pick<StyleEntry, "id" | "isDefault">
 function styleChanges(
 	document: OpenDocument,
 	paragraphs: readonly ParagraphBlock[],
-	style: StyleEntry,
+	given: StyleGiven,
 ): Map<ParagraphBlock, ParagraphChange> {
-	return new Map(paragraphs.map((block) => [block, styleParagraph(document, block, style)]));
+	return new Map(paragraphs.map((block) => [block, styleParagraph(document, block, given)]));
 }
 
 /** The document's package with parts of its text in a character style, or their paragraphs in one for those. */
@@ -136,7 +162,7 @@ export function withStyle(
 	const changes =
 		style.type === "character"
 			? formatChanges(document, parts, characterChange(style))
-			: styleChanges(document, paragraphs, style);
+			: styleChanges(document, paragraphs, { style });
 	return changeParagraphs({ pack }, changes);
 }
 
@@ -158,9 +184,13 @@ interface StyleCommand {
 	repeat(): void;
 }
 
-function styleParagraphs(command: StyleCommand, { pack, style }: HeldStyle): void {
+function styleParagraphs(
+	command: StyleCommand,
+	{ pack, style }: HeldStyle,
+	taken: XmlElement | undefined,
+): void {
 	const document = currentDocument();
-	const changes = styleChanges(document, selectedParagraphs(), style);
+	const changes = styleChanges(document, selectedParagraphs(), { style, taken });
 	applyEdit({ ...command, pack: changeParagraphs({ pack }, changes), selection: selection() });
 }
 
@@ -176,20 +206,28 @@ function styleText(command: StyleCommand, pack: OfficePackage, change: FormatCha
 	if (parts.length === 0 && selected.kind === "text") formatTyping(selected, change);
 }
 
-/** Puts what is selected in a style, as one step to undo with the name given. */
-export function applyStyle(name: string, wanted: StyleEntry): void {
+/** A change of text that takes out of it what went into its style. */
+function withoutTaken(change: FormatChange, changed: StyleChanged | undefined): FormatChange {
+	if (changed === undefined) return change;
+	const taken = withoutCommon(new Set(childElements(changed.taken).map(keyOf)));
+	return (formatting) => change({ ...formatting, own: taken(formatting) });
+}
+
+/** Puts what is selected in a style, as one step to undo with the name given, which takes the change to the style along where there is one. */
+export function applyStyle(name: string, wanted: StyleEntry, changed?: StyleChanged): void {
 	const document = currentDocument();
-	const held = holdStyle(document, wanted);
+	const held = holdStyle({ ...document, pack: changed?.pack ?? document.pack }, wanted);
 	const repeat = () => {
 		if (!hasNoParagraph()) applyStyle(name, wanted);
 	};
 	const { pack, style, twin } = held;
 	if (style.type === "character") {
-		styleText({ name, repeat }, pack, characterChange(style));
-	} else if (twin !== undefined && takesTwin(document)) {
-		styleText({ name, repeat }, pack, characterChange({ id: twin, isDefault: false }));
+		styleText({ name, repeat }, pack, withoutTaken(characterChange(style), changed));
+	} else if (twin !== undefined && !changed?.isForParagraphs && takesTwin(document)) {
+		const change = characterChange({ id: twin, isDefault: false });
+		styleText({ name, repeat }, pack, withoutTaken(change, changed));
 	} else {
-		styleParagraphs({ name, repeat }, held);
+		styleParagraphs({ name, repeat }, held, changed?.taken);
 	}
 }
 

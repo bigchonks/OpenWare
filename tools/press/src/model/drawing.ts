@@ -2,6 +2,7 @@ import type { PressObject, PressObjectKind, PressWrapping } from "@openware/tool
 import { turnAngle } from "../shared/turn-angle.ts";
 import { alternativeText, isDecorative } from "./alternative-text.ts";
 import { keepsRatio } from "./aspect-lock.ts";
+import { type BackgroundRemoval, readBackgroundRemoval } from "./background-removal.ts";
 import { colourInside, type DrawingContext, type DrawnColour } from "./drawing-colour.ts";
 import {
 	type DrawnFill,
@@ -14,6 +15,8 @@ import {
 	vectorOf,
 } from "./fill.ts";
 import { type LinkTarget, readLinkTarget } from "./link-target.ts";
+import { type PictureCrop, readCrop } from "./picture-crop.ts";
+import { blipOf, type PictureLook, readPictureLook } from "./picture-look.ts";
 import { type RelativeSize, readRelativeSize } from "./relative-size.ts";
 import { readTextBody, type TextBody } from "./text-body.ts";
 import { pointsOf } from "./units.ts";
@@ -65,8 +68,14 @@ export interface Drawing
 	readonly adjustments: Readonly<Record<string, number>>;
 	/** The path of the picture it shows. */
 	readonly image: string | null;
+	/** What changes how that picture looks. */
+	readonly look: PictureLook;
+	/** What was removed of that picture's background, or null where it shows its own. */
+	readonly removal: BackgroundRemoval | null;
 	/** The path of the SVG picture that `image` is a copy of, or null for none. */
 	readonly vector: string | null;
+	/** What its crop cuts off that picture. */
+	readonly crop: PictureCrop;
 	/** The shares of that picture across and down that its crop leaves. */
 	readonly uncropped: { readonly across: number; readonly down: number };
 	/** Whether its width and height change in proportion. */
@@ -167,17 +176,6 @@ function readAdjustments(geometry: XmlElement | undefined): Record<string, numbe
 	);
 }
 
-/** The shares of a picture that its a:srcRect leaves. One that leaves nothing counts as none. */
-function readUncropped(graphic: XmlElement): Drawing["uncropped"] {
-	const crop = findChild(graphic, "pic:blipFill/a:srcRect");
-	const left = (start: string, end: string) => {
-		const cut = numberAttribute(crop, start, 0) + numberAttribute(crop, end, 0);
-		const share = 1 - cut / 100_000;
-		return share > 0 ? share : 1;
-	};
-	return { across: left("l", "r"), down: left("t", "b") };
-}
-
 /** What an element that draws an object says of its look; `trail` leads from the drawing to it. */
 function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: DrawingContext) {
 	const properties = findChild(graphic, PATHS[graphic.name]?.properties ?? "");
@@ -185,6 +183,7 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 	const style = findChild(graphic, "wps:style");
 	const geometry = findChild(properties, "a:prstGeom");
 	const isPicture = graphic.name === "pic:pic";
+	const crop = readCrop(graphic);
 	const turned = numberAttribute(frame, "rot", 0) / 60_000;
 	return {
 		kind: kindOf(graphic),
@@ -198,8 +197,11 @@ function readLook(graphic: XmlElement, trail: readonly XmlElement[], context: Dr
 		geometry: geometry?.attributes.prst ?? "rect",
 		adjustments: readAdjustments(geometry),
 		image: isPicture ? imageOf(findChild(graphic, "pic:blipFill"), context) : null,
+		look: readPictureLook(graphic, context),
+		removal: readBackgroundRemoval(blipOf(graphic), context.images),
 		vector: isPicture ? vectorOf(findChild(graphic, "pic:blipFill"), context) : null,
-		uncropped: readUncropped(graphic),
+		crop,
+		uncropped: { across: 1 - crop.left - crop.right, down: 1 - crop.top - crop.bottom },
 		text: readText(trail, context),
 		textBody: readTextBody(findChild(graphic, "wps:bodyPr")),
 	};

@@ -20,6 +20,7 @@ import {
 	paintsNow,
 	setPainter,
 } from "../../model/painter.ts";
+import { setBorderTool } from "../../model/table-pen.ts";
 import { type PickedText, pickText, textPainted } from "../../model/text-painting.ts";
 import { t } from "../../text.ts";
 
@@ -112,6 +113,7 @@ function painterCommand(mode: PainterMode, isOn: () => boolean): Command {
 			}
 			copyFormatting();
 			endHighlighter();
+			setBorderTool(null);
 			setPainter(mode);
 		},
 		disabled: () => isReadOnly() || hasNothingToPick(),

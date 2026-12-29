@@ -1,11 +1,13 @@
 import type { HeadlessSession, PressTabStop } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { formatTarget } from "../../../model/format-target.ts";
 import {
 	isStopAt,
 	TAB_ALIGNMENTS,
 	TAB_LEADERS,
 	WRITTEN_LEADERS,
 } from "../../../model/paragraph-tabs.ts";
+import { MOST_POSITION } from "../../../model/tab-arguments.ts";
 import { closeTabsDialog, openTabs } from "../../../model/tabs-dialog.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { leaderStyle } from "../../../shared/leader-style.ts";
@@ -16,7 +18,6 @@ import { t } from "../../../text.ts";
 import {
 	acceptTabs,
 	DEFAULT_STOPS_RANGE,
-	MOST_POSITION,
 	NO_CHANGES,
 	shownTabs,
 	type TabChanges,
@@ -143,6 +144,7 @@ function KindSettings(props: { form: TabsForm }) {
 				range={DEFAULT_STOPS_RANGE}
 				scale={POINTS_PER_CENTIMETRE}
 				step={0.1}
+				disabled={formatTarget() !== null}
 				onType={form.typeDefaultStops}
 			/>
 			<RadioChoices

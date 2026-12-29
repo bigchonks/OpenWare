@@ -9,6 +9,8 @@ import { changeFrame, type ObjectTurn, turnAttributes } from "./graphic-frame.ts
 import type { Layout, PlacedObject } from "./layout.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
+import type { PictureCrop } from "./picture-crop.ts";
+import { croppedPicture } from "./plain-picture.ts";
 import { type RelativeSize, withRelativeSizes } from "./relative-size.ts";
 import { withIgnorable } from "./with-ignorable.ts";
 import { changeInside } from "./with-nodes.ts";
@@ -52,6 +54,8 @@ interface DrawnSize {
 	readonly offsets?: FloatOffsets;
 	/** How far the corner of an object in a group goes, in points. */
 	readonly shift?: FloatOffsets;
+	/** What is cut off its picture, or undefined for what was before. */
+	readonly crop?: PictureCrop;
 }
 
 /** An object that gets another size, and the outermost one that it is or is in. */
@@ -129,8 +133,10 @@ function sizedPlace(place: XmlElement, sized: DrawnSize): XmlElement {
 
 /** The w:drawing of an object, or what draws one in a group, with the object sized and turned. */
 export function sizedElement(own: XmlElement, sized: DrawnSize): XmlElement {
-	if (own.name !== "w:drawing") return sizedGraphic(own, sized);
-	return changeInside(own, (place) => sizedPlace(place, sized));
+	const { crop } = sized;
+	const shown = crop === undefined ? own : croppedPicture(own, crop);
+	if (shown.name !== "w:drawing") return sizedGraphic(shown, sized);
+	return changeInside(shown, (place) => sizedPlace(place, sized));
 }
 
 /** The parts with objects that follow their pages, whose sizes have names of a later version. */

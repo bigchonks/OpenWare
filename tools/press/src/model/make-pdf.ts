@@ -75,8 +75,8 @@ function penOn(canvas: Canvas, { fonts, images, tags, links, ...shared }: Tools)
 		canvas,
 		mark: (tag, draw) => tags.mark(canvas, tag, draw),
 		write: (text) => drawText(canvas, fonts, text),
-		pictureAt: (path) => {
-			const image = images.at(path);
+		pictureAt: (path, look) => {
+			const image = images.at({ path, look });
 			return image && ((area) => canvas.image(image, area));
 		},
 		link: (area, target, tag) => links.add(canvas, area, target, tag),

@@ -1,0 +1,67 @@
+.crop-frame,
+.crop-frame__picture,
+.crop-frame__handle {
+	position: absolute;
+}
+
+.crop-frame__picture {
+	cursor: move;
+	opacity: 0.4;
+}
+
+.crop-frame__picture img {
+	display: block;
+	inline-size: 100%;
+	max-inline-size: none;
+	block-size: 100%;
+}
+
+/* A bar along the edge, and at a corner one along each of its two edges. */
+.crop-frame__handle {
+	box-sizing: border-box;
+	inline-size: 18px;
+	block-size: 18px;
+	translate: -50% -50%;
+	border: 0 solid var(--openware-accent);
+	filter: drop-shadow(0 0 1px var(--openware-surface));
+}
+
+.crop-frame__handle[data-handle^="top"] {
+	border-block-start-width: 5px;
+	translate: -50% -3px;
+}
+
+.crop-frame__handle[data-handle^="bottom"] {
+	border-block-end-width: 5px;
+	translate: -50% calc(3px - 100%);
+}
+
+.crop-frame__handle[data-handle="left"] {
+	border-left-width: 5px;
+	translate: -3px -50%;
+}
+
+.crop-frame__handle[data-handle="right"] {
+	border-right-width: 5px;
+	translate: calc(3px - 100%) -50%;
+}
+
+.crop-frame__handle[data-handle="top-left"] {
+	border-left-width: 5px;
+	translate: -3px -3px;
+}
+
+.crop-frame__handle[data-handle="top-right"] {
+	border-right-width: 5px;
+	translate: calc(3px - 100%) -3px;
+}
+
+.crop-frame__handle[data-handle="bottom-left"] {
+	border-left-width: 5px;
+	translate: -3px calc(3px - 100%);
+}
+
+.crop-frame__handle[data-handle="bottom-right"] {
+	border-right-width: 5px;
+	translate: calc(3px - 100%) calc(3px - 100%);
+}

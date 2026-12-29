@@ -12,6 +12,7 @@ import {
 } from "../model/borders-dialog.ts";
 import type { Arguments } from "../model/command.ts";
 import { hasNoBox } from "../model/format-box.ts";
+import { formatTarget, giveTarget } from "../model/format-target.ts";
 import { DefineDialog } from "../shared/ui/define-dialog.tsx";
 import { DialogTabs } from "../shared/ui/dialog-tabs.tsx";
 import { t } from "../text.ts";
@@ -25,12 +26,14 @@ interface TypedBorders {
 
 const NOTHING: TypedBorders = { box: {}, page: {} };
 
-/** The tabs, of which a selected object leaves only the one for pages. */
+/** The tabs, of which a selected object leaves only the one for pages, and a style all but that. */
 function borderTabs() {
+	const isOfStyle = formatTarget() !== null;
+	const isOff = !isOfStyle && hasNoBox();
 	return [
-		{ key: "borders", label: t("borders.borders"), disabled: hasNoBox() },
-		{ key: "page", label: t("page-borders.tab") },
-		{ key: "shading", label: t("shading.shading"), disabled: hasNoBox() },
+		{ key: "borders", label: t("borders.borders"), disabled: isOff },
+		{ key: "page", label: t("page-borders.tab"), disabled: isOfStyle },
+		{ key: "shading", label: t("shading.shading"), disabled: isOff },
 	] as const;
 }
 
@@ -104,6 +107,11 @@ export function BordersDialog(props: { session: HeadlessSession }) {
 	const shown = () => bordersTab() ?? "borders";
 	const accept = () => {
 		const { box, page } = typed();
+		const target = formatTarget();
+		if (target !== null) {
+			giveTarget(target, "borders", box, closeBordersDialog);
+			return;
+		}
 		const commands = [
 			["format.borders-shading", box] as const,
 			["design.page-borders", page] as const,

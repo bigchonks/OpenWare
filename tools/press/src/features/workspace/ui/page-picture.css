@@ -1,0 +1,5 @@
+/* A picture and nothing to point at, as what is around it is chosen. */
+.page-picture {
+	pointer-events: none;
+	user-select: none;
+}

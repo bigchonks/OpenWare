@@ -59,7 +59,8 @@ export type SharedBox = { readonly [Name in keyof BoxSettings]: BoxSettings[Name
 // What there is
 
 function sameLine(one: SideLook, other: SideLook): boolean {
-	return JSON.stringify({ ...one, space: 0 }) === JSON.stringify({ ...other, space: 0 });
+	const look = (line: SideLook) => JSON.stringify({ ...line, space: 0, isReversed: undefined });
+	return look(one) === look(other);
 }
 
 /** The setting that draws the borders there are. */

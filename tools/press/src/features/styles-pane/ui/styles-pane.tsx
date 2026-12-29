@@ -1,4 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { hasNoParagraph } from "../../../model/format-paragraphs.ts";
+import { openStyleDialog } from "../../../model/style-dialogs.ts";
 import { styleOptions } from "../../../model/style-options.ts";
 import { TaskPane } from "../../../shared/ui/task-pane.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
@@ -7,11 +9,15 @@ import { changeOption, closeStylesPane, setIsSettingPane } from "../state.ts";
 import { StyleList } from "./style-list.tsx";
 import "./styles-pane.css";
 
-/** The buttons at the end of the pane. Press can make, inspect and manage no styles yet. */
+/** The buttons at the end of the pane. Press can inspect and manage no styles yet. */
 function PaneButtons() {
 	return (
 		<div class="styles-pane__buttons">
-			<button type="button" disabled>
+			<button
+				type="button"
+				disabled={hasNoParagraph()}
+				onClick={() => openStyleDialog({ kind: "create" })}
+			>
 				{t("styles-pane.new")}
 			</button>
 			<button type="button" disabled>

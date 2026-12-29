@@ -1,6 +1,6 @@
-import type { TextFormatting } from "./format-text.ts";
 import { withOnly, withoutProperties, withProperty } from "./properties.ts";
 import type { StyleSheet } from "./styles.ts";
+import type { TextFormatting } from "./text-formatting.ts";
 import type { TextLook } from "./text-look.ts";
 import { element, findChild, type XmlElement } from "./xml.ts";
 

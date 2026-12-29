@@ -5,6 +5,14 @@
 	background-clip: content-box;
 }
 
+/* Its lines stand on the cell's edges, where those of the cell beside it are drawn over them. */
+.cell-view__gridlines {
+	position: absolute;
+	margin: -0.5px;
+	border: 1px none var(--openware-text-subtle);
+	pointer-events: none;
+}
+
 /* The lines of a cell have their places on the page, so they are measured from its corner. */
 .cell-view__text {
 	position: absolute;

@@ -106,9 +106,12 @@ function edgeAt(edge: Edge, depth: number): Edge {
 
 /** The lines that a border along an edge is made of. */
 function strokesAlong(edge: Edge, border: Border): BorderStroke[] {
-	const { style, lineWidth, colour } = border;
+	const { style, lineWidth, colour, isReversed = false } = border;
+	const parts = isReversed ? borderParts(style).toReversed() : borderParts(style);
+	const litPart = isReversed ? parts.length - 1 - (LIT_PART[style] ?? 0) : LIT_PART[style];
+	const isLit = style in LIT_PART;
 	let depth = 0;
-	return borderParts(style).flatMap((part, index) => {
+	return parts.flatMap((part, index) => {
 		const width = part * lineWidth;
 		const reach = edgeAt(edge, depth);
 		const middle = edge.outside + edge.inward * (depth + width / 2);
@@ -124,7 +127,7 @@ function strokesAlong(edge: Edge, border: Border): BorderStroke[] {
 				path: straightPath(reach, middle),
 				width,
 				dashes: dashesOf(border),
-				colour: LIT_PART[style] === index ? hexBlend("#FFFFFF", colour, LIT) : colour,
+				colour: isLit && litPart === index ? hexBlend("#FFFFFF", colour, LIT) : colour,
 			},
 		];
 	});

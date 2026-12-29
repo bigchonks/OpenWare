@@ -1,11 +1,10 @@
 import { Show } from "solid-js";
 import type { GivenBox } from "../../../model/box-settings.ts";
 import type { Arguments } from "../../../model/command.ts";
-import { boxScopes } from "../../../model/format-box.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { t } from "../../../text.ts";
-import { shownBox } from "../state.ts";
+import { shownBox, shownScopes } from "../state.ts";
 import { BordersTab } from "./borders-tab.tsx";
 import { ShadingTab } from "./shading-tab.tsx";
 import "./box-form.css";
@@ -30,7 +29,7 @@ export function BoxForm(props: {
 			</Show>
 			<ListSetting
 				label={t("borders.apply-to")}
-				choices={boxScopes()}
+				choices={shownScopes()}
 				chosen={settings().applyTo}
 				nameOf={(scope) => t(`borders.scope-${scope}`)}
 				onChoose={(applyTo) => change({ applyTo })}

@@ -25,6 +25,14 @@
 	white-space: pre;
 }
 
+.menu-list__line {
+	display: grid;
+	flex: none;
+	inline-size: 7rem;
+	margin-inline-start: auto;
+	padding-inline-start: var(--openware-space-4);
+}
+
 .menu-list__sample {
 	display: grid;
 	flex: none;

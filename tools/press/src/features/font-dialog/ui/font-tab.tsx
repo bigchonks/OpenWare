@@ -8,13 +8,13 @@ import {
 	UNDERLINE_NAMES,
 	type UnderlineStyle,
 } from "../../../model/text-settings.ts";
+import { typedNumber } from "../../../shared/typed-number.ts";
 import { ColourField } from "../../../shared/ui/colour-field.tsx";
 import { FontSetting } from "../../../shared/ui/font-setting.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { SettingBox } from "../../../shared/ui/setting-box.tsx";
 import { TickBoxes } from "../../../shared/ui/tick-boxes.tsx";
 import { t } from "../../../text.ts";
-import { typedNumber } from "../logic/typed-number.ts";
 
 const SIZES = [
 	{ label: "", choices: FONT_SIZES.map((size) => ({ value: String(size), label: String(size) })) },

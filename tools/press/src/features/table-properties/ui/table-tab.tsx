@@ -1,4 +1,4 @@
-import { openTableBorders } from "../../../model/borders-dialog.ts";
+import { openBordersFor } from "../../../model/borders-dialog.ts";
 import { openTableOptions } from "../../../model/table-options-dialog.ts";
 import { TABLE_ALIGNMENTS, TABLE_WRAPPINGS } from "../../../model/table-properties.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
@@ -50,7 +50,7 @@ export function TableTab(props: TabProps & { onPositioning: () => void }) {
 				</button>
 			</div>
 			<div class="table-tab__more">
-				<button type="button" onClick={openTableBorders}>
+				<button type="button" onClick={() => openBordersFor("Table")}>
 					{t("table-properties.borders")}
 				</button>
 				<button type="button" onClick={openTableOptions}>

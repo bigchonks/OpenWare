@@ -1,0 +1,10 @@
+.results-panel__found {
+	display: flex;
+	align-items: center;
+}
+
+.results-panel__found > p {
+	flex: 1;
+	margin-block: 0;
+	color: var(--openware-text-muted);
+}

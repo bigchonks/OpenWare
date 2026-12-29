@@ -1,3 +1,10 @@
+import {
+	automaticStyle,
+	paragraphTaken,
+	takenFormats,
+	withoutTaken,
+	withTaken,
+} from "./automatic-styles.ts";
 import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
 import {
 	applyEdit,
@@ -131,10 +138,23 @@ export function applyParagraphs(
 	setTypingFormat(typed);
 }
 
+/** What a change makes of paragraphs whose styles took over some of it. */
+function besideTaken(
+	document: OpenDocument,
+	taken: ReturnType<typeof takenFormats>,
+	change: OwnChange,
+): OwnChange {
+	if (taken.size === 0) return change;
+	return (own, data, block) => {
+		const ofStyle = taken.get(automaticStyle(document, block) ?? "");
+		return withoutTaken(change(own, data, block), ofStyle?.paragraph);
+	};
+}
+
 /** What a command changes of the document beside its paragraphs, such as a setting. */
 type DocumentChange = (document: OpenDocument) => OfficePackage;
 
-/** Changes the formatting of the selected paragraphs, and what `beside` changes with it, where there is anything to change. `prepare` readies the parts that hold them for it. */
+/** Changes the formatting of the selected paragraphs, or that of their styles for those that update automatically, and what `beside` changes with it, where there is anything to change. `prepare` readies the parts that hold them for it. */
 export function formatParagraphs(
 	name: string,
 	change: OwnChange,
@@ -142,8 +162,10 @@ export function formatParagraphs(
 	beside: DocumentChange = ({ pack }) => pack,
 ): void {
 	const document = currentDocument();
-	const changes = changesOf(document, selectedParagraphs(), change);
-	const around = beside(document);
+	const paragraphs = selectedParagraphs();
+	const taken = takenFormats(document, paragraphs, paragraphTaken(document, change));
+	const changes = changesOf(document, paragraphs, besideTaken(document, taken, change));
+	const around = withTaken({ ...document, pack: beside(document) }, taken);
 	if (changes.size === 0 && around === document.pack) return;
 	const pack = prepared(around, changes.keys(), prepare);
 	applyParagraphs(name, pack, changes, () => formatParagraphs(name, change, prepare, beside));

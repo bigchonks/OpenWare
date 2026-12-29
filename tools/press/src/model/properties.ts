@@ -56,6 +56,12 @@ const LEVEL_ORDER =
 		" ",
 	);
 
+/** The order the schema gives the children of w:style. */
+const STYLE_ORDER =
+	"name aliases basedOn next link autoRedefine hidden uiPriority semiHidden unhideWhenUsed qFormat locked personal personalCompose personalReply rsid pPr rPr tblPr trPr tcPr tblStylePr".split(
+		" ",
+	);
+
 /** The order the schema gives the children of w:settings. */
 const SETTINGS_ORDER = [
 	"writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges",
@@ -75,6 +81,7 @@ const ORDERS: Readonly<Record<string, readonly string[]>> = {
 	"w:tblPr": TABLE_ORDER,
 	"w:trPr": ROW_ORDER,
 	"w:lvl": LEVEL_ORDER,
+	"w:style": STYLE_ORDER,
 	"w:settings": SETTINGS_ORDER,
 };
 

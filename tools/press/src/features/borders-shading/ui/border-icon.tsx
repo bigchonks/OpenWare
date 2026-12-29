@@ -11,7 +11,8 @@ import {
 } from "lucide-solid";
 import type { Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { type BorderChoice, lastBorder } from "../state.ts";
+import type { BorderChoice } from "../../../model/border-choices.ts";
+import { lastBorder } from "../state.ts";
 
 /** The icon of each item of Borders, turned or mirrored where one stands for several. */
 const ICONS: Readonly<Record<BorderChoice, { icon: Component<LucideProps>; transform?: string }>> =

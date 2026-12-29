@@ -87,16 +87,36 @@ function objectCommand(keys: string): KeyCommand | undefined {
 	};
 }
 
+/** The keys that end crop mode. Others do what they do with any selected object. */
+const CROP_END: ReadonlySet<string> = new Set(["Escape", "Enter"]);
+
+function cropCommand(keys: string): KeyCommand | undefined {
+	if (!CROP_END.has(keys)) return objectCommand(keys);
+	return { command: "picture.crop-mode", args: { on: false } };
+}
+
+/** The command that keys run on a picture whose background is being removed. */
+function removalCommand(keys: string): KeyCommand | undefined {
+	return keys === "Enter" ? { command: "picture.keep-changes" } : objectCommand(keys);
+}
+
 function cellCommand(keys: string): KeyCommand | undefined {
 	return CELL_COMMANDS[keys] ?? moveCommand("table.move-cursor", CELL_MOVES, keys);
 }
 
-/** What the keys are pressed on: the text, a cell of a table, or selected objects. */
-type KeyTarget = "text" | "cell" | "objects";
+/** What the keys are pressed on: the text, a cell of a table, selected objects, or a picture that is cropped or whose background is being removed. */
+type KeyTarget = "text" | "cell" | "objects" | "crop" | "removal";
 
 /** The command that keys pressed in the document run, or undefined for keys that are not the document's. */
 export function keyCommand(keys: string, on: KeyTarget = "text"): KeyCommand | undefined {
-	const special = { text: undefined, cell: cellCommand, objects: objectCommand }[on]?.(keys);
+	const targets = {
+		text: undefined,
+		cell: cellCommand,
+		objects: objectCommand,
+		crop: cropCommand,
+		removal: removalCommand,
+	};
+	const special = targets[on]?.(keys);
 	if (special !== undefined) return special;
 	return moveCommand("text.move", MOVES, keys) ?? COMMANDS[keys];
 }

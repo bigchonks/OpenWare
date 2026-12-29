@@ -2,6 +2,7 @@ import type { PressPlace } from "@openware/tool-sdk/headless";
 import { choice, flag, requiredChoice } from "../../model/arguments.ts";
 import { sentenceAround, wordAround } from "../../model/boundaries.ts";
 import { forgetChosenShape } from "../../model/chosen-shape.ts";
+import { endPickingColour, isPickingColour } from "../../model/colour-picking.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
 import { type Drawing, holdsObject } from "../../model/drawing.ts";
@@ -49,6 +50,7 @@ import { shownLayout } from "../../model/shown-layout.ts";
 import { currentLayout, orderedObjects } from "../../model/state.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { type CellStep, cellBeyond, selectedCells } from "../../model/table-grid.ts";
+import { borderTool, setBorderTool } from "../../model/table-pen.ts";
 import { t } from "../../text.ts";
 
 const UNITS = ["word", "sentence", "line", "paragraph"] as const;
@@ -225,11 +227,14 @@ const selectAll: Command = {
 	},
 };
 
-/** Turns Format Painter or the highlighter pen off. Tells whether one was on. */
+/** Turns Format Painter, the highlighter pen, Border Painter or the choice of a transparent colour off. Tells whether one was on. */
 function putPenAway(): boolean {
-	const isOn = painter() !== "off" || highlighter() !== null;
+	const isDrawing = highlighter() !== null || borderTool() !== null;
+	const isOn = painter() !== "off" || isDrawing || isPickingColour();
+	endPickingColour();
 	endPainter();
 	endHighlighter();
+	setBorderTool(null);
 	return isOn;
 }
 

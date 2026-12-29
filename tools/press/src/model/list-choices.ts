@@ -6,11 +6,9 @@ import { currentDocument } from "./document.ts";
 import { applyListFormat, removeLists } from "./format-lists.ts";
 import { hasNoParagraph } from "./format-paragraphs.ts";
 import { areAllListed, commonKey, findLevel, type KeyOf } from "./list-levels.ts";
+import { NO_LIST } from "./list-names.ts";
 import type { ListFormat } from "./new-list.ts";
 import type { ListLevel } from "./numbering.ts";
-
-/** The style that takes the bullets or numbers away. */
-export const NO_LIST = "None";
 
 /** A kind of label that a command gives paragraphs: bullets or numbers. */
 interface LabelKind {

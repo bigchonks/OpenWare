@@ -22,6 +22,14 @@ export async function loadPicture(bytes: Uint8Array, type: string): Promise<HTML
 	}
 }
 
+/** A new canvas and what draws on it. */
+export function canvasOf(width: number, height: number) {
+	const canvas = new OffscreenCanvas(width, height);
+	const context = canvas.getContext("2d");
+	if (context === null) throw new Error("The browser has no canvas to draw on");
+	return { canvas, context };
+}
+
 /** The file of a picture drawn anew, `size` in pixels unless that is too large. */
 export async function drawPicture(
 	image: HTMLImageElement,
@@ -31,9 +39,7 @@ export async function drawPicture(
 	const scale = Math.min(1, LONGEST_SIDE / size.width, LONGEST_SIDE / size.height);
 	const width = Math.max(1, Math.round(size.width * scale));
 	const height = Math.max(1, Math.round(size.height * scale));
-	const canvas = new OffscreenCanvas(width, height);
-	const context = canvas.getContext("2d");
-	if (context === null) throw new Error("The browser has no canvas to draw on");
+	const { canvas, context } = canvasOf(width, height);
 	context.drawImage(image, 0, 0, width, height);
 	const drawn = await canvas.convertToBlob({ type, quality: QUALITY });
 	return new Uint8Array(await drawn.arrayBuffer());

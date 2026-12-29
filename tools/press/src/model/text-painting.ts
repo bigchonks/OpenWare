@@ -1,7 +1,7 @@
 import { KEPT_OF_PARAGRAPH } from "./apply-style.ts";
 import { bringContent } from "./bring-content.ts";
 import { changeParagraphs, changeProperties, type ParagraphChange } from "./change-paragraphs.ts";
-import { type FormatChange, formatChanges, typingAt } from "./format-text.ts";
+import { formatChanges, typingAt } from "./format-text.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { paragraphAt } from "./places.ts";
@@ -14,6 +14,7 @@ import {
 } from "./properties.ts";
 import { isEmpty, type Selection } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
+import type { FormatChange } from "./text-formatting.ts";
 import { isWhole, piecesOf, selectedParts, type TextPart } from "./text-parts.ts";
 import { clearedText } from "./text-properties.ts";
 import { element, findChild, withChildren, type XmlElement } from "./xml.ts";

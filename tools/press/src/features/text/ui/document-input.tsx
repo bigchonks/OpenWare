@@ -1,7 +1,9 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createEffect, createSignal, type JSX, on, onMount } from "solid-js";
+import { croppedPicture } from "../../../model/crop-mode.ts";
 import { isReadOnly, openings, selection } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
+import { removingBackground } from "../../../model/removing-background.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
 import { textMenuCalls } from "../../../model/text-menu.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
@@ -58,6 +60,8 @@ function keysOf(event: KeyboardEvent): string {
 
 /** What the keys of the document are pressed on. */
 function keyTarget() {
+	if (croppedPicture() !== null) return "crop";
+	if (removingBackground() !== undefined) return "removal";
 	if (selection().kind === "objects") return "objects";
 	return cursorCell() === undefined ? "text" : "cell";
 }

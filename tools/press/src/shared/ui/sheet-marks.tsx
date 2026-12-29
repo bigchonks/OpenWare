@@ -1,5 +1,5 @@
 import { createUniqueId, For, Match, Switch } from "solid-js";
-import { imageUrl } from "../../model/image-url.ts";
+import { createPictureUrl } from "../../model/adjusted-url.ts";
 import type { Paint } from "../../model/pdf-canvas.ts";
 import type { Mark } from "../../model/sketch.ts";
 import { featureSettings } from "../feature-settings.ts";
@@ -97,6 +97,35 @@ function WindowMark(props: { mark: MarkOf<"window"> }) {
 	);
 }
 
+/** Marks that show only inside a path. */
+function CutMark(props: { mark: MarkOf<"cut"> }) {
+	const id = createUniqueId();
+	return (
+		<>
+			<clipPath id={id}>
+				<path d={props.mark.path} clip-rule="evenodd" />
+			</clipPath>
+			<g clip-path={`url(#${id})`}>
+				<SheetMarks marks={props.mark.marks} />
+			</g>
+		</>
+	);
+}
+
+function PictureMark(props: { mark: MarkOf<"picture"> }) {
+	const url = createPictureUrl(() => props.mark);
+	return (
+		<image
+			href={url()}
+			x={props.mark.area.left}
+			y={props.mark.area.top}
+			width={props.mark.area.width}
+			height={props.mark.area.height}
+			preserveAspectRatio="none"
+		/>
+	);
+}
+
 /** What is drawn on a sheet, in its order. Stands in an svg whose units are points. */
 export function SheetMarks(props: { marks: readonly Mark[] }) {
 	return (
@@ -120,17 +149,9 @@ export function SheetMarks(props: { marks: readonly Mark[] }) {
 						)}
 					</Match>
 					<Match when={ofKind(mark, "window")}>{(part) => <WindowMark mark={part()} />}</Match>
+					<Match when={ofKind(mark, "cut")}>{(part) => <CutMark mark={part()} />}</Match>
 					<Match when={ofKind(mark, "picture")}>
-						{(picture) => (
-							<image
-								href={imageUrl(picture().path)}
-								x={picture().area.left}
-								y={picture().area.top}
-								width={picture().area.width}
-								height={picture().area.height}
-								preserveAspectRatio="none"
-							/>
-						)}
+						{(picture) => <PictureMark mark={picture()} />}
 					</Match>
 				</Switch>
 			)}

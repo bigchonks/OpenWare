@@ -88,7 +88,7 @@ function galleryItems(
 ): MenuAction[] {
 	const keys = new Map<string, MenuAction>(Object.entries(styleKeys(session, state)));
 	return currentStyles()
-		.filter(({ isQuick, isCustom }) => isQuick || isCustom)
+		.filter(({ isQuick }) => isQuick)
 		.map((style) => ({
 			label: listedLabel(style),
 			others: styleMenu(style),

@@ -1,16 +1,5 @@
 import { createUniqueId, type JSX } from "solid-js";
-
-/** The index that a key goes to in a list of `count`, or undefined where the key moves nowhere. */
-function indexAfter(key: string, at: number, count: number): number | undefined {
-	const last = count - 1;
-	const targets = new Map([
-		["ArrowDown", Math.min(last, at + 1)],
-		["ArrowUp", Math.max(0, at - 1)],
-		["Home", 0],
-		["End", last],
-	]);
-	return count === 0 ? undefined : targets.get(key);
-}
+import { indexAfterKey } from "../index-after-key.ts";
 
 /** A listbox under its label, which keeps the focus itself and moves among its options with the keys. */
 export function LabelledList(props: {
@@ -33,7 +22,7 @@ export function LabelledList(props: {
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		const isAccepting = event.key === "Enter" && props.onAccept !== undefined && props.at >= 0;
-		const next = indexAfter(event.key, props.at, props.count);
+		const next = indexAfterKey(event.key, props.at, props.count);
 		if (isAccepting) accept();
 		else if (next !== undefined) props.onMove(next);
 		else return;

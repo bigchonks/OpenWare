@@ -15,6 +15,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import type { LineDrawing } from "../../model/shape-icon.ts";
 import type { SketchedSheet } from "../../model/sketch-sheet.ts";
 import { moveInRows } from "../move-in-rows.ts";
+import { LineSample } from "./line-sample.tsx";
 import { SheetMarks } from "./sheet-marks.tsx";
 import "./menu-list.css";
 
@@ -85,6 +86,13 @@ function ItemText(props: { action: MenuAction; detailId?: string }) {
 				)}
 			</Show>
 			{props.action.label}
+			<Show when={props.action.line}>
+				{(line) => (
+					<span class="menu-list__line">
+						<LineSample style={line()} />
+					</span>
+				)}
+			</Show>
 			<Show when={props.action.detail}>
 				<span class="menu-list__detail" id={props.detailId} aria-hidden="true">
 					{props.action.detail}

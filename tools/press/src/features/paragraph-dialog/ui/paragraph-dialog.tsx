@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
-import { createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
+import { formatTarget } from "../../../model/format-target.ts";
 import {
 	closeParagraphDialog,
 	openParagraphTab,
@@ -50,9 +51,11 @@ function ParagraphForm(props: {
 				<button type="button" onClick={() => props.onTabs()}>
 					{t("paragraph.tabs")}
 				</button>
-				<button type="button" onClick={() => props.onSetDefault()}>
-					{t("paragraph.set-default")}
-				</button>
+				<Show when={formatTarget() === null}>
+					<button type="button" onClick={() => props.onSetDefault()}>
+						{t("paragraph.set-default")}
+					</button>
+				</Show>
 			</div>
 		</div>
 	);

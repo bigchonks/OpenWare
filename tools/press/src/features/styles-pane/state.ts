@@ -13,12 +13,14 @@ import {
 import { describeSettings } from "../../model/describe-format.ts";
 import { currentDocument, select } from "../../model/document.ts";
 import { findNamed } from "../../model/find-named.ts";
+import { hasNoParagraph } from "../../model/format-paragraphs.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { bulletLabel, type ListLevel } from "../../model/numbering.ts";
 import { numberFormatText, numberName } from "../../model/numbers.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
 import { selectionOfAll } from "../../model/selection.ts";
 import { setSidePane, sidePane } from "../../model/side-pane.ts";
+import { canChangeStyle, openStyleDialog, type StyleDialog } from "../../model/style-dialogs.ts";
 import { styleInstances } from "../../model/style-instances.ts";
 import { currentStyles, listedLabel, styleLabel } from "../../model/style-list.ts";
 import {
@@ -38,6 +40,8 @@ const OPTIONS = "style.pane-options";
 const SELECT_ALL = "style.select-all";
 const APPLY = "style.apply";
 const CLEAR = "text.clear-formatting";
+const UPDATE = "style.update";
+const GALLERY = "style.gallery";
 
 // The pane
 
@@ -200,18 +204,24 @@ export const commands: Commands = {
 	[SELECT_ALL]: selectAll,
 };
 
-/** An item for what Press cannot do with styles yet. */
-function laterItem(label: string): MenuAction {
-	return { label, disabled: true };
+/** An item that opens a dialog for a style. */
+function dialogItem(label: string, dialog: StyleDialog, disabled: boolean): MenuAction {
+	return { label, disabled, run: () => openStyleDialog(dialog) };
 }
 
 /** What a right-click on a style offers, and its arrow in the pane. How often the style is used is counted once the menu shows it. */
 export function styleMenu(session: HeadlessSession, style: StyleEntry): MenuAction[] {
 	const name = listedLabel(style);
 	const count = () => styleInstances(currentDocument(), style).count;
+	const isFixed = !canChangeStyle(style.name);
+	const own = { style: style.name };
 	return [
-		laterItem(t("styles-pane.update", { name })),
-		laterItem(t("styles-pane.modify")),
+		{
+			label: t("styles-pane.update", { name }),
+			disabled: isFixed || hasNoParagraph(),
+			run: () => void runCommand(session, UPDATE, own),
+		},
+		dialogItem(t("styles-pane.modify"), { kind: "modify", ...own }, isFixed),
 		{
 			get label() {
 				return t("styles-pane.select-all", { count: count() });
@@ -221,9 +231,17 @@ export function styleMenu(session: HeadlessSession, style: StyleEntry): MenuActi
 			},
 			run: () => void runCommand(session, SELECT_ALL, { style: style.name }),
 		},
-		laterItem(t("styles-pane.rename")),
-		laterItem(t("styles-pane.delete", { name })),
-		laterItem(style.isQuick ? t("styles-pane.remove-quick") : t("styles-pane.add-quick")),
+		dialogItem(t("styles-pane.rename"), { kind: "rename", ...own }, isFixed),
+		dialogItem(
+			t("styles-pane.delete", { name }),
+			{ kind: "delete", ...own },
+			isFixed || !style.isCustom,
+		),
+		{
+			label: style.isQuick ? t("styles-pane.remove-quick") : t("styles-pane.add-quick"),
+			disabled: isFixed,
+			run: () => void runCommand(session, GALLERY, { ...own, on: !style.isQuick }),
+		},
 	];
 }
 

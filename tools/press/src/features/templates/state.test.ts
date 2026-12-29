@@ -68,7 +68,10 @@ test("Ends the minutes with an empty paragraph after a table of four rows", asyn
 	expect(paragraphs.at(-1)?.text).toBe("");
 });
 
-test("Draws the first page of a template", async () => {
+/** How long drawing a page may take on a busy machine, which reads its fonts first, in milliseconds. */
+const DRAWING_TIME = 20_000;
+
+test("Draws the first page of a template", { timeout: DRAWING_TIME }, async () => {
 	const { width, height, marks } = await templatePage("Report");
 	expect(width).toBeLessThan(height);
 	expect(JSON.stringify(marks)).toContain("[Report");

@@ -33,8 +33,8 @@ function penOn(canvas: Sketch, { layout }: ChosenLayout, markup: boolean): Pen {
 		structure: new PdfStructure(document, new Tag("Document")),
 		mark: (_, draw) => draw(),
 		write: (text) => canvas.write(text),
-		pictureAt: (path) =>
-			holdsPicture(document, path) ? (area) => canvas.picture(path, area) : undefined,
+		pictureAt: (path, look) =>
+			holdsPicture(document, path) ? (area) => canvas.picture(path, area, look) : undefined,
 		link: () => undefined,
 		startPage: () => undefined,
 	};

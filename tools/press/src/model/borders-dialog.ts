@@ -21,9 +21,9 @@ export function openBordersTab(tab: BordersTab): void {
 	setBordersTab(tab);
 }
 
-/** Opens the dialog for the borders of a whole table. */
-export function openTableBorders(): void {
-	openedScope = "Table";
+/** Opens the dialog for the borders of what a scope holds. */
+export function openBordersFor(scope: BoxScope): void {
+	openedScope = scope;
 	setBordersTab("borders");
 }
 

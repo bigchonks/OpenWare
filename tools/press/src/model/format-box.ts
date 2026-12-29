@@ -77,7 +77,7 @@ export function boxLooks(scope: BoxScope): readonly BoxLook[] {
 function formatCells(name: string, scope: BoxScope, change: BoxChange): void {
 	const { target, area } = cellsOf(scope);
 	const { document, table } = target;
-	const changes = cellBoxChanges(table, area, change);
+	const changes = cellBoxChanges(table, [area], change);
 	if (changes.size === 0) return;
 	const repeat = () => {
 		if (tableTarget() !== undefined && !hasNoParagraph()) formatCells(name, scope, change);

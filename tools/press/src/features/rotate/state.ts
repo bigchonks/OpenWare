@@ -2,6 +2,7 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { flag, requiredChoice } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
+import { croppedPicture } from "../../model/crop-mode.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import {
 	commandDrag,
@@ -198,7 +199,7 @@ interface TurningObject {
 	readonly isInside: boolean;
 }
 
-/** The selected objects of a page, by its place from 0, that have a rotation handle. */
+/** The selected objects of a page, by its place from 0, that have a rotation handle, as a picture in crop mode has not. */
 export function turningOnPage(number: number): TurningObject[] {
 	if (takesNoTurn()) return [];
 	const layout = drawingLayout();
@@ -206,7 +207,7 @@ export function turningOnPage(number: number): TurningObject[] {
 	if (page === undefined) return [];
 	const distance = (HANDLE_DISTANCE * 100) / shownZoom().percent;
 	return selectedObjects(layout)
-		.filter(({ placed }) => placed.page === number)
+		.filter(({ drawing, placed }) => placed.page === number && drawing.name !== croppedPicture())
 		.map((object) => {
 			const frame = frameOf(object);
 			const isInside = !fitsAbove(frame, page, distance);

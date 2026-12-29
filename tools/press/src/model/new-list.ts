@@ -24,6 +24,9 @@ const LEVELS = 9;
 const LEVEL_STEP = 36;
 const HANGING = 18;
 
+/** The indents that the first level of a new list gives its paragraphs, in points. */
+export const FIRST_LEVEL_INDENT = { left: LEVEL_STEP, firstLine: -HANGING };
+
 /** The order the schema gives the children of w:numbering. */
 const ORDER = ["w:numPicBullet", "w:abstractNum", "w:num", "w:numIdMacAtCleanup"];
 

@@ -1,12 +1,7 @@
 import { optionalFlag } from "./arguments.ts";
 import type { Command } from "./command.ts";
-import {
-	formatSelection,
-	hasNoTextToFormat,
-	isAllText,
-	shownLooks,
-	type TextFormatting,
-} from "./format-text.ts";
+import { formatSelection, hasNoTextToFormat, isAllText, shownLooks } from "./format-text.ts";
+import type { TextFormatting } from "./text-formatting.ts";
 import type { TextLook } from "./text-look.ts";
 import type { XmlElement } from "./xml.ts";
 

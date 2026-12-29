@@ -1,23 +1,23 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import { addPicture } from "../../model/add-picture.ts";
-import { changeParagraphs } from "../../model/change-paragraphs.ts";
+import { changePictures, type PictureChange } from "../../model/change-pictures.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
-import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
+import { applyEdit, currentDocument, isReadOnly } from "../../model/document.ts";
 import type { Drawing } from "../../model/drawing.ts";
 import { filesArgument } from "../../model/file-arguments.ts";
-import { fitGroups } from "../../model/fit-groups.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { fittedSize, naturalSize, originalSize } from "../../model/original-size.ts";
-import type { OfficePackage } from "../../model/package.ts";
 import { PICTURE_FILES } from "../../model/picture-file.ts";
 import { picturesPlaced, takesNoPicture } from "../../model/placed-pictures.ts";
 import { plainPicture, uncroppedPicture, withImage } from "../../model/plain-picture.ts";
 import { type ReadyPicture, readyPicture } from "../../model/ready-picture.ts";
-import { isInside, type SelectedObject, selectedObjects } from "../../model/selected-objects.ts";
+import type { SelectedObject } from "../../model/selected-objects.ts";
+import { selectedPictures } from "../../model/selected-pictures.ts";
 import { MOST_POINTS, sizedElement } from "../../model/size-objects.ts";
 import { currentLayout } from "../../model/state.ts";
+import { withWholeBackground } from "../../model/without-background.ts";
 import type { XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
@@ -34,13 +34,13 @@ const LARGEST = { width: MOST_POINTS, height: MOST_POINTS };
 
 const WHOLE = { across: 1, down: 1 };
 
-function selectedPictures(): SelectedObject[] {
-	return selectedObjects(currentLayout()).filter(({ drawing }) => drawing.kind === "picture");
+function chosenPictures(): SelectedObject[] {
+	return selectedPictures(currentLayout());
 }
 
 /** Whether pictures are selected, which the Picture menu shows for. */
 export function isPictureSelected(): boolean {
-	return selectedPictures().length > 0;
+	return chosenPictures().length > 0;
 }
 
 // Inserting
@@ -68,31 +68,6 @@ async function insert(args: Arguments): Promise<void> {
 
 // Changing
 
-/** How a command changes the element that draws a selected picture. */
-type PictureChange = (own: XmlElement, picture: SelectedObject) => XmlElement;
-
-/** Changes the selected pictures in `pack`, the document's package with what they show next, as one step of Undo. */
-function changeSelected(
-	name: string,
-	{ pack, change }: { pack: OfficePackage; change: PictureChange },
-	repeat: () => void,
-): void {
-	const layout = currentLayout();
-	const pictures = selectedPictures();
-	const changes = pictures.map((picture) => {
-		const { element } = picture.drawing;
-		const { story } = picture.placed.anchored.paragraph;
-		return [{ element, story }, (own: XmlElement) => change(own, picture)] as const;
-	});
-	if (changes.length === 0) return;
-	const changed = fitGroups(
-		layout,
-		changeParagraphs({ pack }, new Map(changes)),
-		pictures.filter(isInside).map(({ placed }) => placed),
-	);
-	applyEdit({ name, pack: changed, selection: selection(), repeat });
-}
-
 /** The element that draws a picture, in another size and turned as `look` has it. */
 function resized(
 	own: XmlElement,
@@ -105,13 +80,13 @@ function resized(
 
 /** Shows another image in the one selected picture, as large as fits its frame. */
 function showImage(image: ReadyPicture): void {
-	const [picture, ...others] = selectedPictures();
+	const [picture, ...others] = chosenPictures();
 	if (isReadOnly() || picture === undefined || others.length > 0) return;
 	const { part } = picture.placed.anchored.paragraph.story;
 	const { pack, blip } = addPicture(currentDocument().pack, part, image);
 	const size = fittedSize(naturalSize(image), picture.drawing);
 	const change: PictureChange = (own, each) => resized(withImage(own, blip), each, size);
-	changeSelected(t("pictures.change"), { pack, change }, () => showImage(image));
+	changePictures(t("pictures.change"), { pack, change }, () => showImage(image));
 }
 
 async function change(args: Arguments): Promise<void> {
@@ -126,7 +101,9 @@ function takesNoReset(): boolean {
 function reset(): void {
 	if (takesNoReset()) return;
 	const { pack } = currentDocument();
-	changeSelected(t("pictures.reset"), { pack, change: plainPicture }, reset);
+	const change: PictureChange = (own, { drawing }) =>
+		plainPicture(withWholeBackground(own, drawing));
+	changePictures(t("pictures.reset"), { pack, change }, reset);
 }
 
 /** Resets the selected pictures and shows each whole, upright and at its file's size, or in the size it has where Press cannot read that. */
@@ -138,16 +115,17 @@ function resetSize(): void {
 		const original = originalSize(pack, { ...drawing, uncropped: WHOLE }) ?? drawing;
 		const upright = { rotation: 0, flipH: false, flipV: false };
 		const look = { ...upright, ...fittedSize(original, LARGEST, 1) };
-		return resized(uncroppedPicture(plainPicture(own)), picture, look);
+		const whole = plainPicture(withWholeBackground(own, drawing));
+		return resized(uncroppedPicture(whole), picture, look);
 	};
-	changeSelected(t("pictures.reset-size"), { pack, change }, resetSize);
+	changePictures(t("pictures.reset-size"), { pack, change }, resetSize);
 }
 
 export const commands: Commands = {
 	[INSERT]: { run: insert, disabled: takesNoPicture },
 	[CHANGE]: {
 		run: change,
-		disabled: () => isReadOnly() || selectedPictures().length !== 1,
+		disabled: () => isReadOnly() || chosenPictures().length !== 1,
 	},
 	[RESET]: { run: reset, disabled: takesNoReset },
 	[RESET_SIZE]: { run: resetSize, disabled: takesNoReset },
@@ -185,6 +163,18 @@ interface OtherActions {
 	readonly wrap: readonly MenuAction[];
 	readonly altText: readonly MenuAction[];
 	readonly size: readonly MenuAction[];
+	/** Opens the Format Picture pane. */
+	readonly format: MenuAction;
+}
+
+/** The items of other features that the Picture menu offers among its own. */
+interface MenuActions {
+	readonly removeBackground: MenuAction;
+	/** What changes how a picture looks. */
+	readonly adjusting: Readonly<Record<"corrections" | "colour" | "transparency", MenuAction>>;
+	readonly crop: MenuAction;
+	readonly size: MenuAction;
+	readonly format: MenuAction;
 }
 
 /** The actions for pictures: of the Insert menu and toolbar, of the Picture menu, and of a right-click on a picture. */
@@ -200,20 +190,15 @@ export function pictureActions(host: PictureHost, state: CommandState) {
 		disabled: state.disabled.includes(RESET),
 		submenu: [plain(RESET, t("pictures.reset")), plain(RESET_SIZE, t("pictures.reset-size"))],
 	};
-	const format = unavailable(t("pictures.format"));
-	const menu = (size: MenuAction): MenuAction[] => [
-		...[t("pictures.remove-background"), t("pictures.corrections"), t("pictures.colour")].map(
-			unavailable,
-		),
-		...[t("pictures.artistic"), t("pictures.transparency"), t("pictures.compress")].map(
-			unavailable,
-		),
+	const menu = ({ removeBackground, adjusting, crop, size, format }: MenuActions): MenuAction[] => [
+		...[removeBackground, adjusting.corrections, adjusting.colour],
+		...[unavailable(t("pictures.artistic")), adjusting.transparency],
+		unavailable(t("pictures.compress")),
 		...[changeImage, resetting],
 		...[t("pictures.styles"), t("pictures.border"), t("pictures.effects")].map(unavailable),
-		...[t("pictures.layout"), t("pictures.crop")].map(unavailable),
-		...[size, format],
+		...[unavailable(t("pictures.layout")), crop, size, format],
 	];
-	const context = ({ order, link, wrap, altText, size }: OtherActions): MenuAction[] => [
+	const context = ({ order, link, wrap, altText, size, format }: OtherActions): MenuAction[] => [
 		...[changeImage, unavailable(t("pictures.group")), ...order, ...link],
 		...[unavailable(t("pictures.caption")), ...wrap],
 		...[unavailable(t("pictures.borders")), ...altText, ...size, format],

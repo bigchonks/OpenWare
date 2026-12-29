@@ -4,7 +4,7 @@ import { flag, pointsBetween, requiredChoice, wholeNumber } from "../../model/ar
 import { changeTable } from "../../model/change-table.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
 import { runCommand } from "../../model/command-actions.ts";
-import { currentDocument, isReadOnly } from "../../model/document.ts";
+import { isReadOnly } from "../../model/document.ts";
 import {
 	commandDrag,
 	type DragPreview,
@@ -24,14 +24,14 @@ import {
 	tableSized,
 } from "../../model/drag-table.ts";
 import type { TableTarget } from "../../model/edit-table.ts";
-import { editedHeader, headerAround } from "../../model/edited-header.ts";
+import { editedHeader } from "../../model/edited-header.ts";
 import { enterTable } from "../../model/enter-table.ts";
-import { cellOver, gridOf } from "../../model/grid-cells.ts";
-import { isSameHeader } from "../../model/header-place.ts";
+import { gridOf } from "../../model/grid-cells.ts";
 import { type PagePoint, placeAtPoint } from "../../model/hit-test.ts";
 import type { PlacedCell } from "../../model/layout.ts";
 import { pageArgument, pointArgument } from "../../model/page-arguments.ts";
 import { pointSize } from "../../model/page-scale.ts";
+import { endingSides, isBetween, pointedCells } from "../../model/pointed-cells.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
 import { shownLayout } from "../../model/shown-layout.ts";
 import { hasNoSizes } from "../../model/size-table.ts";
@@ -232,16 +232,11 @@ export interface PointedBorder extends Pick<DraggedBorder, "index"> {
 	readonly length: number;
 }
 
-function isBetween(value: number, from: number, length: number): boolean {
-	return value >= from && value <= from + length;
-}
-
 /** The border of a cell near a point, one between columns first. */
 function borderOf(cell: PlacedCell, { x, y }: PagePoint): PointedBorder | undefined {
 	const { table, row, column, left, top, height, frame } = cell;
 	const reach = BORDER_REACH / pointSize();
-	const grid = gridOf(table);
-	const own = grid[row - 1]?.[column - 1];
+	const own = gridOf(table)[row - 1]?.[column - 1];
 	if (own === undefined) return undefined;
 	const isNear = (one: number, other: number) => Math.abs(one - other) <= reach;
 	const [right, bottom] = [left + frame.width, top + height];
@@ -251,25 +246,16 @@ function borderOf(cell: PlacedCell, { x, y }: PagePoint): PointedBorder | undefi
 		if (isNear(x, right)) return { ...upright, index: own.right + 1, left: right };
 	}
 	// A cell merged down has no border where it goes on.
-	const goesOn = cellOver(grid, row, own.left)?.cell.continues ?? false;
+	const goesOn = !endingSides(cell).includes("bottom");
 	if (goesOn || !isBetween(x, left, frame.width) || !isNear(y, bottom)) return undefined;
 	return { table, border: "row", index: row, left, top: bottom, length: frame.width };
 }
 
 /** The border of a table near a point of a page that a drag moves, in the text that is edited and under no object. */
 function borderAt(point: PagePoint): PointedBorder | undefined {
-	const page = shownLayout().pages[point.page];
-	if (page === undefined || isReadOnly()) return undefined;
-	const isCovered = page.objects.some(({ left, top, drawing }) => {
-		return isBetween(point.x, left, drawing.width) && isBetween(point.y, top, drawing.height);
-	});
-	if (isCovered) return undefined;
-	const edited = editedHeader();
-	const document = currentDocument();
-	const cells = page.cells.filter(({ table }) =>
-		isSameHeader(headerAround(document, table.story.where), edited),
-	);
-	return cells.map((cell) => borderOf(cell, point)).findLast((border) => border !== undefined);
+	return pointedCells(point)
+		.map((cell) => borderOf(cell, point))
+		.findLast((border) => border !== undefined);
 }
 
 /** The border near a place of a page, in CSS pixels from its corner. */
