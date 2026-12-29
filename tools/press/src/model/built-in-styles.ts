@@ -69,10 +69,11 @@ function sizes(points: number): XmlElement[] {
 }
 
 /** The formatting that is on or off, for complex scripts too where they have their own. */
-function switches({ bold, italic, smallCaps }: StyleLook): XmlElement[] {
+function switches({ bold, italic, capitals, smallCaps }: StyleLook): XmlElement[] {
 	return [
 		...(bold ? [setting("w:b"), setting("w:bCs")] : []),
 		...(italic ? [setting("w:i"), setting("w:iCs")] : []),
+		...(capitals ? [setting("w:caps")] : []),
 		...(smallCaps ? [setting("w:smallCaps")] : []),
 	];
 }
@@ -95,10 +96,21 @@ export function textProperties(look: StyleLook, theme: Theme): XmlElement {
 function borders({ rules, colour }: StyleLook, theme: Theme): XmlElement[] {
 	if (rules === undefined || colour === undefined) return [];
 	const { hex, attributes } = colourAttributes(colour, theme);
-	const width = { "w:val": "single", "w:sz": rules.width * 8, "w:space": 10 };
+	const width = { "w:val": "single", "w:sz": rules.width * 8, "w:space": rules.space ?? 10 };
 	const line = { ...width, "w:color": hex, ...attributes };
 	const lines = rules.sides.map((side) => element(`w:${side}`, line));
 	return [element("w:pBdr", {}, lines)];
+}
+
+function shading({ behind }: StyleLook, theme: Theme): XmlElement[] {
+	if (behind === undefined) return [];
+	const { hex } = colourAttributes(behind, theme);
+	return [
+		element("w:shd", {
+			...{ "w:val": "clear", "w:color": "auto", "w:fill": hex },
+			...{ "w:themeFill": behind.theme, "w:themeFillTint": behind.tint },
+		}),
+	];
 }
 
 function tabStops({ tabs }: StyleLook): XmlElement[] {
@@ -132,6 +144,7 @@ function paragraphProperties(look: StyleLook, theme: Theme, list?: string): XmlE
 		...(isHeading ? [setting("w:keepNext"), setting("w:keepLines")] : []),
 		...listed(list),
 		...borders(look, theme),
+		...shading(look, theme),
 		...tabStops(look),
 		...spacing(look),
 		...(indent === undefined ? [] : [element("w:ind", writtenSides(indent))]),
@@ -199,8 +212,23 @@ function usualIds({ name, kind, basedOn, next, alone }: BuiltInStyle): StyleIds 
 	};
 }
 
+/** A built-in style as a document that Press makes holds it, a linked one's character style after it. */
+export function writeUsualStyle(style: BuiltInStyle, theme: Theme): XmlElement[] {
+	return writeStyle(style, usualIds(style), theme);
+}
+
+/** The size of text and the space after paragraphs, in points, and the line spacing, in lines, where no style says otherwise. */
+export interface DefaultLook {
+	readonly size: number;
+	readonly after: number;
+	readonly lines: number;
+}
+
+/** What a new document has where no style says otherwise. */
+export const USUAL_DEFAULTS: DefaultLook = { size: 12, after: 8, lines: 1.16 };
+
 /** What text and paragraphs look like where no style says otherwise. */
-function defaults(): XmlElement {
+export function writeDefaults({ size, after, lines }: DefaultLook): XmlElement {
 	const fonts = {
 		"w:asciiTheme": "minorHAnsi",
 		"w:eastAsiaTheme": "minorEastAsia",
@@ -208,11 +236,10 @@ function defaults(): XmlElement {
 		"w:cstheme": "minorBidi",
 	};
 	const language = { "w:val": "en-GB", "w:eastAsia": "en-US", "w:bidi": "ar-SA" };
-	const text = [element("w:rFonts", fonts), ...sizes(12), element("w:lang", language)];
-	const lines = element("w:spacing", { "w:after": 160, "w:line": 278, "w:lineRule": "auto" });
+	const text = [element("w:rFonts", fonts), ...sizes(size), element("w:lang", language)];
 	return element("w:docDefaults", {}, [
 		element("w:rPrDefault", {}, [element("w:rPr", {}, text)]),
-		element("w:pPrDefault", {}, [element("w:pPr", {}, [lines])]),
+		element("w:pPrDefault", {}, [element("w:pPr", {}, spacing({ after, lines }))]),
 	]);
 }
 
@@ -254,9 +281,9 @@ function defaultStyles(): XmlElement[] {
 /** The root of the styles part of a new document in a theme. */
 export function builtInStyles(theme: Theme, namespace: string): XmlElement {
 	return element("w:styles", { "xmlns:w": namespace }, [
-		defaults(),
+		writeDefaults(USUAL_DEFAULTS),
 		...defaultStyles(),
-		...GALLERY_STYLES.flatMap((style) => writeStyle(style, usualIds(style), theme)),
+		...GALLERY_STYLES.flatMap((style) => writeUsualStyle(style, theme)),
 	]);
 }
 
@@ -268,8 +295,9 @@ const sheets = new WeakMap<Theme, StyleSheet>();
 export function builtInSheet(theme: Theme): StyleSheet {
 	const known = sheets.get(theme);
 	if (known !== undefined) return known;
-	const written = BUILT_IN.flatMap((style) => writeStyle(style, usualIds(style), theme));
-	const root = element("w:styles", {}, [defaults(), ...defaultStyles(), ...written]);
+	const written = BUILT_IN.flatMap((style) => writeUsualStyle(style, theme));
+	const defaults = writeDefaults(USUAL_DEFAULTS);
+	const root = element("w:styles", {}, [defaults, ...defaultStyles(), ...written]);
 	const sheet = readStyles(root);
 	sheets.set(theme, sheet);
 	return sheet;

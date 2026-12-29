@@ -5,6 +5,7 @@ import { forgetChosenShape } from "../../model/chosen-shape.ts";
 import { endPickingColour, isPickingColour } from "../../model/colour-picking.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { currentDocument, select, selection } from "../../model/document.ts";
+import { hasMarkToTake } from "../../model/dragged-places.ts";
 import { type Drawing, holdsObject } from "../../model/drawing.ts";
 import { endHighlighter, highlighter } from "../../model/highlighter.ts";
 import {
@@ -79,14 +80,6 @@ function anchorOf(name: string): PressPlace | undefined {
 	if (anchored === undefined) return undefined;
 	const { paragraph, offset } = anchored;
 	return { in: paragraph.story.where, paragraph: paragraph.number, offset };
-}
-
-/** Whether a paragraph's mark can be selected: not before a table, and not the last one's. */
-function hasMarkToTake({ story, number }: ParagraphBlock): boolean {
-	const { blocks, paragraphs } = story;
-	const paragraph = paragraphs[number - 1];
-	if (paragraph === undefined) return false;
-	return blocks[blocks.indexOf(paragraph) + 1]?.kind === "paragraph";
 }
 
 function unitAround(unit: Unit, paragraph: ParagraphBlock, place: PressPlace) {

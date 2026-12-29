@@ -11,8 +11,8 @@ export function ColourField(props: {
 	label: string;
 	/** The name of the colour, or null where it differs in what is selected. */
 	colour: string | null;
-	/** What stands first in the picker: no colour, or the automatic one. */
-	first: typeof AUTOMATIC | typeof NO_COLOUR;
+	/** What stands first in the picker, if anything: no colour, or the automatic one. */
+	first?: typeof AUTOMATIC | typeof NO_COLOUR;
 	disabled?: boolean;
 	onChoose: (colour: string) => void;
 }) {
@@ -21,8 +21,13 @@ export function ColourField(props: {
 		const { colour } = props;
 		return colour === null || colour === NO_COLOUR ? undefined : colourHex(colour, theme());
 	};
+	const firstActions = (): MenuAction[] => {
+		const { first } = props;
+		if (first === undefined) return [];
+		return [{ label: colourLabel(first, theme()), run: () => props.onChoose(first) }];
+	};
 	const actions = (): MenuAction[] => [
-		{ label: colourLabel(props.first, theme()), run: () => props.onChoose(props.first) },
+		...firstActions(),
 		...pickerColours(theme(), props.onChoose),
 		moreColours(() => hex() ?? "#FFFFFF", props.onChoose),
 	];

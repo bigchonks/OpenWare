@@ -1,13 +1,13 @@
 import { expect, test } from "vitest";
+import { builtInTheme } from "./built-in-themes.ts";
 import { textLine } from "./lines.ts";
-import { openwareTheme } from "./openware-theme.ts";
 import { propertiesOf } from "./properties.ts";
 import { textLines } from "./text-lines.ts";
 import { readTextLook } from "./text-look.ts";
 import { readTheme } from "./theme.ts";
 import { element } from "./xml.ts";
 
-const THEME = readTheme(openwareTheme());
+const THEME = readTheme(builtInTheme("Openware"));
 
 /** The lines of "two words" underlined in a way. */
 function linesOf(underline: string, colour: Readonly<Record<string, string>> = {}) {

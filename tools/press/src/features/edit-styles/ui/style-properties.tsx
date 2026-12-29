@@ -2,9 +2,9 @@ import { createMemo } from "solid-js";
 import { relatedChoices } from "../../../model/related-choices.ts";
 import { STYLE_TYPES, type StyleType } from "../../../model/style-arguments.ts";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
+import { NameField } from "../../../shared/ui/name-field.tsx";
 import { t } from "../../../text.ts";
 import { choiceLabel, type StyleForm } from "../state.ts";
-import { NameField } from "./name-field.tsx";
 
 /** The settings that go when a style of paragraphs becomes one of text, or the other way round. */
 const NO_LONGER_THERE = {

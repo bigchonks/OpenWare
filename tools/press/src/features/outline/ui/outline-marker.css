@@ -1,0 +1,76 @@
+.outline-marker {
+	position: absolute;
+	inset-block-start: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: inherit;
+	opacity: 0.6;
+}
+
+.outline-marker__dot {
+	inline-size: 25%;
+	aspect-ratio: 1;
+	background: currentColor;
+	border-radius: 50%;
+}
+
+.outline-marker__button {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 100%;
+	block-size: 100%;
+	min-block-size: 0;
+	padding: 0;
+	color: inherit;
+	background: none;
+	border: 0;
+	cursor: grab;
+}
+
+.outline-marker__button--dragging {
+	cursor: grabbing;
+}
+
+.outline-marker__sign {
+	display: flex;
+	inline-size: 65%;
+	aspect-ratio: 1;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+}
+
+.outline-marker__button:hover > .outline-marker__sign {
+	color: var(--openware-accent);
+}
+
+/* The line that a dragged heading is dropped at, as wide as a short heading. */
+.outline-marker__button--before::before,
+.outline-marker__button--after::after {
+	position: absolute;
+	inset-inline-start: 0;
+	inline-size: 1000%;
+	border-block-start: 2px solid var(--openware-accent);
+	pointer-events: none;
+	content: "";
+}
+
+.outline-marker__button--before::before {
+	inset-block-start: 0;
+}
+
+.outline-marker__button--after::after {
+	inset-block-end: 0;
+}
+
+.outline-marker__more {
+	position: absolute;
+	inset-block-start: 0;
+	display: flex;
+	align-items: center;
+	color: inherit;
+	opacity: 0.6;
+	pointer-events: none;
+}

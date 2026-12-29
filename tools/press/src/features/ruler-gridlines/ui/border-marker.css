@@ -1,0 +1,28 @@
+.border-marker::before {
+	content: "";
+	position: absolute;
+	background: currentcolor;
+	border-radius: var(--openware-radius-small);
+}
+
+/* It reaches farther to the left, clear of the indents' markers just inside the cell. */
+.border-marker--column {
+	inset-block: 0;
+	translate: -75%;
+}
+
+.border-marker--column::before {
+	inset-block: var(--openware-space-2);
+	inset-inline-start: calc(75% - 2px);
+	inline-size: 4px;
+}
+
+.border-marker--row {
+	inset-inline: 0;
+}
+
+.border-marker--row::before {
+	inset-inline: var(--openware-space-2);
+	inset-block-start: calc(50% - 2px);
+	block-size: 4px;
+}

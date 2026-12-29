@@ -12,6 +12,7 @@ import {
 } from "../../model/document.ts";
 import { replaceRange } from "../../model/edit-text.ts";
 import { insertTable } from "../../model/insert-table.ts";
+import { measurementProblem } from "../../model/length-unit.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { objectAround } from "../../model/places.ts";
 import { isEmpty, rangeOf } from "../../model/selection.ts";
@@ -23,7 +24,6 @@ import {
 	MOST_COLUMNS,
 	MOST_ROWS,
 	MOST_WIDTH,
-	SHOWN_WIDTHS,
 } from "../../model/table-limits.ts";
 import { AUTOFITS, type AutoFit } from "../../model/table-widths.ts";
 import { currentColumn } from "../../model/text-column.ts";
@@ -73,7 +73,7 @@ function widthArgument(value: unknown, usual: TableSettings["columnWidth"]) {
 	if (value === undefined) return usual;
 	if (value === "auto") return value;
 	if (typeof value === "number" && value >= LEAST_WIDTH && value <= MOST_WIDTH) return value;
-	throw new Error(t("problem.measurement-between", SHOWN_WIDTHS));
+	throw new Error(measurementProblem(LEAST_WIDTH, MOST_WIDTH));
 }
 
 /** The settings that arguments give, those left out as the dialog opens with them. */

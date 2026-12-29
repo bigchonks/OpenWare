@@ -32,6 +32,7 @@ import type { MenuAction } from "../../model/menu-action.ts";
 import { lineAt } from "../../model/movement.ts";
 import { notePlace } from "../../model/note-place.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
+import { userName } from "../../model/options.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import { blocksBetween, isInBody, objectAround, sameWhere, storyAt } from "../../model/places.ts";
 import { forbidsComments } from "../../model/protection.ts";
@@ -41,7 +42,7 @@ import { shownLayout } from "../../model/shown-layout.ts";
 import { setSidePane, sidePane } from "../../model/side-pane.ts";
 import { paragraphsWithin } from "../../model/stories.ts";
 import type { TextLook } from "../../model/text-look.ts";
-import { authorArgument, GUEST, timeNow } from "../../model/tracking.ts";
+import { authorArgument, timeNow } from "../../model/tracking.ts";
 import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
 import { cutText } from "./logic/cut-text.ts";
@@ -158,7 +159,7 @@ function remarkText(args: Arguments): string {
 
 function remarkArgument(args: Arguments): NewRemark {
 	const text = remarkText(args);
-	return { text, author: authorArgument(args) ?? GUEST, date: timeNow() };
+	return { text, author: authorArgument(args) ?? userName(), date: timeNow() };
 }
 
 // The comment box

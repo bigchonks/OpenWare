@@ -21,11 +21,12 @@
 	padding-inline: 0;
 }
 
-/* Over the pages' columns, which it may not move. */
+/* Over the pages' columns, which it may not move, and as wide as the vertical ruler below it. */
 .horizontal-ruler__corner {
 	position: absolute;
 	inset-block: 0;
 	inset-inline-start: 0;
+	box-sizing: border-box;
 	display: flex;
 	align-items: center;
 	background: var(--openware-surface);
@@ -44,20 +45,4 @@
 	position: absolute;
 	inset-block: 0;
 	background: var(--openware-surface-active);
-}
-
-.horizontal-ruler__mark {
-	position: absolute;
-	inset-block-start: 50%;
-	translate: -50% -50%;
-	color: var(--openware-text-muted);
-	font-size: var(--openware-font-size-xs);
-	line-height: 1;
-	user-select: none;
-}
-
-.horizontal-ruler__mark--half {
-	inline-size: 1px;
-	block-size: var(--openware-space-1);
-	background: var(--openware-text-subtle);
 }

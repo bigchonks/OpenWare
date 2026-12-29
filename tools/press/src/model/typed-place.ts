@@ -1,13 +1,15 @@
+import { lengthUnit } from "./length-unit.ts";
 import { type PlaceChange, SIDES_ACROSS, SIDES_DOWN, type TablePlace } from "./table-place.ts";
-import { POINTS_PER_CENTIMETRE } from "./units.ts";
 
-/** A length in centimetres with its unit or without, and with a point or a comma. */
-const LENGTH = /^\s*([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(?:cm)?\s*$/i;
+/** A length with a sign after it or without, and with a point or a comma. */
+const LENGTH = /^\s*([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(\p{L}*)\s*$/u;
 
-/** The points that typed centimetres are, or not a number for other text. */
+/** The points of a length typed in the unit shown, or not a number for other text. */
 function typedLength(text: string): number {
-	const [, written] = LENGTH.exec(text) ?? [];
-	return Number.parseFloat((written ?? "").replace(",", ".")) * POINTS_PER_CENTIMETRE;
+	const { points, sign } = lengthUnit();
+	const [, written = "", unit = ""] = LENGTH.exec(text) ?? [];
+	if (unit !== "" && unit.toLowerCase() !== sign) return Number.NaN;
+	return Number.parseFloat(written.replace(",", ".")) * points;
 }
 
 /** The place that a side or a length in the box for the position across gives. */

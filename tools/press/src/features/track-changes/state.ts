@@ -9,7 +9,7 @@ import type { PlacedLine } from "../../model/layout.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isTrackingLocked } from "../../model/protection.ts";
 import { shownLayout } from "../../model/shown-layout.ts";
-import { authorArgument, GUEST, isTracking, setAuthor } from "../../model/tracking.ts";
+import { authorArgument, isTracking, setAuthor } from "../../model/tracking.ts";
 import { isReading } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
@@ -19,9 +19,9 @@ const MODE = "tracking.mode";
 /** How a document can be worked on, in the order of the Mode box. */
 export const MODES: readonly EditingMode[] = ["Editing", "Reviewing", "Viewing"];
 
-/** Starts a session, whose changes are a guest's until a command names someone. */
+/** Starts a session, whose changes are the user's until a command names someone. */
 export function startTracking(): void {
-	setAuthor(GUEST);
+	setAuthor(undefined);
 }
 
 function trackChanges(args: Arguments): void {

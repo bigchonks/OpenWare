@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { onMount } from "solid-js";
+import { FillSection } from "../features/fill/index.ts";
 import { closeShapePane, TextBoxSection } from "../features/text-boxes/index.ts";
 import type { CommandState } from "../model/command-actions.ts";
 import { TaskPane } from "../shared/ui/task-pane.tsx";
@@ -20,6 +21,7 @@ export function FormatShapePane(props: { session: HeadlessSession; state: Comman
 			}}
 			onClose={closeShapePane}
 		>
+			<FillSection session={props.session} state={props.state} />
 			<h3>{t("text-boxes.layout")}</h3>
 			<TextBoxSection session={props.session} state={props.state} />
 		</TaskPane>

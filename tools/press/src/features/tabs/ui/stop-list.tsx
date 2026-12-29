@@ -1,9 +1,9 @@
 import type { PressTabStop } from "@openware/tool-sdk/headless";
 import { Index } from "solid-js";
+import { lengthText } from "../../../model/length-unit.ts";
 import { LabelledList } from "../../../shared/ui/labelled-list.tsx";
 import { ListOption } from "../../../shared/ui/list-option.tsx";
 import { t } from "../../../text.ts";
-import { lengthText } from "../state.ts";
 import "./stop-list.css";
 
 function stopText({ position, alignment, leader }: PressTabStop): string {

@@ -2,6 +2,7 @@ import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 import { closeColours, colourRequest } from "../../../model/colour-request.ts";
 import { DialogButtons } from "../../../shared/ui/dialog-buttons.tsx";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
+import { SliderField } from "../../../shared/ui/slider-field.tsx";
 import { t } from "../../../text.ts";
 import { CustomColour } from "./custom-colour.tsx";
 import { StandardColours } from "./standard-colours.tsx";
@@ -25,6 +26,7 @@ function Sample(props: { name: string; colour: string }) {
 export function ColoursDialog() {
 	const [tab, setTab] = createSignal<Tab>("standard");
 	const [colour, setColour] = createSignal("#000000");
+	const [transparency, setTransparency] = createSignal(0);
 	const id = createUniqueId();
 	let dialog: HTMLDialogElement | undefined;
 	createEffect(() => {
@@ -34,12 +36,13 @@ export function ColoursDialog() {
 			return;
 		}
 		setColour(request.current);
+		setTransparency(request.transparency ?? 0);
 		dialog?.showModal();
 	});
 	const accept = () => {
 		const request = colourRequest();
 		closeColours();
-		request?.choose(colour());
+		request?.choose(colour(), transparency());
 	};
 	return (
 		<dialog
@@ -67,6 +70,16 @@ export function ColoursDialog() {
 						</Show>
 					</Show>
 				</div>
+				<Show when={colourRequest()?.transparency !== undefined}>
+					<SliderField
+						label={t("colours.transparency")}
+						range={[0, 100]}
+						unit={t("colours.percent")}
+						value={transparency()}
+						onType={setTransparency}
+						onChange={setTransparency}
+					/>
+				</Show>
 				<div class="colours-dialog__end">
 					<p class="colours-dialog__preview">
 						<Sample name={t("colours.new")} colour={colour()} />

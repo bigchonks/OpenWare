@@ -29,11 +29,13 @@ import {
 } from "../../model/edit-text.ts";
 import { readInline } from "../../model/inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "../../model/open-document.ts";
+import { option } from "../../model/options.ts";
 import { placeholderAt } from "../../model/placeholders.ts";
 import { isCell, lengthOf, paragraphAt } from "../../model/places.ts";
 import {
 	type CellSelection,
 	cursorAt,
+	endsOf,
 	isEmpty,
 	rangeOf,
 	type TextSelection,
@@ -66,10 +68,35 @@ function keyChange(
 	return indents ? indentParagraph(document, paragraph) : undefined;
 }
 
-/** What typed text takes the place of: the selected text, or the placeholder that the cursor is in. */
+/** The characters after a cursor that text typed there takes the place of in overtype mode, up to the end of the paragraph. */
+function overtypedRange(document: OpenDocument, cursor: TextSelection, typed: string): PressRange {
+	const range = rangeOf(cursor);
+	const { text, pieces } = readInline(paragraphOf(document, cursor).element);
+	const deleted = pieces.filter(({ change }) => change === "deleted");
+	const isDeleted = (offset: number) =>
+		deleted.some((piece) => piece.start <= offset && offset < piece.start + piece.text.length);
+	const count = typed.includes("\n") ? 0 : [...typed].length;
+	let { end } = range;
+	let passed = 0;
+	while (passed < count && end < text.length) {
+		if (!isDeleted(end)) passed += 1;
+		end = nextCharacter(text, end);
+	}
+	return { ...range, end };
+}
+
+/** What typed text takes the place of: the placeholder that the cursor is in, the selected text, or in overtype mode what follows the cursor. */
 function typingRange(document: OpenDocument, selected: TextSelection, text: string): PressRange {
 	const isText = !/^[\t\n]/.test(text);
-	return (isText ? placeholderAt(document, selected) : undefined) ?? rangeOf(selected);
+	const placeholder = isText ? placeholderAt(document, selected) : undefined;
+	if (placeholder !== undefined) return placeholder;
+	const isOvertyped = option("overtype") && isEmpty(selected);
+	return isOvertyped ? overtypedRange(document, selected, text) : rangeOf(selected);
+}
+
+/** The cursor before a selection that typing leaves as it is. */
+function cursorBefore(selected: TextSelection): TextSelection {
+	return cursorAt(endsOf(selected).start);
 }
 
 function typeText(document: OpenDocument, selected: TextSelection, text: string): void {
@@ -77,16 +104,23 @@ function typeText(document: OpenDocument, selected: TextSelection, text: string)
 		goToNextCell();
 		return;
 	}
+	const target = option("typingReplaces") || isEmpty(selected) ? selected : cursorBefore(selected);
 	const change =
-		keyChange(document, selected, text) ??
-		replaceRange(document, typingRange(document, selected, text), text, typingFormat());
+		keyChange(document, target, text) ??
+		replaceRange(document, typingRange(document, target, text), text, typingFormat());
 	applyTyping(change, text, typeOverSelection);
 }
 
-/** Types text in the first of the selected cells in place of what they all hold; a tab goes to the next cell. */
-function typeOverCells(document: OpenDocument, { cells }: CellSelection, text: string): void {
+/** Types text in the first of the selected cells, in place of what they all hold where typing replaces that; a tab goes to the next cell. */
+function typeOverCells(
+	document: OpenDocument,
+	{ cells, anchor }: CellSelection,
+	text: string,
+): void {
 	if (text === "\t") goToNextCell();
-	else applyTyping(replaceCells(document, cells, text, typingFormat()), text, typeOverSelection);
+	else if (!option("typingReplaces")) {
+		typeText(document, cursorAt({ in: cells[0] ?? anchor, paragraph: 1, offset: 0 }), text);
+	} else applyTyping(replaceCells(document, cells, text, typingFormat()), text, typeOverSelection);
 }
 
 /** The text that typing with an object selected goes to: the end of its own, or in place of one in line. */

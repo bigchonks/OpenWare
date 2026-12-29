@@ -27,7 +27,7 @@ import {
 } from "../../model/shape-gallery.ts";
 import { shapeIcon } from "../../model/shape-icon.ts";
 import { drawingLayout } from "../../model/shown-layout.ts";
-import { showView, view } from "../../model/view.ts";
+import { hidesFloating, showView } from "../../model/view.ts";
 import { t } from "../../text.ts";
 import { drawnFrame } from "./logic/drawn-frame.ts";
 
@@ -54,7 +54,7 @@ function givenShape(args: Arguments): ShapeId | undefined {
 }
 
 function leaveDraft(): void {
-	if (view() === "draft") showView("print-layout");
+	if (hidesFloating()) showView("print-layout");
 }
 
 function choose(args: Arguments): void {
@@ -193,6 +193,7 @@ export function shapesMenu(session: HeadlessSession, state: CommandState): MenuA
 
 /** What other features have the Shape menu offer. */
 interface ShapeMenuItems {
+	readonly fill: MenuAction;
 	readonly direction: MenuAction;
 	readonly align: MenuAction;
 	/** Opens the Layout dialog. */
@@ -200,15 +201,15 @@ interface ShapeMenuItems {
 }
 
 /** The items of the Shape menu around those of other features. Press can do none of the others yet. */
-export function shapeMenu({ direction, align, size }: ShapeMenuItems): MenuAction[] {
+export function shapeMenu({ fill, direction, align, size }: ShapeMenuItems): MenuAction[] {
 	const looks = [
-		...[t("shapes.edit"), t("shapes.styles"), t("shapes.fill"), t("shapes.outline")],
-		...[t("shapes.effects"), t("shapes.word-art"), t("shapes.text-fill")],
-		...[t("shapes.text-outline"), t("shapes.text-effects")],
+		...[t("shapes.outline"), t("shapes.effects"), t("shapes.word-art")],
+		...[t("shapes.text-fill"), t("shapes.text-outline"), t("shapes.text-effects")],
 	].map(unavailable);
 	const links = [t("shapes.create-link"), t("shapes.break-link"), t("shapes.set-default")];
 	return [
-		...[...looks, direction, align, ...links.map(unavailable)],
+		...[t("shapes.edit"), t("shapes.styles")].map(unavailable),
+		...[fill, ...looks, direction, align, ...links.map(unavailable)],
 		...[size, unavailable(t("shapes.format"))],
 	];
 }

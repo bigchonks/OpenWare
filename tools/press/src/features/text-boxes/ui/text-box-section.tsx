@@ -4,9 +4,9 @@ import type { Arguments } from "../../../model/command.ts";
 import { type CommandState, runCommand } from "../../../model/command-actions.ts";
 import { MOST_POINTS } from "../../../model/size-objects.ts";
 import { MARGIN_SIDES, TEXT_ANCHORS, TEXT_DIRECTIONS } from "../../../model/text-body.ts";
-import { CentimetreField } from "../../../shared/ui/centimetre-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
+import { UnitField } from "../../../shared/ui/unit-field.tsx";
 import { t } from "../../../text.ts";
 import {
 	ALIGN,
@@ -59,7 +59,7 @@ function SectionFields(props: {
 			/>
 			<For each={MARGIN_SIDES}>
 				{(side) => (
-					<CentimetreField
+					<UnitField
 						label={t(`text-boxes.margin-${side}`)}
 						value={props.settings[side]}
 						range={[0, MOST_POINTS]}

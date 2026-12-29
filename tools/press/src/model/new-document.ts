@@ -1,5 +1,5 @@
 import { builtInStyles } from "./built-in-styles.ts";
-import { openwareTheme } from "./openware-theme.ts";
+import { builtInTheme } from "./built-in-themes.ts";
 import {
 	emptyPackage,
 	type OfficePackage,
@@ -15,7 +15,9 @@ const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /** How the content types of WordprocessingML's parts start. */
 export const WORD_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml";
-const THEME_TYPE = "application/vnd.openxmlformats-officedocument.theme+xml";
+/** Where a document that Press makes has its theme, and the content type of such a part. */
+export const THEME_PART = "word/theme/theme1.xml";
+export const THEME_TYPE = "application/vnd.openxmlformats-officedocument.theme+xml";
 const MAIN = "word/document.xml";
 
 /** The setting that has other editors lay the document out by their latest rules. */
@@ -56,11 +58,11 @@ function settingsPart(): XmlElement {
 
 /** The package of a new document: one empty Normal paragraph in the Openware theme. */
 export function newDocumentPackage(): OfficePackage {
-	const theme = openwareTheme();
+	const theme = builtInTheme("Openware");
 	const parts = [
 		["styles", "word/styles.xml", `${WORD_TYPE}.styles+xml`, builtInStyles(readTheme(theme), WORD)],
 		["settings", "word/settings.xml", `${WORD_TYPE}.settings+xml`, settingsPart()],
-		["theme", "word/theme/theme1.xml", THEME_TYPE, theme],
+		["theme", THEME_PART, THEME_TYPE, theme],
 	] as const;
 	let pack = withPart(emptyPackage(), MAIN, mainPart());
 	pack = withContentType(pack, MAIN, `${WORD_TYPE}.document.main+xml`);

@@ -21,6 +21,8 @@ export interface Copied {
 	readonly text: string;
 	/** Undefined where the text is all there is, as for the address of a link. */
 	readonly part?: CopiedPart;
+	/** The number of the opening of the document that it was copied from. */
+	readonly opening?: number;
 }
 
 /** What Paste puts in, as a page may not read the browser's clipboard itself. */

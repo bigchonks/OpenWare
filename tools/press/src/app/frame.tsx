@@ -15,11 +15,13 @@ import { clipboardActions } from "../features/clipboard/index.ts";
 import { columnsAction, isSettingColumns } from "../features/columns/index.ts";
 import { CommentsPane, commentActions, shownPlace } from "../features/comments/index.ts";
 import { contentsActions } from "../features/contents/index.ts";
+import { coverPageActions } from "../features/cover-pages/index.ts";
 import { cropActions, isPicturePaneOpen } from "../features/crop/index.ts";
 import { customDictionaryActions, isEditingWords } from "../features/custom-dictionary/index.ts";
 import { dropCapActions, isDropping } from "../features/drop-cap/index.ts";
 import { createStyleAction } from "../features/edit-styles/index.ts";
 import { exportAction, exporting } from "../features/export-pdf/index.ts";
+import { fillMenu } from "../features/fill/index.ts";
 import { findActions, findTab } from "../features/find/index.ts";
 import { FontToolbar, fontActions } from "../features/font/index.ts";
 import { fontDialogActions } from "../features/font-dialog/index.ts";
@@ -38,6 +40,8 @@ import { pageSetupActions } from "../features/margins/index.ts";
 import { navigationAction } from "../features/navigation-pane/index.ts";
 import { definingNumber, numberingActions } from "../features/numbering/index.ts";
 import { layoutActions } from "../features/object-size/index.ts";
+import { isSettingOptions, optionsAction, overtypeKeys } from "../features/options/index.ts";
+import { isOutlineShown, outlineActions } from "../features/outline/index.ts";
 import { pageBordersAction } from "../features/page-borders/index.ts";
 import { isNumberingPages, numberFormatActions } from "../features/page-number-formats/index.ts";
 import { pageNumberActions } from "../features/page-numbers/index.ts";
@@ -48,8 +52,13 @@ import { isPictureSelected, pictureActions } from "../features/pictures/index.ts
 import { printAction, printing } from "../features/print/index.ts";
 import { removeBackgroundAction } from "../features/remove-background/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
-import { rulerAction } from "../features/ruler-gridlines/index.ts";
+import { isSettingGrid, rulerActions } from "../features/ruler-gridlines/index.ts";
 import { openSaveAs, requestSave, savingAs } from "../features/save/index.ts";
+import {
+	isSelectionPaneOpen,
+	SelectionPane,
+	selectionPaneAction,
+} from "../features/selection-pane/index.ts";
 import { sendToMenu } from "../features/send-to/index.ts";
 import { isShapeSelected, shapeMenu, shapesMenu } from "../features/shapes/index.ts";
 import { isSorting, sortAction } from "../features/sort/index.ts";
@@ -60,6 +69,7 @@ import {
 	SpellingPane,
 	spellingActions,
 } from "../features/spelling/index.ts";
+import { isSavingSet, styleSetActions } from "../features/style-sets/index.ts";
 import { StylesToolbar, styleActions } from "../features/styles/index.ts";
 import {
 	isApplying,
@@ -82,6 +92,8 @@ import { insertingTable, isInTable, tableActions } from "../features/tables/inde
 import { isChoosingTemplate, templatesAction } from "../features/templates/index.ts";
 import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
 import { textCaseActions } from "../features/text-case/index.ts";
+import { createdScheme, themeSchemeActions } from "../features/theme-schemes/index.ts";
+import { themesAction } from "../features/themes/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
 import { UndoButtons, undoActions } from "../features/undo/index.ts";
 import { isReading, ReadMode, ViewButtons, viewActions } from "../features/views/index.ts";
@@ -150,6 +162,7 @@ function fileActions(host: Host) {
 		...saving,
 		print: printAction(),
 		exportUnder: exportAction(),
+		options: optionsAction(),
 	};
 }
 
@@ -275,6 +288,11 @@ function pictureMenus(host: Host, session: HeadlessSession, state: PressSessionS
 	};
 }
 
+/** The actions for text boxes, with those of the Shape menu that fill them and other shapes. */
+function textBoxMenus(session: HeadlessSession, state: PressSessionState) {
+	return { ...textBoxActions(session, state), fill: fillMenu(session, state) };
+}
+
 /** The actions for headers and footers, and for the page numbers that go into them and the text, `pictures` being the item that inserts those. */
 function headerMenus(session: HeadlessSession, state: PressSessionState, pictures: MenuAction) {
 	const headers = headerActions(session, state);
@@ -302,13 +320,19 @@ function spellingMenus(session: HeadlessSession, state: PressSessionState) {
 	};
 }
 
-/** The items of Layout that set pages up, and those of Design for what is drawn behind and round them. */
+/** The items of Layout that set pages up, and those of Design for the theme, the styles and for what is drawn behind and round them. */
 function pageActions(session: HeadlessSession, state: PressSessionState) {
 	const dialog = pageSetupItems(state);
 	const setup = pageSetupActions(session, state, dialog);
 	return {
 		setup: [...setup, columnsAction(session, state), dialog.open],
-		design: [watermarkAction(session, state), pageBordersAction(state)],
+		design: [
+			themesAction(session, state),
+			...themeSchemeActions(session, state),
+			...styleSetActions(session, state),
+			watermarkAction(session, state),
+			pageBordersAction(state),
+		],
 	};
 }
 
@@ -336,20 +360,48 @@ function isAsking(): boolean {
 	const sizing = [zooming(), layoutTab() !== null];
 	const formatting = [isFontOpen(), paragraphTab() !== null, openTabs() !== null];
 	const listing = [listDialog() !== null, isSorting(), isSettingPane(), isEditingWords()];
-	const drawing = [bordersTab() !== null, isDropping(), isWatermarking(), askedQuestion() !== null];
+	const drawing = [
+		isSettingGrid(),
+		bordersTab() !== null,
+		isDropping(),
+		isWatermarking(),
+		askedQuestion() !== null,
+	];
 	const settingPages = [
 		isSettingColumns(),
 		isSettingHeaders(),
 		isNumberingPages(),
 		isSettingPages(),
 	];
-	const styling = [styleDialog() !== null];
-	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
+	const styling = [styleDialog() !== null, createdScheme() !== null, isSavingSet()];
+	const beside = [findTab() !== null, symbolTab() !== null, isApplying(), isSettingOptions()];
 	const open = [
 		...[writing, linkingTo, defining, changingTables, sizing, formatting],
 		...[listing, drawing, settingPages, styling, beside],
 	];
 	return open.flat().includes(true);
+}
+
+/** The actions that change how the document is looked at. */
+function viewingActions(session: HeadlessSession, state: () => PressSessionState) {
+	const views = createMemo(() => viewActions(session, state()));
+	const zoom = createMemo(() => zoomActions(session, state()));
+	const outline = createMemo(() => outlineActions(session, state()));
+	const rulers = createMemo(() => rulerActions(session, state()));
+	return { views, zoom, outline, rulers, navigation: () => navigationAction(session) };
+}
+
+/** The actions that break pages and lines, and those that add whole pages. */
+function breakMenus(session: HeadlessSession, state: PressSessionState) {
+	return { ...breakActions(session, state), pages: coverPageActions(session, state) };
+}
+
+/** The actions that show the panes for objects: the one that describes the selected object and the one that lists those of the page. */
+function objectPaneActions(session: HeadlessSession, state: PressSessionState) {
+	return {
+		altText: altTextActions(session, state),
+		list: selectionPaneAction(session, state),
+	};
 }
 
 /** The actions of every feature, as the session's state has them now. */
@@ -361,19 +413,20 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const browsing = browseActions(session);
 	const selectAll = selectAllAction(session);
 	const format = createMemo(() => formatActions(session, state()));
-	const breaks = createMemo(() => breakActions(session, state()));
+	const breaks = createMemo(() => breakMenus(session, state()));
 	const pageSetup = createMemo(() => pageActions(session, state()));
 	const tables = createMemo(() => tableMenus(session, state()));
 	const pictures = createMemo(() => pictureMenus(host, session, state()));
 	const shapes = createMemo(() => shapesMenu(session, state()));
-	const textBoxes = createMemo(() => textBoxActions(session, state()));
+	const textBoxes = createMemo(() => textBoxMenus(session, state()));
 	const layout = createMemo(() => layoutActions(state()));
 	const rotate = createMemo(() => rotateMenu(session, state(), layout().rotation));
 	const wrap = createMemo(() => wrapActions(session, state()));
 	const order = createMemo(() => orderActions(session, state()));
-	const align = createMemo(() => alignMenu(session, state()));
+	const viewing = viewingActions(session, state);
+	const align = createMemo(() => alignMenu(session, state(), [viewing.rulers().settings]));
 	const group = createMemo(() => groupActions(session, state()));
-	const altText = createMemo(() => altTextActions(session, state()));
+	const objectPanes = createMemo(() => objectPaneActions(session, state()));
 	const links = createMemo(() => linkActions(session, state()));
 	const bookmark = createMemo(() => bookmarkAction());
 	const dropCap = createMemo(() => dropCapActions(session, state()));
@@ -386,8 +439,6 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 	const tracking = createMemo(() => trackingActions(session, state()));
 	const changes = createMemo(() => changeActions(session, state()));
 	const comments = createMemo(() => commentActions(session, state()));
-	const views = createMemo(() => viewActions(session, state()));
-	const zoom = createMemo(() => zoomActions(session, state()));
 	return {
 		...{
 			file,
@@ -409,12 +460,12 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 			order,
 			align,
 			group,
-			altText,
+			objectPanes,
 			links,
 			bookmark,
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
-		...{ comments, views, zoom, symbols, dropCap, navigation: () => navigationAction(session) },
+		...{ comments, symbols, dropCap, ...viewing, overtype: () => overtypeKeys(session) },
 	};
 }
 
@@ -430,6 +481,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.undoing().run,
 		actions.pictures().keys,
 		actions.clipboard().keys,
+		actions.overtype(),
 		actions.finding().keys,
 		actions.browsing,
 		...actions.format().keys,
@@ -445,6 +497,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.spelling().keys,
 		{ track: actions.tracking().button },
 		actions.comments().keys,
+		actions.outline().keys,
 	];
 	return [...always, ...others.flatMap((each) => Object.values<MenuAction>(each))];
 }
@@ -455,7 +508,7 @@ function contextActions(actions: FrameActions): MenuAction[] {
 	const [order, wrap, altText, size] = [
 		[...actions.group().context(), ...actions.order().context()],
 		actions.wrap().context(),
-		actions.altText().context(),
+		actions.objectPanes().altText.context(),
 		actions.layout().context(),
 	];
 	const reviewing = [...comments().context(), ...changes().context(tracking().button)];
@@ -472,6 +525,7 @@ function contextActions(actions: FrameActions): MenuAction[] {
 	return [
 		...actions.headers().context(),
 		...text,
+		...actions.outline().context(),
 		...actions.textBoxes().context(),
 		...[...links().context(), ...reviewing, ...footnotes().context(), ...tables().context],
 		...[...order, ...wrap, ...altText, ...size, comments().start],
@@ -508,13 +562,16 @@ function pageProps(session: HeadlessSession, actions: FrameActions) {
 function MenuBar(props: { actions: FrameActions }) {
 	const { file, undoing, clipboard, finding, selectAll, format, breaks, pageSetup } = props.actions;
 	const { tables, pictures, shapes, layout, rotate, wrap, order, align, links } = props.actions;
-	const { group, altText, textBoxes, bookmark, dropCap, symbols } = props.actions;
+	const { group, objectPanes, textBoxes, bookmark, dropCap, symbols } = props.actions;
 	const { contents, footnotes } = props.actions;
 	const { headers, wordCount, spelling, tracking, changes, comments, views, zoom } = props.actions;
-	const { navigation } = props.actions;
+	const { navigation, outline, rulers } = props.actions;
 	const select: MenuAction = { label: t("edit.select"), submenu: [selectAll] };
 	return (
 		<div class="press-frame__menus">
+			<Show when={isOutlineShown()}>
+				<MenuButton label={t("outline.menu")} actions={outline().menu} />
+			</Show>
 			<MenuButton label={t("menu.file")} actions={Object.values(file())} />
 			<MenuButton
 				label={t("menu.edit")}
@@ -523,7 +580,7 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton
 				label={t("menu.insert")}
 				actions={[
-					...[breaks().insert, tables().insert, pictures().insert, shapes()],
+					...[...breaks().pages, breaks().insert, tables().insert, pictures().insert, shapes()],
 					...[textBoxes().insert, dropCap().menu, links().insert, bookmark()],
 					...[comments().insert, ...headers().insert, symbols().menu],
 				]}
@@ -532,8 +589,8 @@ function MenuBar(props: { actions: FrameActions }) {
 			<MenuButton
 				label={t("menu.arrange")}
 				actions={[
-					...[wrap().menu, ...order().menu, align(), group().menu, rotate()],
-					altText().menu,
+					...[wrap().menu, ...order().menu, objectPanes().list, align(), group().menu, rotate()],
+					objectPanes().altText.menu,
 				]}
 			/>
 			<MenuButton label={t("menu.design")} actions={pageSetup().design} />
@@ -548,7 +605,10 @@ function MenuBar(props: { actions: FrameActions }) {
 			/>
 			<MenuButton
 				label={t("menu.view")}
-				actions={[...Object.values(views()), rulerAction(), navigation(), zoom().menu]}
+				actions={[
+					...[...Object.values(views()), rulers().ruler, rulers().gridlines],
+					...[navigation(), zoom().menu],
+				]}
 			/>
 			<Show when={isInHeader()}>
 				<MenuButton label={t("headers.menu")} actions={headers().menu} />
@@ -657,6 +717,9 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Pres
 						</Show>
 						<Show when={isAltTextPaneOpen()}>
 							<AltTextPane session={session} state={state()} />
+						</Show>
+						<Show when={isSelectionPaneOpen()}>
+							<SelectionPane session={session} state={state()} />
 						</Show>
 					</div>
 				}

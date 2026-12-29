@@ -63,10 +63,17 @@ function wordsInChunk(chunk: string, offset: number): Omit<CheckedWord, "repeats
 	});
 }
 
-/** The words of a text to check, without those in capitals, with numbers and in addresses. */
-export function wordsToCheck(text: string): CheckedWord[] {
+/** Which words are left out as the spelling is checked: those in capitals, with numbers and in addresses. */
+export interface LeftOut {
+	readonly uppercase: boolean;
+	readonly numbers: boolean;
+	readonly addresses: boolean;
+}
+
+/** The words of a text to check, a number alone being none. */
+export function wordsToCheck(text: string, leftOut: LeftOut): CheckedWord[] {
 	const words = [...text.matchAll(CHUNKS)]
-		.filter(([chunk]) => !isAddress(chunk))
+		.filter(([chunk]) => !(leftOut.addresses && isAddress(chunk)))
 		.flatMap((found) => wordsInChunk(found[0], found.index));
 	return words
 		.map((each, index) => {
@@ -75,5 +82,6 @@ export function wordsToCheck(text: string): CheckedWord[] {
 			const between = text.slice(before?.end ?? 0, each.start);
 			return { ...each, repeats: isAlike && SPACES.test(between) };
 		})
-		.filter(({ word }) => !isUppercase(word) && !/\p{N}/u.test(word));
+		.filter(({ word }) => !(leftOut.uppercase && isUppercase(word)))
+		.filter(({ word }) => !(leftOut.numbers ? /\p{N}/u : /^\p{N}+$/u).test(word));
 }

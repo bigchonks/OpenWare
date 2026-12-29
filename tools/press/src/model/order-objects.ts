@@ -1,9 +1,12 @@
 import { changeParagraphs } from "./change-paragraphs.ts";
 import { raisedTo } from "./copy-objects.ts";
+import { type Drawing, graphicTrail } from "./drawing.ts";
 import { isFloating } from "./floating-selection.ts";
 import { MOST_ORDER } from "./new-object.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
+import { contains } from "./without-element.ts";
+import { childElements, withChildren, type XmlElement, type XmlNode } from "./xml.ts";
 
 /** Gives the objects on one side of the text, from back to front, another order. */
 type Reorder = (side: readonly AnchoredDrawing[]) => readonly AnchoredDrawing[];
@@ -74,4 +77,44 @@ export function orderObjects(document: OpenDocument, reorder: Reorder): OfficePa
 		document,
 		ordered.map((each, at) => [each, heights[at] ?? at] as const),
 	);
+}
+
+/** A list with some of its items in another order, in the places that they had among the others. */
+function rearranged<Item>(items: readonly Item[], some: readonly Item[]): Item[] {
+	const moved = new Set(some);
+	const next = some.values();
+	return items.map((item) => (moved.has(item) ? (next.next().value ?? item) : item));
+}
+
+/** Has some floating objects on one side of the text, given by their elements from back to front, drawn in that order. The others keep their places. */
+export function orderAmong(document: OpenDocument, elements: readonly XmlElement[]): OfficePackage {
+	const moved = elements.flatMap(
+		(element) => document.drawings.find((each) => each.element === element) ?? [],
+	);
+	return orderObjects(document, (side) => {
+		const own = moved.filter((each) => side.includes(each));
+		return rearranged(side, own);
+	});
+}
+
+function isOrHolds(node: XmlElement, target: XmlElement): boolean {
+	return node === target || contains(node, target);
+}
+
+/** Has the objects right inside a group, given from back to front, drawn in that order. `anchored` is the group or the object that holds it. */
+export function orderInGroup(
+	document: OpenDocument,
+	{ paragraph }: AnchoredDrawing,
+	group: Pick<Drawing, "element">,
+	members: readonly Drawing[],
+): OfficePackage {
+	const { element } = group;
+	const graphic = element.name === "w:drawing" ? graphicTrail(element).at(-1) : element;
+	if (graphic === undefined) return document.pack;
+	const nodes = members.flatMap(
+		(member) => childElements(graphic).find((node) => isOrHolds(node, member.element)) ?? [],
+	);
+	const inOrder = withChildren(graphic, rearranged<XmlNode>(graphic.children, [...new Set(nodes)]));
+	const change = [{ element: graphic, story: paragraph.story }, () => inOrder] as const;
+	return changeParagraphs(document, new Map([change]));
 }

@@ -1,6 +1,7 @@
 import type { PressPlace } from "@openware/tool-sdk/headless";
 import { nextCharacter, nextWord, previousCharacter, previousWord } from "./boundaries.ts";
 import { headerPage } from "./document.ts";
+import { shownBefore } from "./folding.ts";
 import { headerPlace, isSameHeader } from "./header-place.ts";
 import { readInline } from "./inline.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
@@ -58,10 +59,16 @@ function outermost({ layout }: Journey, story: Story): Story {
 	return around;
 }
 
-/** The paragraphs a cursor goes through: its text's, or for one that may leave a cell those of the tables too. */
+/** Some paragraphs without those hidden under collapsed headings. */
+function shownOf({ layout }: Journey, paragraphs: readonly ParagraphBlock[]) {
+	return paragraphs.filter((each) => !layout.folded.has(each));
+}
+
+/** The paragraphs a cursor goes through: its text's, or for one that may leave a cell those of the tables too. It passes over hidden ones. */
 function pathOf(journey: Journey, paragraph: ParagraphBlock): readonly ParagraphBlock[] {
 	const { story } = paragraph;
-	return journey.extend ? story.paragraphs : paragraphsWithin(outermost(journey, story));
+	const all = journey.extend ? story.paragraphs : paragraphsWithin(outermost(journey, story));
+	return shownOf(journey, all);
 }
 
 function placeIn({ story, number }: ParagraphBlock, offset: number): PressPlace {
@@ -99,10 +106,19 @@ export function linesOf(layout: Layout, block: ParagraphBlock): readonly PlacedL
 	return layout.lines.get(block) ?? [];
 }
 
-/** The line a place is on: at the start of a wrapped line that one, not the one before. */
+/** The line of the heading that a paragraph is hidden under, or undefined for one that is not hidden. */
+export function lineOver(layout: Layout, block: ParagraphBlock): PlacedLine | undefined {
+	const { document, folded, lines } = layout;
+	const heading = folded.has(block) ? shownBefore(document, folded, block) : undefined;
+	return heading && lines.get(heading)?.[0];
+}
+
+/** The line a place is on: at the start of a wrapped line that one, not the one before. For hidden text it is the heading's. */
 export function lineAt(layout: Layout, place: PressPlace): PlacedLine | undefined {
-	const lines = linesOf(layout, paragraphAt(layout.document, place));
-	return lines.findLast(({ box }) => box.line.start <= place.offset) ?? lines[0];
+	const block = paragraphAt(layout.document, place);
+	const lines = linesOf(layout, block);
+	const line = lines.findLast(({ box }) => box.line.start <= place.offset) ?? lines[0];
+	return line ?? lineOver(layout, block);
 }
 
 /** The last place on a line: before the space or break that ends it, but at a paragraph's end. */
@@ -257,7 +273,8 @@ function moveInWindow(journey: Journey, edge: "top" | "bottom"): PressPlace {
 
 function moveToEdge(journey: Journey, direction: Direction): PressPlace {
 	const { story } = paragraphAt(journey.layout.document, journey.from);
-	const { paragraphs } = journey.extend ? story : outermost(journey, story);
+	const { paragraphs: all } = journey.extend ? story : outermost(journey, story);
+	const paragraphs = shownOf(journey, all);
 	const edge = direction > 0 ? paragraphs.at(-1) : paragraphs[0];
 	if (edge === undefined) return journey.from;
 	return placeIn(edge, direction > 0 ? lengthOf(edge) : 0);

@@ -5,7 +5,7 @@ import { pageBorderStrokes } from "./page-border-strokes.ts";
 import { drawStrokes } from "./pdf-borders.ts";
 import { turnedRound } from "./pdf-canvas.ts";
 import { drawLine } from "./pdf-line.ts";
-import { drawObject } from "./pdf-object.ts";
+import { drawObject, isDrawn } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
 import type { Turn } from "./turn.ts";
 
@@ -71,25 +71,28 @@ export function drawPage(pen: Pen, page: LaidPage): void {
 	const { canvas } = pen;
 	const { width, height, paper } = page;
 	const area = { left: 0, top: 0, width, height };
-	const drawObjects = (objects: readonly PlacedObject[]) => {
-		for (const each of objects) {
+	const objects = page.objects.filter(({ drawing }) => isDrawn(pen, drawing));
+	const drawObjects = (chosen: readonly PlacedObject[]) => {
+		for (const each of chosen) {
 			drawObject(pen, each, () => {
 				for (const text of each.texts) drawTexts(pen, text);
 			});
 		}
 	};
 	canvas.clipped(area, () => {
-		pen.mark(undefined, () => canvas.fillArea(area, { hex: paper.background }));
+		pen.mark(undefined, () =>
+			canvas.fillArea(area, { hex: pen.parts.background ?? paper.background }),
+		);
 		drawPageBorder(pen, page, false);
 		drawPageWatermark(pen, page);
-		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping === "behind"));
+		drawObjects(objects.filter(({ drawing }) => drawing.wrapping === "behind"));
 		drawRepeats(pen, page);
 		drawTexts(pen, page.body);
 		drawRules(pen, page);
 		for (const note of page.notes) drawTexts(pen, note);
 		drawTexts(pen, page.header);
 		drawTexts(pen, page.footer);
-		drawObjects(page.objects.filter(({ drawing }) => drawing.wrapping !== "behind"));
+		drawObjects(objects.filter(({ drawing }) => drawing.wrapping !== "behind"));
 		drawPageBorder(pen, page, true);
 	});
 }

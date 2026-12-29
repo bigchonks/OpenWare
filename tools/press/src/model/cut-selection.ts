@@ -5,6 +5,7 @@ import { emptyCells } from "./edit-cells.ts";
 import { wholeCellsDeleted } from "./edit-table.ts";
 import { type Change, replaceRange } from "./edit-text.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { option } from "./options.ts";
 import { rangeOf, type Selection, type TextSelection } from "./selection.ts";
 import { withLeftSpace } from "./whole-words.ts";
 
@@ -15,7 +16,8 @@ export function cutText(
 	{ part }: Copied,
 ): ReturnType<typeof replaceRange> {
 	const range = rangeOf(selected);
-	return replaceRange(document, part?.isWords ? withLeftSpace(document, range) : range, "");
+	const isSpaced = part?.isWords && option("smartCutPaste");
+	return replaceRange(document, isSpaced ? withLeftSpace(document, range) : range, "");
 }
 
 /** Takes what was copied out of a document: rows, columns and tables whole, and of other cells their text. */

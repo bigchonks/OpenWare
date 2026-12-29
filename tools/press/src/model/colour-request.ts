@@ -4,8 +4,10 @@ import { createSignal } from "solid-js";
 interface ColourRequest {
 	/** The colour that is chosen now, as #RRGGBB. */
 	readonly current: string;
-	/** Takes the colour chosen, as #RRGGBB. */
-	choose(colour: string): void;
+	/** Its transparency in percent, for a colour that has one to choose too. */
+	readonly transparency?: number;
+	/** Takes the colour chosen, as #RRGGBB, with its transparency in percent as it was typed. */
+	choose(colour: string, transparency: number): void;
 }
 
 const [colourRequest, setColourRequest] = createSignal<ColourRequest | null>(null);

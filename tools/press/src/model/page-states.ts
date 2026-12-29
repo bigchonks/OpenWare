@@ -23,7 +23,7 @@ function textOf(layout: Layout, lines: readonly PlacedLine[], numbers?: PageNumb
 	for (const { box } of lines) {
 		const { pieces } = layout.document.looks.paragraph(box.block);
 		const text = pieces
-			.filter((piece) => !piece.look.hidden || layout.showsMarks)
+			.filter((piece) => !piece.look.hidden || layout.marks.hidden)
 			.map((piece) => shownPart(piece, box.line, numbers))
 			.join("")
 			.replaceAll("\f", "");

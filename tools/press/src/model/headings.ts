@@ -40,8 +40,9 @@ export type HeadingPart = readonly [ParagraphBlock, ...Block[]];
 
 /** The outline level of a block, infinity for one that is no heading with text. */
 export function headingLevel({ looks }: OpenDocument, block: Block): number {
-	if (block.kind === "table" || headingText(block) === "") return Number.POSITIVE_INFINITY;
-	return looks.paragraph(block).look.outline ?? Number.POSITIVE_INFINITY;
+	const level = block.kind === "table" ? null : looks.paragraph(block).look.outline;
+	const isHeading = level !== null && block.kind === "paragraph" && headingText(block) !== "";
+	return isHeading ? level : Number.POSITIVE_INFINITY;
 }
 
 /** A heading with the blocks that go with it. */

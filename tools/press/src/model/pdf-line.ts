@@ -11,10 +11,12 @@ import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import { frameArea, type LineFrame } from "./paragraph-frame.ts";
 import { drawBorders } from "./pdf-borders.ts";
 import { movedBy } from "./pdf-canvas.ts";
+import { isDrawn } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
 import { remembered } from "./remembered.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { textLines } from "./text-lines.ts";
+import { backgroundOf } from "./text-look.ts";
 
 /** The width of the lines that mark changes and comments. */
 const MARK_WIDTH = 1.5;
@@ -132,7 +134,7 @@ function drawStretch(pen: Pen, stretch: Stretch, { block, line }: LineBox): void
 	const { link, object, segments } = stretch;
 	const tag = link === undefined ? structure.ofText(block) : structure.ofLink(link);
 	// The place of an object in the order of the text is where the line comes to it.
-	if (object !== undefined) structure.ofObject(object);
+	if (object !== undefined && isDrawn(pen, object.drawing)) structure.ofObject(object);
 	pen.mark(tag, () => {
 		for (const segment of segments) drawSegment(pen, segment, line.baseline);
 	});
@@ -176,9 +178,8 @@ function drawBehind(pen: Pen, box: LineBox): void {
 	const { height } = line;
 	if (frame !== undefined) drawFrame(pen.canvas, frame, height);
 	for (const { left, width, look } of line.segments) {
-		if (look.background === null) continue;
-		const area = { left, top: 0, width, height };
-		pen.canvas.fillArea(area, { hex: look.background });
+		const hex = backgroundOf(look, pen.parts.highlight);
+		if (hex !== null) pen.canvas.fillArea({ left, top: 0, width, height }, { hex });
 	}
 	for (const { left, width, border } of textBoxesIn(line)) {
 		drawBorders(pen.canvas, { left, top: 0, width, height }, allSides(border));

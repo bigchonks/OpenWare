@@ -62,6 +62,12 @@ describe("keyCommand", () => {
 		expect(keyCommand("Delete", "objects")).toEqual({ command: "text.delete" });
 	});
 
+	it("changes levels with Tab in Outline view, and types elsewhere", () => {
+		expect(keyCommand("Tab", "outline")).toEqual({ command: "outline.demote" });
+		expect(keyCommand("Shift+Tab", "outline")).toEqual({ command: "outline.promote" });
+		expect(keyCommand("Enter", "outline")).toEqual(keyCommand("Enter"));
+	});
+
 	it("keeps what is removed of a background on Enter", () => {
 		expect(keyCommand("Enter", "removal")).toEqual({ command: "picture.keep-changes" });
 		expect(keyCommand("Escape", "removal")).toEqual({ command: "select.none" });

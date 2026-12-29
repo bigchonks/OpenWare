@@ -5,7 +5,9 @@ import { FALLBACKS } from "../../../model/fonts.ts";
 import { imageUrl } from "../../../model/image-url.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
 import type { Label, Segment } from "../../../model/lines.ts";
+import { option } from "../../../model/options.ts";
 import { textLines } from "../../../model/text-lines.ts";
+import { backgroundOf } from "../../../model/text-look.ts";
 import { featureSettings } from "../../../shared/feature-settings.ts";
 import { leaderStyle } from "../../../shared/leader-style.ts";
 import { points } from "../../../shared/points.ts";
@@ -139,7 +141,11 @@ function isLined(segment: Segment): boolean {
 /** A line of text in its place on the page, turned there with the rest of its text. */
 export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 	const line = () => props.placed.box.line;
-	const marked = () => line().segments.filter((segment) => segment.look.background !== null);
+	const marked = () =>
+		line().segments.flatMap(({ look, left, width }) => {
+			const colour = backgroundOf(look, option("showHighlight"));
+			return colour === null ? [] : [{ colour, left, width }];
+		});
 	return (
 		<div
 			class="line-view"
@@ -154,13 +160,13 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 				{(frame) => <ParagraphFrameView frame={frame()} height={line().height} />}
 			</Show>
 			<Index each={marked()}>
-				{(segment) => (
+				{(mark) => (
 					<span
 						class="line-view__mark"
 						style={{
-							left: points(segment().left),
-							width: points(segment().width),
-							"background-color": segment().look.background ?? undefined,
+							left: points(mark().left),
+							width: points(mark().width),
+							"background-color": mark().colour,
 						}}
 					/>
 				)}

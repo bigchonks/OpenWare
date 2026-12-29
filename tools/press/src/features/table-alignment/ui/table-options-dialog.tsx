@@ -1,8 +1,8 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { closeOptions, optionsDialog } from "../../../model/table-options-dialog.ts";
 import type { TableSettings } from "../../../model/table-settings.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
@@ -38,11 +38,11 @@ export function TableOptionsDialog(props: { session: HeadlessSession }) {
 				/>
 				<LengthField
 					label={t("table-alignment.spacing")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={shown().spacing}
 					range={SPACING_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={!shown().allowSpacing}
 					onType={(spacing) => type({ spacing })}
 				/>

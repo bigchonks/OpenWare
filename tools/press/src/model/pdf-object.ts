@@ -112,6 +112,11 @@ function turnedAs({ drawing, left, top }: PlacedObject): Matrix {
 	return turnedRound(rotation, left + width / 2, top + height / 2);
 }
 
+/** Whether an object is drawn: where drawings are left out, only a picture in line with the text is. */
+export function isDrawn({ parts }: Pen, { kind, wrapping }: Drawing): boolean {
+	return parts.drawings || (kind === "picture" && wrapping === "in-line");
+}
+
 /** Draws an object in its place on the page, then what `drawTexts` draws of its texts, which have turns of their own. */
 export function drawObject(pen: Pen, placed: PlacedObject, drawTexts: () => void): void {
 	const { canvas, structure } = pen;

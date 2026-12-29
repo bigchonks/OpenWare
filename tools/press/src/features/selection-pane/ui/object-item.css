@@ -1,0 +1,66 @@
+.object-item {
+	display: flex;
+	gap: var(--openware-space-1);
+	align-items: center;
+	min-block-size: var(--openware-control-height);
+	padding-inline-start: calc(var(--object-item-depth) * var(--openware-space-4));
+	border-radius: var(--openware-radius-small);
+	user-select: none;
+}
+
+.object-item:hover {
+	background: var(--openware-surface-hover);
+}
+
+.object-item--selected,
+.object-item--selected:hover {
+	background: var(--openware-accent-subtle);
+}
+
+/* The line that a dragged object is dropped at. */
+.object-item--before {
+	box-shadow: inset 0 2px 0 var(--openware-accent);
+}
+
+.object-item--after {
+	box-shadow: inset 0 -2px 0 var(--openware-accent);
+}
+
+.object-item__name,
+.object-item__box {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* The row shows whether it is pointed at or selected. */
+.object-item > .object-item__name {
+	justify-content: flex-start;
+	block-size: auto;
+	min-block-size: var(--openware-control-height);
+	padding: var(--openware-space-1) var(--openware-space-2);
+	overflow-wrap: anywhere;
+	background: transparent;
+	border-color: transparent;
+	border-radius: var(--openware-radius-small);
+	box-shadow: none;
+	text-align: start;
+	white-space: normal;
+}
+
+.object-item--hidden > .object-item__name {
+	color: var(--openware-text-muted);
+}
+
+.object-item__eye {
+	flex: none;
+}
+
+/* The eye stands at the pane's edge, so its tooltip opens beside it, over the row. */
+.object-item__eye .icon-button__tooltip {
+	inset-block-start: 50%;
+	inset-inline: auto calc(100% + var(--openware-space-1));
+	max-inline-size: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	translate: 0 -50%;
+}

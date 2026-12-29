@@ -1,41 +1,41 @@
 import { createEffect, createSignal, on } from "solid-js";
-import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS } from "../../../model/table-limits.ts";
+import { inUnits, lengthUnit, limitInUnits } from "../../../model/length-unit.ts";
+import { LEAST_WIDTH, MOST_WIDTH } from "../../../model/table-limits.ts";
 import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { t } from "../../../text.ts";
 import type { TableSettings } from "../state.ts";
 
 type Width = TableSettings["columnWidth"];
 
-/** How far an arrow key moves the width, and where it starts from Auto, in centimetres. */
-const STEP = 0.1;
-const FIRST = 1;
-
-function centimetres(points: number): number {
-	return Number((points / POINTS_PER_CENTIMETRE).toFixed(2));
-}
+/** Where an arrow key starts from Auto, in points: at the whole number of the unit that is nearest to a centimetre, one at least. */
+const FIRST = POINTS_PER_CENTIMETRE;
 
 function shownWidth(width: Width): string {
 	return width === "auto"
 		? t("tables.auto")
-		: t("tables.centimetres", { width: centimetres(width) });
+		: t("tables.length", { width: inUnits(width), unit: lengthUnit().sign });
 }
 
-/** The width in points that a text gives in centimetres, auto for the word or an empty box, or not a number for another text. */
+/** The width in points that a text gives in the unit shown, auto for the word or an empty box, or not a number for another text. */
 function typedWidth(text: string): Width {
 	const typed = text.trim().toLowerCase();
 	if (typed === "" || typed === t("tables.auto").toLowerCase()) return "auto";
-	return Number(typed.replace(/\s*cm$/, "").replace(",", ".")) * POINTS_PER_CENTIMETRE;
+	const { sign, points } = lengthUnit();
+	const written = typed.endsWith(sign) ? typed.slice(0, -sign.length).trimEnd() : typed;
+	return Number(written.replace(",", ".")) * points;
 }
 
 /** The width that an arrow key goes to from another one, or undefined for other keys and from no width. */
 function steppedWidth(width: Width, key: string): number | undefined {
+	const { step: size, points } = lengthUnit();
 	const step = new Map([
-		["ArrowUp", STEP],
-		["ArrowDown", -STEP],
+		["ArrowUp", size],
+		["ArrowDown", -size],
 	]).get(key);
 	if (step === undefined || Number.isNaN(width)) return undefined;
-	const before = width === "auto" ? FIRST - step : centimetres(width);
-	const next = (before + step) * POINTS_PER_CENTIMETRE;
+	const first = Math.max(1, Math.round(FIRST / points));
+	const before = width === "auto" ? first - step : inUnits(width);
+	const next = (before + step) * points;
 	return Math.min(MOST_WIDTH, Math.max(LEAST_WIDTH, next));
 }
 
@@ -68,15 +68,15 @@ export function WidthBox(props: {
 	const onBlur = () => {
 		if (!Number.isNaN(props.width)) setText(shownWidth(props.width));
 	};
-	const known = () => (Number.isFinite(props.width) ? centimetres(Number(props.width)) : undefined);
+	const known = () => (Number.isFinite(props.width) ? inUnits(Number(props.width)) : undefined);
 	return (
 		<input
 			type="text"
 			role="spinbutton"
 			autocomplete="off"
 			aria-label={t("tables.column-width")}
-			aria-valuemin={SHOWN_WIDTHS.least}
-			aria-valuemax={SHOWN_WIDTHS.most}
+			aria-valuemin={limitInUnits(LEAST_WIDTH)}
+			aria-valuemax={limitInUnits(MOST_WIDTH)}
 			aria-valuenow={known()}
 			aria-valuetext={text()}
 			disabled={props.disabled}

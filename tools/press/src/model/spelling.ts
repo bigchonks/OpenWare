@@ -14,6 +14,7 @@ import { isSpellingHidden } from "./hidden-spelling.ts";
 import { readInline } from "./inline.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { option } from "./options.ts";
 import { passagesOf } from "./passages.ts";
 import { lengthOf, paragraphAt } from "./places.ts";
 import { isEmpty } from "./selection.ts";
@@ -61,9 +62,9 @@ function languageOf(pieces: readonly LookedPiece[], { start, end }: CheckedWord)
 
 const MOST_SUGGESTIONS = 5;
 
-/** What may take a misspelt word's place, the user's own words before those of its language. */
+/** What may take a misspelt word's place, the user's own words, unless the options leave them out, before those of its language. */
 function suggestionsFor(word: string, dictionary: Dictionary): string[] {
-	const own = closeWords(word, customWords());
+	const own = option("mainDictionaryOnly") ? [] : closeWords(word, customWords());
 	return [...new Set([...own, ...dictionary.suggestions(word)])].slice(0, MOST_SUGGESTIONS);
 }
 
@@ -82,21 +83,37 @@ function errorsOfWord(data: ParagraphData, each: CheckedWord): Found[] | undefin
 		suggestions: () => suggestionsFor(word, dictionary),
 	};
 	const repeated: Found = { ...place, kind: "repeated", suggestions: () => [] };
-	return [...(isCorrect ? [] : [misspelt]), ...(each.repeats ? [repeated] : [])];
+	const isRepeated = each.repeats && option("flagRepeated");
+	return [...(isCorrect ? [] : [misspelt]), ...(isRepeated ? [repeated] : [])];
 }
 
 const NO_ERRORS: readonly Found[] = [];
 
-/** The errors of paragraphs, which are read anew once their text or its look changes. */
-const known = new WeakMap<ParagraphData, readonly Found[]>();
+/** The options that tell what is an error. */
+const RULES = ["ignoreUppercase", "ignoreNumbers", "ignoreAddresses", "flagRepeated"] as const;
+
+/** The options that tell what is an error, as they are now. */
+function rulesNow(): string {
+	return RULES.map(option).join(" ");
+}
+
+/** The errors of paragraphs, which are read anew once their text or its look changes, or the options `rules`. */
+let known = { rules: "", errors: new WeakMap<ParagraphData, readonly Found[]>() };
 
 function errorsInParagraph(data: ParagraphData): readonly Found[] {
-	const read = known.get(data);
+	const rules = rulesNow();
+	if (known.rules !== rules) known = { rules, errors: new WeakMap() };
+	const read = known.errors.get(data);
 	if (read !== undefined) return read;
-	const found = wordsToCheck(checkedText(data.pieces)).map((word) => errorsOfWord(data, word));
+	const words = wordsToCheck(checkedText(data.pieces), {
+		uppercase: option("ignoreUppercase"),
+		numbers: option("ignoreNumbers"),
+		addresses: option("ignoreAddresses"),
+	});
+	const found = words.map((word) => errorsOfWord(data, word));
 	if (found.includes(undefined)) return NO_ERRORS;
 	const errors = found.flatMap((each) => each ?? []);
-	known.set(data, errors.length === 0 ? NO_ERRORS : errors);
+	known.errors.set(data, errors.length === 0 ? NO_ERRORS : errors);
 	return errors;
 }
 
@@ -214,7 +231,10 @@ function errorsLeft({ document, everywhere, places }: Ignored): SpellingError[] 
 
 function errors(): Errors {
 	const now = ignoredNow();
-	const from = [now.document, now.everywhere, now.places, dictionaryVersion(), customDictionary()];
+	const from = [
+		...[now.document, now.everywhere, now.places],
+		...[dictionaryVersion(), customDictionary(), rulesNow()],
+	];
 	if (lastErrors?.from.every((each, index) => each === from[index])) return lastErrors;
 	const all = errorsLeft(now);
 	const inParagraph = Map.groupBy(all, ({ paragraph }) => paragraph.element);
@@ -237,9 +257,9 @@ function isBeingTyped({ paragraph, start, end }: SpellingError): boolean {
 	return typedIn.element === paragraph.element;
 }
 
-/** Whether the document shows an error: not while its errors are hidden, or the word is being typed. */
+/** Whether the document shows an error: not while its errors are hidden or none are checked for, or the word is being typed. */
 function isFlagged(error: SpellingError): boolean {
-	return !isSpellingHidden() && !isBeingTyped(error);
+	return option("checkSpelling") && !isSpellingHidden() && !isBeingTyped(error);
 }
 
 /** The errors that the document shows. */

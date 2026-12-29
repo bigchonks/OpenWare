@@ -17,7 +17,7 @@ export function NumberBox(props: {
 	least: number;
 	most: number;
 	step: number;
-	disabled?: boolean;
+	disabled?: boolean | undefined;
 	autofocus?: boolean | undefined;
 	/** Gets what is typed at each key, not a number for an empty box. */
 	onType?: (value: number) => void;

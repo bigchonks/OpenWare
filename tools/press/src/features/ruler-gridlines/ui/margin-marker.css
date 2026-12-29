@@ -1,0 +1,53 @@
+/* A grip in the margin, clear of the indents' markers and the edges of a table, which stand where the text starts and ends. */
+.margin-marker {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.margin-marker::before {
+	content: "";
+	box-sizing: border-box;
+	inline-size: 5px;
+	block-size: 14px;
+	border: solid currentcolor;
+	border-width: 0 1px;
+}
+
+.margin-marker--left,
+.margin-marker--right {
+	inset-block: 0;
+	inline-size: 36px;
+}
+
+.margin-marker--left {
+	justify-content: start;
+	padding-inline-start: 4px;
+	translate: -100%;
+}
+
+.margin-marker--right {
+	justify-content: end;
+	padding-inline-end: 4px;
+	translate: 0;
+}
+
+.margin-marker--top,
+.margin-marker--bottom {
+	inset-inline: 0;
+}
+
+.margin-marker--top {
+	translate: 0 -100%;
+}
+
+.margin-marker--bottom {
+	translate: 0 0;
+}
+
+.margin-marker--top::before,
+.margin-marker--bottom::before {
+	inline-size: 14px;
+	block-size: 5px;
+	border-width: 1px 0;
+}

@@ -5,7 +5,7 @@ import { settingsOf, withoutSetting, withSetting } from "./settings.ts";
 import { element, findChild } from "./xml.ts";
 
 /** The views the document is worked on in. */
-export type WorkingView = Extract<PressView, "print-layout" | "web-layout" | "draft">;
+export type WorkingView = Extract<PressView, "print-layout" | "web-layout" | "draft" | "outline">;
 
 /** How Read Mode shows the text, as view.read-options names it. */
 export type ReadingSettings = Omit<PressReading, "screen" | "screens">;
@@ -28,6 +28,11 @@ export function view(): WorkingView | "read-mode" {
 	return isReading() ? "read-mode" : workingView();
 }
 
+/** Whether the view shows neither pages nor the objects that text goes round. */
+export function hidesFloating(): boolean {
+	return view() === "draft" || view() === "outline";
+}
+
 /** Shows the document in a view to work on it, which ends Read Mode. */
 export function showView(next: WorkingView): void {
 	batch(() => {
@@ -47,13 +52,14 @@ export function resetReadingSettings(): void {
 const SAVED_VIEWS: Readonly<Record<Exclude<WorkingView, "print-layout">, string>> = {
 	"web-layout": "web",
 	draft: "normal",
+	outline: "outline",
 };
 
 /** The view that the document at `main` was saved in: Print Layout where its settings tell of none that Press has. */
 export function savedView(pack: OfficePackage, main: string): WorkingView {
 	const saved = findChild(settingsOf(pack, main), "w:view")?.attributes["w:val"];
-	if (saved === SAVED_VIEWS["web-layout"]) return "web-layout";
-	return saved === SAVED_VIEWS.draft ? "draft" : "print-layout";
+	const views = ["web-layout", "draft", "outline"] as const;
+	return views.find((each) => SAVED_VIEWS[each] === saved) ?? "print-layout";
 }
 
 /** The package with the view that the document at `main` is worked on in now. */

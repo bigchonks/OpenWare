@@ -6,6 +6,7 @@ import type { MenuAction } from "../../../model/menu-action.ts";
 import { removingBackground } from "../../../model/removing-background.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
 import { textMenuCalls } from "../../../model/text-menu.ts";
+import { view } from "../../../model/view.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { pressedKeys } from "../../../shared/pressed-keys.ts";
 import { t } from "../../../text.ts";
@@ -63,7 +64,8 @@ function keyTarget() {
 	if (croppedPicture() !== null) return "crop";
 	if (removingBackground() !== undefined) return "removal";
 	if (selection().kind === "objects") return "objects";
-	return cursorCell() === undefined ? "text" : "cell";
+	if (cursorCell() !== undefined) return "cell";
+	return view() === "outline" ? "outline" : "text";
 }
 
 /** The commands that keys and the browser's other inputs run. */

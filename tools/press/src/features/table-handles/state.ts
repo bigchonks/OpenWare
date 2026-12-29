@@ -37,7 +37,7 @@ import { shownLayout } from "../../model/shown-layout.ts";
 import { hasNoSizes } from "../../model/size-table.ts";
 import { currentLayout } from "../../model/state.ts";
 import type { TableBlock } from "../../model/stories.ts";
-import { type TableBox, tableAtCursor, tablesOnPage } from "../../model/table-boxes.ts";
+import { rowsOnPage, type TableBox, tableAtCursor, tablesOnPage } from "../../model/table-boxes.ts";
 import { MOST_WIDTH } from "../../model/table-limits.ts";
 import { sumOf } from "../../model/table-parts.ts";
 import { pointsFromTwips } from "../../model/units.ts";
@@ -279,12 +279,6 @@ const [measures, setMeasures] = createSignal<Measures | null>(null);
 
 export { measures };
 
-/** The rows of a table that a page shows, by their numbers. */
-function rowsOn(page: number, table: TableBlock): Map<number, Stretch> {
-	const cells = shownLayout().pages[page]?.cells.filter((cell) => cell.table === table) ?? [];
-	return new Map(cells.map(({ row, top, height }) => [row, { start: top, length: height }]));
-}
-
 /** The columns and rows of a table on a page once a border is dragged. */
 function draggedMeasures(page: number, table: TableBlock, dragged: Arguments): Measures {
 	const { border, ...how } = borderArguments(dragged);
@@ -294,7 +288,7 @@ function draggedMeasures(page: number, table: TableBlock, dragged: Arguments): M
 	const columns =
 		frame && isColumn ? draggedColumns(table, frame, how).map(pointsFromTwips) : before;
 	const start = isColumn && how.index === 0 ? left + (before[0] ?? 0) - (columns[0] ?? 0) : left;
-	const rows = rowsOn(page, table);
+	const rows = rowsOnPage(page, table);
 	const [first] = rows.values();
 	const heights = [...rows].map(([row, { length }]) => {
 		return !isColumn && row === how.index ? draggedHeight(length, how.by) : length;
@@ -315,7 +309,7 @@ function borderPreview(page: number, border: PointedBorder, args: Arguments): Dr
 		const across = stretch === undefined ? next?.start : stretch.start + stretch.length;
 		return { ...nothing, across };
 	}
-	const at = [...rowsOn(page, border.table).keys()].indexOf(border.index);
+	const at = [...rowsOnPage(page, border.table).keys()].indexOf(border.index);
 	const row = rows[at];
 	return { ...nothing, down: row && row.start + row.length };
 }

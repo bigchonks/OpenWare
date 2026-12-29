@@ -8,7 +8,6 @@ import { splitSpans, textRuns } from "./edit-inline.ts";
 import { type Change, replaceRange } from "./edit-text.ts";
 import { resultChanges } from "./field-results.ts";
 import type { DocumentField } from "./fields.ts";
-import { formattingMarks } from "./formatting-marks.ts";
 import { readElements, readInline } from "./inline.ts";
 import { type Layout, layOut } from "./layout.ts";
 import { lineAt } from "./movement.ts";
@@ -17,6 +16,7 @@ import { type OfficePackage, withPart } from "./package.ts";
 import { pageOfMark } from "./page-references.ts";
 import { lengthOf, paragraphAt, paragraphIn, sameWhere, storyAt, type Where } from "./places.ts";
 import { cursorAt, type Selection, type Spot } from "./selection.ts";
+import { shownMarkRoom } from "./shown-marks.ts";
 import { type ParagraphBlock, replaceBlocks, type Story } from "./stories.ts";
 import { insertedParagraphs } from "./tracked-text.ts";
 import { element, findChild, withChildren, type XmlElement } from "./xml.ts";
@@ -45,7 +45,7 @@ function headingOf(design: ContentsDesign): string {
 }
 
 function currentLayoutOf(document: OpenDocument): Layout {
-	return layOut(document, formattingMarks());
+	return layOut(document, shownMarkRoom());
 }
 
 /** The width of the column that a place is in, in points. */

@@ -11,6 +11,7 @@ import {
 	currentDocument,
 	hasSelection,
 	isReadOnly,
+	openings,
 	select,
 	selection,
 	setProblem,
@@ -24,7 +25,9 @@ import { htmlLines } from "../../model/html-lines.ts";
 import { markdownOf } from "../../model/markdown.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isInside, textMoved } from "../../model/move-text.ts";
+import { option } from "../../model/options.ts";
 import { pasteOver } from "../../model/paste.ts";
+import { pasteMode } from "../../model/paste-mode.ts";
 import { picturesPlaced, rangeToFill } from "../../model/placed-pictures.ts";
 import { placeArgument } from "../../model/places.ts";
 import type { PointerDrag } from "../../model/pointer-drag.ts";
@@ -52,7 +55,7 @@ export function startClipboard(): void {
 }
 
 function keep(copy: Copied): void {
-	setCopied(copy);
+	setCopied({ ...copy, opening: openings() });
 	setIsAway(false);
 }
 
@@ -93,7 +96,9 @@ function copyMarkdown(): string {
 
 function pasteCopy(copy: Copied | null): void {
 	if (copy === null || (copy.text === "" && copy.part === undefined) || isReadOnly()) return;
-	const change = pasteOver(currentDocument(), selection(), copy, typingFormat());
+	const document = currentDocument();
+	const mode = pasteMode(document, copy, copy.opening === openings());
+	const change = pasteOver(document, selection(), copy, { mode, format: typingFormat() });
 	if (change !== undefined) apply(change, t("edit.paste"), () => pasteCopy(copy));
 }
 
@@ -258,8 +263,14 @@ export function clipboardActions(session: HeadlessSession, state: CommandState) 
 		keys: {
 			cutting: { ...cutting, shortcuts: ["Shift+Delete"] },
 			copying: { ...copying, shortcuts: ["Ctrl+Insert"] },
+			...(option("insertKeyPaste") ? { pasting: { ...pasting, shortcuts: ["Insert"] } } : {}),
 		},
 	};
+}
+
+/** Whether the pointer can move the selected text. */
+function mayDrag(): boolean {
+	return option("dragAndDrop") && !cannotDrag();
 }
 
 /** Where the pointer is pressed in the text, and how to find the place that it goes to. */
@@ -276,7 +287,7 @@ export function grabText(
 ): PointerDrag | undefined {
 	const selected = selection();
 	const isClick = pressed.button === 0 && pressed.detail === 1 && !pressed.shiftKey;
-	if (!isClick || place === undefined || cannotDrag() || selected.kind !== "text") return undefined;
+	if (!isClick || place === undefined || !mayDrag() || selected.kind !== "text") return undefined;
 	if (!isInside(selected, place, true)) return undefined;
 	let page = 0;
 	let target = place;

@@ -33,6 +33,7 @@ const RELATIONSHIPS_NAMESPACE = "http://schemas.openxmlformats.org/package/2006/
 const OFFICE_RELATIONSHIPS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /** What the types of the relationships that the standard does not name start with, by their last words. */
 const OTHER_RELATIONSHIPS: Readonly<Record<string, string>> = {
+	"core-properties": "http://schemas.openxmlformats.org/package/2006/relationships/metadata",
 	commentsExtended: "http://schemas.microsoft.com/office/2011/relationships",
 	chartEx: "http://schemas.microsoft.com/office/2014/relationships",
 };

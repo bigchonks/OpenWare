@@ -1,11 +1,13 @@
 import { currentDocument } from "./document.ts";
-import { formattingMarks } from "./formatting-marks.ts";
+import { openingReach } from "./folding.ts";
 import { type Layout, layOut } from "./layout.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { outlineSettings } from "./outline-settings.ts";
 import { previewedDocument } from "./previewed-document.ts";
+import { shownMarkRoom } from "./shown-marks.ts";
 import { roomInPoints, shrinksToWindow } from "./shown-zoom.ts";
 import { currentLayout } from "./state.ts";
-import { isReading, type ReadingSettings, readingSettings, view } from "./view.ts";
+import { hidesFloating, isReading, type ReadingSettings, readingSettings, view } from "./view.ts";
 import type { ViewFrame } from "./view-frame.ts";
 
 /** The room between the window's edges and the text, in points. */
@@ -37,6 +39,12 @@ function draftFrame(): ViewFrame {
 	return { width, height, margins: EDGES, isEndless: true, textWidth, hidesFloating: true };
 }
 
+/** Outline view: every paragraph on lines of its own, as wide as the window. */
+function outlineFrame(): ViewFrame {
+	const outline = { ...outlineSettings(), opening: openingReach() };
+	return { ...webFrame(), hidesFloating: true, outline };
+}
+
 /** Read Mode's screens: as many as the text takes, with one column in the middle of each. */
 function screenFrame(): ViewFrame {
 	const { width, height } = roomInPoints();
@@ -56,13 +64,15 @@ function shownFrame(): ViewFrame | undefined {
 			return webFrame();
 		case "draft":
 			return draftFrame();
+		case "outline":
+			return outlineFrame();
 		case "read-mode":
 			return readingSettings().layout === "paper" ? undefined : screenFrame();
 	}
 }
 
 function layoutInView(document: OpenDocument): Layout {
-	return layOut(document, formattingMarks(), shownFrame());
+	return layOut(document, shownMarkRoom(), shownFrame());
 }
 
 /** The layout of the document as the view that is shown draws it. */
@@ -75,9 +85,9 @@ export function pageLayout(): Layout {
 	return layoutInView(previewedDocument() ?? currentDocument());
 }
 
-/** The pages that floating objects are drawn on: those shown, or for Draft, which shows none, those of Print Layout. */
+/** The pages that floating objects are drawn on: those shown, or for Draft and Outline view, which show none, those of Print Layout. */
 export function drawingLayout(): Layout {
-	return view() === "draft" ? currentLayout() : shownLayout();
+	return hidesFloating() ? currentLayout() : shownLayout();
 }
 
 /** The colours of the paper that Read Mode draws, or undefined where the pages have their own. */

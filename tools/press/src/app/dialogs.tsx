@@ -19,13 +19,16 @@ import { AlignmentTabDialog, HeaderPositionDialog } from "../features/header-opt
 import { LinkDialog } from "../features/links/index.ts";
 import { ListIndentsDialog, ListValueDialog } from "../features/list-values/index.ts";
 import { DefineNumberDialog } from "../features/numbering/index.ts";
+import { OptionsDialog } from "../features/options/index.ts";
 import { PageNumberFormatDialog } from "../features/page-number-formats/index.ts";
 import { PageSetupDialog } from "../features/page-setup/index.ts";
 import { ParagraphDialog } from "../features/paragraph-dialog/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
+import { GridDialog } from "../features/ruler-gridlines/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { SendDialog } from "../features/send-to/index.ts";
 import { SortDialog } from "../features/sort/index.ts";
+import { SaveStyleSetDialog } from "../features/style-sets/index.ts";
 import { PaneOptionsDialog } from "../features/styles-pane/index.ts";
 import { CellOptionsDialog, TableOptionsDialog } from "../features/table-alignment/index.ts";
 import { SplitCellsDialog } from "../features/table-merge/index.ts";
@@ -35,6 +38,7 @@ import { CellSizeDialog } from "../features/table-size/index.ts";
 import { InsertTableDialog } from "../features/tables/index.ts";
 import { TabsDialog } from "../features/tabs/index.ts";
 import { NewDocumentDialog } from "../features/templates/index.ts";
+import { CreateColoursDialog, CreateFontsDialog } from "../features/theme-schemes/index.ts";
 import { WatermarkDialog } from "../features/watermark/index.ts";
 import { WordCountDialog } from "../features/word-count/index.ts";
 import { type Host, SaveChangesDialog } from "../features/workspace/index.ts";
@@ -71,6 +75,9 @@ const SESSION_DIALOGS = [
 	DropCapDialog,
 	ColumnsDialog,
 	PageSetupDialog,
+	CreateColoursDialog,
+	CreateFontsDialog,
+	SaveStyleSetDialog,
 	BordersDialog,
 	PaneOptionsDialog,
 	SortDialog,
@@ -79,6 +86,8 @@ const SESSION_DIALOGS = [
 	WordCountDialog,
 	CustomDictionaryDialog,
 	ZoomDialog,
+	GridDialog,
+	OptionsDialog,
 ];
 
 /** The dialogs of every feature, each shown while its feature asks for something. */

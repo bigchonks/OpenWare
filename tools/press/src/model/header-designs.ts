@@ -6,7 +6,7 @@ import type { HeaderSide } from "./header-place.ts";
 import type { OfficePackage } from "./package.ts";
 import { asInserted } from "./tracked-inline.ts";
 import { twipsOf } from "./units.ts";
-import { element, type XmlElement } from "./xml.ts";
+import { element, findChild, type XmlElement } from "./xml.ts";
 
 /** The theme colours that the designs use as files name them, with the names that a theme has them by. */
 export const DESIGN_COLOURS = {
@@ -72,6 +72,7 @@ const PROMPTS = {
 		text: () => t("headers.document-title"),
 		property: { name: "dc:title", path: "/ns1:coreProperties[1]/ns0:title[1]" },
 	},
+	subtitle: { text: () => t("cover-pages.subtitle") },
 	author: {
 		text: () => t("headers.author"),
 		property: { name: "dc:creator", path: "/ns1:coreProperties[1]/ns0:creator[1]" },
@@ -79,7 +80,7 @@ const PROMPTS = {
 	date: { text: () => t("headers.date") },
 } as const satisfies Readonly<Record<string, PromptKind>>;
 
-type Prompt = keyof typeof PROMPTS;
+export type Prompt = keyof typeof PROMPTS;
 
 const PLAIN: DesignLook = { size: 11, colour: "text1" };
 
@@ -203,10 +204,37 @@ function runProperties({ size, colour, bold, capitals, spread, shade }: DesignLo
 	]);
 }
 
-/** The content control of a prompt, which shows the document's property where that is set. */
-function promptControl(prompt: Prompt, pack: OfficePackage, look: XmlElement): XmlElement {
+function isPrompt(name: string): name is Prompt {
+	return Object.hasOwn(PROMPTS, name);
+}
+
+/** What a content control is there to be filled in with, or undefined for one that is no prompt. Other programs tell it by the property it shows. */
+export function promptOf(control: XmlElement): Prompt | undefined {
+	const properties = control.name === "w:sdt" ? findChild(control, "w:sdtPr") : undefined;
+	const tag = findChild(properties, "w:tag")?.attributes["w:val"] ?? "";
+	if (isPrompt(tag)) return tag;
+	const path = findChild(properties, "w:dataBinding")?.attributes["w:xpath"] ?? "";
+	if (/:title\b/.test(path)) return "title";
+	if (/:creator\b/.test(path)) return "author";
+	if (/:subject\b/.test(path)) return "subtitle";
+	return findChild(properties, "w:date") === undefined ? undefined : "date";
+}
+
+/** What a prompt reads until something is typed over it. */
+export function promptText(prompt: Prompt): string {
+	return PROMPTS[prompt].text();
+}
+
+/** The content control of a prompt, which holds `typed` or else shows the document's property where that is set. */
+export function promptControl(
+	prompt: Prompt,
+	pack: OfficePackage,
+	look: XmlElement,
+	typed = "",
+): XmlElement {
 	const { text, property }: PromptKind = PROMPTS[prompt];
-	const value = property === undefined ? "" : coreProperty(pack, property.name);
+	const stored = property === undefined ? "" : coreProperty(pack, property.name);
+	const value = typed || stored;
 	const binding = {
 		"w:prefixMappings":
 			"xmlns:ns0='http://purl.org/dc/elements/1.1/' xmlns:ns1='http://schemas.openxmlformats.org/package/2006/metadata/core-properties'",
@@ -222,9 +250,10 @@ function promptControl(prompt: Prompt, pack: OfficePackage, look: XmlElement): X
 	const properties = element("w:sdtPr", {}, [
 		look,
 		setting("w:alias", text().replace(/[[\]]/g, "")),
+		setting("w:tag", prompt),
 		...(prompt === "text" ? [element("w:temporary")] : []),
 		...(value === "" ? [element("w:showingPlcHdr")] : []),
-		...(property === undefined ? [] : [element("w:dataBinding", binding)]),
+		...(property === undefined || value !== stored ? [] : [element("w:dataBinding", binding)]),
 		prompt === "date" ? date : element("w:text"),
 	]);
 	const content = element("w:sdtContent", {}, textRuns(value || text(), look));

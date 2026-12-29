@@ -13,6 +13,6 @@
 	font-weight: var(--openware-font-weight-bold);
 }
 
-.adjust-section .adjust-slider {
+.adjust-section .slider-field {
 	inline-size: 100%;
 }

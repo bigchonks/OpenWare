@@ -72,11 +72,10 @@ function borderElements(borders: PartLook["borders"] = {}, theme: Theme): XmlEle
 	});
 }
 
-function textElement({ colour, capitals, ...look }: PartLook, theme: Theme): XmlElement {
+function textElement({ colour, ...look }: PartLook, theme: Theme): XmlElement {
 	const plain = textProperties(look, theme);
-	const cased = capitals ? withProperty(plain, element("w:caps")) : plain;
 	const property = colour === undefined ? undefined : colourElement(colour, theme);
-	return property === undefined ? cased : withProperty(cased, property);
+	return property === undefined ? plain : withProperty(plain, property);
 }
 
 function fillElements({ fill }: PartLook, theme: Theme): XmlElement[] {

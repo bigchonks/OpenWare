@@ -24,12 +24,13 @@ function holdsPicture({ pack }: OpenDocument, path: string): boolean {
 }
 
 /** A pen that draws on a sketch, on which nothing leads anywhere and no elements are told apart. */
-function penOn(canvas: Sketch, { layout }: ChosenLayout, markup: boolean): Pen {
+function penOn(canvas: Sketch, { layout, parts }: ChosenLayout, markup: boolean): Pen {
 	const { document } = layout;
 	return {
 		canvas,
 		layout,
 		markup,
+		parts,
 		structure: new PdfStructure(document, new Tag("Document")),
 		mark: (_, draw) => draw(),
 		write: (text) => canvas.write(text),

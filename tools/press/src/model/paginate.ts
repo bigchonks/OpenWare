@@ -1,6 +1,7 @@
 import { alignOnPage } from "./align-on-page.ts";
 import { breakRow, cutRow } from "./break-row.ts";
 import { type ColumnLine, columnLines } from "./column-lines.ts";
+import { firstLines } from "./first-lines.ts";
 import {
 	type Box,
 	blockOf,
@@ -152,6 +153,8 @@ interface PageSource {
 	readonly flow: Flow;
 	/** What a view lays the text out in, or undefined for the document's pages. */
 	readonly frame: ViewFrame | undefined;
+	/** The blocks of the body that are hidden under collapsed headings. */
+	readonly folded: ReadonlySet<Block>;
 }
 
 /** Puts the lines and rows of a document's body and its notes on its pages. */
@@ -160,6 +163,7 @@ class Paginator {
 	private readonly flow: Flow;
 	/** What a view lays the text out in, which goes on past its breaks, or undefined for the document's pages. */
 	private readonly frame: ViewFrame | undefined;
+	private readonly folded: ReadonlySet<Block>;
 	private readonly obstacles: PageObstacles;
 	private readonly laid: DraftPage[] = [];
 	private section = 0;
@@ -181,10 +185,11 @@ class Paginator {
 	/** The paragraph or table last broken for the objects near it, and the column that was for. */
 	private fitted: { readonly block: Block; readonly region: DraftRegion | undefined } | undefined;
 
-	constructor({ document, flow, frame }: PageSource, obstacles: PageObstacles) {
+	constructor({ document, flow, frame, folded }: PageSource, obstacles: PageObstacles) {
 		this.document = document;
 		this.flow = flow;
 		this.frame = frame;
+		this.folded = folded;
 		this.obstacles = obstacles;
 	}
 
@@ -307,7 +312,7 @@ class Paginator {
 		this.openRegion();
 	}
 
-	/** The boxes of the body's blocks that belong to a section. */
+	/** The boxes of the body's blocks that belong to a section and show. */
 	private boxesOf(setup: OpenSection, index: number): Box[] {
 		const { body, sections } = this.document;
 		const after = sections[index - 1]?.last ?? 0;
@@ -315,9 +320,10 @@ class Paginator {
 		const blocks = body.blocks.filter((block) => {
 			if (block.kind === "paragraph") paragraph = block.number;
 			const at = block.kind === "paragraph" ? paragraph : paragraph + 1;
-			return at > after && at <= setup.last;
+			return at > after && at <= setup.last && !this.folded.has(block);
 		});
-		return this.flow.boxes({ ...body, blocks }, this.textWidth);
+		const boxes = this.flow.boxes({ ...body, blocks }, this.textWidth);
+		return this.frame?.outline?.firstLineOnly ? firstLines(this.document, boxes) : boxes;
 	}
 
 	private fillSection(setup: OpenSection, index: number): void {
@@ -326,7 +332,9 @@ class Paginator {
 
 	/** Puts the endnotes after the text, below a line. */
 	private addEndnotes(): void {
-		const notes = this.boxesOfNotes(this.document.notes.endnote);
+		const { endnote } = this.document.notes;
+		const shown = endnote.filter(({ paragraph }) => !this.folded.has(paragraph));
+		const notes = this.boxesOfNotes(shown);
 		const [first] = notes.flatMap(({ boxes }) => boxes);
 		if (first === undefined) return;
 		const isFull = this.y + RULE_ROOM + first.height > this.floor + 0.01;

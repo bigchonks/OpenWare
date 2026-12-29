@@ -12,6 +12,15 @@
 	min-inline-size: 0;
 }
 
+/* The pages, with the vertical ruler over the room that they leave it. */
+.document-area__pages {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
 /* A narrower window has no room for both the Navigation pane and the open dialog beside a page. */
 @media (max-width: 1023px) {
 	.document-area:has(> dialog[open]) > section {

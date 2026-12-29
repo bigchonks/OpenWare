@@ -12,6 +12,15 @@ export type Surface = Pick<
 	"within" | "clipped" | "withinPath" | "faded" | "fillArea" | "line" | "path"
 >;
 
+/** What of a document is drawn beside its text. */
+export interface DrawnParts {
+	/** Whether shapes, text boxes and floating pictures are drawn. */
+	readonly drawings: boolean;
+	readonly highlight: boolean;
+	/** The colour of the pages, or null for that of the paper. */
+	readonly background: string | null;
+}
+
 /** What the pages of a document are drawn with: on a sheet of a PDF, or on a sketch of one that the interface shows. */
 export interface Pen {
 	/** The sheet that is drawn on. */
@@ -20,6 +29,7 @@ export interface Pen {
 	readonly structure: PdfStructure;
 	/** Whether tracked changes and comments show. */
 	readonly markup: boolean;
+	readonly parts: DrawnParts;
 	/** Draws what is part of an element, or what is no part of the text where that is undefined. Such drawing never holds other. */
 	mark(tag: Tag | undefined, draw: () => void): void;
 	write(text: PlainText): void;

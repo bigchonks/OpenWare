@@ -4,6 +4,7 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, isReadOnly, selection } from "../../model/document.ts";
 import { changeSections } from "../../model/edit-sections.ts";
+import { inUnits, lengthUnit } from "../../model/length-unit.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { pageOn, sheetOf } from "../../model/multiple-pages.ts";
 import type { OpenDocument } from "../../model/open-document.ts";
@@ -14,7 +15,6 @@ import type { Section } from "../../model/sections.ts";
 import { selectedSections } from "../../model/selected-sections.ts";
 import { switchSetting } from "../../model/settings.ts";
 import { turnedMargins } from "../../model/turned-margins.ts";
-import { POINTS_PER_CENTIMETRE } from "../../model/units.ts";
 import { t } from "../../text.ts";
 
 const MARGINS = "layout.margins";
@@ -127,25 +127,25 @@ function hasSize(section: Section, size: PagePaper): boolean {
 	return paperNamed(sheetOf(section, { isLandscape, multiplePages }), isLandscape) === size;
 }
 
-/** A length in centimetres as a menu shows it, such as 2.54 or 21. */
-function centimetres(length: number): number {
-	return Number((length / POINTS_PER_CENTIMETRE).toFixed(2));
-}
-
 function marginsDetail(preset: Preset): string {
 	const { top, bottom, left, right } = PRESET_MARGINS[preset];
 	const values = {
-		top: centimetres(top),
-		bottom: centimetres(bottom),
-		left: centimetres(left),
-		right: centimetres(right),
+		top: inUnits(top),
+		bottom: inUnits(bottom),
+		left: inUnits(left),
+		right: inUnits(right),
+		unit: lengthUnit().sign,
 	};
 	return preset === "Mirrored" ? t("margins.mirrored-values", values) : t("margins.values", values);
 }
 
 function sizeDetail(size: PagePaper): string {
 	const [width, height] = PAPERS[size];
-	return t("size.values", { width: centimetres(width), height: centimetres(height) });
+	return t("size.values", {
+		width: inUnits(width),
+		height: inUnits(height),
+		unit: lengthUnit().sign,
+	});
 }
 
 /** What a submenu of choices offers, of which one runs its command with `argument` set to it. */

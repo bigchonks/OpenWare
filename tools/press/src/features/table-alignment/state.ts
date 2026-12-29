@@ -15,8 +15,9 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { acceptDialog, type CommandState, runCommand } from "../../model/command-actions.ts";
 import { type TableTarget, tableTarget } from "../../model/edit-table.ts";
 import type { Change } from "../../model/edit-text.ts";
+import { measurementProblem } from "../../model/length-unit.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { MOST_WIDTH, SHOWN_WIDTHS } from "../../model/table-limits.ts";
+import { MOST_WIDTH } from "../../model/table-limits.ts";
 import {
 	closeOptions,
 	openCellOptions,
@@ -37,16 +38,15 @@ const DIRECTION = "table.text-direction";
 const TABLE_OPTIONS = "table.options";
 const CELL_OPTIONS = "table.cell-options";
 
-/** The least and the most points that a margin and the spacing between cells can be, and the most of each in centimetres as Press gives them. */
+/** The least and the most points that a margin and the spacing between cells can be. */
 export const MARGIN_RANGE = [0, MOST_WIDTH] as const;
 export const SPACING_RANGE = [0, 264] as const;
-const MOST_SPACING_SHOWN = 9.31;
 
 // Arguments
 
 /** The margins that arguments give. */
 function marginArguments(args: Arguments) {
-	const problem = t("problem.measurement-between", { ...SHOWN_WIDTHS, least: 0 });
+	const problem = measurementProblem(...MARGIN_RANGE);
 	const margin = (side: string) => numberWithin(args[side], MARGIN_RANGE, problem);
 	return {
 		top: margin("top"),
@@ -57,7 +57,7 @@ function marginArguments(args: Arguments) {
 }
 
 function tableArguments(args: Arguments): SettingsChange<TableSettings> {
-	const problem = t("problem.measurement-between", { least: 0, most: MOST_SPACING_SHOWN });
+	const problem = measurementProblem(...SPACING_RANGE);
 	return {
 		...marginArguments(args),
 		allowSpacing: optionalFlag(args, "allowSpacing"),

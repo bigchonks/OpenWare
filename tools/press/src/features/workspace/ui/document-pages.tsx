@@ -10,9 +10,16 @@ import {
 	Show,
 } from "solid-js";
 import { openings } from "../../../model/document.ts";
+import { hidesMargins } from "../../../model/page-crop.ts";
 import { pageGrid, pagesAcross } from "../../../model/page-scale.ts";
+import { RULER_WIDTH, verticalRulerShown } from "../../../model/rulers.ts";
 import { pageLayout, readingPaper } from "../../../model/shown-layout.ts";
-import { setScrolledAcross, setWindowRoom, shownZoom } from "../../../model/shown-zoom.ts";
+import {
+	setScrolledAcross,
+	setScrolledDown,
+	setWindowRoom,
+	shownZoom,
+} from "../../../model/shown-zoom.ts";
 import { view } from "../../../model/view.ts";
 import { showFonts } from "../state.ts";
 import type { EditedHeader } from "./edited-region.tsx";
@@ -34,23 +41,30 @@ function besideWidth(scroller: Element): number {
 	return Math.min(BESIDE_WIDTH, scroller.clientWidth * BESIDE_SHARE);
 }
 
-/** Keeps the room that the window leaves the pages, and how far they are scrolled across, up to date. */
+/** Keeps the room that the window leaves the pages, and how far they are scrolled, up to date. */
 function followWindow(area: HTMLElement, hasBeside: () => boolean): void {
 	const scroller = scrollerOf(area);
 	const measure = () => {
-		const taken = hasBeside() ? besideWidth(scroller) : 0;
-		area.style.setProperty("--document-pages-beside", `${taken}px`);
+		const beside = hasBeside() ? besideWidth(scroller) : 0;
+		const ruler = verticalRulerShown() ? RULER_WIDTH : 0;
+		const taken = beside + 2 * ruler;
+		area.style.setProperty("--document-pages-beside", `${beside}px`);
+		area.style.setProperty("--document-pages-ruler", `${ruler}px`);
 		setWindowRoom({ width: scroller.clientWidth - taken, height: scroller.clientHeight });
 	};
 	const observer = new ResizeObserver(measure);
 	createEffect(measure);
-	const followScrolling = () => setScrolledAcross(scroller.scrollLeft);
+	const followScrolling = () => {
+		setScrolledAcross(scroller.scrollLeft);
+		setScrolledDown(scroller.scrollTop);
+	};
 	observer.observe(scroller);
 	scroller.addEventListener("scroll", followScrolling, { passive: true });
 	onCleanup(() => {
 		observer.disconnect();
 		scroller.removeEventListener("scroll", followScrolling);
 		setScrolledAcross(0);
+		setScrolledDown(0);
 	});
 }
 
@@ -150,6 +164,7 @@ export function DocumentPages(props: {
 			class="document-pages"
 			classList={{
 				"document-pages--filled": layout().frame !== undefined,
+				"document-pages--joined": hidesMargins(),
 				"document-pages--fitted": layout().frame === undefined && shownZoom().fit !== "none",
 			}}
 			style={pageGrid()}

@@ -1,11 +1,11 @@
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { HEIGHT_RULES } from "../../../model/table-properties.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { DialogPart } from "../../../shared/ui/dialog-part.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import { canRepeat, DISTANCE_RANGE, drawnHeight, type TabProps } from "../state.ts";
-import { DialogPart } from "./dialog-part.tsx";
 
 import { TurnButtons } from "./turn-buttons.tsx";
 
@@ -26,11 +26,11 @@ export function RowTab(props: TabProps & { onTurn: (step: 1 | -1) => void }) {
 				/>
 				<LengthField
 					label={t("table-properties.height")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={height()}
 					range={DISTANCE_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={isNone()}
 					onType={(rowHeight) => props.onType({ rowHeight })}
 				/>

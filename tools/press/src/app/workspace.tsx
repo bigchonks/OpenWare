@@ -13,9 +13,12 @@ import { editHeader, setPointedHeader, shownHeader } from "../features/headers/i
 import { isHighlighting } from "../features/highlight/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { grabObject, ObjectHandles, pressHandle } from "../features/move-resize/index.ts";
+import { ContentMarks } from "../features/options/index.ts";
+import { HeadingTriangles, OutlineMarker } from "../features/outline/index.ts";
 import { pressColour } from "../features/picture-adjust/index.ts";
 import { pressPicture, RemovalFrame } from "../features/remove-background/index.ts";
 import { pressRotation, RotationHandles } from "../features/rotate/index.ts";
+import { DrawingGrid } from "../features/ruler-gridlines/index.ts";
 import { PointerSurface, SelectionLayer } from "../features/selection/index.ts";
 import { ShapeDrawing } from "../features/shapes/index.ts";
 import { SpellingMarks } from "../features/spelling/index.ts";
@@ -98,6 +101,7 @@ export function Workspace(props: {
 						beside={hasCards() ? cards : undefined}
 						layer={(page) => (
 							<>
+								<DrawingGrid page={page} />
 								<SelectionLayer page={page} />
 								<TableSizing page={page} />
 								<RemovalFrame page={page} />
@@ -112,12 +116,15 @@ export function Workspace(props: {
 									designs={props.contents.designs}
 									updateTable={props.contents.updateTable}
 								/>
+								<HeadingTriangles session={props.session} page={page} />
 								<ShapeDrawing session={props.session} page={page} />
 							</>
 						)}
 						lineLayer={(placed) => (
 							<>
+								<OutlineMarker session={props.session} placed={placed()} />
 								<LineMarks placed={placed()} />
+								<ContentMarks placed={placed()} />
 								<LinkAreas placed={placed()} />
 								<NoteAreas placed={placed()} />
 								<ReadingMarks placed={placed()} />

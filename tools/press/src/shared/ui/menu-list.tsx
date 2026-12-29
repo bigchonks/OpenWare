@@ -11,6 +11,7 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
+import { fontChoice, showFontSamples } from "../../model/font-choices.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import type { LineDrawing } from "../../model/shape-icon.ts";
 import type { SketchedSheet } from "../../model/sketch-sheet.ts";
@@ -69,6 +70,16 @@ function keepWithPictures(list: HTMLElement | undefined, isSubmenu: boolean): vo
 	list?.addEventListener("load", () => keepInWindow(list, isSubmenu), { capture: true });
 }
 
+/** The names of fonts, each drawn in itself. */
+function FontNames(props: { fonts: readonly string[] }) {
+	onMount(() => void showFontSamples());
+	return (
+		<span class="menu-list__fonts" aria-hidden="true">
+			<For each={props.fonts}>{(font) => <span style={fontChoice(font).sample}>{font}</span>}</For>
+		</span>
+	);
+}
+
 /** Names an action, its sample, detail and shortcut shown beside the name and left out of the accessible name. */
 function ItemText(props: { action: MenuAction; detailId?: string }) {
 	return (
@@ -93,6 +104,7 @@ function ItemText(props: { action: MenuAction; detailId?: string }) {
 					</span>
 				)}
 			</Show>
+			<Show when={props.action.fonts}>{(fonts) => <FontNames fonts={fonts()} />}</Show>
 			<Show when={props.action.detail}>
 				<span class="menu-list__detail" id={props.detailId} aria-hidden="true">
 					{props.action.detail}
@@ -224,7 +236,14 @@ function ItemGroup(props: ItemProps) {
 					{(colour) => <ColourItem action={colour} onChoose={props.onChoose} />}
 				</For>
 				<For each={props.action.group}>
-					{(action) => <Item action={action} onChoose={props.onChoose} />}
+					{(action) => (
+						<Show
+							when={action.others}
+							fallback={<Item action={action} onChoose={props.onChoose} />}
+						>
+							<ItemWithOthers action={action} onChoose={props.onChoose} />
+						</Show>
+					)}
 				</For>
 			</fieldset>
 		</>

@@ -1,5 +1,7 @@
 import { t } from "../text.ts";
 import { openPackage } from "./document.ts";
+import { changeGridView } from "./drawing-grid.ts";
+import { keptGrid } from "./new-document-defaults.ts";
 import type { OfficePackage } from "./package.ts";
 
 /** How many documents the session has started, which numbers the next one's name. */
@@ -14,4 +16,5 @@ export function restartNumbering(): void {
 export function startDocument(pack: OfficePackage): void {
 	started += 1;
 	openPackage(t("file.new-name", { number: started }), null, pack);
+	changeGridView(keptGrid());
 }

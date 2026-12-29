@@ -1,0 +1,25 @@
+.heading-triangles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.heading-triangles__button {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: calc(var(--press-point) * 14);
+	min-block-size: 0;
+	padding: 0;
+	color: inherit;
+	opacity: 0.6;
+	background: none;
+	border: 0;
+	cursor: default;
+	pointer-events: auto;
+}
+
+.heading-triangles__button:hover {
+	color: var(--openware-accent);
+}

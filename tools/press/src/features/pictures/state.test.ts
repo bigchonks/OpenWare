@@ -159,3 +159,18 @@ test("The commands are disabled where they have nothing to act on", async () => 
 	expect(session.state().disabled).toContain("picture.change");
 	expect(session.state().disabled).not.toContain("picture.reset");
 });
+
+test("New pictures get the text wrapping that the options have, side by side", async () => {
+	await session.run("file.options", { pastePictures: "Square" });
+	await insert(png(40, 40), LOGO);
+	const [first, second] = session.state().objects;
+	expect([first?.wrapping, second?.wrapping]).toEqual(["square", "square"]);
+	expect(second?.left).toBeCloseTo((first?.left ?? 0) + (first?.width ?? 0));
+	expect(session.state().selection.objects).toEqual(["Picture 1", "Picture 2"]);
+	await session.run("file.options", { pastePictures: "Behind text" });
+	await session.run("edit.paste", { files: [png(10, 10)] });
+	expect(session.state().objects.map(({ wrapping }) => wrapping)).toContain("behind");
+	await session.run("edit.undo");
+	await session.run("edit.undo");
+	expect(names()).toEqual([]);
+});

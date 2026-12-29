@@ -1,6 +1,7 @@
 import type { HeadlessSession, PressTabStop } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { formatTarget } from "../../../model/format-target.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import {
 	isStopAt,
 	TAB_ALIGNMENTS,
@@ -9,7 +10,6 @@ import {
 } from "../../../model/paragraph-tabs.ts";
 import { MOST_POSITION } from "../../../model/tab-arguments.ts";
 import { closeTabsDialog, openTabs } from "../../../model/tabs-dialog.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { leaderStyle } from "../../../shared/leader-style.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
@@ -109,11 +109,11 @@ function StopSettings(props: { form: TabsForm }) {
 		<div class="tabs-dialog__part">
 			<LengthField
 				label={t("tabs.position")}
-				unit={t("paragraph.centimetres")}
+				unit={lengthUnit().sign}
 				value={form.fields().position}
 				range={[-MOST_POSITION, MOST_POSITION]}
-				scale={POINTS_PER_CENTIMETRE}
-				step={0.1}
+				scale={lengthUnit().points}
+				step={lengthUnit().step}
 				onType={(position) => form.type({ position: Number.isNaN(position) ? null : position })}
 			/>
 			<StopList stops={form.stops()} at={form.chosen()} onChoose={form.show} />
@@ -139,11 +139,11 @@ function KindSettings(props: { form: TabsForm }) {
 		<div class="tabs-dialog__part">
 			<LengthField
 				label={t("tabs.default-stops")}
-				unit={t("paragraph.centimetres")}
+				unit={lengthUnit().sign}
 				value={form.defaultStops()}
 				range={DEFAULT_STOPS_RANGE}
-				scale={POINTS_PER_CENTIMETRE}
-				step={0.1}
+				scale={lengthUnit().points}
+				step={lengthUnit().step}
 				disabled={formatTarget() !== null}
 				onType={form.typeDefaultStops}
 			/>

@@ -5,16 +5,20 @@ import { loadWantedFonts } from "./fonts.ts";
 import { type Layout, layOut } from "./layout.ts";
 import { sharesSheet } from "./multiple-pages.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
+import { option } from "./options.ts";
+import { readPageFill } from "./page-fill.ts";
 import { readPageList } from "./page-list.ts";
 import { type CommentCard, commentCard, drawCommentedPage } from "./pdf-comments.ts";
 import { drawPage } from "./pdf-page.ts";
-import type { Pen } from "./pdf-pen.ts";
+import type { DrawnParts, Pen } from "./pdf-pen.ts";
 import type { PageSettings } from "./pdf-settings.ts";
 import { selectedDocument } from "./selected-document.ts";
 import { cursorAt, type Selection } from "./selection.ts";
 import { everyChange, settleChanges, settledSelection } from "./settle-changes.ts";
 import { layOutPair, layOutSheet } from "./sheet-layout.ts";
+import { type MarkRoom, NO_MARKS } from "./shown-marks.ts";
 import { selectedPage } from "./state.ts";
+import { withFieldsUpdated } from "./updated-fields.ts";
 
 /** How often a layout is made again for the fonts it asks for. */
 const MOST_LAYOUTS = 6;
@@ -30,11 +34,27 @@ export interface ChosenLayout {
 	readonly layout: Layout;
 	readonly cards: readonly CommentCard[];
 	readonly selected: Selection;
+	readonly parts: DrawnParts;
 }
 
-/** The document that is open, as if every change were accepted where changes do not show. */
+const EVERY_PART: DrawnParts = { drawings: true, highlight: true, background: null };
+
+/** What the options have the sheets of a document show. */
+function chosenParts(document: OpenDocument): DrawnParts {
+	const fill = option("exportBackground") ? readPageFill(document) : null;
+	return {
+		drawings: option("exportDrawings"),
+		highlight: option("showHighlight"),
+		background: fill?.kind === "solid" ? fill.colour.hex : null,
+	};
+}
+
+/** The document that is open, its fields updated where the options say so, and as if every change were accepted where changes do not show. */
 function sourceOf(markup: boolean): Source {
-	const [document, selected] = [currentDocument(), selection()];
+	const written = { document: currentDocument(), selected: selection() };
+	const { document, selected } = option("exportUpdateFields")
+		? withFieldsUpdated(written.document, written.selected)
+		: written;
 	if (markup) return { document, selected };
 	const settling = { ...everyChange(), accept: true };
 	const pack = settleChanges(document, settling);
@@ -47,9 +67,9 @@ function sourceOf(markup: boolean): Source {
 }
 
 /** Lays a document and the cards of its comments out once all the fonts they take are loaded. */
-async function settledLayout(document: OpenDocument, hasCards: boolean) {
+async function settledLayout(document: OpenDocument, marks: MarkRoom, hasCards: boolean) {
 	const lay = () => ({
-		layout: layOut(document, false),
+		layout: layOut(document, marks),
 		cards: hasCards ? document.comments.map(commentCard) : [],
 	});
 	for (let count = 1; count < MOST_LAYOUTS; count += 1) {
@@ -67,13 +87,16 @@ export async function layOutChosen({
 	const { document, selected } = sourceOf(markup);
 	const shown = range === "selection" ? selectedDocument(document, selected) : document;
 	if (shown === undefined) throw new Error(t("problem.nothing-selected"));
-	return { ...(await settledLayout(shown, markup)), selected };
+	const marks = { ...NO_MARKS, hidden: option("exportHiddenText") };
+	const laidOut = await settledLayout(shown, marks, markup);
+	return { ...laidOut, selected, parts: chosenParts(document) };
 }
 
 /** Lays out a document that need not be the one that is open, nothing of it selected. */
 export async function layOutWhole(document: OpenDocument): Promise<ChosenLayout> {
 	const start = cursorAt({ in: null, paragraph: 1, offset: 0 });
-	return { ...(await settledLayout(document, false)), selected: start };
+	const laidOut = await settledLayout(document, NO_MARKS, false);
+	return { ...laidOut, selected: start, parts: EVERY_PART };
 }
 
 /** The places, from 0, of the pages in the range of the settings, or undefined where they name none. */

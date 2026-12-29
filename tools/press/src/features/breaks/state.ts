@@ -4,13 +4,12 @@ import { breakRange, hasNoBreakPlace, splitText } from "../../model/break-place.
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { applyEdit, currentDocument, typingFormat } from "../../model/document.ts";
-import { COLUMN_BREAK, PAGE_BREAK, textRuns, WRAPPING_BREAK } from "../../model/edit-inline.ts";
+import { COLUMN_BREAK, PAGE_BREAK, WRAPPING_BREAK } from "../../model/edit-inline.ts";
 import { endSection } from "../../model/edit-sections.ts";
 import { type Change, replaceRange } from "../../model/edit-text.ts";
+import { endPage } from "../../model/end-page.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { openDocument } from "../../model/open-document.ts";
-import { isCell } from "../../model/places.ts";
-import { splitTable } from "../../model/split-table.ts";
 import { t } from "../../text.ts";
 
 const PAGE = "insert.page-break";
@@ -29,15 +28,6 @@ const STARTS: Readonly<Record<Kind, string>> = {
 	"even-page": "evenPage",
 	"odd-page": "oddPage",
 };
-
-/** Ends a page or a column in place of a range, or in a table above the row it is in. */
-function endPage(range: PressRange, code: string): Change {
-	const document = currentDocument();
-	if (!isCell(range.in)) return replaceRange(document, range, `${code}\n`, typingFormat());
-	const { pack } = replaceRange(document, range, "");
-	const place = { in: range.in, paragraph: range.paragraph, offset: range.start };
-	return splitTable(openDocument(pack), place, textRuns(code, undefined));
-}
 
 /** Starts a section before a range. */
 function startSection(range: PressRange, kind: Kind): Change {
@@ -61,11 +51,11 @@ function breakCommand(
 export const commands: Commands = {
 	[PAGE]: breakCommand(
 		() => t("breaks.page-break"),
-		() => (range) => endPage(range, PAGE_BREAK),
+		() => (range) => endPage(currentDocument(), range, PAGE_BREAK),
 	),
 	[COLUMN]: breakCommand(
 		() => t("breaks.column-break"),
-		() => (range) => endPage(range, COLUMN_BREAK),
+		() => (range) => endPage(currentDocument(), range, COLUMN_BREAK),
 	),
 	[WRAPPING]: breakCommand(
 		() => t("breaks.text-wrapping-break"),

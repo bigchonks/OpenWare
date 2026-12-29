@@ -61,6 +61,14 @@ export function drawnObjects({ drawing, left, top }: StandingObject): DrawnObjec
 	return withInner({ drawing, frame, around: [] }, drawing);
 }
 
+/** Whether an object does not show: it is hidden itself, or a group around it is. */
+export function isOutOfSight({
+	drawing,
+	around,
+}: Pick<DrawnObject, "drawing" | "around">): boolean {
+	return drawing.hidden || around.some((group) => group.drawing.hidden);
+}
+
 /** How far something goes in a group, given how far that is on the page: the group's turn and mirroring taken back. */
 export function wayInside({ x, y }: Point, group: DrawnFrame | undefined): Point {
 	if (group === undefined) return { x, y };

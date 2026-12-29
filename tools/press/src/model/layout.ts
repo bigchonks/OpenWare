@@ -2,9 +2,10 @@ import type { PressMargins } from "@openware/tool-sdk/headless";
 import { alignEdges } from "./align-edges.ts";
 import type { ColumnLine } from "./column-lines.ts";
 import type { Drawing } from "./drawing.ts";
-import { type DrawnObject, drawnObjects } from "./drawn-objects.ts";
+import { type DrawnObject, drawnObjects, isOutOfSight } from "./drawn-objects.ts";
 import { floatingCorner } from "./float-position.ts";
 import { type Box, Flow, type LineBox, type PlacedBox, stackBoxes, stackHeight } from "./flow.ts";
+import { foldedBlocks, folds } from "./folding.ts";
 import { fontVersion } from "./fonts.ts";
 import { cellOver, gridOf } from "./grid-cells.ts";
 import type { HeaderPlace } from "./header-place.ts";
@@ -26,8 +27,10 @@ import { type PlacedPageBorder, placePageBorder } from "./placed-page-border.ts"
 import { type PlacedWatermark, placeWatermark } from "./placed-watermark.ts";
 import type { SizingPage } from "./relative-size.ts";
 import { drawnMargins } from "./sections.ts";
+import { isSameRoom, type MarkRoom } from "./shown-marks.ts";
 import { sizedOnPage } from "./sized-on-page.ts";
 import {
+	type Block,
 	type ParagraphBlock,
 	paragraphsWithin,
 	type Story,
@@ -163,10 +166,12 @@ export interface Layout {
 	readonly document: OpenDocument;
 	/** What the fields that tell of pages read on a page, by its place from 0. */
 	numbersOn(page: number): PageNumbers;
-	/** Whether hidden text and optional hyphens take the room that formatting marks show them in. */
-	readonly showsMarks: boolean;
+	/** The formatting marks that have room in it. */
+	readonly marks: MarkRoom;
 	/** What a view lays the text out in, or undefined for the pages as they print. */
 	readonly frame: ViewFrame | undefined;
+	/** The blocks of the body that no page shows, as they are under collapsed headings. */
+	readonly folded: ReadonlySet<Block>;
 	readonly pages: readonly LaidPage[];
 	/** The first page that shows each line of a paragraph, by the paragraph. */
 	readonly lines: ReadonlyMap<ParagraphBlock, readonly PlacedLine[]>;
@@ -242,8 +247,9 @@ type CellRoom = Pick<TextFrame, "left" | "top" | "height" | "turn">;
 /** Places the texts and objects of a document on its pages. */
 class LayoutBuilder {
 	private readonly document: OpenDocument;
-	private readonly showsMarks: boolean;
+	private readonly marks: MarkRoom;
 	private readonly frame: ViewFrame | undefined;
+	private readonly folded: ReadonlySet<Block>;
 	private readonly flow: Flow;
 	private readonly drafts: DraftPage[] = [];
 	private readonly byParagraph = new Map<ParagraphBlock, PlacedLine[]>();
@@ -254,11 +260,12 @@ class LayoutBuilder {
 	private readonly fitted: FittedObject[] = [];
 	private readonly borderFit: BorderFit;
 
-	constructor(document: OpenDocument, showsMarks: boolean, frame: ViewFrame | undefined) {
+	constructor(document: OpenDocument, marks: MarkRoom, frame: ViewFrame | undefined) {
 		this.document = document;
-		this.showsMarks = showsMarks;
+		this.marks = marks;
 		this.frame = frame;
-		this.flow = new Flow(document, showsMarks, frame === undefined);
+		this.folded = foldedBlocks(document, frame?.outline?.opening);
+		this.flow = new Flow(document, marks, frame === undefined, this.folded);
 		this.borderFit = readBorderFit(document);
 		for (const each of document.drawings) {
 			const same = this.anchored.get(each.paragraph) ?? [];
@@ -267,8 +274,8 @@ class LayoutBuilder {
 	}
 
 	build(): Layout {
-		const { document, showsMarks, frame, flow } = this;
-		const paginated = paginate({ document, flow, frame });
+		const { document, marks, frame, flow, folded } = this;
+		const paginated = paginate({ document, flow, frame, folded });
 		const numbers = numberPages(document, flow, paginated);
 		for (const [index, page] of paginated.entries()) {
 			const setup = document.sections[page.section];
@@ -280,7 +287,7 @@ class LayoutBuilder {
 		}
 		return {
 			numbersOn: (page) => numbersAt(numbers, page),
-			...{ document, showsMarks, frame },
+			...{ document, marks, frame, folded },
 			pages: this.drafts.map((draft) => this.finishPage(draft)),
 			lines: this.byParagraph,
 			tables: this.byTable,
@@ -491,11 +498,8 @@ class LayoutBuilder {
 	}
 
 	/** Places the text of an object, which is the placed one or inside it. */
-	private placeObjectText(
-		placed: DraftObject,
-		{ drawing, frame }: DrawnObject,
-		draft: DraftPage,
-	): void {
+	private placeObjectText(placed: DraftObject, object: DrawnObject, draft: DraftPage): void {
+		const { drawing, frame } = object;
 		const story = placed.anchored.stories.get(drawing.name);
 		if (story === undefined) return;
 		const room = textFrame(frame, drawing.textBody);
@@ -503,7 +507,7 @@ class LayoutBuilder {
 		const height = this.placeInRoom(story, room, { ...text, draft, turn: room.turn }, drawing);
 		placed.lines.push(...text.lines);
 		placed.cells.push(...text.cells);
-		placed.texts.push(text);
+		if (!isOutOfSight(object)) placed.texts.push(text);
 		if (drawing.textBody.fits && this.byObject.get(placed.anchored) === placed) {
 			const side = room.isSideways ? "width" : "height";
 			this.fitted.push({ placed, drawing, side, length: height + room.margins });
@@ -665,6 +669,8 @@ function anchoredShare(anchor: string): number {
 /** A layout with what it was made from. */
 interface KnownLayout {
 	readonly version: number;
+	/** The headings that were collapsed. */
+	readonly folds: ReturnType<typeof folds>;
 	/** The frame it was made in, written out. */
 	readonly frameKey: string | undefined;
 	readonly layout: Layout;
@@ -674,16 +680,17 @@ interface KnownLayout {
 const printed = new WeakMap<OpenDocument, KnownLayout>();
 const framed = new WeakMap<OpenDocument, KnownLayout>();
 
-/** Lays a document out with the fonts loaded now, with room for its formatting marks or without: on its pages as it prints, or in the frame of a view. */
-export function layOut(document: OpenDocument, showsMarks: boolean, frame?: ViewFrame): Layout {
+/** Lays a document out with the fonts loaded now, with room for some of its formatting marks: on its pages as it prints, or in the frame of a view. */
+export function layOut(document: OpenDocument, marks: MarkRoom, frame?: ViewFrame): Layout {
 	const version = fontVersion();
 	const layouts = frame === undefined ? printed : framed;
 	const frameKey = JSON.stringify(frame);
 	const known = layouts.get(document);
-	const isSame = known?.version === version && known.frameKey === frameKey;
-	if (isSame && known.layout.showsMarks === showsMarks) return known.layout;
+	const isShownSo = known !== undefined && known.frameKey === frameKey && known.folds === folds();
+	const isSame = isShownSo && known.version === version;
+	if (isSame && isSameRoom(known.layout.marks, marks)) return known.layout;
 	const shown = frame === undefined ? document : framedDocument(document, frame);
-	const layout = { ...new LayoutBuilder(shown, showsMarks, frame).build(), document };
-	layouts.set(document, { version, frameKey, layout });
+	const layout = { ...new LayoutBuilder(shown, marks, frame).build(), document };
+	layouts.set(document, { version, folds: folds(), frameKey, layout });
 	return layout;
 }

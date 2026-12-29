@@ -2,6 +2,7 @@ import { batch, createSignal } from "solid-js";
 import { withHeaderAt } from "./blank-headers.ts";
 import { withoutEmptied } from "./bookmarks.ts";
 import { withDropCapsJoined } from "./drop-cap.ts";
+import { carryFolds, openFolds } from "./folding.ts";
 import { savedHiddenSpelling, setIsSpellingHidden } from "./hidden-spelling.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
@@ -124,6 +125,13 @@ export function hasUnsavedChanges(): boolean {
 	return pack() !== savedPack();
 }
 
+/** Shows a changed package, its headings staying collapsed. */
+function showPackage(next: OfficePackage | null): void {
+	const before = pack();
+	if (before !== null && next !== null) carryFolds(openDocument(before), openDocument(next));
+	setPack(next);
+}
+
 /** Opens a package in place of the document, as the file `file` or as one never saved. */
 export function openPackage(
 	file: string,
@@ -140,6 +148,7 @@ export function openPackage(
 		setName(file);
 		setFormat(type);
 		setPack(opened);
+		openFolds(openDocument(opened));
 		setSavedPack(opened);
 		select(START);
 		setUndoSteps([]);
@@ -155,7 +164,7 @@ export function markSaved(file: string, type: DocumentFormat, written: OfficePac
 	batch(() => {
 		setName(file);
 		setFormat(type);
-		setPack(saved);
+		showPackage(saved);
 		setSavedPack(saved);
 	});
 }
@@ -199,7 +208,7 @@ export function applyEdit(edit: Edit): void {
 	batch(() => {
 		setUndoSteps(steps);
 		setRedoSteps([]);
-		setPack(changed);
+		showPackage(changed);
 		select(edit.selection);
 		setChangedAt(edit.selection);
 	});
@@ -217,7 +226,7 @@ function takeBack(before: Changes): void {
 	batch(() => {
 		setUndoSteps(before.undo);
 		setRedoSteps(before.redo);
-		setPack(before.pack);
+		showPackage(before.pack);
 		select(before.selection);
 	});
 }
@@ -254,7 +263,7 @@ export async function asOneStep(change: () => Promise<void>): Promise<void> {
 export function refreshPackage(refreshed: OfficePackage, selected: Selection): void {
 	batch(() => {
 		if (!hasUnsavedChanges()) setSavedPack(refreshed);
-		setPack(refreshed);
+		showPackage(refreshed);
 		if (isJustChanged()) setChangedAt(selected);
 		setSelection(selected);
 	});
@@ -285,7 +294,7 @@ function travel(
 	batch(() => {
 		from.set(from.steps.slice(0, -1));
 		to.set([...to.steps, back]);
-		setPack(step.pack);
+		showPackage(step.pack);
 		select(step.selection);
 	});
 }

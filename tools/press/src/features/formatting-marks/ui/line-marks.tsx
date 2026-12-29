@@ -1,10 +1,8 @@
 import { Anchor } from "lucide-solid";
 import { createMemo, Index, Show } from "solid-js";
-import { formattingMarks } from "../../../model/formatting-marks.ts";
 import type { PlacedLine } from "../../../model/layout.ts";
-import { view } from "../../../model/view.ts";
 import { points } from "../../../shared/points.ts";
-import { breaksOfLine, marksOfLine } from "../state.ts";
+import { marksOfLine, mayShowMarks } from "../state.ts";
 import "./line-marks.css";
 
 /** The size of an anchor, and how far it stands from the column's left edge, in points. */
@@ -18,9 +16,7 @@ const UNDERLINE_DISTANCE = 1.5;
 /** The marks themselves, placed from the left edge of the line's column and from its top. */
 function Marks(props: { placed: PlacedLine }) {
 	const line = () => props.placed.box.line;
-	const marks = createMemo(() =>
-		formattingMarks() ? marksOfLine(props.placed) : breaksOfLine(props.placed),
-	);
+	const marks = createMemo(() => marksOfLine(props.placed));
 	return (
 		<span class="line-marks" aria-hidden="true">
 			<span class="line-marks__row">
@@ -87,10 +83,10 @@ function Marks(props: { placed: PlacedLine }) {
 	);
 }
 
-/** What a line shows on top of its text while formatting marks are on: all its marks, or in Draft without them its breaks. */
+/** What a line shows on top of its text while formatting marks are on, or those that the options always show. */
 export function LineMarks(props: { placed: PlacedLine }) {
 	return (
-		<Show when={formattingMarks() || view() === "draft"}>
+		<Show when={mayShowMarks(props.placed)}>
 			<Marks placed={props.placed} />
 		</Show>
 	);

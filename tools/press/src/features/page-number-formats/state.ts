@@ -25,6 +25,7 @@ import {
 import { withPageReferences } from "../../model/page-references.ts";
 import { sameWhere } from "../../model/places.ts";
 import { cursorPlace } from "../../model/selection.ts";
+import { NO_MARKS } from "../../model/shown-marks.ts";
 import { t } from "../../text.ts";
 
 const COMMAND = "insert.page-number-format";
@@ -162,7 +163,7 @@ function numberingOf(settings: NumberSettings, { format }: PageNumbering): PageN
 function withNumbersFollowed(pack: OfficePackage): OfficePackage {
 	const every = { isWhole: false, isChosen: () => true };
 	const listed = updateContents(openDocument(pack), selection(), every);
-	return withPageReferences(layOut(openDocument(listed.pack), false));
+	return withPageReferences(layOut(openDocument(listed.pack), NO_MARKS));
 }
 
 function numberPages(settings: NumberSettings): void {

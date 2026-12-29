@@ -1,0 +1,10 @@
+/* Upright lines, then level ones, repeated as far apart as the grid's lines are. */
+.drawing-grid {
+	--drawing-grid-line: color-mix(in srgb, var(--openware-text-subtle) 45%, transparent);
+
+	position: absolute;
+	background-image:
+		linear-gradient(to right, var(--drawing-grid-line) 1px, transparent 1px),
+		linear-gradient(to bottom, var(--drawing-grid-line) 1px, transparent 1px);
+	pointer-events: none;
+}

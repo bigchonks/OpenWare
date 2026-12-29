@@ -233,8 +233,12 @@ export const commands: Commands = {
 
 // The Arrange menu
 
-/** The Align submenu, always enabled as what objects line up with can be chosen at any time. */
-export function alignMenu(session: HeadlessSession, state: CommandState): MenuAction {
+/** The Align submenu, always enabled as what objects line up with can be chosen at any time. `more` holds the items after its own. */
+export function alignMenu(
+	session: HeadlessSession,
+	state: CommandState,
+	more: readonly MenuAction[] = [],
+): MenuAction {
 	const { plain } = commandActions(session, state);
 	const to = reference();
 	const choice = (command: string, label: string, own: Reference): MenuAction => ({
@@ -256,6 +260,7 @@ export function alignMenu(session: HeadlessSession, state: CommandState): MenuAc
 			choice(TO_PAGE, t("arrange.align-to-page"), "page"),
 			choice(TO_MARGIN, t("arrange.align-to-margin"), "margin"),
 			choice(TO_SELECTED, t("arrange.align-selected"), "selected"),
+			...more,
 		],
 	};
 }

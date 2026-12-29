@@ -1,0 +1,12 @@
+.font-pair {
+	display: grid;
+	gap: var(--openware-space-1);
+	padding: var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.font-pair__heading {
+	font-size: var(--openware-font-size-xl);
+}

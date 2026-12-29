@@ -1,5 +1,5 @@
 import { Index } from "solid-js";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { t } from "../../../text.ts";
 import type { ColumnWidth } from "../logic/equal-columns.ts";
@@ -7,7 +7,7 @@ import type { TypedColumn } from "../logic/retyped-columns.ts";
 import { LENGTHS } from "../state.ts";
 import "./column-rows.css";
 
-/** A box for a width or a space, in centimetres. */
+/** A box for a width or a space. */
 function LengthBox(props: {
 	label: string;
 	value: number;
@@ -17,13 +17,13 @@ function LengthBox(props: {
 	return (
 		<NumberBox
 			label={props.label}
-			unit={t("paragraph.centimetres")}
-			value={props.value / POINTS_PER_CENTIMETRE}
-			least={LENGTHS[0] / POINTS_PER_CENTIMETRE}
-			most={LENGTHS[1] / POINTS_PER_CENTIMETRE}
-			step={0.1}
+			unit={lengthUnit().sign}
+			value={props.value / lengthUnit().points}
+			least={LENGTHS[0] / lengthUnit().points}
+			most={LENGTHS[1] / lengthUnit().points}
+			step={lengthUnit().step}
 			disabled={props.disabled}
-			onType={(centimetres) => props.onType(centimetres * POINTS_PER_CENTIMETRE)}
+			onType={(length) => props.onType(length * lengthUnit().points)}
 		/>
 	);
 }

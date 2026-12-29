@@ -4,6 +4,9 @@ import { childElements, findChild, type XmlElement } from "./xml.ts";
 /** A theme part: what the state tells of it, and the formats its style references name. */
 export interface Theme {
 	readonly name: string;
+	/** The names of its colour and its font scheme. */
+	readonly colourScheme: string;
+	readonly fontScheme: string;
 	readonly colours: PressThemeColours;
 	readonly fonts: { readonly heading: string; readonly body: string };
 	/** The theme's a:fmtScheme, which holds the fills, lines and backgrounds that shape styles name by number. */
@@ -56,6 +59,8 @@ export function readTheme(root: XmlElement): Theme {
 	);
 	const theme: Theme = {
 		name: root.attributes.name ?? "",
+		colourScheme: scheme?.attributes.name ?? "",
+		fontScheme: findChild(root, "a:themeElements/a:fontScheme")?.attributes.name ?? "",
 		colours: Object.fromEntries(colours) as Record<keyof PressThemeColours, string>,
 		fonts: { heading: readFont(root, "major"), body: readFont(root, "minor") },
 		formats: findChild(root, "a:themeElements/a:fmtScheme"),

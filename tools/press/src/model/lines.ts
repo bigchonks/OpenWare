@@ -3,6 +3,7 @@ import { type Cluster, clustersOf, type FontFace, faceFor } from "./fonts.ts";
 import type { LookedPiece, ParagraphData } from "./looks.ts";
 import type { PictureBullet } from "./numbering.ts";
 import type { TabStop } from "./paragraph-tabs.ts";
+import type { MarkRoom } from "./shown-marks.ts";
 import { nextStop } from "./tab-stops.ts";
 import type { TextLook } from "./text-look.ts";
 import type { XmlElement } from "./xml.ts";
@@ -121,7 +122,7 @@ export interface LineSource {
 	/** Whether it is the last paragraph of its text, whose mark a page break before it moves to the next page. */
 	readonly isLast: boolean;
 	/** Whether hidden text shows, and optional hyphens take the room of their mark. */
-	readonly showsMarks: boolean;
+	readonly marks: MarkRoom;
 	/** The offset that the first line starts at, for what is left of a paragraph. */
 	readonly from?: number;
 	/** How many of the lines left of a paragraph stand beside its drop cap. */
@@ -273,7 +274,7 @@ function markToken(piece: LookedPiece, start: number, source: LineSource): Token
 function partTokens(piece: LookedPiece, start: number, part: string, source: LineSource): Token[] {
 	if (/^[\t\v\f\uFFFC]/.test(part)) return [markToken(piece, start, source)];
 	if (/^[ \u3000]/.test(part)) return [textToken(piece.look, start, part)];
-	if (source.showsMarks && part === OPTIONAL_HYPHEN) return [hyphenToken(piece.look, start)];
+	if (source.marks.hyphens && part === OPTIONAL_HYPHEN) return [hyphenToken(piece.look, start)];
 	return wordTokens(piece.look, start, part);
 }
 
@@ -296,9 +297,9 @@ function pieceTokens(piece: LookedPiece, pattern: RegExp, source: LineSource): T
 }
 
 function tokensOf(source: LineSource): Token[] {
-	const { data, showsMarks } = source;
-	const pattern = showsMarks ? MARKED_PARTS : PARTS;
-	const shown = data.pieces.filter(({ look }) => showsMarks || !look.hidden);
+	const { data, marks } = source;
+	const pattern = marks.hyphens ? MARKED_PARTS : PARTS;
+	const shown = data.pieces.filter(({ look }) => marks.hidden || !look.hidden);
 	return shown.flatMap((piece) => pieceTokens(piece, pattern, source));
 }
 

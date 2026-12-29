@@ -1,0 +1,25 @@
+/* Both lie over the text and let the pointer through to it. */
+.content-marks__field {
+	position: absolute;
+	inset-block-start: 0;
+	background: color-mix(in srgb, var(--openware-text-subtle) 25%, transparent);
+	pointer-events: none;
+}
+
+/* A bracket of three lines: it opens towards the text that the bookmark marks, and stands just outside that. */
+.content-marks__bracket {
+	position: absolute;
+	inset-block-start: 0;
+	box-sizing: border-box;
+	inline-size: 4px;
+	margin-inline-start: -4px;
+	border: 2px solid var(--openware-text-subtle);
+	border-inline-end: 0;
+	pointer-events: none;
+}
+
+.content-marks__bracket--end {
+	margin-inline-start: 0;
+	border-inline-end: 2px solid var(--openware-text-subtle);
+	border-inline-start: 0;
+}

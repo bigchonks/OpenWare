@@ -1,7 +1,7 @@
 import { openBordersFor } from "../../../model/borders-dialog.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { openTableOptions } from "../../../model/table-options-dialog.ts";
 import { TABLE_ALIGNMENTS, TABLE_WRAPPINGS } from "../../../model/table-properties.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
 import { t } from "../../../text.ts";
@@ -30,11 +30,11 @@ export function TableTab(props: TabProps & { onPositioning: () => void }) {
 				/>
 				<LengthField
 					label={t("table-properties.indent")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={props.shown.indent}
 					range={MOVE_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={!canIndent()}
 					onType={(indent) => props.onType({ indent })}
 				/>

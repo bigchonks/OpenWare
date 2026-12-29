@@ -19,6 +19,7 @@ import { bookmarkRange, bookmarksIn } from "./bookmarks.ts";
 import type { Border } from "./border.ts";
 import { lineStyleOf } from "./box-elements.ts";
 import { changesIn } from "./changes.ts";
+import { styleSetName } from "./chosen-style-set.ts";
 import { commentStates, threadOfText } from "./commented-text.ts";
 import {
 	currentDocument,
@@ -32,6 +33,7 @@ import {
 import { type Drawing, holdsObject } from "./drawing.ts";
 import type { DropCap } from "./drop-cap.ts";
 import { fieldResult, fieldsIn } from "./fields.ts";
+import { hiddenBlocks } from "./folding.ts";
 import { shownLooks } from "./format-text.ts";
 import { formattingMarks } from "./formatting-marks.ts";
 import { type HeaderPlace, type HeaderSide, headerPlace, isSameHeader } from "./header-place.ts";
@@ -39,16 +41,24 @@ import { readInline } from "./inline.ts";
 import { type Layout, layOut, type PlacedObject } from "./layout.ts";
 import { linksIn } from "./links.ts";
 import type { LookedPiece } from "./looks.ts";
-import { lineAt } from "./movement.ts";
+import { lineAt, lineOver } from "./movement.ts";
 import { markPlace, type Note, noteText } from "./notes.ts";
 import type { OpenDocument, OpenSection } from "./open-document.ts";
+import { readPageFill } from "./page-fill.ts";
 import { pageStates } from "./page-states.ts";
 import { namedStops } from "./paragraph-tabs.ts";
 import { pictureState } from "./picture-state.ts";
 import { paragraphAt, storyAt } from "./places.ts";
 import { selectedThread } from "./selected-thread.ts";
 import { type CellSelection, cursorPlace, rangesOf, type Selection } from "./selection.ts";
-import { type ParagraphBlock, paragraphsWithin, type Story, type TableBlock } from "./stories.ts";
+import { shownMarkRoom } from "./shown-marks.ts";
+import {
+	type Block,
+	type ParagraphBlock,
+	paragraphsWithin,
+	type Story,
+	type TableBlock,
+} from "./stories.ts";
 import { readTableFloat } from "./table-float.ts";
 import type { CellFrame } from "./table-frame.ts";
 import { tableOptions } from "./table-options.ts";
@@ -70,6 +80,7 @@ interface ParagraphState
 		| "dropCap"
 		| "list"
 		| "page"
+		| "folded"
 	> {
 	readonly runs: readonly (TextFormat & Pick<PressRun, "text" | "style">)[];
 	readonly mark: TextFormat;
@@ -109,6 +120,7 @@ type ObjectState = Pick<
 	| "wrapping"
 	| "fill"
 	| "line"
+	| "hidden"
 > & {
 	readonly picture: ReturnType<typeof pictureState>;
 	readonly children: readonly ObjectState[];
@@ -116,7 +128,7 @@ type ObjectState = Pick<
 
 /** The layout of the document that is open, as it is looked at now. */
 export function currentLayout(): Layout {
-	return layOut(currentDocument(), formattingMarks());
+	return layOut(currentDocument(), shownMarkRoom());
 }
 
 /** The first page that shows a header or footer, from 0, or -1 for one that no page does. */
@@ -128,7 +140,7 @@ export function firstPageOf({ pages }: Layout, place: HeaderPlace): number {
 function pageOf(layout: Layout, paragraph: ParagraphBlock | undefined): number {
 	const thread = threadOfText(layout.document, paragraph?.story.where ?? null);
 	if (thread !== undefined) return pageOf(layout, paragraphAt(layout.document, thread.start));
-	const line = paragraph && layout.lines.get(paragraph)?.[0];
+	const line = paragraph && (layout.lines.get(paragraph)?.[0] ?? lineOver(layout, paragraph));
 	if (line !== undefined) return line.page + 1;
 	const place = headerPlace(paragraph?.story.where ?? null);
 	return place === undefined ? 1 : Math.max(0, firstPageOf(layout, place)) + 1;
@@ -168,6 +180,7 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 		runs: runStates(pieces),
 		mark: textFormat(mark),
 		page: pageOf(layout, block),
+		folded: hiddenBlocks(layout.document).has(block),
 	};
 }
 
@@ -255,7 +268,7 @@ function sectionStates({ body, sections }: OpenDocument) {
 }
 
 /** The objects in line in the order of the text, then the floating ones from back to front. */
-export function orderedObjects({ objects }: Layout): PlacedObject[] {
+export function orderedObjects({ objects }: Pick<Layout, "objects">): PlacedObject[] {
 	const layer = ({ drawing }: PlacedObject) => {
 		if (drawing.wrapping === "in-line") return 0;
 		return drawing.wrapping === "behind" ? 1 : 2;
@@ -267,13 +280,15 @@ export function orderedObjects({ objects }: Layout): PlacedObject[] {
 	return [...objects].sort(inOrder);
 }
 
-function objectState(placed: PlacedObject): ObjectState {
+/** An object as the state tells it, hidden with a group around it that is. */
+function objectState(placed: PlacedObject, isGroupHidden = false): ObjectState {
 	const { anchored, drawing, page, left, top } = placed;
 	const { paragraph, offset } = anchored;
 	const { name, kind, width, height, rotation, flipH, flipV, wrapping, fill, line } = drawing;
 	const colour = (each: Drawing["fill"]["colour"]) =>
 		each === null ? null : { hex: each.hex, theme: each.theme };
 	const at = wrapping === "in-line" ? offset : null;
+	const hidden = isGroupHidden || drawing.hidden;
 	return {
 		...{ name, kind, width, height, rotation, flipH, flipV, wrapping },
 		anchor: { in: paragraph.story.where, paragraph: paragraph.number, offset: at },
@@ -281,14 +296,14 @@ function objectState(placed: PlacedObject): ObjectState {
 		fill: { kind: fill.kind, colour: colour(fill.colour) },
 		line: { kind: line.kind, colour: colour(line.colour), width: line.width },
 		picture: pictureState(drawing),
-		children: drawing.children.map((child) =>
-			objectState({
-				...placed,
-				drawing: child,
+		hidden,
+		children: drawing.children.map((child) => {
+			const corner = {
 				left: left + child.left - drawing.left,
 				top: top + child.top - drawing.top,
-			}),
-		),
+			};
+			return objectState({ ...placed, ...corner, drawing: child }, hidden);
+		}),
 	};
 }
 
@@ -314,6 +329,11 @@ function plainText({ element }: ParagraphBlock): string {
 	return readInline(element).text;
 }
 
+/** The text of a paragraph, or of a table with its rows joined by line ends. */
+export function blockText(block: Block): string {
+	return block.kind === "table" ? tableText(block) : plainText(block);
+}
+
 /** The text of a range, its paragraphs joined by line ends. */
 function rangeText(document: OpenDocument, range: PressRange): string {
 	const { blocks, paragraphs } = storyAt(document, range.in);
@@ -323,8 +343,8 @@ function rangeText(document: OpenDocument, range: PressRange): string {
 	const inside = blocks.slice(blocks.indexOf(first), blocks.indexOf(last) + 1);
 	return inside
 		.map((block) => {
-			if (block.kind === "table") return tableText(block);
-			const text = plainText(block);
+			const text = blockText(block);
+			if (block.kind === "table") return text;
 			const end = block === last ? range.end : text.length;
 			return text.slice(block === first ? range.start : 0, end);
 		})
@@ -416,20 +436,23 @@ function noteStates(layout: Layout, notes: readonly Note[]): PressNote[] {
 export function documentState() {
 	const layout = currentLayout();
 	const { document } = layout;
-	const { name, colours, fonts } = document.looks.theme;
+	const { name, colourScheme, colours, fonts, formats } = document.looks.theme;
+	const effects = formats?.attributes.name ?? "";
 	return {
 		document: {
 			name: documentName(),
 			unsaved: hasUnsavedChanges(),
-			theme: { name, colours, fonts },
+			theme: { name, colourScheme, colours, fonts, effects },
 			sections: sectionStates(document),
 			mirrorMargins: document.mirrorMargins,
+			styleSet: styleSetName(document),
+			pageFill: readPageFill(document),
 		},
 		body: blockStates(layout, document.body),
 		texts: document.stories
 			.flatMap(nameText)
 			.map(({ in: where, story }) => ({ in: where, blocks: blockStates(layout, story) })),
-		objects: orderedObjects(layout).map(objectState),
+		objects: orderedObjects(layout).map((placed) => objectState(placed)),
 		pages: pageStates(layout),
 		links: linkStates(document),
 		bookmarks: bookmarkStates(document),

@@ -7,6 +7,7 @@ import { listProperty, withListIndent } from "./indents.ts";
 import { addList, type ListFormat, newLevels, replaceLevel, withLabel } from "./new-list.ts";
 import type { ListLevel, ListPlace } from "./numbering.ts";
 import type { OpenDocument } from "./open-document.ts";
+import { option } from "./options.ts";
 import type { OfficePackage } from "./package.ts";
 import { withProperty } from "./properties.ts";
 import { isEmpty } from "./selection.ts";
@@ -201,12 +202,12 @@ function placing(
 		changeProperties(paragraph, (own) => added.reduce(withProperty, withListIndent(own)));
 }
 
-/** Puts paragraphs at their places in lists as one step, those in Normal in List Paragraph. */
+/** Puts paragraphs at their places in lists as one step, those in Normal in List Paragraph unless the options keep them there. */
 function applyPlaces({ name, repeat }: ListCommand, document: OpenDocument, placed: Placed): void {
 	const { looks } = document;
 	if (placed.places.size === 0) return;
 	const isNormal = (block: ParagraphBlock) =>
-		looks.paragraph(block).styleId === looks.styles.paragraphDefault;
+		!option("normalForLists") && looks.paragraph(block).styleId === looks.styles.paragraphDefault;
 	const styled = [...placed.places.keys()].some(isNormal)
 		? ensureBuiltInStyle({ ...document, pack: placed.pack }, "List Paragraph")
 		: { pack: placed.pack, id: undefined };

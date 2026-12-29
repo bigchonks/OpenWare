@@ -90,9 +90,15 @@ export function withFormat(style: XmlElement, { paragraph, text }: StyleFormat):
  * looking as they do. What all paragraphs have from the default style is not among that.
  */
 export function withTwinsLike(document: StyledPackage, id: string): OfficePackage {
+	return withAllTwinsLike(document, new Set([id]));
+}
+
+/** The document's package with the character styles that go with some styles, by their ids, and with those based on them, looking as they do. */
+export function withAllTwinsLike(document: StyledPackage, ids: ReadonlySet<string>): OfficePackage {
 	const { pack, path } = ensurePart(document.pack, document.main, "styles");
 	const { entries, paragraphDefault } = readStyles(readPart(pack, path));
-	if (id === paragraphDefault) return pack;
+	const changed = new Set([...ids].filter((id) => id !== paragraphDefault));
+	if (changed.size === 0) return pack;
 	const written = new Map(
 		styleElements({ ...document, pack }).map((style) => [style.attributes["w:styleId"], style]),
 	);
@@ -100,7 +106,8 @@ export function withTwinsLike(document: StyledPackage, id: string): OfficePackag
 	const looks = new Map<string | undefined, XmlElement>();
 	for (const entry of entries) {
 		const bases = [...basesOf(entries, entry.id)];
-		if (entry.type !== "paragraph" || entry.link === undefined || !bases.includes(id)) continue;
+		const isBasedOnOne = bases.some((each) => changed.has(each));
+		if (entry.type !== "paragraph" || entry.link === undefined || !isBasedOnOne) continue;
 		const layers = bases.filter((each) => each !== paragraphDefault).reverse();
 		const together = layered(...layers.map(textOf)).values();
 		looks.set(entry.link, [...together].reduce(withProperty, element("w:rPr")));

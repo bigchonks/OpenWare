@@ -1,5 +1,5 @@
 import type { HeadlessSession, PressNavigation } from "@openware/tool-sdk/headless";
-import { batch, createEffect, createSignal, onCleanup } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { anchorPlace } from "../../model/anchor-place.ts";
 import { choice, optionalFlag, requiredChoice, wholeNumber } from "../../model/arguments.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
@@ -14,6 +14,7 @@ import {
 	selection,
 } from "../../model/document.ts";
 import { itemsOf } from "../../model/document-items.ts";
+import { dragInRows } from "../../model/drag-in-rows.ts";
 import {
 	type HeadingSide,
 	headingAdded,
@@ -25,6 +26,7 @@ import {
 } from "../../model/edit-headings.ts";
 import type { Change } from "../../model/edit-text.ts";
 import { bodyHeadings, type Heading } from "../../model/headings.ts";
+import { levelArgument } from "../../model/level-argument.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import {
 	hideNavigation,
@@ -39,10 +41,10 @@ import { remembered } from "../../model/remembered.ts";
 import { selectStretch } from "../../model/select-stretch.ts";
 import { compareSpots, cursorAt, cursorPlace, selectionOf } from "../../model/selection.ts";
 import { currentLayout } from "../../model/state.ts";
+import { dropPlace } from "../../shared/drop-place.ts";
 import { focusDocument } from "../../shared/focus-document.ts";
 import { indexAfterKey } from "../../shared/index-after-key.ts";
 import { t } from "../../text.ts";
-import { gapAt } from "./logic/gap-at.ts";
 import { type ListedHeading, listedHeadings } from "./logic/listed-headings.ts";
 import { visibleHeadings } from "./logic/visible-headings.ts";
 
@@ -165,17 +167,10 @@ const expand: Command = {
 	},
 };
 
-/** The lowest level that an argument shows. Throws when it holds no level. */
-function levelArgument({ level }: Arguments): number {
-	if (level === "all") return LAST_LEVEL;
-	const isLevel = typeof level === "number" && Number.isInteger(level);
-	if (isLevel && level >= 1 && level <= LAST_LEVEL) return level;
-	throw new Error(t("problem.heading-level"));
-}
-
 const showLevels: Command = {
 	run(args) {
-		const lowest = levelArgument(args);
+		const level = levelArgument(args, "all");
+		const lowest = level === "all" ? LAST_LEVEL : level;
 		const isShown = ({ level }: Pick<ListedHeading, "level">) => level <= lowest;
 		const hiding = listedIn(currentDocument()).filter(({ lower }) => !lower.some(isShown));
 		setCollapsed(new Set(hiding.map(({ key }) => key)));
@@ -285,13 +280,9 @@ function dropHeading(
 	heading: number,
 	{ shown, gap }: { readonly shown: readonly ListedHeading[]; readonly gap: number },
 ): void {
-	const below = shown[gap];
-	const last = shown.at(-1);
-	if (below !== undefined) {
-		void runCommand(session, MOVE, { heading, to: below.number, where: "before" });
-	} else if (last !== undefined) {
-		void runCommand(session, MOVE, { heading, to: last.number, where: "after" });
-	}
+	const numbers = shown.map(({ number }) => number);
+	const place = dropPlace(numbers, gap);
+	if (place !== undefined) void runCommand(session, MOVE, { heading, ...place });
 }
 
 /** What a right-click on a heading of the pane offers. What adds or selects text leaves the focus in the document. */
@@ -384,68 +375,15 @@ export function pressTreeKey(session: HeadlessSession, key: string, place: TreeP
 
 // Dragging in the tree
 
-/** How far the pointer moves with a heading pressed before it drags that, in CSS pixels. */
-const DRAG_START = 4;
-
-/** A heading that is pressed at a height of the window, and the gap between those shown that it is dragged to, once it is. */
-interface Pressed {
-	readonly heading: ListedHeading;
-	readonly y: number;
-	readonly gap?: number;
-}
-
-/** Whether the pointer has moved far enough from a press, now or before, to drag what it pressed. */
-function isDragging({ y, gap }: Pressed, now: number): boolean {
-	return gap !== undefined || Math.abs(now - y) >= DRAG_START;
-}
-
-/** Runs `cancel` when Escape is pressed while something is dragged. */
-function cancelOnEscape(isDragged: () => boolean, cancel: () => void): void {
-	const onKeyDown = (event: KeyboardEvent) => {
-		if (event.key === "Escape") cancel();
-	};
-	createEffect(() => {
-		if (!isDragged()) return;
-		document.addEventListener("keydown", onKeyDown);
-		onCleanup(() => document.removeEventListener("keydown", onKeyDown));
-	});
-}
-
-/** Ends a press on a heading: drops it in the gap that it was dragged to, or goes to it. */
-function endPress(
-	session: HeadlessSession,
-	{ heading, gap }: Pressed,
-	shown: readonly ListedHeading[],
-): void {
-	if (gap === undefined) goToShown(session, heading);
-	else dropHeading(session, heading.number, { shown, gap });
-}
-
-/** Follows the pointer from a press on a heading of the tree: it goes to the heading, or once it moves drags that to a gap. Escape ends a drag. */
+/** Follows the pointer from a press on a heading of the tree: it goes to the heading, or once it moves drags that to a gap. */
 export function followPress(
 	session: HeadlessSession,
 	{ items, shown }: { items: () => readonly Element[]; shown: () => readonly ListedHeading[] },
 ) {
-	const [pressed, setPressed] = createSignal<Pressed | null>(null);
-	const gap = () => pressed()?.gap;
-	const cancel = () => setPressed(null);
-	cancelOnEscape(() => gap() !== undefined, cancel);
-	const press = (event: PointerEvent) => {
-		const at = items().findIndex((item) => item.contains(event.target as Node));
-		const heading = shown()[at];
-		if (event.button === 0 && heading !== undefined) setPressed({ heading, y: event.clientY });
-	};
-	const move = (event: PointerEvent & { currentTarget: HTMLElement }) => {
-		const held = pressed();
-		if (held === null || !isDragging(held, event.clientY)) return;
-		event.currentTarget.setPointerCapture(event.pointerId);
-		const rows = items().map((item) => item.getBoundingClientRect());
-		setPressed({ ...held, gap: gapAt(rows, event.clientY) });
-	};
-	const release = () => {
-		const held = pressed();
-		cancel();
-		if (held !== null) endPress(session, held, shown());
-	};
-	return { gap, press, move, release, cancel };
+	return dragInRows<ListedHeading>({
+		elements: items,
+		itemAt: (index) => shown()[index],
+		onClick: (heading) => goToShown(session, heading),
+		onDrop: ({ number }, gap) => dropHeading(session, number, { shown: shown(), gap }),
+	});
 }

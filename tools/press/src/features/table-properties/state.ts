@@ -8,11 +8,12 @@ import type { Arguments, Command, Commands } from "../../model/command.ts";
 import type { CommandState } from "../../model/command-actions.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { type TableTarget, tableTarget } from "../../model/edit-table.ts";
+import { measurementProblem } from "../../model/length-unit.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { type Line, nextCell } from "../../model/next-table-cell.ts";
 import { widthArgument } from "../../model/preferred-width.ts";
 import { laidOutTable } from "../../model/size-table.ts";
-import { MOST_WIDTH, SHOWN_WIDTHS } from "../../model/table-limits.ts";
+import { MOST_WIDTH } from "../../model/table-limits.ts";
 import {
 	changedPlace,
 	FROM_ACROSS,
@@ -52,14 +53,12 @@ export { isOpen as isSettingTable };
 
 /** A length that an argument gives, of either sign. */
 function moveArgument(value: unknown): number | undefined {
-	const range = { least: -SHOWN_WIDTHS.most, most: SHOWN_WIDTHS.most };
-	return numberWithin(value, MOVE_RANGE, t("problem.measurement-between", range));
+	return numberWithin(value, MOVE_RANGE, measurementProblem(...MOVE_RANGE));
 }
 
 /** A length that an argument gives, of 0 or more. */
 function distanceArgument(value: unknown): number | undefined {
-	const problem = t("problem.measurement-between", { ...SHOWN_WIDTHS, least: 0 });
-	return numberWithin(value, DISTANCE_RANGE, problem);
+	return numberWithin(value, DISTANCE_RANGE, measurementProblem(...DISTANCE_RANGE));
 }
 
 /** Text that an argument gives, without what a file cannot hold. */

@@ -4,6 +4,7 @@ import { currentDocument, selection } from "./document.ts";
 import { readInline } from "./inline.ts";
 import { layOut } from "./layout.ts";
 import { selectedDocument } from "./selected-document.ts";
+import { NO_MARKS } from "./shown-marks.ts";
 import { paragraphsWithin } from "./stories.ts";
 
 let session: Awaited<ReturnType<typeof createSession>>;
@@ -15,7 +16,7 @@ beforeEach(async () => {
 function extract() {
 	const document = selectedDocument(currentDocument(), selection());
 	if (document === undefined) return undefined;
-	const { labelOf } = layOut(document, false);
+	const { labelOf } = layOut(document, NO_MARKS);
 	return paragraphsWithin(document.body).map((paragraph) => {
 		return [labelOf(paragraph), readInline(paragraph.element).text];
 	});

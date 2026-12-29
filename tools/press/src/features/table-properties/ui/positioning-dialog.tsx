@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For } from "solid-js";
+import { inUnits, lengthUnit } from "../../../model/length-unit.ts";
 import {
 	FROM_ACROSS,
 	FROM_DOWN,
@@ -14,7 +15,7 @@ import {
 	typedMoving,
 	wholePlace,
 } from "../../../model/typed-place.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { DialogPart } from "../../../shared/ui/dialog-part.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
 import { SettingBox } from "../../../shared/ui/setting-box.tsx";
@@ -22,7 +23,6 @@ import { SettingDialog } from "../../../shared/ui/setting-dialog.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
 import { DISTANCE_RANGE, shownPlace } from "../state.ts";
-import { DialogPart } from "./dialog-part.tsx";
 
 /** What the Table Positioning dialog and its parts share. */
 interface PlaceProps {
@@ -51,8 +51,8 @@ function PositionBox(props: {
 	const shown = () => {
 		const chosen = choices().find(({ value }) => value === props.side);
 		if (chosen !== undefined) return chosen.label;
-		const length = (props.length ?? 0) / POINTS_PER_CENTIMETRE;
-		return t("table-positioning.length", { length: Number(length.toFixed(2)) });
+		const length = inUnits(props.length ?? 0);
+		return t("table-positioning.length", { length, unit: lengthUnit().sign });
 	};
 	return (
 		<SettingBox
@@ -114,11 +114,11 @@ function SurroundingParts(props: PlaceProps) {
 					{([side, name]) => (
 						<LengthField
 							label={t(`table-positioning.${side}`)}
-							unit={t("paragraph.centimetres")}
+							unit={lengthUnit().sign}
 							value={props.shown[name]}
 							range={DISTANCE_RANGE}
-							scale={POINTS_PER_CENTIMETRE}
-							step={0.1}
+							scale={lengthUnit().points}
+							step={lengthUnit().step}
 							onType={(distance) => props.onType({ [name]: distance })}
 						/>
 					)}

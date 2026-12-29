@@ -11,6 +11,9 @@ import { type Block, type ParagraphBlock, replaceBlocks, type Story } from "./st
 import { wholeFields } from "./whole-fields.ts";
 import { childElements, type XmlElement } from "./xml.ts";
 
+/** Blocks next to each other that move as one. */
+export type BlockUnit = readonly [Block, ...Block[]];
+
 /** Each heading of the highest level among some paragraphs with all that is under it, or nothing without a heading. */
 export function headingsWithText(
 	document: OpenDocument,
@@ -27,7 +30,7 @@ export function headingsWithText(
 }
 
 /** Whether a field begins or ends outside of some blocks that would move without the rest of it. */
-export function cutsField(blocks: HeadingPart): boolean {
+export function cutsField(blocks: BlockUnit): boolean {
 	const elements = blocks.map((block) => block.element);
 	return wholeFields(elements).some((whole, index) => whole !== elements[index]);
 }
@@ -42,7 +45,7 @@ function endsSection(block: Block | undefined): boolean {
 }
 
 /** The elements of blocks that move to where others stood. A section that ended there goes on ending there, and a text ends in a paragraph. */
-function movedElements(story: Story, moved: HeadingPart, stood: HeadingPart): XmlElement[] {
+function movedElements(story: Story, moved: BlockUnit, stood: BlockUnit): XmlElement[] {
 	const elements = moved.map((block) => block.element);
 	const [last, before] = [moved.at(-1), stood.at(-1)];
 	const isLast = before === story.blocks.at(-1);
@@ -63,7 +66,7 @@ class Rearranged {
 	/** What each block is once it is moved. */
 	private readonly moved = new Map<Block, XmlElement>();
 
-	constructor(story: Story, units: readonly HeadingPart[], order: readonly number[]) {
+	constructor(story: Story, units: readonly BlockUnit[], order: readonly number[]) {
 		for (const [at, stood] of units.entries()) {
 			const unit = units[order[at] ?? at] ?? stood;
 			const elements = movedElements(story, unit, stood);
@@ -87,7 +90,7 @@ class Rearranged {
 /** What is selected once text is sorted: all that was sorted, or the cursor where it was in its paragraph. */
 function selectionAfter(
 	{ before, after }: { before: Story; after: Story },
-	units: readonly HeadingPart[],
+	units: readonly BlockUnit[],
 	{ rearranged, selected }: { rearranged: Rearranged; selected: Selection },
 ): Selection {
 	if (selected.kind !== "text") return selected;
@@ -108,10 +111,10 @@ function selectionAfter(
 	};
 }
 
-/** Puts paragraphs, or headings with all under them, in another order, given by their indexes. Tables between them stay. */
+/** Puts paragraphs, headings with all under them or other blocks in a row in another order, given by their indexes. What stands between them stays. */
 export function paragraphsSorted(
 	document: OpenDocument,
-	units: readonly HeadingPart[],
+	units: readonly BlockUnit[],
 	{ order, selected }: { order: readonly number[]; selected: Selection },
 ): Change {
 	const story = units[0]?.[0].story ?? document.body;

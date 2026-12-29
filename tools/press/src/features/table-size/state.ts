@@ -11,6 +11,7 @@ import {
 } from "../../model/command-actions.ts";
 import { type TableTarget, tableTarget } from "../../model/edit-table.ts";
 import type { Change } from "../../model/edit-text.ts";
+import { measurementProblem } from "../../model/length-unit.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import {
 	type CellSize,
@@ -22,7 +23,7 @@ import {
 	shownSize,
 	tableFitted,
 } from "../../model/size-table.ts";
-import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS } from "../../model/table-limits.ts";
+import { LEAST_WIDTH, MOST_WIDTH } from "../../model/table-limits.ts";
 import { AUTOFITS, type AutoFit } from "../../model/table-widths.ts";
 import { t } from "../../text.ts";
 
@@ -50,8 +51,8 @@ export { isSizingCells };
 
 /** The sizes that arguments give. */
 function sizeArguments({ height, width }: Arguments): CellSize {
-	const heightProblem = t("problem.measurement-between", { ...SHOWN_WIDTHS, least: 0 });
-	const widthProblem = t("problem.measurement-between", SHOWN_WIDTHS);
+	const heightProblem = measurementProblem(...SIZE_RANGES.height);
+	const widthProblem = measurementProblem(...SIZE_RANGES.width);
 	return {
 		height: numberWithin(height, SIZE_RANGES.height, heightProblem),
 		width: numberWithin(width, SIZE_RANGES.width, widthProblem),

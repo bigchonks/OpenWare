@@ -1,9 +1,10 @@
 import type { PressPlace, PressRange } from "@openware/tool-sdk/headless";
 import { withHeaderAt } from "./blank-headers.ts";
 import { bookmarkNamed } from "./bookmarks.ts";
-import { bringContent } from "./bring-content.ts";
+import { broughtCopy } from "./brought-copy.ts";
 import { threadOfText } from "./commented-text.ts";
 import type { Copied, CopiedPart } from "./copied.ts";
+import { textAlone } from "./copied-text.ts";
 import { objectsDeleted } from "./delete-objects.ts";
 import { emptyCells, replaceCells } from "./edit-cells.ts";
 import { cleanText, textRuns } from "./edit-inline.ts";
@@ -11,16 +12,18 @@ import { linkRange } from "./edit-links.ts";
 import { replaceRange, typingProperties } from "./edit-text.ts";
 import { contentOf } from "./inline.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
-import { type OfficePackage, readPart } from "./package.ts";
-import { NO_PROPERTIES, paragraphWith, propertiesIn } from "./paragraph-parts.ts";
+import { option } from "./options.ts";
+import type { OfficePackage } from "./package.ts";
+import { paragraphWith, propertiesIn } from "./paragraph-parts.ts";
 import { endOfCell, pasteIntoTable } from "./paste-cells.ts";
+import type { PasteMode } from "./paste-mode.ts";
 import { type Placed, placeBlocks } from "./place-blocks.ts";
 import { placeholderAt } from "./placeholders.ts";
-import { storyAt } from "./places.ts";
+import { paragraphIn, storyAt } from "./places.ts";
 import { cursorAt, cursorPlace, isEmpty, rangeOf, type Selection } from "./selection.ts";
 import { selectedText } from "./state.ts";
 import { spacesAround } from "./whole-words.ts";
-import { childElements, findChild, type XmlElement } from "./xml.ts";
+import type { XmlElement } from "./xml.ts";
 
 /** A link to a place in this document, as Copy Link to Location writes it. */
 const COPIED_PLACE = /^#(_Link\d{9})$/;
@@ -58,15 +61,6 @@ function cleared(document: OpenDocument, selected: Selection): Cleared | undefin
 	return { document: openDocument(pack), place: caret };
 }
 
-/** The copied blocks: objects in one paragraph, and cells without the paragraph after their table. */
-function blocksOf({ kind, document: { pack, main } }: CopiedPart): XmlElement[] {
-	const body = findChild(readPart(pack, main), "w:body");
-	const blocks = childElements(body).filter(({ name }) => name !== "w:sectPr");
-	if (kind === "cells") return blocks.slice(0, 1);
-	if (kind === "text") return blocks;
-	return [paragraphWith({}, NO_PROPERTIES, blocks.flatMap(contentOf))];
-}
-
 /** Blocks with a space before and after their text where it would touch the words beside it. */
 function withSpaces(
 	blocks: readonly XmlElement[],
@@ -89,17 +83,37 @@ function placeText({ document, place }: Cleared, text: string, format: XmlElemen
 	return { pack, start: place, end: caret };
 }
 
-/** Puts what was copied with its formatting at a place. */
-function placePart({ document, place }: Cleared, part: CopiedPart, text: string): Placed {
+/** How a copy is pasted. */
+export interface PasteLook {
+	readonly mode: PasteMode;
+	/** The formatting of text typed at the place, or null for that of the text around it. */
+	readonly format: XmlElement | null;
+}
+
+/** As what is moved is put in a place: with its formatting, in the styles there. */
+const AS_IT_IS: PasteLook = { mode: "Use Destination Styles", format: null };
+
+/** Puts what was copied with its formatting at a place, in the way that a mode has it. */
+function placePart(
+	{ document, place }: Cleared,
+	part: CopiedPart,
+	text: string,
+	{ mode, format }: PasteLook,
+): Placed {
 	const story = storyAt(document, place.in);
-	const { pack, elements } = bringContent(document, story, part.document, blocksOf(part));
+	const look = typingProperties(story, emptyRange(place));
+	const around = {
+		paragraph: propertiesIn(paragraphIn(story, place.paragraph).element),
+		text: format ?? look,
+	};
+	const { pack, elements } = broughtCopy(part, { document, story, around, mode });
 	const ready = openDocument(pack);
 	const [table] = elements;
 	const inTable = part.kind === "cells" && table && pasteIntoTable(ready, place, part, table);
 	if (inTable) return { ...inTable, start: place };
 	const none = { before: false, after: false };
-	const spaces = part.isWords ? spacesAround(ready, place, { first: text, last: text }) : none;
-	const look = typingProperties(story, emptyRange(place));
+	const isSpaced = part.isWords && option("smartCutPaste");
+	const spaces = isSpaced ? spacesAround(ready, place, { first: text, last: text }) : none;
 	const blocks = withSpaces(elements, spaces, look);
 	const { endsInMark } = part;
 	const { pack: placed, start, end } = placeBlocks(ready, place, { blocks, endsInMark });
@@ -114,11 +128,13 @@ function placePart({ document, place }: Cleared, part: CopiedPart, text: string)
 export function placeCopy(
 	target: Cleared,
 	{ text, part }: Copied,
-	format: XmlElement | null = null,
+	look: PasteLook = AS_IT_IS,
 ): Placed {
 	const isComment = threadOfText(target.document, target.place.in) !== undefined;
 	const isPlain = part === undefined || isComment;
-	return isPlain ? placeText(target, cleanText(text), format) : placePart(target, part, text);
+	return isPlain
+		? placeText(target, cleanText(text), look.format)
+		: placePart(target, part, text, look);
 }
 
 /** The bookmark that a copied link to a place in this document names. */
@@ -143,14 +159,16 @@ function placeLink(
 	return { pack: linkRange(openDocument(pack), range, link), start: from, end: to };
 }
 
-/** Puts a copy in place of what is selected, with the cursor after it. `format` is that of text typed there. */
+/** Puts a copy in place of what is selected, with the cursor after it. */
 export function pasteOver(
 	before: OpenDocument,
 	selected: Selection,
-	copy: Copied,
-	format: XmlElement | null,
+	copied: Copied,
+	look: PasteLook,
 ): { readonly pack: OfficePackage; readonly selection: Selection } | undefined {
 	const document = withHeaderAt(before, cursorPlace(selected)?.in ?? null);
+	const { mode, format } = look;
+	const copy = mode === "Keep Text Only" ? textAlone(copied) : copied;
 	const isPlain = copy.part === undefined;
 	if (isPlain && selected.kind === "cells") {
 		return replaceCells(document, selected.cells, cleanText(copy.text), format);
@@ -159,6 +177,6 @@ export function pasteOver(
 	if (target === undefined) return undefined;
 	const bookmark = copiedPlace(target.document, copy);
 	const { pack, end } =
-		bookmark === undefined ? placeCopy(target, copy, format) : placeLink(target, bookmark, format);
+		bookmark === undefined ? placeCopy(target, copy, look) : placeLink(target, bookmark, format);
 	return { pack, selection: cursorAt(end) };
 }

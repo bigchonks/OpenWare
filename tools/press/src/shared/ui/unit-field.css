@@ -1,0 +1,6 @@
+.unit-field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--openware-space-2);
+}

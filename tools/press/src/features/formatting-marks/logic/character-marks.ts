@@ -18,25 +18,30 @@ export interface CharacterMark {
 	readonly shift: number;
 }
 
-/** What shows for each character that shows nothing itself. */
-const SYMBOLS: Readonly<Record<string, string>> = {
-	" ": "·",
-	"\u00A0": "°",
-	"\u3000": "□",
-	"\t": "→",
-	"\v": "↵",
-	"\u00AD": "¬",
+type CharacterKind = "spaces" | "tabs" | "paragraphs" | "hyphens";
+
+/** What shows for each character that shows nothing itself, and with which marks: a line break does with those of paragraphs. */
+const SYMBOLS: Readonly<Record<string, readonly [string, CharacterKind]>> = {
+	" ": ["·", "spaces"],
+	"\u00A0": ["°", "spaces"],
+	"\u3000": ["□", "spaces"],
+	"\t": ["→", "tabs"],
+	"\v": ["↵", "paragraphs"],
+	"\u00AD": ["¬", "hyphens"],
 };
 
-/** The marks of the spaces, tabs, line breaks and optional hyphens in a line. */
-export function characterMarks(segments: readonly Segment[]): CharacterMark[] {
+/** The marks of the characters in a line of the kinds that are shown. */
+export function characterMarks(
+	segments: readonly Segment[],
+	isShown: (kind: CharacterKind) => boolean,
+): CharacterMark[] {
 	return segments.flatMap(({ text, left, advances, size, shift }) => {
 		let next = left;
 		return advances.flatMap((advance, index) => {
 			const at = next;
 			next += advance;
-			const symbol = SYMBOLS[text.charAt(index)];
-			if (symbol === undefined) return [];
+			const [symbol, kind] = SYMBOLS[text.charAt(index)] ?? [];
+			if (symbol === undefined || kind === undefined || !isShown(kind)) return [];
 			return [{ symbol, left: at, width: advance > 0 ? advance : size, size, shift }];
 		});
 	});

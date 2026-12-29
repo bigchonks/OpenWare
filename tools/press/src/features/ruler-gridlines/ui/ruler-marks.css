@@ -1,0 +1,24 @@
+.ruler-marks__mark {
+	position: absolute;
+	inset-block-start: 50%;
+	translate: -50% -50%;
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-xs);
+	line-height: 1;
+	user-select: none;
+}
+
+.ruler-marks__mark--upright {
+	inset-inline-start: 50%;
+}
+
+.ruler-marks__mark--half {
+	inline-size: 1px;
+	block-size: var(--openware-space-1);
+	background: var(--openware-text-subtle);
+}
+
+.ruler-marks__mark--half.ruler-marks__mark--upright {
+	inline-size: var(--openware-space-1);
+	block-size: 1px;
+}

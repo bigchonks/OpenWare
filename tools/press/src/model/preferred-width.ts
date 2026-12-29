@@ -1,5 +1,6 @@
 import { t } from "../text.ts";
-import { LEAST_WIDTH, MOST_WIDTH, SHOWN_WIDTHS } from "./table-limits.ts";
+import { measurementProblem } from "./length-unit.ts";
+import { LEAST_WIDTH, MOST_WIDTH } from "./table-limits.ts";
 import { pointsFromTwips, twipsOf } from "./units.ts";
 import { element, numberAttribute, type XmlElement } from "./xml.ts";
 
@@ -25,7 +26,7 @@ export function widthArgument(value: unknown): PreferredWidth | undefined {
 	if (value === undefined || value === "none") return value;
 	if (typeof value === "number") {
 		if (value >= LEAST_WIDTH && value <= MOST_WIDTH) return value;
-		throw new Error(t("problem.measurement-between", SHOWN_WIDTHS));
+		throw new Error(measurementProblem(LEAST_WIDTH, MOST_WIDTH));
 	}
 	const [, written] = (typeof value === "string" && WRITTEN.exec(value)) || [];
 	const percent = Number(written);

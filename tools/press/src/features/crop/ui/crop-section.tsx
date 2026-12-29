@@ -1,7 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, For, Show } from "solid-js";
 import type { CommandState } from "../../../model/command-actions.ts";
-import { CentimetreField } from "../../../shared/ui/centimetre-field.tsx";
+import { UnitField } from "../../../shared/ui/unit-field.tsx";
 import { t } from "../../../text.ts";
 import { fieldRange, SECTION_FIELDS, sectionSettings, setLength } from "../state.ts";
 import "./crop-section.css";
@@ -22,7 +22,7 @@ function SectionGroup(props: {
 			<legend>{t(`crop.${props.group}`)}</legend>
 			<For each={SECTION_FIELDS[props.group]}>
 				{(field) => (
-					<CentimetreField
+					<UnitField
 						label={t(`crop.${field}`)}
 						value={props.settings.lengths[field]}
 						range={fieldRange(field)}

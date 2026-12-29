@@ -1,0 +1,28 @@
+.vertical-ruler {
+	position: absolute;
+	/* Inside the document's focus ring. */
+	inset-block: 2px;
+	inset-inline-start: 2px;
+	box-sizing: border-box;
+	overflow: hidden;
+	background: var(--openware-surface);
+	border-inline-end: 1px solid var(--openware-border);
+}
+
+/* Where the document's pages stand: below the rows of pages above with the gaps between them. */
+.vertical-ruler__page {
+	position: absolute;
+	inset-block-start: calc(
+		var(--openware-space-4) *
+		(var(--vertical-ruler-rows) + 1) +
+		var(--vertical-ruler-above)
+	);
+	inset-inline: 0;
+	background: var(--openware-surface-sunken);
+}
+
+.vertical-ruler__column {
+	position: absolute;
+	inset-inline: 0;
+	background: var(--openware-surface-active);
+}

@@ -12,6 +12,7 @@ import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
 import { areaInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import { option } from "../../model/options.ts";
 import { placeArgument } from "../../model/places.ts";
 import { isProtected } from "../../model/protection.ts";
 import { replaceRanges } from "../../model/replace-ranges.ts";
@@ -279,6 +280,7 @@ function proofingItems(
 /** What the tooltip of the status bar's button tells of the errors that the document shows. */
 function buttonTip(count: number): string {
 	if (lacksDictionary()) return t("spelling.unavailable");
+	if (!option("checkSpelling")) return t("spelling.off");
 	return isSpellingHidden() ? t("spelling.hidden") : t("spelling.count", { count });
 }
 

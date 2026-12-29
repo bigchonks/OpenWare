@@ -5,24 +5,28 @@ import { pressedKeys } from "../shared/pressed-keys.ts";
 /** The keys that a text field keeps for its own text. */
 const FIELD_KEYS = [
 	...["A", "C", "V", "X", "Y", "Z"].map((key) => `Ctrl+${key}`),
-	...["Shift+Delete", "Ctrl+Insert", "Shift+Insert"],
+	...["Shift+Delete", "Insert", "Ctrl+Insert", "Shift+Insert"],
 ];
 
-/** The keys with a digit named by its key, as the sign it types with Shift differs between keyboards. Not with AltGr, which types signs of its own; Firefox takes Option on macOS for it. */
-function digitKeys(event: KeyboardEvent): string | undefined {
+/** What shortcuts call the keys that type another sign with Shift, or that type the same one as another key. */
+const SIGN_KEYS: Readonly<Record<string, string>> = { Equal: "=", NumpadAdd: "Plus" };
+
+/** The keys with a digit or a sign named by its key, as what it types with Shift differs between keyboards. Not with AltGr, which types signs of its own; Firefox takes Option on macOS for it. */
+function namedKeys(event: KeyboardEvent): string | undefined {
 	const [, digit] = /^Digit(\d)$/.exec(event.code) ?? [];
+	const name = digit ?? SIGN_KEYS[event.code];
 	const typesSign = event.getModifierState("AltGraph") && !event.metaKey;
-	return digit === undefined || typesSign ? undefined : pressedKeys(event, digit);
+	return name === undefined || typesSign ? undefined : pressedKeys(event, name);
 }
 
-/** The action whose shortcut a key press is: by what it types, or else by the digit on its key. */
+/** The action whose shortcut a key press is: by what it types, or else by the digit or the sign on its key. */
 function pressedAction(
 	actions: readonly MenuAction[],
 	event: KeyboardEvent,
 ): MenuAction | undefined {
 	const actionOf = (keys: string) => actions.find((each) => each.shortcuts?.includes(keys));
-	const digit = digitKeys(event);
-	return actionOf(pressedKeys(event)) ?? (digit === undefined ? undefined : actionOf(digit));
+	const named = namedKeys(event);
+	return actionOf(pressedKeys(event)) ?? (named === undefined ? undefined : actionOf(named));
 }
 
 /** Whether a key press is for the text field it is made in. */

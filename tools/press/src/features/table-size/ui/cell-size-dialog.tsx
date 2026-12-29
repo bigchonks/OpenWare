@@ -1,6 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { t } from "../../../text.ts";
@@ -20,11 +20,11 @@ export function CellSizeDialog(props: { session: HeadlessSession }) {
 	const field = (side: keyof ShownSize, label: string) => (
 		<LengthField
 			label={label}
-			unit={t("paragraph.centimetres")}
+			unit={lengthUnit().sign}
 			value={typed()[side] ?? opened()[side]}
 			range={SIZE_RANGES[side]}
-			scale={POINTS_PER_CENTIMETRE}
-			step={0.1}
+			scale={lengthUnit().points}
+			step={lengthUnit().step}
 			onType={(length) => setTyped({ ...typed(), [side]: length })}
 		/>
 	);

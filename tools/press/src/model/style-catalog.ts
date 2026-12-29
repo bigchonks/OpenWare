@@ -17,6 +17,7 @@ export interface StyleLook {
 	readonly bold?: boolean;
 	readonly italic?: boolean;
 	readonly smallCaps?: boolean;
+	readonly capitals?: boolean;
 	readonly underlined?: boolean;
 	readonly superscript?: boolean;
 	/** A colour of the theme, or six hex digits. */
@@ -37,8 +38,14 @@ export interface StyleLook {
 	/** Its tab stops: what w:val calls each, and its position. */
 	readonly tabs?: readonly (readonly [string, number])[];
 	readonly centred?: boolean;
-	/** Lines beside it in its colour, their width in points. */
-	readonly rules?: { readonly sides: readonly Side[]; readonly width: number };
+	/** Lines beside it in its colour, their width and how far they are from its text in points. */
+	readonly rules?: {
+		readonly sides: readonly Side[];
+		readonly width: number;
+		readonly space?: number;
+	};
+	/** The colour of the theme behind its paragraphs. */
+	readonly behind?: ThemedColour;
 	/** No space between paragraphs of the style. */
 	readonly joined?: boolean;
 	/** Its outline level, from 0. As a heading it stays with the next paragraph; 9 is body text. */

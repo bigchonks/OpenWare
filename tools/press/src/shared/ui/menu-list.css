@@ -33,6 +33,15 @@
 	padding-inline-start: var(--openware-space-4);
 }
 
+/* The fonts of a pair stand one above the other at the end of their item. */
+.menu-list__fonts {
+	display: grid;
+	margin-inline-start: auto;
+	padding-block: var(--openware-space-1);
+	padding-inline-start: var(--openware-space-6);
+	text-align: end;
+}
+
 .menu-list__sample {
 	display: grid;
 	flex: none;
@@ -58,6 +67,15 @@
 .menu-list__drawing {
 	max-inline-size: none;
 	box-shadow: 0 0 0 1px var(--openware-border-strong);
+}
+
+/* The picture of a chosen item is ringed, in place of a check mark that would stand above it. */
+.menu__list .menu-list__drawn::before {
+	content: none;
+}
+
+.menu__list .menu-list__drawn[aria-checked="true"] > .menu-list__drawing {
+	box-shadow: 0 0 0 3px var(--openware-accent);
 }
 
 .menu-list__heading {
@@ -134,7 +152,7 @@
 }
 
 /* A gallery of pictures with several to a group shows them side by side. */
-.menu-list__group:has(> .menu-list__drawn) {
+.menu-list__group:has(> .menu-list__drawn, > .menu > .menu-list__drawn) {
 	grid-template-columns: repeat(4, 8rem);
 }
 

@@ -9,6 +9,13 @@
 	touch-action: none;
 }
 
+.ruler-marker--upright {
+	inline-size: auto;
+	block-size: 24px;
+	translate: 0 -50%;
+	cursor: ns-resize;
+}
+
 .ruler-marker svg {
 	display: block;
 	inline-size: 12px;

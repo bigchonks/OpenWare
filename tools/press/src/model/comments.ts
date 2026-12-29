@@ -1,4 +1,5 @@
 import type { Drawing } from "./drawing.ts";
+import { initialsOf } from "./initials.ts";
 import { readInline, spansWithin } from "./inline.ts";
 import { type MarkedRange, markedRanges } from "./mark-ranges.ts";
 import { findPart, type OfficePackage, relatedPart } from "./package.ts";
@@ -54,12 +55,6 @@ interface Extension {
 	/** The w14:paraId of the remark it replies to. */
 	readonly parent: string | undefined;
 	readonly done: boolean;
-}
-
-/** The first letters of the words of a name, such as AL for Ana Lima. */
-export function initialsOf(name: string): string {
-	const letters = name.split(/\s+/).map(([letter = ""]) => letter.toUpperCase());
-	return letters.join("").slice(0, 9);
 }
 
 function readRemark(root: XmlElement, part: string, element: XmlElement): Remark {

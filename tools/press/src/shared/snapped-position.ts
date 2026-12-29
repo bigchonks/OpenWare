@@ -4,12 +4,9 @@ interface Edges {
 	readonly most: number;
 }
 
-/** A quarter of a centimetre, which markers snap to. */
-const SNAP = 72 / 2.54 / 4;
-
-/** The nearest position that a marker snaps to, or with `isFree` the same one, inside the page. */
-export function snappedPosition(position: number, { least, most }: Edges, isFree: boolean): number {
+/** The nearest position inside the page that is a number of `steps` points from the start, or with 0 the same one. */
+export function snappedPosition(position: number, { least, most }: Edges, step: number): number {
 	const inside = Math.min(most, Math.max(least, position));
-	const snapped = isFree ? inside : Math.round(inside / SNAP) * SNAP;
+	const snapped = step === 0 ? inside : Math.round(inside / step) * step;
 	return Math.min(most, Math.max(least, snapped));
 }

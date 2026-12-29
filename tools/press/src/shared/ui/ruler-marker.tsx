@@ -1,8 +1,6 @@
 import type { JSX } from "solid-js";
+import { lengthText, lengthUnit } from "../../model/length-unit.ts";
 import { pointSize } from "../../model/page-scale.ts";
-import type { TextColumn } from "../../model/text-column.ts";
-import { POINTS_PER_CENTIMETRE } from "../../model/units.ts";
-import { t } from "../../text.ts";
 import { points } from "../points.ts";
 import { snappedPosition } from "../snapped-position.ts";
 import "./ruler-marker.css";
@@ -17,8 +15,24 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
 	End: Number.POSITIVE_INFINITY,
 };
 
+/** How many steps down each key moves a marker of an upright ruler, where they differ. */
+const UPRIGHT_STEPS: Readonly<Record<string, number>> = { ...KEY_STEPS, ArrowDown: 1, ArrowUp: -1 };
+
+/** What differs between a ruler across the page and an upright one. */
+const ACROSS = { orientation: "horizontal", edge: "left", steps: KEY_STEPS } as const;
+const UPRIGHT = { orientation: "vertical", edge: "top", steps: UPRIGHT_STEPS } as const;
+
 /** How far above or below a marker the pointer is off the ruler, in pixels. */
 const OFF_RULER = 24;
+
+/** The part of a page that a ruler measures from, in points: across it, or down it for an upright ruler. */
+export interface RulerStretch {
+	/** How far it starts from the page's edge. */
+	readonly left: number;
+	readonly width: number;
+	/** How long the page is that way. */
+	readonly pageWidth: number;
+}
 
 /** Where a marker is dragged to. */
 interface MarkerPlace {
@@ -30,10 +44,12 @@ interface MarkerPlace {
 interface RulerMarkerProps {
 	readonly name: string;
 	readonly class: string;
-	/** Its position in points from the column's left edge, or from its right one. */
+	/** Its position in points from where the column starts, or from its right edge. */
 	readonly position: number;
 	readonly isFromRight?: boolean;
-	readonly column: TextColumn;
+	readonly column: RulerStretch;
+	/** Whether it stands on the ruler down the page's left, and so measures from the top. */
+	readonly isUpright?: boolean;
 	readonly disabled: boolean;
 	/** Shows the marker at a place while it is dragged, or where the paragraph has it for null. */
 	readonly onDrag: (place: MarkerPlace | null) => void;
@@ -41,17 +57,16 @@ interface RulerMarkerProps {
 	/** Runs on Delete, for a marker that can be taken away. */
 	readonly onDelete?: () => void;
 	readonly onDoubleClick?: () => void;
-	readonly children: JSX.Element;
+	readonly children?: JSX.Element;
 }
 
 /** What the slider that a marker is tells of itself: its place between the page's left edge and its right one. */
 function sliderValues(props: RulerMarkerProps) {
 	const { left, pageWidth } = props.column;
-	const length = (props.position / POINTS_PER_CENTIMETRE).toFixed(2);
 	return {
 		"aria-valuemin": Math.round(-left),
 		"aria-valuemax": Math.round(pageWidth - left),
-		"aria-valuetext": t("ruler.length", { length }),
+		"aria-valuetext": lengthText(props.position),
 		"aria-disabled": props.disabled,
 	};
 }
@@ -69,7 +84,7 @@ function markerPlaces(props: RulerMarkerProps) {
 		const { left, pageWidth } = props.column;
 		const [one, other] = [turned(-left), turned(pageWidth - left)];
 		const edges = { least: Math.min(one, other), most: Math.max(one, other) };
-		return snappedPosition(turned(wanted), edges, isFree);
+		return snappedPosition(turned(wanted), edges, isFree ? 0 : lengthUnit().snap);
 	};
 	return { place, positionAt };
 }
@@ -90,6 +105,12 @@ function hasMoved(event: PointerEvent, from: Hold): boolean {
 	return event.clientX !== from.x || event.clientY !== from.y;
 }
 
+/** How far the pointer has gone along the ruler since it took hold of a marker, in points. */
+function movedAlong(event: PointerEvent, from: Hold, isUpright: boolean | undefined): number {
+	const away = isUpright ? event.clientY - from.y : event.clientX - from.x;
+	return away / pointSize();
+}
+
 /** What the pointer does with a marker: it goes along while the button is held, with Alt without snapping. */
 function dragHandlers(props: RulerMarkerProps, places: ReturnType<typeof markerPlaces>) {
 	let hold: Hold | undefined;
@@ -106,7 +127,7 @@ function dragHandlers(props: RulerMarkerProps, places: ReturnType<typeof markerP
 	};
 	const onPointerMove = (event: PointerEvent & { currentTarget: HTMLElement }) => {
 		if (hold === undefined || !hasMoved(event, hold)) return;
-		const moved = (event.clientX - hold.x) / pointSize();
+		const moved = movedAlong(event, hold, props.isUpright);
 		const position = places.positionAt(hold.place + moved, event.altKey);
 		dragged = { position, isOff: isOffRuler(event) };
 		props.onDrag(dragged);
@@ -118,19 +139,25 @@ function dragHandlers(props: RulerMarkerProps, places: ReturnType<typeof markerP
 	return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: release };
 }
 
-/** A marker of the ruler, which the pointer drags and the arrow keys move by a quarter of a centimetre. */
-export function RulerMarker(props: RulerMarkerProps) {
-	const places = markerPlaces(props);
-	const dragging = dragHandlers(props, places);
-	const onKeyDown = (event: KeyboardEvent) => {
+/** What the keys do with a marker: the arrow keys move it, and Delete takes it away where that can be. */
+function keyHandler(props: RulerMarkerProps, places: ReturnType<typeof markerPlaces>) {
+	return (event: KeyboardEvent) => {
 		if (event.key === "Delete" && !props.disabled) props.onDelete?.();
-		const steps = KEY_STEPS[event.key];
+		const { steps: keySteps } = props.isUpright ? UPRIGHT : ACROSS;
+		const steps = keySteps[event.key];
 		if (steps === undefined) return;
 		event.preventDefault();
 		if (props.disabled) return;
-		const wanted = places.place() + (steps * POINTS_PER_CENTIMETRE) / 4;
+		const wanted = places.place() + steps * lengthUnit().snap;
 		props.onDrop({ position: places.positionAt(wanted, false), isOff: false });
 	};
+}
+
+/** A marker of the ruler, which the pointer drags and the arrow keys move by a small step of the unit shown. */
+export function RulerMarker(props: RulerMarkerProps) {
+	const places = markerPlaces(props);
+	const dragging = dragHandlers(props, places);
+	const axis = () => (props.isUpright ? UPRIGHT : ACROSS);
 	return (
 		<div
 			{...sliderValues(props)}
@@ -138,13 +165,14 @@ export function RulerMarker(props: RulerMarkerProps) {
 			role="slider"
 			tabIndex={0}
 			aria-label={props.name}
-			aria-orientation="horizontal"
+			aria-orientation={axis().orientation}
 			aria-valuenow={Math.round(places.place())}
 			class={`ruler-marker ${props.class}`}
-			style={{ left: points(places.place()) }}
+			classList={{ "ruler-marker--upright": props.isUpright === true }}
+			style={{ [axis().edge]: points(places.place()) }}
 			title={props.name}
 			onMouseDown={(event) => event.preventDefault()}
-			onKeyDown={onKeyDown}
+			onKeyDown={keyHandler(props, places)}
 			onDblClick={() => props.onDoubleClick?.()}
 		>
 			{props.children}

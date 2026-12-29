@@ -4,8 +4,10 @@ import type { CommandState } from "../../../model/command-actions.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { askedSection, type PictureSection } from "../../../model/picture-pane.ts";
 import { DialogMenu } from "../../../shared/ui/dialog-menu.tsx";
+import { SliderField } from "../../../shared/ui/slider-field.tsx";
 import { t } from "../../../text.ts";
 import {
+	ADJUSTMENT_RANGES,
 	type Adjustment,
 	correctionItems,
 	recolourItems,
@@ -16,7 +18,6 @@ import {
 	temperatureItems,
 	transparencyItems,
 } from "../state.ts";
-import { AdjustSlider } from "./adjust-slider.tsx";
 import "./adjust-sections.css";
 
 /** A section of the pane, which gets the focus when a menu opens the pane at it. */
@@ -46,8 +47,9 @@ export function AdjustSections(props: { session: HeadlessSession; state: Command
 		<Show when={shared()}>
 			{(shown) => {
 				const slider = (name: Adjustment, unit: string, step?: number) => (
-					<AdjustSlider
-						name={name}
+					<SliderField
+						label={t(`picture-adjust.${name}`)}
+						range={ADJUSTMENT_RANGES[name]}
 						value={shown()[name]}
 						unit={unit}
 						{...(step === undefined ? {} : { step })}

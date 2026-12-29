@@ -2,14 +2,19 @@ import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { optionalFlag } from "../../model/arguments.ts";
 import type { Commands } from "../../model/command.ts";
 import { type CommandState, commandActions } from "../../model/command-actions.ts";
-import { currentDocument } from "../../model/document.ts";
+import { currentDocument, selection } from "../../model/document.ts";
+import { holdsObject } from "../../model/drawing.ts";
 import { formattingMarks, setFormattingMarks } from "../../model/formatting-marks.ts";
 import type { PlacedLine } from "../../model/layout.ts";
 import type { Line } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
+import type { AnchoredDrawing } from "../../model/open-document.ts";
+import { option } from "../../model/options.ts";
 import { isCell } from "../../model/places.ts";
 import { shownLayout } from "../../model/shown-layout.ts";
+import { areMarksShown, isMarkShown } from "../../model/shown-marks.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
+import { view } from "../../model/view.ts";
 import { t } from "../../text.ts";
 import { type CharacterMark, characterMarks } from "./logic/character-marks.ts";
 
@@ -112,13 +117,42 @@ function endMarks(block: ParagraphBlock, left: number, columnWidth: number) {
 	return { mark, section: name === undefined ? [] : [{ ...rest, name, isSection: true }] };
 }
 
-function hasFloatingObject(block: ParagraphBlock): boolean {
+/** Whether a floating object shows its anchor: all do with the formatting marks, and otherwise a selected one where the options have it do so. */
+function showsAnchor({ drawing }: AnchoredDrawing): boolean {
+	if (drawing.wrapping === "in-line") return false;
+	if (formattingMarks()) return true;
+	const selected = selection();
+	if (selected.kind !== "objects" || !option("showObjectAnchors")) return false;
+	return selected.names.some((name) => holdsObject(drawing, name));
+}
+
+/** Whether a paragraph has the anchor of a floating object that shows it. */
+function hasShownAnchor(block: ParagraphBlock): boolean {
 	return currentDocument().drawings.some(
-		({ paragraph, drawing }) => paragraph === block && drawing.wrapping !== "in-line",
+		(anchored) => anchored.paragraph === block && showsAnchor(anchored),
 	);
 }
 
-/** The formatting marks of a line of text. */
+/** Whether a line may show a mark now: in Draft the breaks always do. */
+export function mayShowMarks({ box }: PlacedLine): boolean {
+	return areMarksShown() || view() === "draft" || hasShownAnchor(box.block);
+}
+
+/** The mark of a paragraph's end where such marks show. */
+function shownEnding(end: ReturnType<typeof endMarks> | undefined): CharacterMark[] {
+	return end !== undefined && isMarkShown("paragraphs") ? [end.mark] : [];
+}
+
+/** The breaks in a line, which show with all the marks and in Draft: its own and that of a section. */
+function shownBreaks(
+	own: BreakMark | undefined,
+	end: ReturnType<typeof endMarks> | undefined,
+): BreakMark[] {
+	if (!formattingMarks() && view() !== "draft") return [];
+	return [...(own === undefined ? [] : [own]), ...(end?.section ?? [])];
+}
+
+/** The formatting marks of a line of text that show now. */
 export function marksOfLine({ box }: PlacedLine): MarkedLine {
 	const { block, line, columnWidth } = box;
 	const lines = shownLayout().lines.get(block) ?? [];
@@ -127,14 +161,9 @@ export function marksOfLine({ box }: PlacedLine): MarkedLine {
 	const isLast = lines.at(-1)?.box.line === line;
 	const end = isLast ? endMarks(block, textEnd, columnWidth) : undefined;
 	return {
-		characters: [...characterMarks(line.segments), ...(end === undefined ? [] : [end.mark])],
-		hidden: line.segments.filter(({ look }) => look.hidden),
-		breaks: [...(ownBreak === undefined ? [] : [ownBreak]), ...(end?.section ?? [])],
-		hasAnchor: lines[0]?.box.line === line && hasFloatingObject(block),
+		characters: [...characterMarks(line.segments, isMarkShown), ...shownEnding(end)],
+		hidden: isMarkShown("hidden") ? line.segments.filter(({ look }) => look.hidden) : [],
+		breaks: shownBreaks(ownBreak, end),
+		hasAnchor: lines[0]?.box.line === line && hasShownAnchor(block),
 	};
-}
-
-/** The breaks of a line of text alone, as Draft names them without the other marks. */
-export function breaksOfLine(placed: PlacedLine): MarkedLine {
-	return { characters: [], hidden: [], breaks: marksOfLine(placed).breaks, hasAnchor: false };
 }

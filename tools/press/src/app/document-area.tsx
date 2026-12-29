@@ -4,17 +4,22 @@ import { FindDialog, ResultsPanel, SearchBox } from "../features/find/index.ts";
 import { GoToPanel } from "../features/go-to/index.ts";
 import { IndentMarkers } from "../features/indents/index.ts";
 import { NavigationPane } from "../features/navigation-pane/index.ts";
-import { HorizontalRuler, rulerShown } from "../features/ruler-gridlines/index.ts";
+import {
+	ColumnMarkers,
+	HorizontalRuler,
+	VerticalRuler,
+} from "../features/ruler-gridlines/index.ts";
 import { ApplyStylesDialog } from "../features/styles-pane/index.ts";
 import { SymbolDialog } from "../features/symbols/index.ts";
 import { RulerTabs, TabAlignmentButton } from "../features/tabs/index.ts";
 import { PagePicture } from "../features/workspace/index.ts";
 import type { PressSessionState } from "../headless.ts";
 import { navigationShown } from "../model/navigation.ts";
+import { rulerShown, verticalRulerShown } from "../model/rulers.ts";
 import { Workspace } from "./workspace.tsx";
 import "./document-area.css";
 
-/** The document under its ruler, between the Navigation pane and the dialogs that stay open beside it. */
+/** The document between its rulers, and those between the Navigation pane and the dialogs that stay open beside it. */
 export function DocumentArea(
 	props: ComponentProps<typeof Workspace> & { state: PressSessionState },
 ) {
@@ -32,18 +37,24 @@ export function DocumentArea(
 				<Show when={rulerShown()}>
 					<HorizontalRuler corner={<TabAlignmentButton />}>
 						<RulerTabs session={props.session} />
+						<ColumnMarkers session={props.session} />
 						<IndentMarkers session={props.session} />
 					</HorizontalRuler>
 				</Show>
-				<Workspace
-					session={props.session}
-					onHeader={props.onHeader}
-					proofing={props.proofing}
-					clipboard={props.clipboard}
-					menu={props.menu}
-					contents={props.contents}
-					wrapping={props.wrapping}
-				/>
+				<div class="document-area__pages">
+					<Workspace
+						session={props.session}
+						onHeader={props.onHeader}
+						proofing={props.proofing}
+						clipboard={props.clipboard}
+						menu={props.menu}
+						contents={props.contents}
+						wrapping={props.wrapping}
+					/>
+					<Show when={verticalRulerShown()}>
+						<VerticalRuler session={props.session} />
+					</Show>
+				</div>
 			</div>
 			<FindDialog
 				session={props.session}

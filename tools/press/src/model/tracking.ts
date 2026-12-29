@@ -2,6 +2,7 @@ import { createSignal } from "solid-js";
 import { t } from "../text.ts";
 import { optionalText } from "./arguments.ts";
 import type { Arguments } from "./command.ts";
+import { LONGEST_NAME, userName } from "./options.ts";
 import type { OfficePackage } from "./package.ts";
 import { isOn } from "./properties.ts";
 import { settingsOf, switchSetting } from "./settings.ts";
@@ -14,17 +15,12 @@ export interface Stamp {
 	readonly date: string;
 }
 
-/** The longest name that Word records changes and comments under. */
-const LONGEST_NAME = 255;
-
-/** Whom changes are recorded under until a command names someone. */
-export const GUEST = "Guest";
-
 /** The setting that a file tells with whether its changes are tracked. */
 const SETTING = "w:trackRevisions";
 
 const [isTracking, setIsTracking] = createSignal(false);
-const [author, setAuthor] = createSignal(GUEST);
+/** Whom a command has changes recorded under, or undefined for the user. */
+const [author, setAuthor] = createSignal<string>();
 
 export { isTracking, setAuthor, setIsTracking };
 
@@ -40,7 +36,7 @@ export function authorArgument(args: Arguments): string | undefined {
 /** What a change made now is recorded with, or undefined while none is tracked. */
 export function currentStamp(): Stamp | undefined {
 	if (!isTracking()) return undefined;
-	return { author: author(), date: timeNow() };
+	return { author: author() ?? userName(), date: timeNow() };
 }
 
 /** The date and time now, as files write it. */

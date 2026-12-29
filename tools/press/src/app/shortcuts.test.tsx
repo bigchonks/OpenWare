@@ -28,3 +28,14 @@ test("The sign that is typed comes before the digit on its key", () => {
 	expect(sign.run).toHaveBeenCalledOnce();
 	expect(digit.run).not.toHaveBeenCalled();
 });
+
+test("The plus of the number pad and the key that types = with Shift have shortcuts of their own", () => {
+	const pad = action("Alt+Shift+Plus");
+	const equals = action("Alt+Shift+=");
+	render(() => <Shortcuts actions={[pad, equals]} />);
+	press({ key: "+", code: "NumpadAdd", altKey: true, shiftKey: true });
+	expect(pad.run).toHaveBeenCalledOnce();
+	expect(equals.run).not.toHaveBeenCalled();
+	press({ key: "+", code: "Equal", altKey: true, shiftKey: true });
+	expect(equals.run).toHaveBeenCalledOnce();
+});

@@ -3,9 +3,9 @@ import { createMemo, createSignal, createUniqueId, Match, Switch } from "solid-j
 import { openBordersTab } from "../../../model/borders-dialog.ts";
 import { changedLook, type PageLook } from "../../../model/page-settings.ts";
 import { ApplyToSetting } from "../../../shared/ui/apply-to-setting.tsx";
+import { DefaultButton } from "../../../shared/ui/default-button.tsx";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { DialogTabs } from "../../../shared/ui/dialog-tabs.tsx";
-import { SettingDialog } from "../../../shared/ui/setting-dialog.tsx";
 import { t } from "../../../text.ts";
 import {
 	acceptPageDefault,
@@ -85,12 +85,10 @@ function PageSetupForm(props: {
 /** Asks how the pages of a part of the document are set up, and stays open on a problem with it. */
 export function PageSetupDialog(props: { session: HeadlessSession }) {
 	const [settings, setSettings] = createSignal(shownPages({}));
-	const [isAsking, setIsAsking] = createSignal(false);
 	// Turning to another tab opens nothing anew, which would undo what is typed.
 	const isOpen = createMemo(isSettingPages);
 	const open = () => {
 		setSettings(shownPages({}));
-		setIsAsking(false);
 	};
 	/** Goes on to the Page Border tab once the pages are set up as is typed here, unless there is a problem with it. */
 	const goToBorders = async () => {
@@ -105,22 +103,10 @@ export function PageSetupDialog(props: { session: HeadlessSession }) {
 			onAccept={() => void acceptPages(props.session, settings())}
 			onClose={closePageSetup}
 			others={
-				<button type="button" onClick={() => setIsAsking(true)}>
-					{t("paragraph.set-default")}
-				</button>
-			}
-			nested={
-				<SettingDialog
-					open={isAsking()}
-					title={t("page-setup.default-title")}
-					acceptLabel={t("button.yes")}
-					cancelLabel={t("button.no")}
-					onOpen={() => undefined}
+				<DefaultButton
+					question={defaultQuestion()}
 					onAccept={() => void acceptPageDefault(props.session, settings())}
-					onClose={() => setIsAsking(false)}
-				>
-					<p>{defaultQuestion()}</p>
-				</SettingDialog>
+				/>
 			}
 		>
 			<PageSetupForm

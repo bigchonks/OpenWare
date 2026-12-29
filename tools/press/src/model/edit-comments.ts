@@ -1,16 +1,12 @@
 import { changeParagraphs } from "./change-paragraphs.ts";
-import {
-	COMMENT_MARKS,
-	type CommentThread,
-	initialsOf,
-	type Remark,
-	readRemarks,
-} from "./comments.ts";
+import { COMMENT_MARKS, type CommentThread, type Remark, readRemarks } from "./comments.ts";
 import { joinRuns, runContent, textRuns } from "./edit-inline.ts";
 import { withMarks } from "./edit-marks.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { ensurePart, ensurePartWith } from "./ensure-part.ts";
+import { initialsOf } from "./initials.ts";
 import { type AnchoredDrawing, isBlank, type OpenDocument } from "./open-document.ts";
+import { initials, userName } from "./options.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
 import type { Stamp } from "./tracking.ts";
 import { WORD_2010, WORD_2012, withIgnorable } from "./with-ignorable.ts";
@@ -139,7 +135,7 @@ function addRemark(
 	const properties = element("w:pPr", {}, [element("w:pStyle", { "w:val": body.id })]);
 	const names = {
 		...{ "w:id": id, "w:author": author, "w:date": date },
-		"w:initials": initialsOf(author),
+		"w:initials": author === userName() ? initials() : initialsOf(author),
 	};
 	const own = styledRun(mark.id, element("w:annotationRef"));
 	const added = element("w:comment", names, linesOf(text, own, { properties, id: paragraphId }));

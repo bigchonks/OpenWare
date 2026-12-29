@@ -6,7 +6,7 @@ import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { bodyHeadings, type Heading, type HeadingPart, headingPart } from "./headings.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import { type OfficePackage, withPart } from "./package.ts";
-import { lengthOf, paragraphIn } from "./places.ts";
+import { lengthOf, paragraphIn, storyAt } from "./places.ts";
 import { cursorAt } from "./selection.ts";
 import { cutsField, paragraphsSorted } from "./sort-paragraphs.ts";
 import { type Block, type ParagraphBlock, replaceBlocks } from "./stories.ts";
@@ -19,6 +19,9 @@ import { element, type XmlElement } from "./xml.ts";
 
 /** The lowest level that a heading has. */
 export const LAST_LEVEL = 9;
+
+/** The level of text that is no heading, whose style is Normal. */
+export const BODY_TEXT = 0;
 
 /** Where something goes that is put at a heading: before it, or after all that is under it. */
 export type HeadingSide = "before" | "after";
@@ -138,7 +141,22 @@ export function headingAdded(
 }
 
 function headingStyle(level: number): string {
-	return `Heading ${level}`;
+	return level === BODY_TEXT ? "Normal" : `Heading ${level}`;
+}
+
+/** Puts paragraphs in the styles of their new levels, each of them told by its level, or BODY_TEXT. */
+export function paragraphsLevelled(
+	document: OpenDocument,
+	levels: ReadonlyMap<ParagraphBlock, number>,
+): OfficePackage {
+	const byLevel = Map.groupBy(levels.keys(), (block) => levels.get(block) ?? BODY_TEXT);
+	return [...byLevel].reduce((pack, [level, blocks]) => {
+		const changed = openDocument(pack);
+		const parts = blocks.map(({ story, number }) =>
+			wholePart(paragraphIn(storyAt(changed, story.where), number)),
+		);
+		return withStyle(changed, parts, styleNamed(headingStyle(level)));
+	}, document.pack);
 }
 
 /** Moves a heading and those under it some levels down, or up with a negative number, each into the style of its new level. Undefined where one has no such level. */
@@ -149,14 +167,7 @@ export function headingsLevelled(
 ): OfficePackage | undefined {
 	const part = headingPart(document, paragraph);
 	const headings = bodyHeadings(document).filter((heading) => part.includes(heading.paragraph));
-	const levels = headings.map(({ level }) => level + by);
-	if (levels.some((level) => level < 1 || level > LAST_LEVEL)) return undefined;
-	const byLevel = Map.groupBy(headings, ({ level }) => level + by);
-	return [...byLevel].reduce((pack, [level, each]) => {
-		const changed = openDocument(pack);
-		const parts = each.map((heading) =>
-			wholePart(paragraphIn(changed.body, heading.paragraph.number)),
-		);
-		return withStyle(changed, parts, styleNamed(headingStyle(level)));
-	}, document.pack);
+	const levels = new Map(headings.map((each) => [each.paragraph, each.level + by]));
+	const hasNoLevel = [...levels.values()].some((level) => level < 1 || level > LAST_LEVEL);
+	return hasNoLevel ? undefined : paragraphsLevelled(document, levels);
 }

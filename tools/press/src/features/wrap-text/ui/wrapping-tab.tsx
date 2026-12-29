@@ -1,7 +1,7 @@
 import type { Arguments } from "../../../model/command.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { MOST_POINTS } from "../../../model/size-objects.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import type { DistanceSide } from "../../../model/wrap-settings.ts";
 import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { RadioChoices } from "../../../shared/ui/radio-choices.tsx";
@@ -21,13 +21,13 @@ export function WrappingTab(props: { typed: Arguments; onType: (typed: Arguments
 				<span aria-hidden="true">{t(`wrap-text.${side}`)}</span>
 				<NumberBox
 					label={t(`wrap-text.${side}`)}
-					unit={t("wrap-text.centimetres")}
-					value={settings()[side] / POINTS_PER_CENTIMETRE}
+					unit={lengthUnit().sign}
+					value={settings()[side] / lengthUnit().points}
 					least={0}
-					most={MOST_POINTS / POINTS_PER_CENTIMETRE}
-					step={0.1}
+					most={MOST_POINTS / lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={!isUsed()}
-					onType={(length) => change({ [side]: length * POINTS_PER_CENTIMETRE })}
+					onType={(length) => change({ [side]: length * lengthUnit().points })}
 				/>
 			</div>
 		);

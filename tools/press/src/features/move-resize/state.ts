@@ -12,6 +12,7 @@ import {
 	givenPoint,
 	heldKeys,
 } from "../../model/drag-preview.ts";
+import { gridOnPage, gridSettings, type PageGrid } from "../../model/drawing-grid.ts";
 import { wayInside } from "../../model/drawn-objects.ts";
 import { copyInLine, moveInLine } from "../../model/drop-in-line.ts";
 import { headerAround } from "../../model/edited-header.ts";
@@ -48,7 +49,9 @@ import type { TurnedFrame } from "../../shared/turned-point.ts";
 import { t } from "../../text.ts";
 import { handlePull } from "./logic/handle-pull.ts";
 import { holdsPoint } from "./logic/holds-point.ts";
+import { type GridAxis, nearestGridLine } from "./logic/nearest-grid-line.ts";
 import { nearestGuide } from "./logic/nearest-guide.ts";
+import { type PageGuides, pageGuides } from "./logic/page-guides.ts";
 import { type PulledFrame, pulledFrame } from "./logic/pulled-frame.ts";
 
 const DRAG = "object.drag";
@@ -56,8 +59,9 @@ const NUDGE = "object.nudge";
 const RESIZE = "object.resize";
 const RESIZE_KEY = "object.resize-key";
 
-/** How far a key moves or resizes an object, in points: the spacing of the drawing grid, or a little with Ctrl. */
+/** How far a key resizes an object, in points. */
 const KEY_STEP = 9;
+/** How far a key moves or resizes one with Ctrl. */
 const FINE_STEP = 1;
 
 /** The shortest that keys make a side, in points. */
@@ -170,8 +174,11 @@ function moveSelected(by: MoveBy, isCopy: boolean): void {
 
 function nudge(args: Arguments): void {
 	const { x, y } = DIRECTIONS[requiredChoice(args, "direction", DIRECTION_NAMES)];
-	const step = flag(args, "fine") ? FINE_STEP : KEY_STEP;
-	moveSelected({ x: x * step, y: y * step, pages: 0 }, false);
+	const { horizontalSpacing, verticalSpacing } = gridSettings();
+	const isFine = flag(args, "fine");
+	const across = isFine ? FINE_STEP : horizontalSpacing;
+	const down = isFine ? FINE_STEP : verticalSpacing;
+	moveSelected({ x: x * across, y: y * down, pages: 0 }, false);
 }
 
 // Dragging
@@ -219,35 +226,40 @@ function dragsInLine({ drawing, placed }: GrabbedObject): boolean {
 	return drawing === placed.drawing && drawing.wrapping === "in-line";
 }
 
-/** The guides that objects dragged on a page snap to, across and down it: its edges, middle and margins, the other objects, and the tops of paragraphs. */
-function guidesOn(layout: Layout, number: number): { across: number[]; down: number[] } {
+/** The guides of a page across and down it, and its grid where objects snap to that. */
+interface PageSnaps extends PageGuides {
+	readonly grid: PageGrid | undefined;
+}
+
+const NO_SNAPS: PageSnaps = { across: [], down: [], grid: undefined };
+
+/** What objects dragged on a page snap to: the guides there that are switched on, and the grid. */
+function snapsOn(layout: Layout, number: number): PageSnaps {
 	const page = layout.pages[number];
-	if (page === undefined) return { across: [], down: [] };
-	const { width, height, margins, body, objects } = page;
+	if (page === undefined) return NO_SNAPS;
+	const { alignmentGuides, snapToObjects, snapToGrid, ...settings } = gridSettings();
 	const dragged = new Set(selectedObjects(layout).map(({ placed }) => placed.drawing.name));
-	const others = objects
-		.filter(({ drawing }) => !dragged.has(drawing.name))
-		.map((placed) => frameBounds(frameOf(placed)));
-	const thirds = (start: number, length: number) => [start, start + length / 2, start + length];
-	return {
-		across: [
-			...thirds(0, width),
-			...[margins.left, width - margins.right],
-			...others.flatMap((other) => thirds(other.left, other.width)),
-		],
-		down: [
-			...thirds(0, height),
-			...[margins.top, height - margins.bottom],
-			...others.flatMap((other) => thirds(other.top, other.height)),
-			...body.lines.filter(({ box }) => box.line.start === 0).map(({ top }) => top),
-		],
-	};
+	const others = page.objects.filter(({ drawing }) => snapToObjects && !dragged.has(drawing.name));
+	const guides = pageGuides(page, {
+		page: alignmentGuides && settings.pageGuides,
+		margins: alignmentGuides && settings.marginGuides,
+		paragraphs: alignmentGuides && settings.paragraphGuides,
+		objects: others.map((placed) => frameBounds(frameOf(placed))),
+	});
+	const isGridded = snapToGrid || settings.displayGridlines;
+	return { ...guides, grid: isGridded ? gridOnPage(page) : undefined };
+}
+
+/** What an object snaps to along one axis. */
+interface AxisSnaps {
+	readonly guides: readonly number[];
+	readonly grid: GridAxis | undefined;
 }
 
 /** How far a drag moves the selected objects, with the guides that the one it started on snaps to. */
 interface PlannedMove {
 	readonly by: MoveBy;
-	/** The guide across the page and the one down it, or undefined for an axis that snaps to none. */
+	/** The guide across the page and the one down it that show, or undefined for an axis without one. */
 	readonly across: number | undefined;
 	readonly down: number | undefined;
 }
@@ -260,27 +272,37 @@ function draggedAlong({ from, to, keepsAxis }: ObjectDrag): Partial<Point> {
 	return Math.abs(x) >= Math.abs(y) ? { x } : { y };
 }
 
-/** How far an object goes along one axis, with the guide that it snaps to. */
+/** How far an object goes along one axis, with the guide that it snaps to. Where no guide is near, its start snaps to the grid. */
 function snapped(
 	moved: number | undefined,
 	[start, length]: readonly [start: number, length: number],
-	guides: readonly number[],
+	{ guides, grid }: AxisSnaps,
 ): { readonly by: number; readonly guide: number | undefined } {
 	if (moved === undefined) return { by: 0, guide: undefined };
 	const nearest = nearestGuide(start + moved, length, guides);
-	return { by: moved + (nearest?.by ?? 0), guide: nearest?.guide };
+	if (nearest !== undefined) return { by: moved + nearest.by, guide: nearest.guide };
+	const by = grid === undefined ? moved : nearestGridLine(start + moved, grid) - start;
+	return { by, guide: undefined };
 }
 
 function plannedMove(layout: Layout, grabbed: GrabbedObject, drag: ObjectDrag): PlannedMove {
 	const moved = draggedAlong(drag);
-	const guides = drag.snaps ? guidesOn(layout, drag.to.page) : { across: [], down: [] };
+	const snaps = drag.snaps ? snapsOn(layout, drag.to.page) : NO_SNAPS;
+	const { grid } = snaps;
+	const isGuided = gridSettings().alignmentGuides;
 	const { left, top, width, height } = frameBounds(frameOf(grabbed));
-	const across = snapped(moved.x, [left, width], guides.across);
-	const down = snapped(moved.y, [top, height], guides.down);
+	const across = snapped(moved.x, [left, width], {
+		guides: snaps.across,
+		grid: grid && { origin: grid.left, spacing: grid.across },
+	});
+	const down = snapped(moved.y, [top, height], {
+		guides: snaps.down,
+		grid: grid && { origin: grid.top, spacing: grid.down },
+	});
 	return {
 		by: { x: across.by, y: down.by, pages: drag.to.page - drag.from.page },
-		across: across.guide,
-		down: down.guide,
+		across: isGuided ? across.guide : undefined,
+		down: isGuided ? down.guide : undefined,
 	};
 }
 

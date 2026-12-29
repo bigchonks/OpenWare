@@ -1,7 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { type LevelIndents, NO_STOP, SUFFIXES } from "../../../model/level-indents.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { ListSetting } from "../../../shared/ui/list-setting.tsx";
@@ -28,7 +28,7 @@ interface SettingsProps {
 function StopSetting(props: SettingsProps) {
 	const position = () => {
 		const { tabStop } = props.settings;
-		return tabStop === NO_STOP ? undefined : tabStop / POINTS_PER_CENTIMETRE;
+		return tabStop === NO_STOP ? undefined : tabStop / lengthUnit().points;
 	};
 	const hasTab = () => props.settings.followNumberWith === "Tab character";
 	return (
@@ -43,13 +43,13 @@ function StopSetting(props: SettingsProps) {
 			/>
 			<NumberBox
 				label={t("list-values.tab-stop")}
-				unit={t("paragraph.centimetres")}
+				unit={lengthUnit().sign}
 				value={position()}
-				least={POSITION_RANGE[0] / POINTS_PER_CENTIMETRE}
-				most={POSITION_RANGE[1] / POINTS_PER_CENTIMETRE}
-				step={0.1}
+				least={POSITION_RANGE[0] / lengthUnit().points}
+				most={POSITION_RANGE[1] / lengthUnit().points}
+				step={lengthUnit().step}
 				disabled={!hasTab() || props.settings.tabStop === NO_STOP}
-				onType={(centimetres) => props.onChange({ tabStop: centimetres * POINTS_PER_CENTIMETRE })}
+				onType={(length) => props.onChange({ tabStop: length * lengthUnit().points })}
 			/>
 		</>
 	);
@@ -70,20 +70,20 @@ export function ListIndentsDialog(props: { session: HeadlessSession }) {
 			<div class="list-indents-dialog">
 				<LengthField
 					label={positionName()}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={settings().numberPosition}
 					range={POSITION_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					onType={(numberPosition) => change({ numberPosition })}
 				/>
 				<LengthField
 					label={t("list-values.text-indent")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={settings().textIndent}
 					range={INDENT_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					onType={(textIndent) => change({ textIndent })}
 				/>
 				<ListSetting

@@ -1,0 +1,13 @@
+.fill-section {
+	display: grid;
+	gap: var(--openware-space-3);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.fill-section legend {
+	padding: 0 0 var(--openware-space-2);
+	font-weight: var(--openware-font-weight-bold);
+}

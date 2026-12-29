@@ -17,12 +17,15 @@ interface RowOrder {
 	readonly order: readonly number[];
 }
 
-/** Checks that no cell is merged down into or among some rows, which would not stay together. */
-export function checkUnmerged({ rows }: TableBlock, top: number, bottom: number): void {
+/** Whether a cell is merged down into or among some rows, or out of them, which would not stay together. */
+export function areMerged({ rows }: TableBlock, top: number, bottom: number): boolean {
 	const reached = rows.slice(top, bottom + 2);
-	if (reached.some(({ cells }) => cells.some(({ continues }) => continues))) {
-		throw new Error(t("problem.sort-merged"));
-	}
+	return reached.some(({ cells }) => cells.some(({ continues }) => continues));
+}
+
+/** Checks that no cell is merged down into or among some rows. */
+export function checkUnmerged(table: TableBlock, top: number, bottom: number): void {
+	if (areMerged(table, top, bottom)) throw new Error(t("problem.sort-merged"));
 }
 
 /** The selected cells of rows, one in each and all in one column. Throws when other cells are selected or none. */

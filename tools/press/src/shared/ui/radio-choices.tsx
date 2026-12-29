@@ -12,6 +12,8 @@ export function RadioChoices<Choice extends string>(props: {
 	/** Draws how a choice looks, after its name. */
 	sampleOf?: (choice: Choice) => JSX.Element;
 	disabled?: boolean;
+	/** The choices that cannot be made now. */
+	unavailable?: readonly Choice[];
 	onChoose: (choice: Choice) => void;
 	/** Accepts the dialog on Enter, for one that does not do so itself. */
 	onAccept?: () => void;
@@ -39,6 +41,7 @@ export function RadioChoices<Choice extends string>(props: {
 							type="radio"
 							name={name}
 							checked={props.chosen === choice}
+							disabled={props.unavailable?.includes(choice)}
 							onChange={() => props.onChoose(choice)}
 						/>
 						{label}

@@ -51,6 +51,12 @@ const CELL_COMMANDS: Readonly<Record<string, KeyCommand>> = {
 	"Alt+Numpad5": { command: "table.select", args: { what: "table" } },
 };
 
+/** What other keys do in Outline view. */
+const OUTLINE_COMMANDS: Readonly<Record<string, KeyCommand>> = {
+	Tab: { command: "outline.demote" },
+	"Shift+Tab": { command: "outline.promote" },
+};
+
 /** The command that moves the cursor as keys do, with Shift extending the selection, or undefined for keys that `moves` lacks. */
 function moveCommand(
 	command: string,
@@ -104,13 +110,14 @@ function cellCommand(keys: string): KeyCommand | undefined {
 	return CELL_COMMANDS[keys] ?? moveCommand("table.move-cursor", CELL_MOVES, keys);
 }
 
-/** What the keys are pressed on: the text, a cell of a table, selected objects, or a picture that is cropped or whose background is being removed. */
-type KeyTarget = "text" | "cell" | "objects" | "crop" | "removal";
+/** What the keys are pressed on: the text, that in Outline view, a cell of a table, selected objects, or a picture that is cropped or whose background is being removed. */
+type KeyTarget = "text" | "outline" | "cell" | "objects" | "crop" | "removal";
 
 /** The command that keys pressed in the document run, or undefined for keys that are not the document's. */
 export function keyCommand(keys: string, on: KeyTarget = "text"): KeyCommand | undefined {
 	const targets = {
 		text: undefined,
+		outline: (pressed: string) => OUTLINE_COMMANDS[pressed],
 		cell: cellCommand,
 		objects: objectCommand,
 		crop: cropCommand,

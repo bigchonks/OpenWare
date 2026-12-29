@@ -1,5 +1,6 @@
 import type { Arguments } from "../../model/command.ts";
 import { MOST_INDENT } from "../../model/indents.ts";
+import { lengthUnit } from "../../model/length-unit.ts";
 import { HEIGHT_RANGE, LINES_RANGE, MOST_SPACE } from "../../model/paragraph-arguments.ts";
 import {
 	ALIGNMENTS,
@@ -9,7 +10,6 @@ import {
 	type ShownSettings,
 	SPECIAL_INDENTS,
 } from "../../model/paragraph-settings.ts";
-import { POINTS_PER_CENTIMETRE } from "../../model/units.ts";
 import { t } from "../../text.ts";
 import { LengthField } from "./length-field.tsx";
 import { ListSetting } from "./list-setting.tsx";
@@ -67,11 +67,11 @@ function IndentSettings(props: TabProps) {
 	const side = (name: "left" | "right", label: string) => (
 		<LengthField
 			label={label}
-			unit={t("paragraph.centimetres")}
+			unit={lengthUnit().sign}
 			value={props.settings[name]}
 			range={[-MOST_INDENT, MOST_INDENT]}
-			scale={POINTS_PER_CENTIMETRE}
-			step={0.1}
+			scale={lengthUnit().points}
+			step={lengthUnit().step}
 			onType={(length) => props.onChange({ [name]: length })}
 		/>
 	);
@@ -90,11 +90,11 @@ function IndentSettings(props: TabProps) {
 				/>
 				<LengthField
 					label={t("paragraph.by")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={props.settings.by}
 					range={[0, MOST_INDENT]}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={props.settings.special === "(none)"}
 					onType={(by) => props.onChange({ by })}
 				/>

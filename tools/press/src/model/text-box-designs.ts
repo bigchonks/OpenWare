@@ -1,26 +1,17 @@
 import { t } from "../text.ts";
-
-/** A colour of the theme as shapes name it, or a lighter or darker one: its lightness times `keeps` and plus `adds`, in per cent. */
-export interface ShapeColour {
-	readonly scheme: "accent1" | "accent2" | "bg1" | "tx1";
-	readonly keeps?: number;
-	readonly adds?: number;
-}
+import { ownEntry } from "./own-entry.ts";
+import type { RunLook } from "./run-look.ts";
+import type { ShapeColour, ShapePaint } from "./shape-paint.ts";
 
 /** How the sample text of a design looks, as Normal text but for what is given. */
-interface SampleLook {
-	readonly size?: number;
-	/** Its colour as text.font-colour takes it. */
-	readonly colour?: string;
-	readonly bold?: boolean;
-	readonly italic?: boolean;
+interface SampleLook extends RunLook {
 	readonly isCentred?: boolean;
 	/** Whether its paragraph has a line at its left. */
 	readonly hasBar?: boolean;
 }
 
 /** A ready-made text box, as Insert > Text Box offers it. */
-export interface TextBoxDesign {
+export interface TextBoxDesign extends ShapePaint {
 	/** Its name in the menu. */
 	readonly name: () => string;
 	/** Where it is across the room between the margins, and the share of that it takes; for a side panel, across the page. */
@@ -31,9 +22,6 @@ export interface TextBoxDesign {
 	readonly wrapping: "square" | "top-and-bottom";
 	/** The a:prstGeom's prst of its shape. */
 	readonly preset: "rect" | "roundRect";
-	readonly fill: ShapeColour | null;
-	/** Its outline, its width in points. */
-	readonly line: { readonly colour: ShapeColour; readonly width: number } | null;
 	/** How far the text stays from every side, in points, or undefined for the usual margins. */
 	readonly margin?: number;
 	readonly text: SampleLook;
@@ -105,7 +93,7 @@ export const TEXT_BOX_DESIGNS = Object.entries(DESIGNS);
 
 /** The design with a name. Throws when there is none. */
 export function textBoxDesign(name: string): TextBoxDesign {
-	const design = Object.hasOwn(DESIGNS, name) ? DESIGNS[name] : undefined;
+	const design = ownEntry(DESIGNS, name);
 	if (design === undefined) throw new Error(t("problem.no-text-box-design", { name }));
 	return design;
 }

@@ -1,13 +1,14 @@
 import type { HeadlessSession, PressTabStop } from "@openware/tool-sdk/headless";
 import { createMemo, createSignal, Index } from "solid-js";
 import { hasNoParagraph } from "../../../model/format-paragraphs.ts";
+import { lengthText, lengthUnit } from "../../../model/length-unit.ts";
 import { pointSize } from "../../../model/page-scale.ts";
 import { openTabsDialog } from "../../../model/tabs-dialog.ts";
 import { currentColumn, type TextColumn } from "../../../model/text-column.ts";
 import { snappedPosition } from "../../../shared/snapped-position.ts";
 import { RulerMarker } from "../../../shared/ui/ruler-marker.tsx";
 import { t } from "../../../text.ts";
-import { addStop, dropStop, firstStops, lengthText } from "../state.ts";
+import { addStop, dropStop, firstStops } from "../state.ts";
 import { TabGlyph } from "./tab-glyph.tsx";
 import "./ruler-tabs.css";
 
@@ -48,7 +49,7 @@ export function RulerTabs(props: { session: HeadlessSession }) {
 		const { left } = event.currentTarget.getBoundingClientRect();
 		const place = (event.clientX - left) / pointSize();
 		const edges = { least: 0, most: column().width };
-		addStop(props.session, snappedPosition(place, edges, event.altKey));
+		addStop(props.session, snappedPosition(place, edges, event.altKey ? 0 : lengthUnit().snap));
 	};
 	return (
 		<>

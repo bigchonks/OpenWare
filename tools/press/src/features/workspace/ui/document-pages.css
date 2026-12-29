@@ -5,7 +5,13 @@
 	justify-content: safe center;
 	justify-items: center;
 	min-inline-size: max-content;
-	padding: var(--openware-space-4) var(--openware-space-3);
+	padding-block: var(--openware-space-4);
+	padding-inline: calc(var(--openware-space-3) + var(--document-pages-ruler, 0px));
+}
+
+/* Pages without their top and bottom margins go on from one another. */
+.document-pages--joined {
+	row-gap: 0;
 }
 
 /* Pages that fit the window would else change its width as they need a scrollbar and then do not. */

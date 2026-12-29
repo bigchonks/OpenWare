@@ -14,6 +14,14 @@
 	visibility: hidden;
 }
 
+/* Where a page that shows without its margins starts, right below the one before it. */
+.page-view__join {
+	position: absolute;
+	inset-inline: 0;
+	border-block-start: 1px solid var(--openware-border-strong);
+	pointer-events: none;
+}
+
 /* The lines that part notes from the text and columns from each other, in the colour of the text. */
 .page-view__line {
 	position: absolute;

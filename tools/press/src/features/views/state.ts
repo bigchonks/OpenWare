@@ -27,6 +27,7 @@ import { t } from "../../text.ts";
 const PRINT = "view.print-layout";
 const WEB = "view.web-layout";
 const DRAFT = "view.draft";
+const OUTLINE = "view.outline";
 const READ = "view.read-mode";
 const SCREEN = "view.read-screen";
 const OPTIONS = "view.read-options";
@@ -164,6 +165,7 @@ export const commands: Commands = {
 	[PRINT]: viewCommand("print-layout", () => t("views.print-layout")),
 	[WEB]: viewCommand("web-layout", () => t("views.web-layout")),
 	[DRAFT]: viewCommand("draft"),
+	[OUTLINE]: viewCommand("outline"),
 	[READ]: readMode,
 	[SCREEN]: goToReadScreen,
 	[OPTIONS]: setReadOptions,
@@ -183,6 +185,7 @@ export function viewActions(session: HeadlessSession, state: CommandState) {
 		read: item(plain(READ, t("views.read-mode")), "read-mode"),
 		print: item(plain(PRINT, t("views.print-layout"), "Ctrl+Alt+P"), "print-layout"),
 		web: item(plain(WEB, t("views.web-layout")), "web-layout"),
+		outline: item(plain(OUTLINE, t("views.outline"), "Ctrl+Alt+O"), "outline"),
 		draft: item(plain(DRAFT, t("views.draft"), "Ctrl+Alt+N"), "draft"),
 	};
 }

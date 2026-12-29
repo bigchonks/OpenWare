@@ -131,7 +131,7 @@ function onPage(target: TableTarget, changed: XmlElement, page: number): Change 
 }
 
 function layoutWith(pack: OfficePackage) {
-	return layOut(openDocument(pack), currentLayout().showsMarks);
+	return layOut(openDocument(pack), currentLayout().marks);
 }
 
 /** Takes a table out of the text, which then goes round it, and puts its corner at a place of a page. */

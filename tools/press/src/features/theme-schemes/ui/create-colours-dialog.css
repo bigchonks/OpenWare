@@ -1,0 +1,21 @@
+.create-colours {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+	gap: var(--openware-space-4);
+	align-items: start;
+}
+
+.create-colours__buttons {
+	display: grid;
+	gap: var(--openware-space-1);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.create-colours__sample {
+	inline-size: 100%;
+	border-radius: var(--openware-radius);
+	box-shadow: 0 0 0 1px var(--openware-border-strong);
+}

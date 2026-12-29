@@ -114,6 +114,14 @@ function highlightOf(properties: Properties): string | undefined {
 	return HIGHLIGHTS[properties.get("w:highlight")?.attributes["w:val"] ?? ""];
 }
 
+/** The colour behind text where highlighting shows or does not, or null for none. */
+export function backgroundOf(
+	{ background, shading }: Pick<TextLook, "background" | "shading">,
+	showsHighlight: boolean,
+): string | null {
+	return showsHighlight ? background : (shading?.hex ?? null);
+}
+
 /** The colour of text that has none of its own: black, or white on a dark colour. */
 function automaticOn(background: string | null): PressColour {
 	const isDark = background !== null && brightnessOf(rgbOf(background)) < DARK;

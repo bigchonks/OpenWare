@@ -1,6 +1,7 @@
 import type { HeadlessSession, PressCellIn, PressPlace } from "@openware/tool-sdk/headless";
 import { type JSX, onCleanup, onMount } from "solid-js";
 import { currentDocument, selection, setHeaderPage } from "../../../model/document.ts";
+import { draggedPlaces } from "../../../model/dragged-places.ts";
 import { holdsObject } from "../../../model/drawing.ts";
 import { dropCapOf } from "../../../model/drop-cap.ts";
 import { editedHeader, headerAround } from "../../../model/edited-header.ts";
@@ -20,6 +21,8 @@ import type { PlacedLine, PlacedObject } from "../../../model/layout.ts";
 import { linkAt } from "../../../model/links.ts";
 import type { NoteKind } from "../../../model/note-place.ts";
 import { noteMarkAfter } from "../../../model/notes.ts";
+import { option } from "../../../model/options.ts";
+import { pageCrop } from "../../../model/page-crop.ts";
 import { holdPainter, painter, releasePainter } from "../../../model/painter.ts";
 import { cellsApart, objectAround, paragraphAt, sameWhere } from "../../../model/places.ts";
 import type { PointerDrag } from "../../../model/pointer-drag.ts";
@@ -34,11 +37,21 @@ import { shownLayout } from "../../../model/shown-layout.ts";
 import { focusDocument } from "../../../shared/focus-document.ts";
 import { nearestArea } from "../logic/nearest-area.ts";
 
+/** Where the part of a page that shows is in the window, given where all of it is. */
+function shownPart({ left, right, top, bottom, height }: DOMRect, number: number) {
+	const page = shownLayout().pages[number];
+	if (page === undefined) return { left, right, top, bottom };
+	const { above, below } = pageCrop(page);
+	const point = height / page.height;
+	return { left, right, top: top + above * point, bottom: bottom - below * point };
+}
+
 /** The point of a page under the pointer, or of the nearest page beside it. */
 function pointUnder(surface: HTMLElement, event: MouseEvent): PagePoint | undefined {
 	const sheets = [...surface.querySelectorAll<HTMLElement>("[data-page]")];
 	const areas = sheets.map((sheet) => sheet.getBoundingClientRect());
-	const nearest = nearestArea(areas, event.clientX, event.clientY);
+	const shown = areas.map((each, at) => shownPart(each, Number(sheets[at]?.dataset.page)));
+	const nearest = nearestArea(shown, event.clientX, event.clientY);
 	const area = areas[nearest];
 	const page = Number(sheets[nearest]?.dataset.page);
 	const width = shownLayout().pages[page]?.width;
@@ -137,9 +150,10 @@ function placeInDropCap(point: PagePoint, nearest: PressPlace): PressPlace | und
 	return cap !== undefined && place.offset < cap.end ? place : undefined;
 }
 
-/** Whether a click follows the link it is on: one with Ctrl held, or Command on macOS. */
+/** Whether a click follows the link it is on: one with Ctrl held, or Command on macOS, or any where the options ask for no key. */
 function followsLinks(event: MouseEvent): boolean {
-	return event.button === 0 && !event.shiftKey && (event.ctrlKey || event.metaKey);
+	const hasKey = event.ctrlKey || event.metaKey || !option("ctrlClickLinks");
+	return event.button === 0 && !event.shiftKey && hasKey;
 }
 
 /** Whether a click on an object follows the link that the object has. */
@@ -451,7 +465,8 @@ class PointerSelection {
 		this.follow({
 			move: (point) => {
 				const to = placeAt(point, within);
-				if (from !== undefined && to !== undefined) selectTo(this.session, from, to);
+				if (from === undefined || to === undefined) return;
+				selectTo(this.session, ...draggedPlaces(from, to, point));
 			},
 		});
 	}

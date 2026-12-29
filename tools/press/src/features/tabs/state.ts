@@ -26,7 +26,7 @@ import { withSetting } from "../../model/settings.ts";
 import type { ParagraphBlock } from "../../model/stories.ts";
 import { stopAlignment, stopPosition, stopsGiven } from "../../model/tab-arguments.ts";
 import { closeTabsDialog } from "../../model/tabs-dialog.ts";
-import { POINTS_PER_CENTIMETRE, twipsOf } from "../../model/units.ts";
+import { twipsOf } from "../../model/units.ts";
 import { element, type XmlElement } from "../../model/xml.ts";
 import { t } from "../../text.ts";
 
@@ -195,11 +195,6 @@ const move: Command = {
 export const commands: Commands = { [FORMAT]: format, [ADD]: add, [MOVE]: move };
 
 // The interface
-
-/** A position or a length in points as the ruler and the Tabs dialog write it. */
-export function lengthText(points: number): string {
-	return t("ruler.length", { length: (points / POINTS_PER_CENTIMETRE).toFixed(2) });
-}
 
 /** What the Tabs dialog shows once some changes are made in it: the tab stops of the style that it is for, or of the selected paragraphs. */
 export function shownTabs(changes: TabChanges) {

@@ -14,6 +14,7 @@ import { isBodyShown } from "../../../model/edited-header.ts";
 import { headerPlace } from "../../../model/header-place.ts";
 import type { LaidPage, PlacedObject } from "../../../model/layout.ts";
 import { pageBorderStrokes } from "../../../model/page-border-strokes.ts";
+import { hidesMargins, pageCrop } from "../../../model/page-crop.ts";
 import { points } from "../../../shared/points.ts";
 import { BorderLines } from "./border-lines.tsx";
 import { type EditedHeader, EditedRegion } from "./edited-region.tsx";
@@ -174,6 +175,18 @@ function drawnStretch(
 	return stretch;
 }
 
+/** What leaves the margins out of a page that shows without them. All of it still takes its place, so that the pointer is measured as on a whole page. */
+function cropStyle(page: LaidPage) {
+	if (!hidesMargins()) return {};
+	const { above, below } = pageCrop(page);
+	const [top, bottom] = [points(above), points(below)];
+	return {
+		"margin-top": `calc(-1 * ${top})`,
+		"margin-bottom": `calc(-1 * ${bottom})`,
+		"clip-path": `inset(${top} 0 ${bottom})`,
+	};
+}
+
 /** A page as it prints or as a view lays it out, drawn while it is in the window or near it, with `children` on top. */
 export function PageView(props: PageProps & { paper: string | undefined; children?: JSX.Element }) {
 	const [isNear, setIsNear] = createSignal(false);
@@ -201,6 +214,7 @@ export function PageView(props: PageProps & { paper: string | undefined; childre
 				height: points(props.page.height),
 				"background-color": props.paper ?? props.page.paper.background,
 				color: props.page.paper.text,
+				...cropStyle(props.page),
 			}}
 		>
 			<Show when={isNear()}>
@@ -213,6 +227,9 @@ export function PageView(props: PageProps & { paper: string | undefined; childre
 				/>
 			</Show>
 			{props.children}
+			<Show when={hidesMargins()}>
+				<div class="page-view__join" style={{ top: points(pageCrop(props.page).above) }} />
+			</Show>
 		</div>
 	);
 }

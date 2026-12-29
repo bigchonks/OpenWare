@@ -1,13 +1,8 @@
 import { Index } from "solid-js";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { lengthText } from "../../../model/length-unit.ts";
 import { points } from "../../../shared/points.ts";
-import { t } from "../../../text.ts";
 import type { Stretch } from "../logic/measured-table.ts";
 import "./table-rulers.css";
-
-function lengthText({ length }: Stretch): string {
-	return t("ruler.length", { length: (length / POINTS_PER_CENTIMETRE).toFixed(2) });
-}
 
 /** A ruler along one edge of a page with the length of each stretch written on it. */
 function Ruler(props: { axis: "across" | "down"; stretches: readonly Stretch[] }) {
@@ -20,7 +15,7 @@ function Ruler(props: { axis: "across" | "down"; stretches: readonly Stretch[] }
 			<Index each={props.stretches}>
 				{(stretch) => (
 					<span class="table-rulers__part" style={place(stretch())}>
-						{lengthText(stretch())}
+						{lengthText(stretch().length)}
 					</span>
 				)}
 			</Index>

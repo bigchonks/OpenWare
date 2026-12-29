@@ -1,0 +1,15 @@
+.object-list {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	margin: 0;
+	padding: var(--openware-space-1);
+	background: var(--openware-surface-sunken);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius);
+	list-style: none;
+}
+
+.object-list--dragging {
+	cursor: grabbing;
+}

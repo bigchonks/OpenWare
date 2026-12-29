@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { typedSettings } from "../../../model/typed-settings.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { TickBox } from "../../../shared/ui/tick-box.tsx";
 import { t } from "../../../text.ts";
@@ -19,11 +19,12 @@ import {
 import { SideSize } from "./side-size.tsx";
 import "./size-tab.css";
 
-const SIDE_ORDER: readonly Side[] = ["height", "width"];
-
-function centimetres(points: number): string {
-	return (points / POINTS_PER_CENTIMETRE).toFixed(2);
+/** A side as the dialog tells it, always with two decimals. */
+function sizeText(points: number): string {
+	return (points / lengthUnit().points).toFixed(2);
 }
+
+const SIDE_ORDER: readonly Side[] = ["height", "width"];
 
 /** The scales, and what they and the sizes are kept in proportion to. */
 function ScaleFields(props: {
@@ -115,8 +116,9 @@ export function SizeTab(props: { typed: Arguments; onType: (typed: Arguments) =>
 						{(original) => (
 							<p>
 								{t("object-size.original-size", {
-									height: centimetres(original().height),
-									width: centimetres(original().width),
+									height: sizeText(original().height),
+									width: sizeText(original().width),
+									unit: lengthUnit().sign,
 								})}
 							</p>
 						)}

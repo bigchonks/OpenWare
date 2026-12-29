@@ -22,6 +22,8 @@ export interface MenuAction {
 	readonly line?: LineStyle;
 	/** The address of a picture that shows what it inserts, drawn above its name. */
 	readonly picture?: string;
+	/** The fonts it chooses, whose names it shows drawn in themselves after its own. */
+	readonly fonts?: readonly string[];
 	/** The colours of the group it only names. */
 	readonly colours?: readonly MenuAction[];
 	/** The sizes of a table in the grid it only names, ten in a row, from one column and row up. */

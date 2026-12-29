@@ -1,13 +1,12 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { choice, numberWithin, optionalFlag, optionalText } from "../../model/arguments.ts";
+import { chosenShapes, shapesNamed } from "../../model/chosen-shapes.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { type CommandState, commandActions, runCommand } from "../../model/command-actions.ts";
 import { threadOfText } from "../../model/commented-text.ts";
-import { objectNamed } from "../../model/delete-objects.ts";
 import { applyEdit, currentDocument, isReadOnly, select, selection } from "../../model/document.ts";
 import { insertTextBox } from "../../model/insert-text-box.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
-import { withInside } from "../../model/new-object.ts";
 import { notePlace } from "../../model/note-place.ts";
 import { rangeToFill } from "../../model/placed-pictures.ts";
 import { objectAround, storyAt, wholeRange } from "../../model/places.ts";
@@ -36,7 +35,7 @@ import {
 	textBoxDesign,
 } from "../../model/text-box-designs.ts";
 import { columnIn } from "../../model/text-column.ts";
-import { showView, view } from "../../model/view.ts";
+import { hidesFloating, showView } from "../../model/view.ts";
 import { t } from "../../text.ts";
 
 const INSERT = "insert.text-box";
@@ -44,9 +43,6 @@ const EDIT = "shape.edit-text";
 export const DIRECTION = "shape.text-direction";
 export const ALIGN = "shape.align-text";
 export const BODY = "shape.text-box";
-
-/** The kinds of object that hold text. */
-const HOLDERS: ReadonlySet<string> = new Set(["shape", "text-box"]);
 
 // Inserting a ready-made text box
 
@@ -67,7 +63,7 @@ function insertDesign(design: TextBoxDesign): string | undefined {
 	const place = { in: range.in, paragraph: range.paragraph, offset: 0 };
 	const { name, ...change } = insertTextBox(document, design, { place, page });
 	// Draft shows nothing that floats.
-	if (view() === "draft") showView("print-layout");
+	if (hidesFloating()) showView("print-layout");
 	applyEdit({
 		...change,
 		name: t("text-boxes.menu"),
@@ -85,24 +81,6 @@ function insert(args: Arguments): string | undefined {
 }
 
 // Which shapes the commands are for
-
-/** The shapes and text boxes that an object with a name is or holds. */
-function shapesNamed(name: string): TextShape[] {
-	const found = objectNamed(currentDocument(), name);
-	if (found === undefined) return [];
-	const { anchored, drawing } = found;
-	return withInside(drawing)
-		.filter(({ kind }) => HOLDERS.has(kind))
-		.map((each) => ({ anchored, drawing: each }));
-}
-
-/** The selected shapes and text boxes, those in selected groups too, or the one whose text is edited. */
-function chosenShapes(): TextShape[] {
-	const selected = selection();
-	if (selected.kind === "objects") return [...new Set(selected.names)].flatMap(shapesNamed);
-	const around = objectAround(cursorPlace(selected)?.in ?? null);
-	return around === undefined ? [] : shapesNamed(around);
-}
 
 function takesNoBody(): boolean {
 	return isReadOnly() || chosenShapes().length === 0;

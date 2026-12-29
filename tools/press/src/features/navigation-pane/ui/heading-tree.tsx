@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { ChevronDown, ChevronRight } from "lucide-solid";
 import { createEffect, createMemo, createSignal, createUniqueId, Index, Show } from "solid-js";
+import { dropSide } from "../../../shared/drop-side.ts";
 import { menuPlace, type Point } from "../../../shared/menu-place.ts";
 import { PointerMenu } from "../../../shared/ui/pointer-menu.tsx";
 import { t } from "../../../text.ts";
@@ -73,12 +74,6 @@ interface OpenMenu {
 
 function menuActions(session: HeadlessSession, heading: ListedHeading | undefined) {
 	return heading === undefined ? [] : headingMenu(session, heading.number);
-}
-
-/** The side of an item, among `count` of them, that a gap being dragged to is at. */
-function dropSide(index: number, count: number, gap: number | undefined) {
-	if (gap === index) return "before";
-	return index === count - 1 && gap === count ? "after" : undefined;
 }
 
 /** The headings of the document as a tree with the cursor's own marked, which the arrow keys move along. */

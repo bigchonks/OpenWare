@@ -21,6 +21,7 @@ import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./par
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { objectAround } from "./places.ts";
 import { isOn, propertiesOf } from "./properties.ts";
+import { type MarkRoom, NO_MARKS } from "./shown-marks.ts";
 import {
 	type Block,
 	type ParagraphBlock,
@@ -221,7 +222,7 @@ export class Flow {
 	private readonly looks: Looks;
 	private readonly defaultTab: number;
 	private readonly decimalSymbol: string;
-	private readonly showsMarks: boolean;
+	private readonly marks: MarkRoom;
 	private readonly labels = new Map<ParagraphBlock, LabelSource>();
 	private readonly notes: Notes;
 	/** What the marks of notes in the body read. */
@@ -231,6 +232,7 @@ export class Flow {
 	/** The tables that ask for text round them, by the paragraph each is anchored to. */
 	private readonly anchoredTables: ReadonlyMap<ParagraphBlock, readonly FloatingTable[]>;
 	private readonly floatingOnes: ReadonlySet<TableBlock>;
+	private readonly folded: ReadonlySet<Block>;
 	/** Whether each of those met so far floats, which one higher than a page does not. */
 	private readonly afloat = new Map<TableBlock, boolean>();
 	private readonly pageHeight: number;
@@ -239,12 +241,18 @@ export class Flow {
 	/** The width that the lines of each turned text take beside each other. */
 	private readonly acrossLines = new Map<Story, number>();
 
-	/** `floats` tells whether tables that ask for text round them stand apart from it, rather than in line. */
-	constructor(document: OpenDocument, showsMarks: boolean, floats: boolean) {
+	/** `floats` tells whether tables that ask for text round them stand apart from it, rather than in line, and `folded` which blocks of the body are hidden. */
+	constructor(
+		document: OpenDocument,
+		marks: MarkRoom,
+		floats: boolean,
+		folded: ReadonlySet<Block>,
+	) {
+		this.folded = folded;
 		this.looks = document.looks;
 		this.defaultTab = document.defaultTab;
 		this.decimalSymbol = document.decimalSymbol;
-		this.showsMarks = showsMarks;
+		this.marks = marks;
 		this.notes = document.notes;
 		const { footnote, endnote } = document.notes;
 		this.noteMarks = new Map([...footnote, ...endnote].map((note) => [note.reference, note.mark]));
@@ -285,7 +293,7 @@ export class Flow {
 		if (line.start > 0) return [];
 		const anchored = this.anchoredTables.get(block) ?? [];
 		return anchored
-			.filter(({ table }) => this.isAfloat(table, columnWidth))
+			.filter(({ table }) => !this.folded.has(table) && this.isAfloat(table, columnWidth))
 			.map((floating) => {
 				const boxes = stackBoxes(this.rowBoxes(floating.table, columnWidth, { numbers }));
 				const frame = this.frameOf(floating.table, columnWidth);
@@ -364,12 +372,12 @@ export class Flow {
 		const isLast = block.story.blocks.at(-1) === block;
 		const fieldText = (piece: LookedPiece) =>
 			this.noteMark(piece, block.story) ?? pageFieldText(piece, numbers);
-		const marks = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
-		const showsMarks = this.showsMarks && data.pieces.some(needsMarkRoom);
-		const key = `${fontVersion()} ${width} ${defaultTab} ${decimalSymbol} ${label?.text} ${isLast} ${showsMarks} ${marks.trim()}`;
+		const results = data.pieces.map((piece) => fieldText(piece) ?? "").join(" ");
+		const marks = data.pieces.some(needsMarkRoom) ? this.marks : NO_MARKS;
+		const key = `${fontVersion()} ${width} ${defaultTab} ${decimalSymbol} ${label?.text} ${isLast} ${marks.hidden} ${marks.hyphens} ${results.trim()}`;
 		const object = (piece: LookedPiece) => this.objectOf(piece, block.story.part);
 		const stops = { defaultTab, decimalSymbol };
-		const source = { data, width, ...stops, label, isLast, showsMarks, object, fieldText };
+		const source = { data, width, ...stops, label, isLast, marks, object, fieldText };
 		return { source, key };
 	}
 

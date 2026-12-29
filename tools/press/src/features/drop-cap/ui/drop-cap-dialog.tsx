@@ -1,6 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { DefineDialog } from "../../../shared/ui/define-dialog.tsx";
 import { FontSetting } from "../../../shared/ui/font-setting.tsx";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
@@ -62,11 +62,11 @@ export function DropCapDialog(props: { session: HeadlessSession }) {
 				/>
 				<LengthField
 					label={t("drop-cap.distance")}
-					unit={t("paragraph.centimetres")}
+					unit={lengthUnit().sign}
 					value={settings().distance}
 					range={DISTANCE_RANGE}
-					scale={POINTS_PER_CENTIMETRE}
-					step={0.1}
+					scale={lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={isOff()}
 					onType={(distance) => change({ distance })}
 				/>

@@ -126,12 +126,7 @@ test("The document's properties are written only when they are asked for", async
 	const files = unzipSync((await session.save()).bytes);
 	const names =
 		'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"';
-	const relations = strFromU8(files["_rels/.rels"] ?? new Uint8Array());
-	const type =
-		"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
-	const relation = `<Relationship Id="rIdCore" Type="${type}" Target="core.xml"/></Relationships>`;
-	files["_rels/.rels"] = strToU8(relations.replace("</Relationships>", relation));
-	files["core.xml"] = strToU8(
+	files["docProps/core.xml"] = strToU8(
 		`<cp:coreProperties ${names}><dc:title>Plan</dc:title><dc:creator>Ana</dc:creator></cp:coreProperties>`,
 	);
 	await session.open([{ name: "plan.docx", bytes: zipSync(files) }]);

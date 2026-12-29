@@ -6,10 +6,11 @@ import { selectedSections } from "./selected-sections.ts";
 import { cursorPlace } from "./selection.ts";
 import { view } from "./view.ts";
 
-/** Whether page numbers cannot be changed: while Viewing, in a note, and in Web Layout, which shows no pages. */
+/** Whether page numbers cannot be changed: while Viewing, in a note, and in Web Layout and Outline view, which show no pages. */
 export function takesNoNumbers(): boolean {
 	const where = cursorPlace(selection())?.in ?? null;
-	return isReadOnly() || notePlace(where) !== undefined || view() === "web-layout";
+	const hasPages = view() !== "web-layout" && view() !== "outline";
+	return isReadOnly() || notePlace(where) !== undefined || !hasPages;
 }
 
 /** The sections that the selection touches, or that of the cursor's page while it is in a text box. */

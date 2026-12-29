@@ -27,10 +27,11 @@ export function goesOnFromAnother({ drawing }: TextShape): boolean {
 export function changeShapes(
 	document: Pick<OpenDocument, "pack">,
 	shapes: readonly TextShape[],
-	change: (graphic: XmlElement) => XmlElement,
+	change: (graphic: XmlElement, drawing: Drawing) => XmlElement,
 ): OfficePackage {
 	const changes = shapes.map(({ anchored, drawing }) => {
-		return [{ element: graphicOf(drawing), story: anchored.paragraph.story }, change] as const;
+		const changed = { element: graphicOf(drawing), story: anchored.paragraph.story };
+		return [changed, (graphic: XmlElement) => change(graphic, drawing)] as const;
 	});
 	return changeParagraphs(document, new Map(changes));
 }

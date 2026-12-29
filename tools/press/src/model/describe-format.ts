@@ -2,11 +2,11 @@ import { t } from "../text.ts";
 import type { ChosenFormat } from "./chosen-format.ts";
 import { colourChoices } from "./colour-choices.ts";
 import type { Arguments } from "./command.ts";
+import { lengthUnit } from "./length-unit.ts";
 import type { GivenSettings } from "./paragraph-arguments.ts";
 import { OUTLINE_LEVELS, SWITCH_NAMES } from "./paragraph-settings.ts";
 import { FONT_STYLE_NAMES, TEXT_SWITCHES, UNDERLINE_NAMES } from "./text-settings.ts";
 import { LIGATURE_NAMES, NO_SET, NUMBER_FORM_NAMES, NUMBER_SPACING_NAMES } from "./typography.ts";
-import { POINTS_PER_CENTIMETRE } from "./units.ts";
 
 const DECIMALS = 2;
 const SHIFTS = ["Normal", "Expanded", "Condensed", "Raised", "Lowered"] as const;
@@ -30,9 +30,10 @@ function inPoints(size: unknown): string | undefined {
 	return typeof size === "number" ? t("changes.points", { size: rounded(size) }) : undefined;
 }
 
-function inCentimetres(length: number | null | undefined): string | undefined {
+function inUnit(length: number | null | undefined): string | undefined {
 	if (typeof length !== "number") return undefined;
-	return `${rounded(length / POINTS_PER_CENTIMETRE)} ${t("paragraph.centimetres")}`;
+	const { points, sign } = lengthUnit();
+	return `${rounded(length / points)} ${sign}`;
 }
 
 /** The way that text is spaced or moved, by its name in the dialog. */
@@ -108,10 +109,10 @@ function describeParagraph(given: GivenSettings): string[] {
 	return [
 		...(alignment === undefined ? [] : [t(`paragraph.alignment-${alignment}`)]),
 		...told(t("paragraph.outline-level"), levelName(given.outlineLevel)),
-		...told(t("paragraph.left"), inCentimetres(given.left)),
-		...told(t("paragraph.right"), inCentimetres(given.right)),
+		...told(t("paragraph.left"), inUnit(given.left)),
+		...told(t("paragraph.right"), inUnit(given.right)),
 		...told(t("paragraph.special"), special && t(`paragraph.special-${special}`)),
-		...told(t("paragraph.by"), inCentimetres(given.by)),
+		...told(t("paragraph.by"), inUnit(given.by)),
 		...told(t("paragraph.before"), inPoints(given.before)),
 		...told(t("paragraph.after"), inPoints(given.after)),
 		...told(t("paragraph.line-spacing"), spacing),

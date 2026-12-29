@@ -35,6 +35,15 @@ export function tablesOnPage(page: number): TableBox[] {
 	}));
 }
 
+/** The rows of a table that a page shows, by their numbers: where each starts and how high it is. */
+export function rowsOnPage(
+	page: number,
+	table: TableBlock,
+): Map<number, { readonly start: number; readonly length: number }> {
+	const cells = shownLayout().pages[page]?.cells.filter((cell) => cell.table === table) ?? [];
+	return new Map(cells.map(({ row, top, height }) => [row, { start: top, length: height }]));
+}
+
 /** The table that the cursor or the selected cells are in. */
 export function tableAtCursor(): TableBlock | undefined {
 	const cursor = cursorCell();

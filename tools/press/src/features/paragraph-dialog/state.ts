@@ -24,6 +24,7 @@ import { closeParagraphDialog, paragraphDialogAction } from "../../model/paragra
 import { readParagraphLook } from "../../model/paragraph-look.ts";
 import { type ShownSettings, settingsOf, withTyped } from "../../model/paragraph-settings.ts";
 import { withOnly } from "../../model/properties.ts";
+import { view } from "../../model/view.ts";
 import { sharedValues } from "../../shared/shared-values.ts";
 import { t } from "../../text.ts";
 
@@ -76,7 +77,7 @@ const format: Command = {
 		const change = givenChange(currentDocument(), given);
 		formatParagraphs(t("paragraph.title"), change, readyFor(given));
 	},
-	disabled: hasNoParagraph,
+	disabled: () => hasNoParagraph() || view() === "outline",
 	dialog: (typed) => ({ ...settingsWith(selectedSettings(), typed) }),
 };
 

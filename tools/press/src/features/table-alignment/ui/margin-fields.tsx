@@ -1,6 +1,6 @@
 import { For } from "solid-js";
 import { CELL_SIDES, type Sides } from "../../../model/cell-sides.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { LengthField } from "../../../shared/ui/length-field.tsx";
 import { t } from "../../../text.ts";
 import { MARGIN_RANGE } from "../state.ts";
@@ -20,11 +20,11 @@ export function MarginFields(props: {
 				{(side) => (
 					<LengthField
 						label={t(`table-alignment.${side}`)}
-						unit={t("paragraph.centimetres")}
+						unit={lengthUnit().sign}
 						value={props.margins[side]}
 						range={MARGIN_RANGE}
-						scale={POINTS_PER_CENTIMETRE}
-						step={0.1}
+						scale={lengthUnit().points}
+						step={lengthUnit().step}
 						disabled={props.disabled ?? false}
 						onType={(length) => props.onType({ [side]: length })}
 					/>

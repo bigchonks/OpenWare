@@ -1,7 +1,7 @@
 import { createUniqueId, For } from "solid-js";
 import type { Arguments } from "../../../model/command.ts";
+import { lengthUnit } from "../../../model/length-unit.ts";
 import { MOST_POINTS } from "../../../model/size-objects.ts";
-import { POINTS_PER_CENTIMETRE } from "../../../model/units.ts";
 import { NumberBox } from "../../../shared/ui/number-box.tsx";
 import { t } from "../../../text.ts";
 import { percentOnPage, type RelativeTo, SIDES, type Side } from "../state.ts";
@@ -47,14 +47,14 @@ export function SideSize(props: {
 				</label>
 				<NumberBox
 					label={t(`object-size.absolute-${props.side}`)}
-					unit={t("object-size.centimetres")}
-					value={props.length / POINTS_PER_CENTIMETRE}
+					unit={lengthUnit().sign}
+					value={props.length / lengthUnit().points}
 					least={0}
-					most={MOST_POINTS / POINTS_PER_CENTIMETRE}
-					step={0.1}
+					most={MOST_POINTS / lengthUnit().points}
+					step={lengthUnit().step}
 					disabled={isRelative()}
 					autofocus={props.isFirst}
-					onType={(length) => setLength(length * POINTS_PER_CENTIMETRE)}
+					onType={(length) => setLength(length * lengthUnit().points)}
 				/>
 			</div>
 			<div class="side-size__choice">

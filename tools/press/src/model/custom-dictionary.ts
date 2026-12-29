@@ -1,7 +1,7 @@
 import type { HeadlessPlatform } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { t } from "../text.ts";
-import { setProblem } from "./document.ts";
+import { readKeptFile, type Scratch, writeKeptFile } from "./kept-file.ts";
 import { plainWord } from "./words-to-check.ts";
 
 /** Where the words are in the tool's scratch storage. */
@@ -10,8 +10,7 @@ const PATH = "custom-dictionary.json";
 /** The most characters that a word has: a longer one is in no dictionary. */
 const LONGEST_WORD = 100;
 
-/** The scratch storage of this device, or undefined for a session that keeps nothing. */
-let scratch: HeadlessPlatform["scratch"] | undefined;
+let scratch: Scratch;
 
 /** The user's own words, each by what it is found by. */
 type Dictionary = ReadonlyMap<string, string>;
@@ -55,13 +54,8 @@ function isWord(value: unknown): value is string {
 
 /** The words that this device keeps: none where they cannot be read. */
 async function readWords(): Promise<readonly string[]> {
-	try {
-		const data = await scratch?.read(PATH);
-		const kept: unknown = data ? JSON.parse(new TextDecoder().decode(data)) : [];
-		return Array.isArray(kept) ? kept.filter(isWord) : [];
-	} catch {
-		return [];
-	}
+	const kept = await readKeptFile(scratch, PATH);
+	return Array.isArray(kept) ? kept.filter(isWord) : [];
 }
 
 /** Takes up the words that this device keeps. */
@@ -74,8 +68,8 @@ export async function loadCustomDictionary(platform: HeadlessPlatform | undefine
 /** Has the dictionary hold these words from now on, on this device in later sessions too. */
 async function keepWords(words: Dictionary): Promise<void> {
 	setCustomDictionary(words);
-	const data = new TextEncoder().encode(JSON.stringify(customWords()));
-	await scratch?.write(PATH, data).catch(() => setProblem(t("problem.dictionary-not-kept")));
+	const problem = t("problem.dictionary-not-kept");
+	await writeKeptFile(scratch, PATH, { value: customWords(), problem });
 }
 
 /** The dictionary with a word more. Throws for one that cannot be a word or that is there already. */

@@ -20,10 +20,18 @@ const [windowRoom, setWindowRoom] = createSignal<Room | null>(null, {
 	equals: (one, other) => one?.width === other?.width && one?.height === other?.height,
 });
 
-/** How far the document is scrolled across, in CSS pixels. */
+/** How far the document is scrolled across and down, in CSS pixels. */
 const [scrolledAcross, setScrolledAcross] = createSignal(0);
+const [scrolledDown, setScrolledDown] = createSignal(0);
 
-export { scrolledAcross, setScrolledAcross, setWindowRoom, windowRoom };
+export {
+	scrolledAcross,
+	scrolledDown,
+	setScrolledAcross,
+	setScrolledDown,
+	setWindowRoom,
+	windowRoom,
+};
 
 /** The room kept beside and above the pages, both sides together, and between two of them, in CSS pixels. */
 export const PAGE_MARGIN = 32;

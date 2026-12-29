@@ -2,9 +2,10 @@ import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessFile, HeadlessSession } from "@openware/tool-sdk/headless";
 import type { Command, Commands } from "../../model/command.ts";
 import { hasUnsavedChanges, openPackage } from "../../model/document.ts";
+import { startGridView } from "../../model/drawing-grid.ts";
 import { fontVersion, loadedFonts } from "../../model/fonts.ts";
 import { setFormattingMarks } from "../../model/formatting-marks.ts";
-import { startedPackage } from "../../model/new-document-defaults.ts";
+import { keptGrid, startedPackage } from "../../model/new-document-defaults.ts";
 import { openDocument } from "../../model/open-document.ts";
 import { contentTypeOf } from "../../model/package.ts";
 import { readDocumentFile } from "../../model/read-document-file.ts";
@@ -17,11 +18,12 @@ import {
 } from "../../model/unsaved-changes.ts";
 import { t } from "../../text.ts";
 
-/** Starts a session: with an empty document that the numbering of new ones does not count, and no formatting marks. */
+/** Starts a session: with an empty document that the numbering of new ones does not count, no formatting marks, and the grid and guides of new documents. */
 export function startSession(): void {
 	restartNumbering();
 	setFormattingMarks(false);
 	openPackage(t("file.new-name", { number: 1 }), null, startedPackage());
+	startGridView(keptGrid());
 }
 
 /** Opens a file in place of the document. Throws, leaving that one as it was, when it is no document. */

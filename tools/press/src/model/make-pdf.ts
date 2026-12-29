@@ -61,7 +61,7 @@ class Turns {
 }
 
 /** What all the sheets of a PDF are drawn with. */
-interface Tools extends Pick<Pen, "layout" | "structure" | "markup"> {
+interface Tools extends Pick<Pen, "layout" | "structure" | "markup" | "parts"> {
 	readonly fonts: PdfFonts;
 	readonly images: PdfImages;
 	readonly tags: PdfTags;
@@ -107,7 +107,7 @@ async function drawSheet(
 export async function makePdf(settings: PdfSettings, onProgress: Progress): Promise<MadePdf> {
 	const chosen = await layOutChosen(settings);
 	const sheets = chosenSheets(chosen, settings);
-	const { layout, cards } = chosen;
+	const { layout, cards, parts } = chosen;
 	const { document } = layout;
 	const pdf = await PDFDocument.create({ updateMetadata: false });
 	const fonts = await PdfFonts.read(pdf);
@@ -116,7 +116,7 @@ export async function makePdf(settings: PdfSettings, onProgress: Progress): Prom
 	const links = new PdfLinks(pdf, layout, tags);
 	const images = new PdfImages(pdf, document.pack);
 	const { markup } = settings;
-	const tools = { layout, fonts, images, tags, structure, links, markup };
+	const tools = { layout, fonts, images, tags, structure, links, markup, parts };
 	const turns = new Turns();
 	const count = sheets.flat().length;
 	let done = 0;

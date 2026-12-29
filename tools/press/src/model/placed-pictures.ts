@@ -10,6 +10,7 @@ import type { ReadyPicture } from "./ready-picture.ts";
 import { cursorPlace, rangeOf, type Selection } from "./selection.ts";
 import { currentLayout } from "./state.ts";
 import { columnIn } from "./text-column.ts";
+import { withChosenWrapping } from "./wrapped-pictures.ts";
 
 /** Whether no picture can go where the selection is: while the document is only looked at, and in a comment. */
 export function takesNoPicture(): boolean {
@@ -57,5 +58,5 @@ export function picturesPlaced(pictures: readonly ReadyPicture[]): Change | unde
 		picture,
 		size: fittedSize(naturalSize(picture), room, 1),
 	}));
-	return insertPictures(document, range, sized, typingFormat());
+	return withChosenWrapping(insertPictures(document, range, sized, typingFormat()));
 }
