@@ -19,6 +19,8 @@ function said(updates: Record<string, unknown> = {}, extra: Record<string, unkno
 		channels: ["stable", "preview"],
 		updates: {
 			supported: true,
+			automatic: false,
+			ready: null,
 			state: "idle",
 			checked: false,
 			available: null,
@@ -40,6 +42,8 @@ describe("what the program says", () => {
 			progress: { received: 5, total: 10 },
 		});
 		expect(readProgramState(busy)).toEqual(busy);
+		const ready = said({ automatic: true, ready: "0.0.32" });
+		expect(readProgramState(ready)).toEqual(ready);
 	});
 
 	it.each([
@@ -79,6 +83,8 @@ describe("what the program says", () => {
 		);
 		expect(read?.updates).toEqual({
 			supported: false,
+			automatic: false,
+			ready: null,
 			state: "idle",
 			checked: false,
 			available: { ...UPDATE, page: null, size: 0, installable: false },

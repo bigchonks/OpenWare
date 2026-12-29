@@ -28,7 +28,7 @@ const BENEFITS = [
 	{
 		icon: ShieldIcon,
 		title: "Your files stay yours",
-		detail: "Files stay in your browser until you save them or ask the assistant about them.",
+		detail: "Signed out, your work stays in your browser. Signed in, it is saved to your account.",
 	},
 ];
 

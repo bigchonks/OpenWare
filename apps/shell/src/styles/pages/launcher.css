@@ -183,8 +183,6 @@
 
 .quick-app__open .app-tile {
 	--tile-size: 52px;
-	border-radius: 14px;
-	font-size: 20px;
 }
 
 .quick-app__open:disabled {

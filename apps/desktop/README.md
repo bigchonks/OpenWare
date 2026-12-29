@@ -20,7 +20,7 @@ The owner writes each app's description in [`product/projects.yaml`](../../produ
 | **Update**, **Update all** | The app's card or its icon's right-click menu, and the top of **Apps** | Replaces an installed app with the newer version the platform offers |
 | **Show in folder** | The card's **More** menu, or the icon's right-click menu | Opens the app's folder in the system's file manager |
 | **Uninstall** | The card's **More** menu, or the icon's right-click menu | Removes the app's folder and its application menu entry. The app's own settings stay |
-| **Preferences** | The foot of the rail | The channel (Stable follows production, Preview follows staging), the Openware app's own update, and whether installed apps get an application menu entry |
+| **Preferences** | The foot of the rail | The channel (Stable follows production, Preview follows staging), the Openware app's own update, whether updates are installed automatically, and whether installed apps get an application menu entry |
 | **Account** | The person's initials at the foot of the rail, in a ring that shows the credits left. The tooltip has the numbers | Opens the account page in the browser, or signs out |
 
 The app asks the platform when it opens and every 30 minutes while it is open. It installs only on request and runs only while its window is open. A second start shows the window that is open.
@@ -41,7 +41,7 @@ The program carries the built shell after itself in the same file, in the bundle
 |---|---|
 | `/releases/current.json` | The apps the platform offers and the installed ones, with their names, colours and the files they open. It names no builds: the window shows no app |
 | `/api/*` | The account service of the channel's website, with the program's own session |
-| `GET /window/state`, `POST /window/updates/check`, `/updates/install`, `/channel` | The Openware app's own version, channel and updates, as in the desktop window |
+| `GET /window/state`, `POST /window/updates/check`, `/updates/install`, `/updates/automatic`, `/channel` | The Openware app's own version, channel and updates, as in the desktop window |
 | `GET /window/library` | Every app, where it stands on this computer, what is being done to it, whether it is open and whether the assistant may work in it |
 | `POST /window/library/install`, `/uninstall`, `/start`, `/reveal`, `/agents` | `{"id": "<app id>"}` does that to one app; `agents` lets the assistant into it. The answer is the library as it is now; the work goes on beside |
 | `POST /window/library/refresh`, `/window/library/shortcuts` | Asks the platform again; `{"on": true}` gives installed apps a menu entry |
@@ -56,10 +56,15 @@ The program tells the page that something changed with the event `openware-windo
 A browser app's desktop version is the desktop window with the app's files inside ([D62](../../docs/decisions/0062-desktop-windows-for-browser-apps.md)). **Install** on such an app:
 
 1. Downloads the app's download, checks the owner's signature for the app's id and version and the SHA-256, and puts the program in the app's folder: `<apps folder>/<id>/<id>` (`<id>.exe` on Windows). This is the path every desktop app takes.
-2. Has the program draw the app's tile (`<program> icon <file>`), as `icon.png` on Linux and `icon.ico` on Windows, and adds the app to the application menu with that icon. The entry names the window's class, `openware-<id>`, and passes no files.
+2. Has the program write the app's icon (`<program> icon <file>`), as `icon.png` on Linux and `icon.ico` on Windows, and adds the app to the application menu with that icon. The entry names the window's class, `openware-<id>`, and passes no files.
 3. Tells the program which channel to follow (`<program> channel stable|preview`): the website its account is on and where its own updates come from. Changing the channel tells every installed app of this kind.
+4. Tells it whether to install its own updates (`<program> updates automatic|ask`), as the person chose in Preferences.
 
-A program that does not draw its icon or take its channel within five seconds is installed all the same. **Update** does the three steps again. The installed program also updates itself, after which the Openware app asks it which version it is (`<program> version`).
+A program that does not draw its icon or take its channel within five seconds is installed all the same. **Update** does the steps again. The installed program also updates itself, after which the Openware app asks it which version it is (`<program> version`).
+
+## Automatic updates
+
+Unless the person turned it off, the window installs newer versions without asking ([D82](../../docs/decisions/0082-automatic-updates.md)). It asks the platform when it opens and every 30 minutes, and then updates the installed apps that are closed; one that is open follows within 20 seconds of being closed. The Openware app replaces its own file last, and the new version runs from its next start on. An update that fails says nothing, leaves what was there and is tried again after the platform's next answer. The command line only updates when it is told to.
 
 ## Signing in
 

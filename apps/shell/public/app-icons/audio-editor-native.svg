@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" stroke-linecap="round" stroke-linejoin="round">
+	<title>Audio editor (desktop)</title>
+	<rect x="9" y="10" width="87" height="87" rx="23" fill="#1a1033"/>
+	<clipPath id="tile"><rect x="4" y="4" width="87" height="87" rx="22"/></clipPath>
+	<g clip-path="url(#tile)" fill="#ff7b76">
+		<path fill="#ff5d5d" d="M0 0h100v100H0Z"/>
+		<path d="M48 48 34-40h28Z"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(45 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(90 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(135 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(180 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(225 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(270 48 48)"/>
+		<path d="M48 48 34-40h28Z" transform="rotate(315 48 48)"/>
+	</g>
+	<rect x="4" y="4" width="87" height="87" rx="22" fill="none" stroke="#1a1033" stroke-width="5"/>
+	<g transform="translate(14.5 14.5) scale(.66)">
+		<path d="M22 46c0 19 12 30 28 30s28-11 28-30M50 77v14M33 92h34" fill="none" stroke="#1a1033" stroke-width="15"/>
+		<path d="M22 46c0 19 12 30 28 30s28-11 28-30M50 77v14M33 92h34" fill="none" stroke="#ffd23f" stroke-width="5.5"/>
+		<path d="M33 24C33 12 40 5 50 5s17 7 17 19v22c0 12-7 19-17 19s-17-7-17-19Z" fill="#fff" stroke="#1a1033" stroke-width="5"/>
+		<path d="M56 8c6 3 9 9 9 17v20c0 9-4 15-11 17Z" fill="#1a1033" opacity="0.12"/>
+		<path d="M41 22h18M41 33h18M41 44h18" fill="none" stroke="#7a5cff" stroke-width="5"/>
+	</g>
+</svg>

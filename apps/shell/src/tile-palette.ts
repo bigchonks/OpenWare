@@ -5,7 +5,10 @@ export interface TileColours {
 	border: string;
 }
 
-/** App tile colours, the same in both themes: a deep background, bright letters and a 1px inner border. */
+/** The outline of every app icon, and the letters of an app without one. */
+export const TILE_INK = "#1a1033";
+
+/** The hues of apps, the same in both themes: a deep, a bright and a middle tone of each. */
 export const TILE_PALETTE: readonly TileColours[] = [
 	{ hue: "blue", background: "#062247", letters: "#88bafc", border: "#236ac7" },
 	{ hue: "violet", background: "#1e0647", letters: "#b288fc", border: "#5f23c7" },

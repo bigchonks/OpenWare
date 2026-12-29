@@ -133,6 +133,16 @@ describe("app details", () => {
 		);
 	});
 
+	it.each([
+		["ui.theme", "are not uploaded."],
+		["session.state", "While you are signed in, your work is saved to your account"],
+		["cloud.save", "except where “What it can do” says otherwise"],
+	] as const)("says where files go for an app with %s", (capability, said) => {
+		const root = mount(tool({ capabilities: [capability] }));
+		const note = root.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent;
+		expect(note?.replace(/\s+/g, " ")).toContain(said);
+	});
+
 	it("tells the Openware app's page apart: its own privacy note, and no hint to itself", () => {
 		const root = mount(tool({ id: "openware", name: "Openware", downloads: [windows] }));
 		expect(root.querySelector("[aria-labelledby=app-privacy-heading] p")?.textContent).toContain(

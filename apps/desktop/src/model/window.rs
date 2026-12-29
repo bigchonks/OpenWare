@@ -52,7 +52,7 @@ fn ask(program: &Path, args: &[&OsStr]) -> bool {
     }
 }
 
-/// Has the window at `program` draw its app's tile into the app's folder, for its entry in the
+/// Has the window at `program` write its app's icon into the app's folder, for its entry in the
 /// application menu. None when it does not.
 pub fn icon(program: &Path) -> Option<PathBuf> {
     let icon = icon_file(program.parent()?);
@@ -70,16 +70,23 @@ pub fn follow(program: &Path, channel: Channel) -> bool {
     )
 }
 
+/// Tells the window at `program` whether to install its updates by itself.
+pub fn keep_updated(program: &Path, automatic: bool) -> bool {
+    let word = openware_window::program::updates_word(automatic);
+    ask(program, &[OsStr::new("updates"), OsStr::new(word)])
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
 
     /// A script the tests install as a window. It writes `icon` to the file it is asked to draw its
-    /// icon in, and notes the channel it is told in `channel` beside itself.
+    /// icon in, and notes what it is told in `channel` and `updates` beside
+    /// itself.
     #[cfg(unix)]
     pub(crate) fn stand_in(file: &Path) {
         use std::os::unix::fs::PermissionsExt;
-        let script = "#!/bin/sh\ncase \"$1\" in\n  icon) echo icon > \"$2\" ;;\n  channel) echo \"$2\" > \"$(dirname \"$0\")/channel\" ;;\n  *) exit 2 ;;\nesac\n";
+        let script = "#!/bin/sh\ncase \"$1\" in\n  icon) echo icon > \"$2\" ;;\n  channel|updates) echo \"$2\" > \"$(dirname \"$0\")/$1\" ;;\n  *) exit 2 ;;\nesac\n";
         std::fs::write(file, script).unwrap();
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
         // A file another thread's new process still holds open for writing cannot be started yet.

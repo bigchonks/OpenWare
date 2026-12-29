@@ -10,6 +10,27 @@ const STACK =
 const ACCOUNTS =
 	"--accounts-state services/accounts/.wrangler/e2e-state --database postgres://openware:openware@127.0.0.1:5433/accounts_e2e";
 
+/** Drawing the app icons' pictures (tests/platform/app-icons.spec.ts) needs no site. */
+const SERVERS = [
+	{
+		command: `${STACK} --state services/releases/.wrangler/e2e-state ${ACCOUNTS}`,
+		url: "http://127.0.0.1:4174/health",
+		env,
+		reuseExistingServer: !process.env.CI,
+		timeout: 120_000,
+	},
+	{
+		command: "pnpm --filter @openware/subnet-site preview",
+		url: "http://127.0.0.1:4177",
+		reuseExistingServer: !process.env.CI,
+	},
+	{
+		command: "node tests/security/sink-server.ts",
+		url: "http://127.0.0.1:4175/health",
+		reuseExistingServer: !process.env.CI,
+	},
+];
+
 export default defineConfig({
 	testMatch: [
 		"tools/*/tests/e2e/**/*.spec.ts",
@@ -33,23 +54,5 @@ export default defineConfig({
 		{ name: "firefox", use: { ...devices["Desktop Firefox"] } },
 		{ name: "webkit", use: { ...devices["Desktop Safari"] } },
 	],
-	webServer: [
-		{
-			command: `${STACK} --state services/releases/.wrangler/e2e-state ${ACCOUNTS}`,
-			url: "http://127.0.0.1:4174/health",
-			env,
-			reuseExistingServer: !process.env.CI,
-			timeout: 120_000,
-		},
-		{
-			command: "pnpm --filter @openware/subnet-site preview",
-			url: "http://127.0.0.1:4177",
-			reuseExistingServer: !process.env.CI,
-		},
-		{
-			command: "node tests/security/sink-server.ts",
-			url: "http://127.0.0.1:4175/health",
-			reuseExistingServer: !process.env.CI,
-		},
-	],
+	webServer: process.env.OPENWARE_DRAW_ICONS ? [] : SERVERS,
 });

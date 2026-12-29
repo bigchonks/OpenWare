@@ -45,7 +45,7 @@ pub struct App {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// The project the app belongs to, which decides its tile's colour.
+    /// The project the app belongs to, which names its icon.
     pub project: String,
     pub version: String,
     /// Names the app's files, so a new version's are never taken for the old one's.

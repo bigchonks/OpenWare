@@ -84,3 +84,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D78](0078-speed-of-commands.md) | A command that gets at least 1.25 times faster in the validation and speed tests adds value, and one that gets twice as slow is only reported; measured in processor time and confirmed by repeated runs |
 | [D79](0079-free-uploads-within-limits.md) | Uploads are free: a miner has one submission per project, the newest, submits to one project a round, and a project takes 30 miners a round |
 | [D80](0080-apps-on-phones.md) | Every feature of a browser app works on a phone: the stylesheet and the SDK turn menus, toolbars, dialogs and a long press into what a phone needs |
+| [D81](0081-drawn-app-icons.md) | Each app has an icon the owner draws, a comic tile with one object on it, in place of two letters |
+| [D82](0082-automatic-updates.md) | The Openware app and the desktop versions of browser apps install newer versions in the background, for the next start, unless the person turns it off |

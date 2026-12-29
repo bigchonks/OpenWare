@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { TILE_PALETTE } from "./tile-palette.ts";
+import { TILE_INK, TILE_PALETTE } from "./tile-palette.ts";
 
 function luminance(hex: string): number {
 	const [r = 0, g = 0, b = 0] = [1, 3, 5].map((start) => {
@@ -17,6 +17,6 @@ test.each(TILE_PALETTE)("$hue tile letters reach 4.5:1 on the tile", (tile) => {
 	for (const colour of [tile.background, tile.letters, tile.border]) {
 		expect(colour).toMatch(/^#[0-9a-f]{6}$/);
 	}
-	const ratio = (luminance(tile.letters) + 0.05) / (luminance(tile.background) + 0.05);
+	const ratio = (luminance(tile.letters) + 0.05) / (luminance(TILE_INK) + 0.05);
 	expect(ratio).toBeGreaterThanOrEqual(4.5);
 });

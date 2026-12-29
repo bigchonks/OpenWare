@@ -115,6 +115,16 @@ export function WindowAbout(props: { state: ProgramState }) {
 			<Show when={props.state.channels.length > 1}>
 				<Channel state={props.state} />
 			</Show>
+			<Show when={updates().supported}>
+				<label class="window-about__check">
+					<input
+						type="checkbox"
+						checked={updates().automatic}
+						onChange={(event) => void program.setAutomatic(event.currentTarget.checked)}
+					/>
+					Install updates automatically
+				</label>
+			</Show>
 			<Show when={library.state()}>
 				{(kept) => (
 					<label class="window-about__check">
@@ -141,6 +151,14 @@ export function WindowAbout(props: { state: ProgramState }) {
 							<span class="spinner" aria-hidden="true" />
 							Checking for updates...
 						</p>
+					</Match>
+					<Match when={updates().ready}>
+						{(version) => (
+							<p>
+								Version {version()} is installed. It starts the next time you open{" "}
+								{props.state.name}.
+							</p>
+						)}
 					</Match>
 					<Match when={updates().available}>
 						{(found) => (
@@ -177,7 +195,17 @@ export function WindowAboutActions(props: { state: ProgramState; onClose: () => 
 			<button type="button" class="button button--secondary" onClick={() => props.onClose()}>
 				Close
 			</button>
-			<Show when={updates().supported}>
+			<Show when={updates().ready}>
+				<button
+					type="button"
+					class="button button--primary modal__confirm"
+					data-autofocus=""
+					onClick={() => void program.install()}
+				>
+					Restart Now
+				</button>
+			</Show>
+			<Show when={updates().supported && updates().ready === null}>
 				<button
 					type="button"
 					class={`button ${found() === null ? "button--primary modal__confirm" : "button--secondary"}`}

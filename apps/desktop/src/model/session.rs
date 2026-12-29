@@ -4,6 +4,7 @@
 //! window makes them on worker threads. The state is only ever locked for a moment.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
@@ -38,6 +39,9 @@ pub enum Own {
     Available(Update),
     Installing(Update, Progress),
     Failed(Update, String),
+    /// This version is installed and runs from the next start on. Nothing more is installed until
+    /// then: a program that replaced its own file cannot do it again.
+    Ready(String),
 }
 
 /// A sign-in that waits for the browser.
@@ -63,6 +67,9 @@ struct State {
     notices: BTreeMap<String, String>,
     own: Own,
     running: BTreeSet<String>,
+    /// The versions installed without asking since the platform last answered, by app, so that one
+    /// that fails is not tried again and again.
+    tried: BTreeSet<(String, String)>,
 }
 
 impl State {
@@ -167,6 +174,7 @@ impl Session {
             notices: BTreeMap::new(),
             own: Own::Current,
             running: BTreeSet::new(),
+            tried: BTreeSet::new(),
         };
         state.recall(&folders, &own);
         state.list(&folders);
@@ -292,6 +300,7 @@ impl Session {
     pub fn refresh(&self) -> Result<(), String> {
         let (channel, changed) = self.change(|state| {
             state.loading = true;
+            state.tried.clear();
             let changed = state.library.reconcile(&self.folders);
             (state.preferences.channel, changed)
         });
@@ -358,7 +367,7 @@ impl Session {
                 return;
             }
             if let Ok(Check::Available(update)) = own {
-                if !matches!(state.own, Own::Installing(..)) {
+                if !matches!(state.own, Own::Installing(..) | Own::Ready(_)) {
                     state.own = Own::Available(update);
                 }
             } else if matches!(state.own, Own::Available(_)) {
@@ -487,11 +496,13 @@ impl Session {
         // A native tool can have a page in the browser too: only a window carries its app.
         let window = link::is_window(&file);
         if window {
-            // The window draws its app's tile for the menu, and follows the Openware app's channel.
+            // The window writes its app's icon for the menu, and follows the Openware app's channel.
             // One that does neither is installed all the same: its entry then has no icon, and it
             // follows the channel it followed before.
             let _ = window::icon(&file);
-            let _ = window::follow(&file, self.state().preferences.channel);
+            let preferences = self.state().preferences.clone();
+            let _ = window::follow(&file, preferences.channel);
+            let _ = window::keep_updated(&file, preferences.automatic);
             if cfg!(target_os = "linux") && probe::version_of(&file).is_none() {
                 notice = Some(t("problem.webkit"));
             }
@@ -618,27 +629,94 @@ impl Session {
                 state.preferences.channel = channel;
                 state.preferences.save();
                 state.recall(&self.folders, &self.own);
-                if !matches!(state.own, Own::Installing(..)) {
+                if !matches!(state.own, Own::Installing(..) | Own::Ready(_)) {
                     state.own = Own::Current;
                 }
             }
         });
     }
 
+    /// The programs of the installed desktop versions of browser apps, and the person's choices.
+    fn windows(&self) -> (Vec<PathBuf>, Preferences) {
+        let state = self.state();
+        let windows = state.library.iter().filter(|(_, app)| app.window);
+        let files = windows.map(|(id, _)| self.folders.app_file(id)).collect();
+        (files, state.preferences.clone())
+    }
+
     /// Tells every installed desktop version of a browser app to follow the person's channel:
     /// its website for the account, and where its updates come from. Each program is waited for.
     pub fn tell_channel(&self) {
-        let (channel, windows) = {
-            let state = self.state();
-            let windows = state.library.iter().filter(|(_, app)| app.window);
-            let ids: Vec<String> = windows.map(|(id, _)| id.clone()).collect();
-            (state.preferences.channel, ids)
-        };
-        for id in windows {
+        let (windows, preferences) = self.windows();
+        for file in windows {
             // A program that does not take it follows the channel it followed before, until
             // its next install tells it again.
-            let _ = window::follow(&self.folders.app_file(&id), channel);
+            let _ = window::follow(&file, preferences.channel);
         }
+    }
+
+    /// Keeps whether newer versions are installed without asking.
+    pub fn set_automatic(&self, on: bool) {
+        self.change(|state| {
+            state.preferences.automatic = on;
+            state.preferences.save();
+        });
+    }
+
+    /// Tells the installed desktop versions of browser apps the same: each updates itself while it
+    /// is open. Each program is waited for.
+    pub fn tell_automatic(&self) {
+        let (windows, preferences) = self.windows();
+        for file in windows {
+            let _ = window::keep_updated(&file, preferences.automatic);
+        }
+    }
+
+    /// Installs the newer versions that disturb nobody, unless the person wants to be asked: of
+    /// the installed apps that are closed, and of the Openware app, whose new version runs from
+    /// the next start on. One that fails says nothing and is tried again once the platform has
+    /// answered again. The app it had stays as it was.
+    pub fn keep_current(&self) {
+        for id in self.due() {
+            if link::is_open(&id, &self.folders.app_file(&id)) {
+                continue;
+            }
+            if self.once(&id, self.row(&id).and_then(|row| row.version))
+                && self.install(&id).is_err()
+            {
+                self.change(|state| state.failures.remove(&id));
+            }
+        }
+        let own = {
+            let state = self.state();
+            match &state.own {
+                Own::Available(update) if state.preferences.automatic && update.installable() => {
+                    Some((update.clone(), update.version.clone()))
+                }
+                _ => None,
+            }
+        };
+        let Some((update, version)) = own else {
+            return;
+        };
+        if self.once(crate::ID, Some(version)) && self.update_own().is_err() {
+            self.change(|state| state.own = Own::Available(update));
+        }
+    }
+
+    /// The installed apps with a newer version that may be installed without asking.
+    fn due(&self) -> Vec<String> {
+        let state = self.state();
+        let rows = state.rows.iter().filter(|_| state.preferences.automatic);
+        rows.filter(|row| row.standing == Standing::Outdated && !state.busy.contains_key(&row.id))
+            .map(|row| row.id.clone())
+            .collect()
+    }
+
+    /// Whether this version of the app is tried for the first time since the platform answered.
+    fn once(&self, id: &str, version: Option<String>) -> bool {
+        let tried = (id.to_owned(), version.unwrap_or_default());
+        self.state().tried.insert(tried)
     }
 
     /// Follows `channel` for this run only, as the command line does when it names one.
@@ -676,8 +754,8 @@ impl Session {
         }
     }
 
-    /// Installs the Openware app's own update. True when the new version is to be started in this
-    /// one's place, false when there is none, or it can only be had from its page, which then opens.
+    /// Installs the Openware app's own update. True when the new version can be started in this
+    /// one's place, also when it was installed before, false when there is none, or it can only be had from its page, which then opens.
     pub fn update_own(&self) -> Result<bool, String> {
         let update = self.change(|state| match state.own.clone() {
             Own::Available(update) | Own::Failed(update, _) => {
@@ -688,15 +766,15 @@ impl Session {
                 state.own = Own::Installing(update.clone(), none);
                 Some(update)
             }
-            Own::Current | Own::Installing(..) => None,
+            Own::Current | Own::Installing(..) | Own::Ready(_) => None,
         });
         let Some(update) = update else {
-            return Ok(false);
+            return Ok(matches!(self.state().own, Own::Ready(_)));
         };
         let outcome = self.update_own_now(&update);
         self.change(|state| {
             state.own = match &outcome {
-                Ok(true) => Own::Current,
+                Ok(true) => Own::Ready(update.version.clone()),
                 Ok(false) => Own::Available(update),
                 Err(problem) => Own::Failed(update, problem.clone()),
             };

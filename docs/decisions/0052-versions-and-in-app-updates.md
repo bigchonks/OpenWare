@@ -1,6 +1,6 @@
 # D52: Versions, what's new and in-app updates
 
-Status: accepted. Covers the automatic updates and signing that [D51](0051-desktop-downloads.md) left open.
+Status: accepted. Covers the automatic updates and signing that [D51](0051-desktop-downloads.md) left open. [D82](0082-automatic-updates.md) makes the updates of installed apps automatic.
 
 ## Context
 

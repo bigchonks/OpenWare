@@ -26,6 +26,10 @@ export interface ProgramUpdate {
 export interface ProgramUpdates {
 	/** Whether this build can look for updates at all. */
 	supported: boolean;
+	/** Whether the program installs new versions without asking. */
+	automatic: boolean;
+	/** The version that is installed already and runs from the program's next start on. */
+	ready: string | null;
 	state: "idle" | "checking" | "installing";
 	/** Whether a check has finished since the program started. */
 	checked: boolean;
@@ -101,6 +105,8 @@ function readUpdates(value: unknown): ProgramUpdates {
 	const state = updates.state;
 	return {
 		supported: updates.supported === true,
+		automatic: updates.automatic === true,
+		ready: text(updates.ready) === "" ? null : text(updates.ready),
 		state: state === "checking" || state === "installing" ? state : "idle",
 		checked: updates.checked === true,
 		available: readUpdate(updates.available),
@@ -213,8 +219,13 @@ export const program = createRoot(() => {
 		load,
 		/** Asks the program to look for an update now. */
 		check: () => ask("/updates/check"),
-		/** Asks the program to install the update it found. It restarts itself when that worked. */
+		/**
+		 * Asks the program to install the update it found, or to start the one it has installed. It
+		 * restarts itself when that worked.
+		 */
 		install: () => ask("/updates/install"),
+		/** Has the program install new versions without asking, or ask first. */
+		setAutomatic: (on: boolean) => ask("/updates/automatic", { on }),
 		/** Follows another update channel. The site and the session differ, so the page loads anew. */
 		async follow(channel: string): Promise<void> {
 			if (await ask("/channel", { channel })) location.reload();

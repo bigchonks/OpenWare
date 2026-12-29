@@ -1,6 +1,6 @@
 import type { VersionChanges } from "@openware/platform/manifest";
 import type { Capability } from "@openware/tool-sdk";
-import { type Component, For, Show } from "solid-js";
+import { type Component, For, Match, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { tileColours } from "../../app-tile.ts";
 import { CAPABILITY_TEXT } from "../../capabilities.ts";
@@ -16,6 +16,7 @@ import {
 } from "../../downloads.ts";
 import { formatBytes, formatDate, formatDay } from "../../format.ts";
 import { OPENWARE_APP_ID, releases, type ShellDownload, type ShellTool } from "../../releases.ts";
+import { keepsWork } from "../../services/sessions.ts";
 import {
 	DesktopBadge,
 	DesktopVersionBadge,
@@ -68,10 +69,7 @@ const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 const CAPABILITY_ORDER = Object.keys(CAPABILITY_TEXT) as Capability[];
 
 function AppHeader(props: { tool: ShellTool }) {
-	const hue = () => {
-		const tile = tileColours(props.tool.project);
-		return { "--app-hue": tile.letters, "--app-edge": tile.border };
-	};
+	const hue = () => ({ "--app-hue": tileColours(props.tool.project).letters });
 	return (
 		<header class="app-details__header" style={hue()}>
 			<AppTile
@@ -330,17 +328,25 @@ function PrivacyNote(props: { tool: ShellTool }) {
 				<ShieldIcon />
 				Privacy
 			</h2>
-			<Show
-				when={local()}
+			<Switch
 				fallback={
-					<p>Files you open stay in your browser, except where “What it can do” says otherwise.</p>
+					<p>
+						{props.tool.name} works on this device. Files you open are processed in your browser and
+						are not uploaded.
+					</p>
 				}
 			>
-				<p>
-					{props.tool.name} works on this device. Files you open are processed in your browser and
-					are not uploaded.
-				</p>
-			</Show>
+				<Match when={!local()}>
+					<p>Files you open stay in your browser, except where “What it can do” says otherwise.</p>
+				</Match>
+				<Match when={keepsWork(props.tool)}>
+					<p>
+						Files you open are processed in your browser. While you are signed in, your work is
+						saved to your account, with the text of your documents, so that you can go on with it on
+						another computer. Signed out, it stays on this device.
+					</p>
+				</Match>
+			</Switch>
 			<p>
 				While you use the assistant, what it reads in {props.tool.name} is sent to an AI provider.
 			</p>

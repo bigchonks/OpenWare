@@ -99,7 +99,14 @@ Then read the notes. What was left out and what was made up is for the owner to 
 3. Put each allowed package in the app's `package.json` as `catalog:`, and a new one with its version in the catalog of `pnpm-workspace.yaml`. Miners cannot add packages, so a missing one stops them.
 4. Run `pnpm install`.
 5. Add the project to [`product/devsim.yaml`](../../product/devsim.yaml) for the development sim.
-6. Check that the search of openware.app finds the app by what people call it: its kind of app and the names of similar apps belong in `apps/shell/src/search-topics.json`.
+6. Draw the app's icon, `apps/shell/public/app-icons/<app>.svg`, in the style of the others there: copy one, keep its tile, outline and shadow, and change the two tile colours and the object. The object says what the app does and is still clear at 24 pixels, and no other icon has it. Then make the picture the desktop programs use, from the repository root:
+
+   ```sh
+   OPENWARE_DRAW_ICONS=1 pnpm exec playwright test app-icons --project chromium
+   ```
+
+   The app's card glows in a colour made from its id. When the icon is in another one, name it in `DRAWN_IN` in `apps/shell/src/app-tile.ts` and `apps/subnet-site/src/app-tile.ts`.
+7. Check that the search of openware.app finds the app by what people call it: its kind of app and the names of similar apps belong in `apps/shell/src/search-topics.json`.
 
 ## 6. Write the tests
 

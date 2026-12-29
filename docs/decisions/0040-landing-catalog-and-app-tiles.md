@@ -1,6 +1,6 @@
 # D40: Landing page, app catalog and generated app tiles
 
-Status: accepted.
+Status: accepted. [D81](0081-drawn-app-icons.md) replaces the letters with drawn icons.
 
 ## Context
 

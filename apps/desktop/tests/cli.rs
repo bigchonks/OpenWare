@@ -15,6 +15,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use ed25519_dalek::{Signer, SigningKey};
+use openware_desktop::model::folders::Folders;
+use openware_desktop::model::session::{Own, Session};
+use openware_native::agent::live;
+use openware_native::single;
+use openware_window::bundle::App;
+use openware_window::program::{Program, keep_automatic};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -674,7 +680,11 @@ fn a_browser_app_s_desktop_version_is_installed_and_opens_in_its_window() {
         "icon.png"
     });
     assert_eq!(fs::read(&icon).unwrap(), b"icon");
-    assert_eq!(fs::read_dir(folder).unwrap().count(), 4);
+    assert_eq!(
+        fs::read_to_string(folder.join("updates")).unwrap(),
+        "automatic"
+    );
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 5);
     #[cfg(unix)]
     {
         let entry =
@@ -1224,4 +1234,207 @@ fn a_session_the_service_ended_is_forgotten_and_one_it_cannot_be_asked_about_is_
     let before = site.asked("GET /api/app/account").len();
     assert_eq!(computer.run(&["account"]).code, 1);
     assert_eq!(site.asked("GET /api/app/account").len(), before);
+}
+
+/// What the window does beside its page, in a process of its own: the settings that stand in for
+/// packaging are read from the environment once. Says what is installed after each turn, one line
+/// of JSON each. Without its variable this is no test.
+#[test]
+fn a_window_that_tends_the_apps() {
+    let Some(said) = std::env::var_os("TEND_TEST") else {
+        return;
+    };
+    let folders = Folders::of_person();
+    let open = single::claim(&live::home("openware-window").join(PDF), &[], |_| {}).unwrap();
+    assert!(matches!(open, single::Claim::First(_)));
+    let session = Session::open(folders, || {});
+    let mut lines = Vec::new();
+    let mut note = |session: &Session| {
+        let view = session.view();
+        let rows = view.rows.iter();
+        let installed: HashMap<_, _> = rows.map(|row| (&row.id, &row.installed)).collect();
+        let ready = match &view.own {
+            Own::Ready(version) => json!(version),
+            Own::Available(_) => json!("available"),
+            _ => Value::Null,
+        };
+        lines.push(json!({"apps": installed, "own": ready, "failures": view.failures}).to_string());
+    };
+    let asked = std::env::var_os("TEND_ASK").is_some();
+    session.set_automatic(!asked);
+    session.refresh().unwrap();
+    session.keep_current();
+    note(&session);
+    drop(open);
+    session.keep_current();
+    note(&session);
+    // The platform names the same version of Openware again: it is installed already.
+    session.refresh().unwrap();
+    session.keep_current();
+    note(&session);
+    session.tell_automatic();
+    // Asked for, the new version is installed if it was not, and starts.
+    assert_eq!(session.update_own(), Ok(true));
+    fs::write(said, lines.join("\n")).unwrap();
+}
+
+/// An app that was downloaded by itself, in a process of its own as above: what it says of its
+/// updates after each look, and how often it wanted to start again.
+#[test]
+fn an_app_that_tends_itself() {
+    let Some(said) = std::env::var_os("ALONE_TEST") else {
+        return;
+    };
+    let folder = std::env::temp_dir().join(format!("openware-alone-{}", std::process::id()));
+    let app = App {
+        id: PDF.to_owned(),
+        name: "PDF toolkit".to_owned(),
+        description: String::new(),
+        project: PDF.to_owned(),
+        version: "0.1.2".to_owned(),
+        build: "0".repeat(32),
+        capabilities: Vec::new(),
+        telemetry_events: Vec::new(),
+    };
+    if std::env::var_os("TEND_ASK").is_some() {
+        keep_automatic(&folder, false).unwrap();
+    }
+    let restarts = Arc::new(AtomicU32::new(0));
+    let counted = Arc::clone(&restarts);
+    let count = move || {
+        counted.fetch_add(1, Ordering::Relaxed);
+    };
+    let program = Arc::new(Program::new(&app, &folder, || {}, count));
+    let mut lines = Vec::new();
+    let mut note = |wanted: u32| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let busy = || {
+            program.state()["updates"]["state"] != "idle"
+                || restarts.load(Ordering::Relaxed) != wanted
+        };
+        while busy() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let updates = program.state()["updates"].clone();
+        let restarts = restarts.load(Ordering::Relaxed);
+        let line = json!([updates["ready"], updates["available"]["version"], restarts]);
+        lines.push(line.to_string());
+    };
+    for _ in 0..2 {
+        program.keep_current();
+        note(0);
+    }
+    assert!(program.install());
+    note(1);
+    let _ = fs::remove_dir_all(&folder);
+    fs::write(said, lines.join("\n")).unwrap();
+}
+
+impl Computer {
+    /// Runs one of the tests above in a process of its own, and gives the lines it says.
+    fn beside(&self, test: &str, named: &str, ask: bool) -> Vec<Value> {
+        let said = self.root.join("said");
+        let mut run = Command::new(std::env::current_exe().unwrap());
+        for (name, value) in self.command(&[]).get_envs() {
+            run.env(name, value.unwrap());
+        }
+        if ask {
+            run.env("TEND_ASK", "1");
+        }
+        let ran = run.args(["--exact", test]).env(named, &said).output();
+        let ran = ran.unwrap();
+        assert!(ran.status.success(), "{ran:?}");
+        let lines = fs::read_to_string(said).unwrap();
+        let lines = lines.lines();
+        lines
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    /// Installs both apps, offers a newer version of each and of Openware, and gives what
+    /// [`a_window_that_tends_the_apps`] says.
+    fn tended(&self, wave: &[u8], ask: bool) -> Vec<Value> {
+        let (old, new) = (window_program("old"), window_program("new"));
+        let first = [
+            self.wave("0.2.0", &program()),
+            self.pdf_desktop("0.1.2", &old),
+        ];
+        self.site.catalog(json!(first));
+        assert_eq!(self.run(&["install", WAVE, PDF]).code, 0);
+        let next = [self.wave("0.2.1", wave), self.pdf_desktop("0.1.3", &new)];
+        self.site.catalog(json!(next));
+        let own = self
+            .site
+            .download("openware", "0.2.0", "own.bin", &program());
+        let feed = json!({"id": "openware", "version": "0.2.0", "changes": [], "downloads": [own],
+            "page": format!("{}/apps/openware", self.site.url)});
+        self.site
+            .serve("/releases/apps/openware.json", feed.to_string());
+
+        self.beside("a_window_that_tends_the_apps", "TEND_TEST", ask)
+    }
+}
+
+#[test]
+fn closed_apps_and_openware_update_by_themselves_and_an_open_app_waits() {
+    let computer = Computer::new();
+    let wave = [program(), b"new".to_vec()].concat();
+    let turns = computer.tended(&wave, false);
+    let state =
+        |pdf: &str| json!({"apps": {WAVE: "0.2.1", PDF: pdf}, "own": "0.2.0", "failures": {}});
+    assert_eq!(turns, [state("0.1.2"), state("0.1.3"), state("0.1.3")]);
+    assert_eq!(fs::read(computer.file(WAVE)).unwrap(), wave);
+    assert_eq!(fs::read(computer.file(PDF)).unwrap(), window_program("new"));
+    assert_eq!(
+        fs::read(computer.root.join("own-update")).unwrap(),
+        program()
+    );
+    assert_eq!(computer.site.asked("GET /own.bin").len(), 1);
+}
+
+#[test]
+fn an_update_that_fails_by_itself_says_nothing_and_leaves_the_app() {
+    let computer = Computer::new();
+    let turns = computer.tended(b"no program", false);
+    for turn in &turns {
+        assert_eq!(
+            (&turn["apps"][WAVE], &turn["failures"]),
+            (&json!("0.2.0"), &json!({}))
+        );
+    }
+    assert_eq!(fs::read(computer.file(WAVE)).unwrap(), program());
+    // Once for each answer of the platform.
+    assert_eq!(computer.site.asked("GET /wave-0.2.1.bin").len(), 2);
+}
+
+#[test]
+fn nothing_updates_by_itself_when_the_person_wants_to_be_asked() {
+    let computer = Computer::new();
+    let turns = computer.tended(&program(), true);
+    let state = json!({"apps": {WAVE: "0.2.0", PDF: "0.1.2"}, "own": "available", "failures": {}});
+    assert_eq!(turns, [state.clone(), state.clone(), state]);
+    let told = |name| fs::read_to_string(computer.apps().join(PDF).join(name)).unwrap();
+    assert_eq!(told("updates"), "ask");
+}
+
+#[test]
+fn an_app_on_its_own_updates_for_its_next_start_and_only_once() {
+    for ask in [false, true] {
+        let computer = Computer::new();
+        let new = window_program("new");
+        let download = computer.site.download(PDF, "0.1.3", "alone.bin", &new);
+        let feed = json!({"id": PDF, "version": "0.1.3", "changes": [], "downloads": [download],
+            "page": format!("{}/apps/{PDF}", computer.site.url)});
+        let path = format!("/releases/apps/{PDF}.json");
+        computer.site.serve(&path, feed.to_string());
+        let said = computer.beside("an_app_that_tends_itself", "ALONE_TEST", ask);
+        let waits = if ask {
+            json!([null, "0.1.3", 0])
+        } else {
+            json!(["0.1.3", null, 0])
+        };
+        assert_eq!(said, [waits.clone(), waits, json!(["0.1.3", null, 1])]);
+        assert_eq!(fs::read(computer.root.join("own-update")).unwrap(), new);
+        assert_eq!(computer.site.asked("GET /alone.bin").len(), 1);
+    }
 }

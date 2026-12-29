@@ -159,14 +159,17 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 
 /**
  * Says once that a desktop window found a newer version of its app, with the way to the dialog
- * that installs it. The notice stays until it is dismissed: the window has no other way there.
+ * that installs it. The notice stays until it is dismissed: the window has no other way there. A
+ * program that installs the version by itself says nothing.
  */
 export function UpdateNotice() {
 	let told: string | undefined;
 	createEffect(() => {
-		const update = program.state()?.updates.available ?? null;
+		const updates = program.state()?.updates;
+		const update = updates?.available ?? null;
 		const name = program.state()?.name ?? "";
 		if (update === null || update.version === told) return;
+		if (updates?.automatic && update.installable) return;
 		told = update.version;
 		toastState.show(SHELL, `Version ${update.version} of ${name} is available`, "info", {
 			action: { label: "Show update", run: () => void modalState.open({ kind: "window-about" }) },

@@ -11,14 +11,15 @@ use wry::http::Request;
 
 use crate::bundle::Bundle;
 use crate::calls::Calls;
+use crate::forward;
 use crate::handoff::Handoff;
 use crate::policy::{self, Opened, Site};
 use crate::program::{self, Program};
 use crate::serve::{self, Route, Served};
 use crate::session::{self, Jar};
 use crate::shared::{self, Shared};
+use crate::tile::Tile;
 use crate::window::{self, Content, Facts, Responder, Signals};
-use crate::{forward, tile};
 
 const ICON_SIDE: u32 = 64;
 const SIZE: (u32, u32) = (1280, 800);
@@ -128,7 +129,7 @@ impl Content for Local {
     }
 }
 
-/// Looks for a newer version now and then, without a word when the site cannot be asked.
+/// Keeps the app current now and then, without a word when the site cannot be asked.
 fn watch_updates(program: &Arc<Program>) {
     let program = Arc::clone(program);
     let _ = std::thread::Builder::new()
@@ -136,7 +137,7 @@ fn watch_updates(program: &Arc<Program>) {
         .spawn(move || {
             std::thread::sleep(FIRST_CHECK);
             loop {
-                program.check(true);
+                program.keep_current();
                 std::thread::sleep(NEXT_CHECK);
             }
         });
@@ -147,11 +148,13 @@ fn watch_updates(program: &Arc<Program>) {
 pub fn open(bundle: Bundle, files: Vec<PathBuf>) -> Result<(), String> {
     let app = bundle.app().clone();
     let folder = crate::cli::folder(&app);
+    // An app without an icon opens with the system's own.
+    let icon = Tile::of(&bundle).map(|tile| tile.rgba(ICON_SIDE));
     let facts = Facts {
         id: app.id.clone(),
         name: app.name.clone(),
         version: app.version.clone(),
-        icon: (tile::rgba(&app.name, &app.project, ICON_SIDE), ICON_SIDE),
+        icon: (icon.unwrap_or_default(), ICON_SIDE),
         folder: folder.clone(),
         size: SIZE,
         home: serve::home(&app.id),

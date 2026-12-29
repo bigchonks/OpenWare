@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use openware_native::text::{t, t_with};
 use openware_native::updates::{Channel, Update};
@@ -29,6 +29,8 @@ const ICON_SIDE: u32 = 128;
 const SIZE: (u32, u32) = (1120, 740);
 /// How often the platform is asked again while the window is open.
 const REFRESH: Duration = Duration::from_secs(30 * 60);
+/// How often it is looked whether an app that has an update was closed.
+const TEND: Duration = Duration::from_secs(20);
 /// How often it is looked which apps are open.
 const LOOK: Duration = Duration::from_millis(1500);
 const LOGOUT: &str = "/api/auth/logout";
@@ -93,6 +95,11 @@ fn state_json(session: &Session) -> Value {
         Own::Available(update) => ("idle", Some(update), None, None),
         Own::Installing(update, progress) => ("installing", Some(update), Some(progress), None),
         Own::Failed(update, problem) => ("idle", Some(update), None, Some(problem.clone())),
+        Own::Ready(_) => ("idle", None, None, None),
+    };
+    let ready = match &view.own {
+        Own::Ready(version) => Some(version),
+        _ => None,
     };
     let channels = session.channels().into_iter().map(Channel::as_str);
     json!({
@@ -104,6 +111,8 @@ fn state_json(session: &Session) -> Value {
         "channels": channels.collect::<Vec<_>>(),
         "updates": {
             "supported": session.connected(),
+            "automatic": view.preferences.automatic,
+            "ready": ready,
             "state": state,
             "checked": view.checked.is_some(),
             "available": available.map(update_json),
@@ -336,6 +345,14 @@ impl Hub {
                 });
                 return self.state();
             }
+            ("updates/automatic", _) => {
+                let Some(on) = field(request, "on").and_then(|on| on.as_bool()) else {
+                    return invalid("Say whether updates are installed automatically");
+                };
+                self.session.set_automatic(on);
+                self.beside(|session| session.tell_automatic());
+                return self.state();
+            }
             ("channel", _) => return self.follow(request),
             ("attention", _) => {
                 self.signals.attention();
@@ -435,7 +452,11 @@ fn watch(session: &Arc<Session>) {
             // Without a connection the window shows what is installed, and asks again later.
             let _ = session.refresh();
             session.check_account();
-            std::thread::sleep(REFRESH);
+            let asked = Instant::now();
+            while asked.elapsed() < REFRESH {
+                session.keep_current();
+                std::thread::sleep(TEND);
+            }
         }
     });
 }

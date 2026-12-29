@@ -16,6 +16,8 @@ pub struct Preferences {
     pub channel: Channel,
     /// Whether an installed app gets an entry in the system's application menu.
     pub shortcuts: bool,
+    /// Whether newer versions are installed without asking.
+    pub automatic: bool,
 }
 
 impl Preferences {
@@ -27,15 +29,14 @@ impl Preferences {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         let text = |name: &str| kept.get(name).and_then(Value::as_str);
+        let unless_off = |name: &str| kept.get(name).and_then(Value::as_bool).unwrap_or(true);
         Self {
             file,
             channel: text("channel")
                 .and_then(|c| c.parse().ok())
                 .unwrap_or_default(),
-            shortcuts: kept
-                .get("shortcuts")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
+            shortcuts: unless_off("shortcuts"),
+            automatic: unless_off("automatic"),
         }
     }
 
@@ -44,6 +45,7 @@ impl Preferences {
         let kept = json!({
             "channel": self.channel.as_str(),
             "shortcuts": self.shortcuts,
+            "automatic": self.automatic,
         });
         let _ = write_whole(&self.file, kept.to_string());
     }

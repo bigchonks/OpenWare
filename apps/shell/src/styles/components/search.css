@@ -102,8 +102,6 @@
 
 .app-search__option .app-tile {
 	--tile-size: 36px;
-	border-radius: var(--openware-radius);
-	font-size: var(--openware-font-size-md);
 }
 
 .app-search__glyph {

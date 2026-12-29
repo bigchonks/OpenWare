@@ -12,11 +12,25 @@ export function hashText(text: string): number {
 	return hash;
 }
 
+/** The hue of a project whose icon is drawn in another one than its hash gives. */
+const DRAWN_IN: Record<string, string> = { "audio-editor": "magenta" };
+
+/** The project's colours: of its icon's glow, and of its tile while it has no icon. */
 export function tileColours(project: string): TileColours {
-	return TILE_PALETTE[hashText(project) % TILE_PALETTE.length] ?? (TILE_PALETTE[0] as TileColours);
+	const drawn = TILE_PALETTE.find((tile) => tile.hue === DRAWN_IN[project]);
+	return (
+		drawn ??
+		TILE_PALETTE[hashText(project) % TILE_PALETTE.length] ??
+		(TILE_PALETTE[0] as TileColours)
+	);
 }
 
-/** Two letters for an app tile: the first letters of the first two words, else the first two letters. */
+/** Where the site serves the icon of a project (apps/shell/public/app-icons). */
+export function iconPath(project: string): string {
+	return `/app-icons/${encodeURIComponent(project)}.svg`;
+}
+
+/** Two letters for an app without an icon: the first letters of the first two words, else the first two letters. */
 export function tileLetters(name: string): string {
 	const words = name
 		.trim()

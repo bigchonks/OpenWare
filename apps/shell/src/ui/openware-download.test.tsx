@@ -59,6 +59,11 @@ describe("the Openware app's download", () => {
 		expect(root.querySelector("a.arrow-link")?.getAttribute("href")).toBe("/apps/openware");
 	});
 
+	it("is not shown on a phone, which cannot run it", () => {
+		const root = mount(openware([download("windows"), download("linux")]), "iPhone");
+		expect(root.childElementCount).toBe(0);
+	});
+
 	it("says where it is available when the visitor's system has no download", () => {
 		const shown = openware([download("windows")], null);
 		const root = mount(shown, "MacIntel");

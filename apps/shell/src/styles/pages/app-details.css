@@ -43,7 +43,7 @@
 	font-weight: var(--openware-font-weight-medium);
 }
 
-/* The header glows in the app's tile colours, which AppHeader sets as --app-hue and --app-edge. */
+/* The header glows in the app's hue, which AppHeader sets as --app-hue. */
 .app-details__header {
 	display: flex;
 	align-items: flex-start;
@@ -63,11 +63,6 @@
 
 .app-tile.app-details__tile {
 	--tile-size: 104px;
-	border-radius: calc(var(--openware-radius-large) * 2);
-	box-shadow:
-		inset 0 0 0 1px var(--tile-border),
-		0 24px 48px -20px var(--app-edge);
-	font-size: calc(var(--openware-font-size-4xl) * 0.9);
 }
 
 .app-details__intro {
@@ -351,8 +346,6 @@
 
 	.app-tile.app-details__tile {
 		--tile-size: 80px;
-		border-radius: calc(var(--openware-radius-large) * 1.5);
-		font-size: var(--openware-font-size-3xl);
 	}
 
 	.app-details__intro > h1 {

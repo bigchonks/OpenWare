@@ -16,6 +16,9 @@ use crate::bundle::App;
 use crate::serve::Served;
 
 const CHANNEL_FILE: &str = "channel";
+const UPDATES_FILE: &str = "updates";
+const AUTOMATIC: &str = "automatic";
+const ASK: &str = "ask";
 /// Progress is told to the page at most this often.
 const TOLD_EVERY: Duration = Duration::from_millis(200);
 
@@ -29,6 +32,30 @@ pub fn kept_channel(folder: &Path) -> Channel {
 pub fn keep_channel(folder: &Path, channel: Channel) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     std::fs::write(folder.join(CHANNEL_FILE), channel.as_str())
+}
+
+/// Whether the app in `folder` installs updates by itself, as it does unless the person said not to.
+pub fn kept_automatic(folder: &Path) -> bool {
+    let kept = std::fs::read_to_string(folder.join(UPDATES_FILE)).ok();
+    kept.is_none_or(|text| text.trim() != ASK)
+}
+
+pub fn keep_automatic(folder: &Path, automatic: bool) -> io::Result<()> {
+    std::fs::create_dir_all(folder)?;
+    std::fs::write(folder.join(UPDATES_FILE), updates_word(automatic))
+}
+
+/// How the command line and the file name the choice.
+pub const fn updates_word(automatic: bool) -> &'static str {
+    if automatic { AUTOMATIC } else { ASK }
+}
+
+pub fn updates_named(word: &str) -> Option<bool> {
+    match word {
+        AUTOMATIC => Some(true),
+        ASK => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,9 +78,13 @@ impl Phase {
 #[derive(Debug)]
 struct Shared {
     channel: Channel,
+    automatic: bool,
     phase: Phase,
     checked: bool,
     available: Option<Update>,
+    /// The version that was installed while the app was open. It runs from the next start on, and
+    /// until then nothing more is installed.
+    ready: Option<String>,
     progress: Option<Progress>,
     problem: Option<String>,
 }
@@ -64,6 +95,7 @@ pub enum Asked {
     State,
     Check,
     Install,
+    Automatic(bool),
     Follow(Channel),
 }
 
@@ -74,6 +106,15 @@ pub fn asked(path: &str, request: &Request<Vec<u8>>) -> Result<Asked, Served> {
         "state" if request.method() == Method::GET => Ok(Asked::State),
         "updates/check" if posted => Ok(Asked::Check),
         "updates/install" if posted => Ok(Asked::Install),
+        "updates/automatic" if posted => {
+            let body: Option<Value> = serde_json::from_slice(request.body()).ok();
+            body.and_then(|body| body.get("on")?.as_bool())
+                .map(Asked::Automatic)
+                .ok_or_else(|| {
+                    let what = "Say whether updates are installed automatically";
+                    Served::problem(400, "INVALID_REQUEST", what)
+                })
+        }
         "channel" if posted => {
             let body: Option<Value> = serde_json::from_slice(request.body()).ok();
             let named = body.as_ref().and_then(|body| body.get("channel")?.as_str());
@@ -114,9 +155,11 @@ impl Program {
             updater: Updater::with_version(&app.id, &app.version),
             shared: Mutex::new(Shared {
                 channel: kept_channel(folder),
+                automatic: kept_automatic(folder),
                 phase: Phase::Idle,
                 checked: false,
                 available: None,
+                ready: None,
                 progress: None,
                 problem: None,
             }),
@@ -182,6 +225,8 @@ impl Program {
             "channels": self.channels(),
             "updates": {
                 "supported": self.updater.supported(),
+                "automatic": shared.automatic,
+                "ready": shared.ready,
                 "state": shared.phase.name(),
                 "checked": shared.checked,
                 "available": available,
@@ -200,7 +245,7 @@ impl Program {
         }
         let channel = {
             let mut shared = self.shared();
-            if shared.phase != Phase::Idle {
+            if shared.phase != Phase::Idle || shared.ready.is_some() {
                 return;
             }
             shared.phase = Phase::Checking;
@@ -228,8 +273,27 @@ impl Program {
         (self.changed)();
     }
 
-    /// Starts installing the update that was found. False when there is none to install now.
+    /// The program's own look for an update, now and then. It installs what it finds unless the
+    /// person wants to be asked, and says nothing: the new version runs from the next start on.
+    pub fn keep_current(self: &Arc<Self>) {
+        self.check(true);
+        if self.shared().automatic {
+            self.begin_install(true);
+        }
+    }
+
+    /// Installs the update that was found and starts it in this version's place, or starts the
+    /// one that is installed already. False when there is none.
     pub fn install(self: &Arc<Self>) -> bool {
+        if self.shared().ready.is_some() {
+            (self.installed)();
+            return true;
+        }
+        self.begin_install(false)
+    }
+
+    /// Starts installing the update that was found. False when there is none to install now.
+    fn begin_install(self: &Arc<Self>, quiet: bool) -> bool {
         let update = {
             let mut shared = self.shared();
             let ready = shared
@@ -251,14 +315,14 @@ impl Program {
         let program = Arc::clone(self);
         let spawned = std::thread::Builder::new()
             .name("update".to_owned())
-            .spawn(move || program.install_now(&update));
+            .spawn(move || program.install_now(&update, quiet));
         if spawned.is_err() {
             self.ended(Some("The update could not be started.".to_owned()));
         }
         true
     }
 
-    fn install_now(&self, update: &Update) {
+    fn install_now(&self, update: &Update, quiet: bool) {
         let mut told = Instant::now();
         let outcome = self.updater.install(update, &mut |progress| {
             self.shared().progress = Some(progress);
@@ -269,9 +333,14 @@ impl Program {
         });
         match outcome {
             Ok(()) => {
+                self.shared().ready = Some(update.version.clone());
                 self.ended(None);
-                (self.installed)();
+                if !quiet {
+                    (self.installed)();
+                }
             }
+            // An update nobody asked for is tried again at the next look.
+            Err(_) if quiet => self.ended(None),
             Err(error) => self.ended(Some(error.to_string())),
         }
     }
@@ -281,7 +350,7 @@ impl Program {
             let mut shared = self.shared();
             shared.phase = Phase::Idle;
             shared.progress = None;
-            if problem.is_none() {
+            if shared.ready.is_some() {
                 shared.available = None;
             }
             shared.problem = problem;
@@ -307,6 +376,17 @@ impl Program {
         Ok(())
     }
 
+    /// Keeps whether updates are installed without asking.
+    fn set_automatic(self: &Arc<Self>, automatic: bool) -> io::Result<()> {
+        keep_automatic(&self.folder, automatic)?;
+        self.shared().automatic = automatic;
+        if automatic {
+            let program = Arc::clone(self);
+            std::thread::spawn(move || program.keep_current());
+        }
+        Ok(())
+    }
+
     /// Starts the installed version in this one's place. Returns only when that did not work, or
     /// in a test, which installs to a file of its own.
     pub fn restart(&self) {
@@ -328,6 +408,11 @@ impl Program {
                         "INVALID_REQUEST",
                         "There is no update to install",
                     );
+                }
+            }
+            Asked::Automatic(on) => {
+                if let Err(error) = self.set_automatic(on) {
+                    return Served::problem(500, "INTERNAL", &error.to_string());
                 }
             }
             Asked::Follow(channel) => {
@@ -376,7 +461,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_s_requests_are_the_four_the_program_answers() {
+    fn the_page_s_requests_are_the_ones_the_program_answers() {
         assert_eq!(asked("state", &request("GET", "")), Ok(Asked::State));
         assert_eq!(
             asked("updates/check", &request("POST", "")),
@@ -390,7 +475,12 @@ mod tests {
             asked("channel", &request("POST", r#"{"channel":"preview"}"#)),
             Ok(Asked::Follow(Channel::Preview))
         );
+        assert_eq!(
+            asked("updates/automatic", &request("POST", r#"{"on":false}"#)),
+            Ok(Asked::Automatic(false))
+        );
         for (path, method, body, status) in [
+            ("updates/automatic", "POST", r#"{"on":"no"}"#, 400),
             ("state", "POST", "", 404),
             ("updates/check", "GET", "", 404),
             ("updates", "POST", "", 404),
@@ -415,6 +505,25 @@ mod tests {
     }
 
     #[test]
+    fn updates_are_automatic_until_the_person_wants_to_be_asked() {
+        let folder = folder("updates");
+        assert!(kept_automatic(&folder));
+        let program = Arc::new(Program::new(&app(), &folder, || {}, || {}));
+        let answer = |on| -> Value {
+            serde_json::from_slice(&program.answer(Asked::Automatic(on)).body).unwrap()
+        };
+        assert_eq!(answer(false)["updates"]["automatic"], false);
+        assert!(!kept_automatic(&folder));
+        assert_eq!(answer(true)["updates"]["automatic"], true);
+        assert!(kept_automatic(&folder));
+        for on in [true, false] {
+            assert_eq!(updates_named(updates_word(on)), Some(on));
+        }
+        assert_eq!(updates_named("never"), None);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
     fn a_build_without_sites_says_so_and_changes_nothing() {
         let folder = folder("bare");
         let told = Arc::new(AtomicUsize::new(0));
@@ -435,7 +544,7 @@ mod tests {
         assert_eq!(state["channels"], json!([]));
         assert_eq!(
             state["updates"],
-            json!({"supported": false, "state": "idle", "checked": false,
+            json!({"supported": false, "automatic": true, "ready": null, "state": "idle", "checked": false,
                 "available": null, "progress": null, "problem": null})
         );
         assert_eq!(program.site(), None);

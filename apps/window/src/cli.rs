@@ -9,12 +9,14 @@ use openware_native::text::{t, t_with};
 use openware_native::updates::Channel;
 
 use crate::bundle::{App, Bundle, Problem};
-use crate::{app, program, tile, window};
+use crate::tile::Tile;
+use crate::{app, program, window};
 
 const USAGE: &str = "usage: <app> [FILE...]                  opens the app, with the files
        <app> version                    prints the app's version
        <app> icon FILE                  writes the app's icon: FILE.ico, or a PNG image
-       <app> channel [stable|preview]   prints or sets the channel the app follows";
+       <app> channel [stable|preview]   prints or sets the channel the app follows
+       <app> updates [automatic|ask]    prints or sets how the app installs its updates";
 
 fn say(text: &str) {
     let _ = writeln!(std::io::stdout(), "{text}");
@@ -57,6 +59,23 @@ fn channel(app: &App, named: Option<&str>) -> ExitCode {
     }
 }
 
+/// Says or keeps whether the app installs its updates by itself.
+fn updates(app: &App, named: Option<&str>) -> ExitCode {
+    let folder = folder(app);
+    let Some(named) = named else {
+        say(program::updates_word(program::kept_automatic(&folder)));
+        return ExitCode::SUCCESS;
+    };
+    let Some(automatic) = program::updates_named(named) else {
+        complain(USAGE);
+        return ExitCode::from(2);
+    };
+    match program::keep_automatic(&folder, automatic) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(&format!("{}: {error}", folder.display())),
+    }
+}
+
 /// Runs the command line against the app the program carries.
 fn with_app(words: &[&str], bundle: Bundle) -> ExitCode {
     let app = bundle.app().clone();
@@ -65,12 +84,14 @@ fn with_app(words: &[&str], bundle: Bundle) -> ExitCode {
             say(&app.version);
             ExitCode::SUCCESS
         }
-        ["icon", file] => match tile::write(Path::new(file), &app.name, &app.project) {
+        ["icon", file] => match Tile::of(&bundle).and_then(|tile| tile.write(Path::new(file))) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => failed(&format!("{file}: {error}")),
         },
         ["channel"] => channel(&app, None),
         ["channel", named] => channel(&app, Some(named)),
+        ["updates"] => updates(&app, None),
+        ["updates", named] => updates(&app, Some(named)),
         files => match app::open(bundle, given(files)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(text) => {
@@ -91,13 +112,13 @@ fn given(words: &[&str]) -> Vec<PathBuf> {
         .collect()
 }
 
-const MODES: [&str; 4] = ["version", "help", "icon", "channel"];
+const MODES: [&str; 5] = ["version", "help", "icon", "channel", "updates"];
 
 /// A command line is one of the modes with its own words, or files for the app to open. A file
 /// named as a mode is given with its folder, such as `./version`.
 fn understood(words: &[&str]) -> bool {
     match words {
-        ["version" | "help" | "channel"] | ["icon" | "channel", _] => true,
+        ["version" | "help" | "channel" | "updates"] | ["icon" | "channel" | "updates", _] => true,
         [first, ..] if MODES.contains(first) => false,
         files => files.iter().all(|file| !file.starts_with('-')),
     }
@@ -137,6 +158,8 @@ mod tests {
             "help",
             "channel",
             "channel preview",
+            "updates",
+            "updates ask",
             "icon tile.png",
             "song.wav",
             "/music/a.wav b.mp3",
@@ -151,6 +174,7 @@ mod tests {
             "icon a b",
             "--app notes",
             "channel a b",
+            "updates a b",
             "a.wav -x",
         ] {
             let words: Vec<&str> = line.split_whitespace().collect();

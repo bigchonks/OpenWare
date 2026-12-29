@@ -37,6 +37,8 @@ let dispose = () => {};
 
 const updates = (extra: object = {}) => ({
 	supported: true,
+	automatic: false,
+	ready: null,
 	state: "idle",
 	checked: false,
 	available: null,
@@ -55,6 +57,8 @@ async function answer(url: string, init: RequestInit = {}): Promise<Response> {
 	}
 	if (init.method === "POST") posted.push([url, typeof init.body === "string" ? init.body : null]);
 	if (url === "/window/updates/check") said.updates = updates({ checked: true });
+	if (url === "/window/updates/automatic")
+		said.updates = updates({ automatic: String(init.body).includes("true") });
 	if (url === "/window/updates/install")
 		said.updates = updates({
 			state: "installing",
@@ -314,6 +318,33 @@ it("tells of a newer version once, in a notice that stays, and installs it from 
 		"The download could not be saved.",
 	);
 	expect(install.getAttribute("aria-disabled")).toBe("false");
+});
+
+it("says nothing of a version that installs by itself, and that it is ready in About", async () => {
+	const { shown, toastState, about } = await mount();
+	await changed(shown, updates({ automatic: true, available: UPDATE }));
+	expect(toastState.toasts()).toEqual([]);
+	await changed(shown, updates({ automatic: true, checked: true, ready: "0.1.1" }));
+	expect(toastState.toasts()).toEqual([]);
+	about();
+	await vi.waitFor(() =>
+		expect(status()).toBe("Version 0.1.1 is installed. It starts the next time you open Viewer."),
+	);
+	expect(control("Check for Updates")).toBeUndefined();
+	control("Restart Now")?.click();
+	expect(posted).toEqual([["/window/updates/install", null]]);
+});
+
+it("lets people choose to be asked before an update", async () => {
+	said.updates = updates({ automatic: true });
+	const { about } = await mount();
+	about();
+	const box = () => dialog().querySelector<HTMLInputElement>(".window-about__check input");
+	await vi.waitFor(() => expect(box()?.checked).toBe(true));
+	expect(box()?.labels?.[0]?.textContent).toBe("Install updates automatically");
+	box()?.click();
+	await vi.waitFor(() => expect(posted).toEqual([["/window/updates/automatic", '{"on":false}']]));
+	await vi.waitFor(() => expect(box()?.checked).toBe(false));
 });
 
 it("sends people to the download page for an update it cannot install itself", async () => {

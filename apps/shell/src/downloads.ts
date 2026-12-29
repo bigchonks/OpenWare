@@ -26,6 +26,15 @@ export function detectSystem(platform: string, userAgent: string): DownloadSyste
 	return undefined;
 }
 
+/** Whether the visitor holds a phone or a tablet. An iPad calls itself a Mac, which has no touch. */
+export function isHandheld(platform: string, userAgent: string, touchPoints: number): boolean {
+	if (/android|iphone|ipad|ipod|mobile/i.test(`${platform} ${userAgent}`)) return true;
+	return platform === "MacIntel" && touchPoints > 1;
+}
+
+export const onHandheld = (): boolean =>
+	isHandheld(navigator.platform, navigator.userAgent, navigator.maxTouchPoints);
+
 export function visitorSystem(): DownloadSystem | undefined {
 	const hinted = (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform;
 	return detectSystem(hinted ?? navigator.platform, navigator.userAgent);

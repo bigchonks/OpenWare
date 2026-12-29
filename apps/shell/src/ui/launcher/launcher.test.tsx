@@ -53,6 +53,8 @@ describe("the Openware app's window", { timeout: 20_000 }, () => {
 					if (init.method === "POST") asked.push(`${path.slice(15)} ${init.body ?? ""}`.trim());
 					return Response.json(library);
 				}
+				if (path === "/window/state")
+					return Response.json({ app: "openware", updates: { supported: true, automatic: true } });
 				return path === "/releases/current.json"
 					? Response.json(manifest)
 					: Response.json({}, { status: 404 });
@@ -133,6 +135,15 @@ describe("the Openware app's window", { timeout: 20_000 }, () => {
 			'/install {"id":"slides"}',
 			'/start {"id":"press"}',
 		]);
+	});
+
+	it("says that an open app gets its update once it is closed", async () => {
+		const root = await open([app("press", "Press", { standing: "update", running: true })]);
+		await vi.waitFor(() =>
+			expect(root.querySelector(".store-app__standing")?.textContent).toBe(
+				"Updates when you close it",
+			),
+		);
 	});
 
 	it("goes through an app's menu with the arrow keys and leaves it with Escape", async () => {

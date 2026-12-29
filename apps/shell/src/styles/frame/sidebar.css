@@ -226,9 +226,7 @@
 }
 
 .sidebar-row .app-tile {
-	--tile-size: 20px;
-	border-radius: 5px;
-	font-size: 9px;
+	--tile-size: 22px;
 }
 
 .sidebar-row__title {

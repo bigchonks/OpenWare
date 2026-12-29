@@ -10,10 +10,10 @@ The owner writes this program. Packaging makes one download for each browser app
 - **Works without a connection.** Opening and saving files, the app's stored data, dialogs and themes need nothing from the website.
 - **Has the assistant when there is a connection,** from the tab at the window's edge or Ctrl+J. It works in the app the window shows.
 - **Has accounts when there is a connection.** The program passes the shell's account requests on to the website. Without a connection, signing in and cloud files say they need one.
-- **Looks like the app.** The window's title is the app's name and its icon is the app's tile.
+- **Looks like the app.** The window's title is the app's name and its icon is the app's, the picture the website's files hold for it.
 - **Keeps to the app.** A link to the website, or to another site, opens in the person's browser. A page that leaves the app is brought back to it.
 - **Signs in through the browser.** See [Signing in](#signing-in).
-- **Updates itself.** It looks for a newer version of the app on its channel's site, and installs it when the person says so. See [Updates and the channel](#updates-and-the-channel).
+- **Updates itself.** It looks for a newer version of the app on its channel's site and installs it for the next start, or when the person says so. See [Updates and the channel](#updates-and-the-channel).
 - **Saves downloads.** On Linux a dialog asks where a file goes. On Windows the engine saves it to the Downloads folder and shows it.
 - **Prints.** What the app prints opens in the system's print dialog, as pictures of its pages ([platform.md](../../docs/platform.md#printing)).
 - **Opens once.** A second start of an app that is open brings its window to the front, and gives it the files the second start was given.
@@ -43,6 +43,7 @@ The program without a bundle says that it holds no app.
 <app> version                    prints the app's version
 <app> icon FILE                  writes the app's icon
 <app> channel [stable|preview]   prints or sets the channel the app follows
+<app> updates [automatic|ask]    prints or sets how the app installs its updates
 ```
 
 `icon` writes an icon file for a name that ends in `.ico` and a PNG image otherwise. The Openware app uses it for the application menu entry, and `channel` to give an app it installs its own channel. The exit code is 0 when it worked, 1 when something went wrong and 2 when the arguments make no sense.
@@ -66,7 +67,8 @@ On the shell's origin the program answers:
 | `/api/*` | The account service of the channel's website, asked by the program with the session it keeps. `503` with the code `UNAVAILABLE` when the website cannot be reached or the build knows none |
 | `GET /window/state` | The app, its version, the channel, the channel's website and the state of updates |
 | `POST /window/updates/check` | Looks for a newer version now, then the state |
-| `POST /window/updates/install` | Starts installing the version that was found, then the state |
+| `POST /window/updates/install` | Starts installing the version that was found, or restarts into the one that is installed already, then the state |
+| `POST /window/updates/automatic` | `{"on": false}` has the program ask before it installs an update, then the state |
 | `POST /window/channel` | `{"channel": "preview"}` sets the channel, then the state |
 | `GET /window/files` | The files that wait for the app: each with an id, its name and its size |
 | `GET /window/files/<id>` | That file's bytes, with its name in `X-File-Name`. It then waits no longer |
@@ -117,7 +119,7 @@ Only apps the Openware app installed are offered. `OPENWARE_APPS_HOME` names ano
 
 ## Updates and the channel
 
-A download is signed with the owner's key for the app's id and version, as a desktop tool's is ([D52](../../docs/decisions/0052-versions-and-in-app-updates.md)). The program looks for a newer version a few seconds after it opens and every six hours, at `<website>/releases/apps/<id>.json`. The shell shows what was found and installs it when the person says so: the program checks the signature, downloads the file, checks it, replaces its own file and starts again.
+A download is signed with the owner's key for the app's id and version, as a desktop tool's is ([D52](../../docs/decisions/0052-versions-and-in-app-updates.md)). The program looks for a newer version a few seconds after it opens and every six hours, at `<website>/releases/apps/<id>.json`. It checks the signature, downloads the file, checks it and replaces its own file ([D82](../../docs/decisions/0082-automatic-updates.md)). The open window keeps the version it started with, About says that the new one is ready, and it runs from the next start on. With **Install updates automatically** turned off, the shell shows what was found, and the program installs it and starts again when the person says so. The choice is in the file `updates` with the app's data.
 
 The channel decides the website: **Stable** follows production and **Preview** follows staging, for updates and for accounts. It is kept with the app's data. A session belongs to one channel's website.
 
@@ -125,7 +127,7 @@ The channel decides the website: **Stable** follows production and **Preview** f
 
 | Files | Windows | Linux |
 |---|---|---|
-| Each app's stored data, session, channel, window size and the files it sent to other apps | `%LOCALAPPDATA%\openware-window\<id>\` | `~/.local/state/openware-window/<id>/` |
+| Each app's stored data, session, channel, choice of updates, window size and the files it sent to other apps | `%LOCALAPPDATA%\openware-window\<id>\` | `~/.local/state/openware-window/<id>/` |
 
 `OPENWARE_AGENT_HOME` names another folder, which the tests use. The session is in `session-<channel>.json`, which only the user can read. Removing an app in the Openware app leaves its stored data.
 
@@ -149,7 +151,7 @@ The channel decides the website: **Stable** follows production and **Preview** f
 | `src/policy.rs` | Which addresses go to the person's browser, and which start a sign-in |
 | `src/sign_in.rs` | The wait for the browser when the person signs in |
 | `src/window.rs` | The window and the web engine in it |
-| `src/tile.rs` | The app's tile as an image: the window's icon and the menu entry's |
+| `src/tile.rs` | The app's icon from the bundle, in the sizes the window and the menu entry need |
 | `src/place.rs` | The window's size from the last time |
 | `openware_native::single` (`packages/native-sdk`) | One window for each app, which later starts give their files to |
 | `src/loader.rs`, `src/loader.c`, `build.rs` | Windows only: the engine's loader library, carried in the program and loaded when it is first used |

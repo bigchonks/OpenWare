@@ -23,10 +23,8 @@ tao = "=0.38.0"
 serde_json = "=1.0.154"
 getrandom = "=0.3.4"
 url = "=2.5.9"
-# The app's tile as the window's icon and as the image of its menu entry. The letters are drawn
-# by the text renderer of the interface toolkit that openware-native builds on, in the same version.
+# The app's icon in the sizes the window and its menu entry show.
 png = "=0.18.1"
-egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
 
 # The dialog that asks where a download goes, and the one that names a problem.
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -1,32 +1,37 @@
-/* An app's tile, its board of features and the marks of miners. Their colours come from
- * tileStyle() in app-tile.ts, as the --tile-* properties. */
+/* An app's icon, its board of features and the marks of miners. Their colours come from
+ * app-tile.ts, as the --tile-* properties. */
 
 .app-tile {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
+	--tile-size: var(--openware-space-8);
+	display: inline-grid;
 	flex: none;
-	inline-size: var(--openware-space-8);
-	block-size: var(--openware-space-8);
-	border-radius: var(--openware-radius);
-	background: linear-gradient(
-		145deg,
-		color-mix(in srgb, var(--tile-letters) 45%, var(--tile-border)),
-		var(--tile-border) 45%,
-		color-mix(in srgb, var(--tile-border), var(--tile-bg) 65%)
-	);
-	color: white;
-	font-size: var(--openware-font-size-sm);
-	font-weight: var(--openware-font-weight-bold);
-	line-height: 1;
+	inline-size: var(--tile-size);
+	block-size: var(--tile-size);
 	user-select: none;
 }
 
+.app-tile > img {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.app-tile__letters {
+	display: grid;
+	place-items: center;
+	margin: 1.5% 6.5% 6.5% 1.5%;
+	border: calc(var(--tile-size) * 0.05) solid var(--tile-ink);
+	border-radius: 27%;
+	background: var(--tile-colour);
+	box-shadow: calc(var(--tile-size) * 0.05) calc(var(--tile-size) * 0.05) 0 var(--tile-ink);
+	color: var(--tile-ink);
+	font-size: calc(var(--tile-size) * 0.4);
+	font-weight: var(--openware-font-weight-bold);
+	line-height: 1;
+	letter-spacing: -0.02em;
+}
+
 .app-tile--large {
-	inline-size: var(--openware-space-12);
-	block-size: var(--openware-space-12);
-	border-radius: var(--openware-radius-large);
-	font-size: var(--openware-font-size-xl);
+	--tile-size: var(--openware-space-12);
 }
 
 .board,

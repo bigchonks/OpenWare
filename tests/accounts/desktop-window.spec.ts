@@ -188,6 +188,8 @@ test.describe("the desktop version of a browser app", () => {
 				channels: [],
 				updates: {
 					supported: false,
+					automatic: true,
+					ready: null,
 					state: "idle",
 					checked: false,
 					available: null,
@@ -356,7 +358,7 @@ test.describe("the desktop version of a browser app", () => {
 		expect(baseURL).toBeDefined();
 	});
 
-	test("finds a newer version, shows what changed and installs it", async ({
+	test("installs a newer version by itself and says that it is ready", async ({
 		baseURL,
 	}, testInfo) => {
 		const home = testInfo.outputPath("home");
@@ -365,6 +367,40 @@ test.describe("the desktop version of a browser app", () => {
 		const target = join(home, "installed-app");
 		mkdirSync(home, { recursive: true });
 		copyFileSync(packaged(APP), target);
+		try {
+			desktop = await DesktopWindow.open(home, {
+				app: APP,
+				site,
+				settings: { public_key: key, target },
+			});
+			await shown(desktop);
+			await expect.poll(() => readFileSync(target).equals(newer), { timeout: SLOW }).toBe(true);
+			await expect
+				.poll(() => desktop?.ask("/window/state"), { timeout: SLOW })
+				.toMatchObject({
+					body: {
+						version: VERSION,
+						updates: { automatic: true, ready: "9.9.9", state: "idle", available: null },
+					},
+				});
+			// The person hears nothing of it and goes on in the version that is open.
+			expect(await desktop.text()).not.toContain("9.9.9");
+		} finally {
+			server.close();
+		}
+		expect(baseURL).toBeDefined();
+	});
+
+	test("asked to ask first, finds a newer version, shows what changed and installs it", async ({
+		baseURL,
+	}, testInfo) => {
+		const home = testInfo.outputPath("home");
+		const newer = Buffer.from("the newer version of the app");
+		const { server, site, key } = await updateSite(newer);
+		const target = join(home, "installed-app");
+		mkdirSync(home, { recursive: true });
+		copyFileSync(packaged(APP), target);
+		expect(program(home, ["updates", "ask"]).status).toBe(0);
 		try {
 			desktop = await DesktopWindow.open(home, {
 				app: APP,
@@ -541,6 +577,10 @@ test.describe("the desktop version of a browser app", () => {
 			2,
 			"nightly is not an update channel.",
 		]);
+		expect(program(home, ["updates"]).stdout.trim()).toBe("automatic");
+		expect(program(home, ["updates", "ask"]).status).toBe(0);
+		expect(program(home, ["updates"]).stdout.trim()).toBe("ask");
+		expect(program(home, ["updates", "never"]).status).toBe(2);
 		expect(program(home, ["--app", "notes"]).status).toBe(2);
 		expect(program(home, ["icon"]).status).toBe(2);
 

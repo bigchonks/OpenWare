@@ -3,6 +3,7 @@ import { formatBytes } from "../../format.ts";
 import { releases } from "../../releases.ts";
 import { isTagged, searchApps, tagsIn, tagsOf } from "../../search.ts";
 import { type LibraryApp, library, onComputer } from "../../services/library.ts";
+import { program } from "../../services/window-program.ts";
 import { AppTile } from "../app-tile.tsx";
 import { dismissOn } from "../dismiss.ts";
 import { MoreIcon, SearchIcon } from "../icons.tsx";
@@ -41,7 +42,10 @@ function More(props: { app: LibraryApp }) {
 function Standing(props: { app: LibraryApp }) {
 	const text = () => {
 		if (props.app.busy?.kind === "removing") return "Uninstalling";
-		if (props.app.running) return "Open now";
+		if (props.app.running) {
+			const waits = props.app.standing === "update" && program.state()?.updates.automatic;
+			return waits ? "Updates when you close it" : "Open now";
+		}
 		if (onComputer(props.app))
 			return props.app.standing === "update" ? "Update ready" : "Installed";
 		return props.app.installable ? formatBytes(props.app.size) : "Not for this computer";

@@ -1,41 +1,39 @@
-/* Generated app tiles. Colours come from TILE_PALETTE through --tile-* properties set by AppTile. */
+/* An app's icon (public/app-icons). An app without one gets two letters on a tile drawn the same
+ * way, coloured by the --tile-* properties AppTile sets. */
 .app-tile {
 	--tile-size: 44px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
+	display: inline-grid;
 	flex: none;
 	inline-size: var(--tile-size);
 	block-size: var(--tile-size);
-	border-radius: var(--openware-radius-large);
-	background:
-		linear-gradient(165deg, rgb(255 255 255 / 0.2), transparent 55%),
-		linear-gradient(
-			145deg,
-			color-mix(in srgb, var(--tile-letters) 45%, var(--tile-border)),
-			var(--tile-border) 45%,
-			color-mix(in srgb, var(--tile-border), var(--tile-bg) 65%)
-		);
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tile-letters) 30%, transparent);
-	color: color-mix(in srgb, var(--tile-letters) 20%, #fff);
-	text-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+	user-select: none;
+}
+
+.app-tile > img {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.app-tile__letters {
+	display: grid;
+	place-items: center;
+	margin: 1.5% 6.5% 6.5% 1.5%;
+	border: calc(var(--tile-size) * 0.05) solid var(--tile-ink);
+	border-radius: 27%;
+	background: var(--tile-colour);
+	box-shadow: calc(var(--tile-size) * 0.05) calc(var(--tile-size) * 0.05) 0 var(--tile-ink);
+	color: var(--tile-ink);
 	font-family: var(--openware-font-sans);
-	font-size: var(--openware-font-size-lg);
+	font-size: calc(var(--tile-size) * 0.4);
 	font-weight: var(--openware-font-weight-bold);
 	line-height: 1;
 	letter-spacing: -0.02em;
-	user-select: none;
 }
 
 .app-tile--small {
 	--tile-size: 24px;
-	border-radius: calc(var(--openware-radius-small) + 2px);
-	font-size: var(--openware-font-size-xs);
-	letter-spacing: 0;
 }
 
 .app-tile--large {
 	--tile-size: 64px;
-	border-radius: var(--radius-panel);
-	font-size: var(--openware-font-size-2xl);
 }
