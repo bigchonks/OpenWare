@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { Pen } from "./outline-path.ts";
 import { sketchPath } from "./sketch-path.ts";

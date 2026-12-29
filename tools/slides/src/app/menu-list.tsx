@@ -161,15 +161,24 @@ function ActionWithWays(props: {
 	);
 }
 
-/** An item that opens its submenu on Right Arrow, Enter, a click or hovering. */
+/** An item that opens its submenu on Right Arrow, Enter, a click or hovering. A finger, which does not hover, closes it by another tap. */
 function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) => void }) {
 	const [open, setOpen] = createSignal(false);
 	let trigger: HTMLButtonElement | undefined;
+	let isHovered = false;
 	const show = () => setOpen(!props.submenu.disabled);
 	const close = () => {
 		if (!open()) return;
 		setOpen(false);
 		trigger?.focus();
+	};
+	const enter = () => {
+		isHovered = true;
+		show();
+	};
+	const leave = () => {
+		isHovered = false;
+		close();
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		const isClosing = open() && ["Escape", "ArrowLeft"].includes(event.key);
@@ -181,7 +190,7 @@ function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) =
 		else show();
 	};
 	return (
-		<div class="menu" role="none" onPointerEnter={show} onPointerLeave={close}>
+		<div class="menu" role="none" onPointerEnter={enter} onPointerLeave={leave}>
 			<button
 				ref={trigger}
 				type="button"
@@ -190,7 +199,7 @@ function SubmenuItem(props: { submenu: Submenu; onChoose: (action: MenuAction) =
 				disabled={props.submenu.disabled}
 				aria-haspopup="menu"
 				aria-expanded={open()}
-				onClick={show}
+				onClick={() => (open() && !isHovered ? close() : show())}
 				onKeyDown={onKeyDown}
 			>
 				{props.submenu.label}

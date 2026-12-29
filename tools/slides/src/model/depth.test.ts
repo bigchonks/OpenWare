@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { cameraAngles, cameraElement } from "./camera-presets.ts";
 import { bevelOf, depthView, viewMatrix, withCamera } from "./depth.ts";

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { listLabels } from "./list-labels.ts";
 import { element } from "./xml.ts";

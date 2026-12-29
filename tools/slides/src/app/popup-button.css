@@ -14,6 +14,12 @@
 	padding: 0;
 }
 
+@media (pointer: coarse) {
+	.popup-button--arrow {
+		inline-size: 2rem;
+	}
+}
+
 /* A toolbar button that only opens its popup: an icon with an arrow after it. */
 .popup-button--icon {
 	gap: 0;

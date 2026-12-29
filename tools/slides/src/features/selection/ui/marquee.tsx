@@ -1,7 +1,7 @@
 import { createSignal, Show } from "solid-js";
-import { listen } from "../../../model/listen.ts";
+import { clickMode } from "../../../model/click-mode.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
-import { clickMode } from "../../../shared/click-mode.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { draggedArea } from "../logic/dragged-area.ts";
 import "./marquee.css";
@@ -67,9 +67,13 @@ export function Marquee(props: {
 		setDrag(null);
 		selectDragged(props.session, dragged, clickMode(event));
 	};
-	listen(() => props.region, "mousedown", start);
-	listen(() => document, "mousemove", move);
-	listen(() => document, "mouseup", release);
+	const answers = { press: start, follow: move, release, cancel: () => setDrag(null) };
+	// A finger scrolls there.
+	followPress(
+		() => props.region,
+		answers,
+		() => false,
+	);
 	return (
 		<div ref={slide} class="selection-layer">
 			<Show when={area()}>

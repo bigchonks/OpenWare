@@ -9,6 +9,24 @@
 	box-shadow: inset 0 1px 0 var(--openware-border);
 }
 
+/* On a phone it is one row that is swiped. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.status-bar {
+		/* Holds the texts that only screen readers meet, which would widen the page. */
+		position: relative;
+		flex: none;
+		gap: var(--openware-space-2);
+		padding: 0 var(--openware-space-2);
+		overflow: auto hidden;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+
+	.status-bar > * {
+		flex: none;
+	}
+}
+
 /* At the window's bottom corner, a tooltip opens upwards and towards the middle. */
 .status-bar .icon-button__tooltip {
 	inset-block: auto calc(100% + var(--openware-space-1));

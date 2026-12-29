@@ -45,6 +45,28 @@ function closeOnKey(event: KeyboardEvent, leave: () => void, close: () => void):
 	close();
 }
 
+/** The menu bar while a phone's Menu button has it open, where each menu opens in place. */
+const OPEN_MENU_BAR = ".menu-bar:popover-open";
+
+/** Calls `close` on a press outside of `root`, for as long as the component calling this is shown. */
+function closeOutside(root: () => Element | undefined, close: () => void): void {
+	const answer = (event: Event) => {
+		const pressed = event.target as Node;
+		// Closed on the press, a menu of the open bar would move the button under the finger away from it.
+		const isInBar = root()?.closest(OPEN_MENU_BAR)?.contains(pressed) ?? false;
+		const closing = isInBar ? "click" : "pointerdown";
+		if (event.type === closing && !root()?.contains(pressed)) close();
+	};
+	onMount(() => {
+		document.addEventListener("pointerdown", answer);
+		document.addEventListener("click", answer);
+	});
+	onCleanup(() => {
+		document.removeEventListener("pointerdown", answer);
+		document.removeEventListener("click", answer);
+	});
+}
+
 /** A button of the menu bar, or with `icon` of a toolbar, that opens a menu or a list under it. */
 export function PopupButton(props: {
 	label: string;
@@ -70,12 +92,12 @@ export function PopupButton(props: {
 		// Not every browser focuses a clicked button, and a menu whose items are all disabled leaves the focus here.
 		trigger?.focus();
 		setOpen(true);
+		if (root?.closest(OPEN_MENU_BAR)) root.scrollIntoView({ block: "nearest" });
 	};
-	const onOutside = (event: PointerEvent) => {
-		if (!root?.contains(event.target as Node)) setOpen(false);
-	};
-	onMount(() => document.addEventListener("pointerdown", onOutside));
-	onCleanup(() => document.removeEventListener("pointerdown", onOutside));
+	closeOutside(
+		() => root,
+		() => setOpen(false),
+	);
 
 	const button = (own: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
 		<button

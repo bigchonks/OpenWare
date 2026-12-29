@@ -6,6 +6,8 @@
 	grid-template-rows: minmax(0, 1fr);
 	min-inline-size: 0;
 	min-block-size: 0;
+	/* Two fingers zoom the slide, and not the page. */
+	touch-action: pan-x pan-y;
 }
 
 .slides-workspace--with-pane {
@@ -42,6 +44,19 @@
 	}
 
 	.slides-workspace--with-pane > .task-pane {
+		grid-column: 1 / -1;
+	}
+}
+
+/* On a phone held upright, the thumbnails are a row below the slide, and the Outline a part of the height. */
+@media (width < 720px) and (height >= 480px) {
+	.slides-workspace,
+	.slides-workspace--with-pane {
+		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+	}
+
+	.slides-workspace__editor--whole,
+	.slides-workspace__whole {
 		grid-column: 1 / -1;
 	}
 }

@@ -11,6 +11,11 @@
 	cursor: move;
 }
 
+/* A finger drags a selected object, and scrolls on any other. */
+.object-view--selected {
+	touch-action: none;
+}
+
 .object-view[data-object] p {
 	cursor: text;
 }

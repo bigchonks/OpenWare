@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import { isSelected, slides } from "../../../model/document.ts";
+import { isUprightPhone } from "../../../model/phone-layout.ts";
 import { view } from "../../../model/view.ts";
 import { slidePosition } from "../../../shared/slide-position.ts";
 import { DragToLine, type Landing, type LineDragged } from "../../../shared/ui/drag-to-line.tsx";
@@ -17,8 +18,8 @@ function lineTop(upper: DOMRect | undefined, lower: DOMRect | undefined, joinsUp
 /** The space between two pictures of the Slide Sorter, in pixels, whose middle the line stands in. */
 const SORTER_GAP = 12;
 
-/** The landing for a pointer in the Slide Sorter, whose line stands beside a picture of the pointer's row. */
-function sorterLanding(area: Element, pointer: { x: number; y: number }): Landing | null {
+/** The landing for a pointer among slides that lie in rows, as in the Slide Sorter, whose line stands beside a picture of the pointer's row. */
+function rowsLanding(area: Element, pointer: { x: number; y: number }): Landing | null {
 	const options = [...area.querySelectorAll("[role='option']")];
 	const boxes = options.map((option) => option.getBoundingClientRect());
 	const found = rowLanding(boxes, pointer);
@@ -54,6 +55,11 @@ function paneLanding(area: Element, { y }: { readonly y: number }, copy: boolean
 	};
 }
 
+/** Whether the slides lie side by side: in the Slide Sorter, and in the thumbnail pane of a phone held upright. */
+function isInRows(): boolean {
+	return view() === "slide-sorter" || isUprightPhone();
+}
+
 /** The drag of the selected slides, whose commands `run` runs. */
 function draggedSlides(run: Run): LineDragged {
 	return {
@@ -69,7 +75,7 @@ function draggedSlides(run: Run): LineDragged {
 			return option.parentElement ?? option;
 		},
 		landingAt: (area, pointer, copy) =>
-			view() === "slide-sorter" ? sorterLanding(area, pointer) : paneLanding(area, pointer, copy),
+			isInRows() ? rowsLanding(area, pointer) : paneLanding(area, pointer, copy),
 		drop: (index, copy) =>
 			run("slide.move", { to: landingPosition(index, slides().map(isSelected), copy), copy }),
 	};

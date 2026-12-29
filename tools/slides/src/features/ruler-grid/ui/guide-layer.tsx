@@ -119,7 +119,7 @@ export function GuideLayer(props: {
 	};
 	listen(
 		() => props.region,
-		"mousemove",
+		"pointermove",
 		(event) => {
 			const element = layer();
 			// A button that is held drags something else, or a guide already.

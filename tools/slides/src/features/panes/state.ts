@@ -2,6 +2,7 @@ import type { SlidesPaneSizes, SlidesWindowPart } from "@openware/tool-sdk/headl
 import { batch, createSignal } from "solid-js";
 import { givenChoice, numberFrom, optionalFlag } from "../../model/arguments.ts";
 import type { Arguments, Commands } from "../../model/command.ts";
+import { isUprightPhone } from "../../model/phone-layout.ts";
 import { setThumbnailsShown, thumbnailsShown, view } from "../../model/view.ts";
 import { hasTaskPane, mainPart, shownParts } from "../../model/window-parts.ts";
 import { partAfter } from "./logic/part-after.ts";
@@ -69,7 +70,8 @@ export function paneSize(pane: SizedPane): number {
 
 /** The width that the slide editor has beside the panes that show. */
 function editorWidth(shown: readonly SlidesWindowPart[]): number {
-	const hasSidePane = shown.includes("thumbnails") || shown.includes("outline");
+	const hasPane = shown.includes("thumbnails") || shown.includes("outline");
+	const hasSidePane = hasPane && !isUprightPhone();
 	const isBesideTask = hasTaskPane() && room().windowWidth >= NARROW_WINDOW;
 	const taken = (hasSidePane ? paneSize("thumbnails") : 0) + (isBesideTask ? TASK_PANE_WIDTH : 0);
 	return Math.max(0, room().width - taken);

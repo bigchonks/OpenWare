@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { SOUND_NAMES, soundFile } from "./sounds.ts";
 import { isWaveFile } from "./wave-file.ts";

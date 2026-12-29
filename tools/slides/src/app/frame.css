@@ -26,15 +26,25 @@
 	visibility: hidden;
 }
 
-.slides-frame__menus,
 .slides-frame__toolbars {
-	display: flex;
 	flex: none;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--openware-space-1);
-	padding: var(--openware-space-1) var(--openware-space-2);
-	background: var(--openware-surface);
+}
+
+/* On a phone these are Openware's: the menus behind the Menu button, and the toolbars in one row that is swiped. */
+@media (min-width: 720px) and (min-height: 480px) {
+	.slides-frame__menus,
+	.slides-frame__toolbars {
+		flex: none;
+		gap: var(--openware-space-1);
+		padding: var(--openware-space-1) var(--openware-space-2);
+		background: var(--openware-surface);
+	}
+
+	.slides-frame__toolbars {
+		position: static;
+		z-index: auto;
+		min-block-size: 0;
+	}
 }
 
 /* A toolbar of several controls, which keeps them on one row. */
@@ -44,19 +54,10 @@
 	gap: var(--openware-space-1);
 }
 
-/* At the end of the toolbar row. */
-.slides-frame__present {
-	margin-inline-start: auto;
-}
-
 /* The bullets of a menu take the same room each, so that their names line up. */
 .slides-frame__bullet {
 	inline-size: 1.25em;
 	text-align: center;
-}
-
-.slides-frame__toolbars {
-	box-shadow: inset 0 -1px 0 var(--openware-border);
 }
 
 /* The open file's name, at the end of the menu bar. */
@@ -68,6 +69,26 @@
 	color: var(--openware-text-muted);
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Over the menus that a phone's Menu button opens. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	/* What is swiped goes behind both ends. They are square and reach sideways only, so that nothing shows
+	 * at a round corner and the line below the toolbar stays whole. */
+	.slides-frame__toolbars > :is(.menu-bar__open, .toolbar__end) {
+		background: var(--openware-surface);
+		border-radius: 0;
+		box-shadow:
+			calc(-1 * var(--openware-space-2)) 0 0 var(--openware-surface),
+			var(--openware-space-2) 0 0 var(--openware-surface);
+	}
+
+	.slides-frame__document {
+		flex: none;
+		order: -1;
+		margin-inline: var(--openware-space-3);
+		padding-block: var(--openware-space-2);
+	}
 }
 
 .slides-frame__check {

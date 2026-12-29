@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { clockSeconds } from "./clock-seconds.ts";
 import { clockText } from "./clock-text.ts";

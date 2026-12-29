@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, expect, it } from "vitest";
 import { createSession } from "../headless.ts";
 import { TABLE_STYLES } from "./table-styles.ts";

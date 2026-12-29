@@ -1,4 +1,5 @@
 import { createSignal, type JSX, Show } from "solid-js";
+import { followFinger } from "../../model/follow-press.ts";
 import "./drag-to-line.css";
 
 /** Where what is dragged would land: before the item at `index`, and the place of the line that shows it. */
@@ -87,12 +88,40 @@ class LineDrag {
 	};
 }
 
-/** Lets a person drag what is inside it to another place in its order, as `dragged` tells, and shows a line where it will land. */
+/** What a finger drags: a selected item. Elsewhere it scrolls. */
+const HELD_BY_FINGER = "[role='option'][aria-selected='true']";
+
+/** Lets a person drag what is inside it to another place in its order, as `dragged` tells, and shows a line where it will land. A mouse drags as browsers do, and a finger what is selected. */
 export function DragToLine(props: { dragged: LineDragged; children: JSX.Element }) {
 	const [landing, setLanding] = createSignal<Landing | null>(null);
 	const drag = new LineDrag(props.dragged, setLanding);
+	let area: HTMLDivElement | undefined;
+	let held = false;
+	const landingAt = ({ clientX, clientY }: MouseEvent) =>
+		area && held ? props.dragged.landingAt(area, { x: clientX, y: clientY }, false) : null;
+	const cancel = () => {
+		held = false;
+		setLanding(null);
+	};
+	followFinger(
+		() => area,
+		{
+			press: (event) => {
+				held = props.dragged.start(event.target as Element) !== null;
+			},
+			follow: (event) => setLanding(landingAt(event)),
+			release: (event) => {
+				const landed = landingAt(event);
+				cancel();
+				if (landed !== null) props.dragged.drop(landed.index, false);
+			},
+			cancel,
+		},
+		(target) => target.closest(HELD_BY_FINGER) !== null,
+	);
 	return (
 		<div
+			ref={area}
 			class="drag-to-line"
 			role="none"
 			onDragStart={drag.start}

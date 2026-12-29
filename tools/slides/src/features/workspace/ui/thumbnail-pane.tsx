@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { Star } from "lucide-solid";
 import { type Component, createSignal, For, Show } from "solid-js";
+import { clickMode } from "../../../model/click-mode.ts";
 import { collapsedSections } from "../../../model/collapsed-sections.ts";
 import {
 	currentPosition,
@@ -13,6 +14,7 @@ import {
 	slides,
 } from "../../../model/document.ts";
 import { keepInView } from "../../../model/keep-in-view.ts";
+import { isUprightPhone } from "../../../model/phone-layout.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
@@ -29,12 +31,14 @@ const AROUND_PICTURE = 60;
 const SORTER_PADDING = 32;
 const THUMBNAIL_PADDING = 16;
 
+/** How wide a picture is in the row of thumbnails on a phone held upright, in pixels. */
+const ROW_PICTURE = 80;
+
 /** Selects the current slide's option. */
 const CURRENT = "[role='option'][tabindex='0']";
 
-function clickMode(event: MouseEvent): SelectMode {
-	if (event.shiftKey) return "range";
-	return event.ctrlKey || event.metaKey ? "toggle" : "single";
+function slideClickMode(event: MouseEvent): SelectMode {
+	return event.shiftKey ? "range" : clickMode(event);
 }
 
 /** What the pane shows, in order: the slides, and before those of each section its id. A collapsed section's slides are left out. */
@@ -55,7 +59,7 @@ function positionOf(slide: DrawnSlide): number {
 	return slides().indexOf(slide) + 1;
 }
 
-/** The position a key moves to from the current slide, or undefined for a key that moves nowhere. `columns` is how many slides a row of the Slide Sorter has. */
+/** The position a key moves to from the current slide, or undefined for a key that moves nowhere. `columns` is how many slides Up and Down go by, or undefined where slides lie only below each other. */
 function keyTarget(key: string, columns: number | undefined): number | undefined {
 	const positions = shownSlides().map(positionOf);
 	const last = positions.length - 1;
@@ -96,6 +100,16 @@ function scaleTo(width: number): number {
 	return slideWidth === 0 ? 0 : width / slideWidth;
 }
 
+/** How wide a picture in the thumbnail pane is, in a pane `width` pixels wide. */
+function pictureWidth(width: number): number {
+	return isUprightPhone() ? ROW_PICTURE : Math.max(0, width - AROUND_PICTURE);
+}
+
+/** How many slides Up and Down go by in the thumbnail pane where its slides lie side by side, as on a phone held upright, or undefined where they lie below each other. */
+function paneColumns(): number | undefined {
+	return isUprightPhone() ? 1 : undefined;
+}
+
 /** Tells the model the room that the Slide Sorter has for one picture, which the zoom that fits follows. */
 function noteSorterRoom({ clientWidth, clientHeight }: HTMLElement): void {
 	setRoom({
@@ -114,7 +128,7 @@ function Thumbnail(props: {
 	slide: DrawnSlide;
 	position: number;
 	scale: number;
-	/** How many slides a row of the Slide Sorter has; undefined in the thumbnail pane. */
+	/** How many slides a row of the Slide Sorter has, or one on a phone, whose thumbnails lie side by side; undefined in the thumbnail pane. */
 	columns: () => number | undefined;
 	onSelect: (position: number, mode: SelectMode) => void;
 	/** Shows a slide in Normal view, from the Slide Sorter. */
@@ -144,7 +158,7 @@ function Thumbnail(props: {
 				aria-setsize={slides().length}
 				draggable={true}
 				tabIndex={props.slide.path === currentSlide()?.path ? 0 : -1}
-				onClick={(event) => props.onSelect(props.position, clickMode(event))}
+				onClick={(event) => props.onSelect(props.position, slideClickMode(event))}
 				onDblClick={() => props.onOpen?.(props.position)}
 				onKeyDown={onKeyDown}
 			/>
@@ -176,8 +190,8 @@ export function ThumbnailPane(props: {
 		runCommand(props.session, "slide.select", { slide });
 		runCommand(props.session, "view.normal");
 	};
-	const scale = () =>
-		props.isSorter ? pageScale() : scaleTo(Math.max(0, width() - AROUND_PICTURE));
+	const scale = () => (props.isSorter ? pageScale() : scaleTo(pictureWidth(width())));
+	const columns = () => (props.isSorter ? columnsOf(list) : paneColumns());
 
 	watchSize(
 		() => list,
@@ -209,7 +223,7 @@ export function ThumbnailPane(props: {
 							slide={item}
 							position={positionOf(item)}
 							scale={scale()}
-							columns={() => (props.isSorter ? columnsOf(list) : undefined)}
+							columns={columns}
 							onSelect={select}
 							onOpen={props.isSorter ? open : undefined}
 						/>

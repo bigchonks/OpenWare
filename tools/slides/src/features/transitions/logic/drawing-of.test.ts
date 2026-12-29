@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { optionGroups, TRANSITION_NAMES, usualChoice } from "../../../model/transition-gallery.ts";
 import { momentOf } from "../../../shared/moment-of.ts";

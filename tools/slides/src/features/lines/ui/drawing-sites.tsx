@@ -12,7 +12,7 @@ function SitesUnderPointer(props: { scale: number }) {
 	let layer!: HTMLDivElement;
 	listen(
 		() => document,
-		"mousemove",
+		"pointermove",
 		(event) => setPoint(pointOnLayer(event, layer, props.scale)),
 	);
 	return (

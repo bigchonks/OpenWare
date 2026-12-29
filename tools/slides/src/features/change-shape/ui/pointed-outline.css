@@ -17,6 +17,7 @@
 	stroke-width: 10px;
 	cursor: copy;
 	pointer-events: stroke;
+	touch-action: none;
 }
 
 .pointed-outline__point,
@@ -29,6 +30,16 @@
 	border: 1px solid var(--openware-accent);
 	cursor: move;
 	pointer-events: auto;
+	touch-action: none;
+}
+
+/* Room around a handle for a finger. */
+@media (pointer: coarse) {
+	:is(.pointed-outline__point, .pointed-outline__handle)::before {
+		content: "";
+		position: absolute;
+		inset: -0.5rem;
+	}
 }
 
 .pointed-outline__point--chosen {

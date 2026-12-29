@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { zlibSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { pngChunk } from "./png-chunk.ts";

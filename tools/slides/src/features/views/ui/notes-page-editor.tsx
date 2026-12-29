@@ -1,14 +1,12 @@
 import { type Component, type JSX, Show } from "solid-js";
 import { currentPosition, currentSlide, presentation, slideName } from "../../../model/document.ts";
 import { type NotesPage, notesBody } from "../../../model/notes-page.ts";
+import { pageMargin } from "../../../model/phone-layout.ts";
 import type { DrawnSlide, SlideDrawing } from "../../../model/presentation.ts";
 import { objectPlace } from "../../../shared/object-place.ts";
 import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
 import "./notes-page-editor.css";
-
-/** The room left free on each side of the page, in pixels. */
-const MARGIN = 24;
 
 interface Size {
 	readonly width: number;
@@ -49,7 +47,7 @@ function SlideImage(props: { slide: DrawnSlide; page: NotesPage; slideView: Slid
 export function NotesPageEditor(props: { slideView: SlideView; notes: () => JSX.Element }) {
 	const size = () => presentation()?.notesSize ?? { width: 0, height: 0 };
 	return (
-		<PageRegion class="slide-editor" label={t("editor.name")} margin={MARGIN}>
+		<PageRegion class="slide-editor" label={t("editor.name")} margin={pageMargin()}>
 			{(scale) => (
 				<Show when={currentSlide()}>
 					{(slide) => (

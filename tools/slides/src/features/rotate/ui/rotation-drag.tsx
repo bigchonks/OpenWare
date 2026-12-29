@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { listen } from "../../../model/listen.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import { editedText } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
@@ -63,10 +63,11 @@ export function RotationDrag(props: {
 		const { point, snaps } = drag() ?? NO_DROP;
 		return point === null ? [] : placesTurned(point, snaps);
 	};
-	listen(() => props.region, "mousedown", press);
-	// Unlike a mouse event, which gives whole pixels, a pointer event tells just where the pointer is.
-	listen(() => document, "pointermove", move);
-	listen(() => document, "mouseup", release);
+	followPress(
+		() => props.region,
+		{ press, follow: move, release, cancel: () => setDrag(null) },
+		(target) => target.closest("[data-rotates]") !== null,
+	);
 	return (
 		<div
 			ref={layer}

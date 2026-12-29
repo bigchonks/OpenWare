@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { effectsOf } from "./effects.ts";
 import { parseXml } from "./parse-xml.ts";

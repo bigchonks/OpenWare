@@ -9,6 +9,7 @@ import {
 } from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
 import { propertiesOf } from "./read-transform.ts";
+import { isSelectingSeveral } from "./select-several.ts";
 import type { CellSelection, DrawnCell, DrawnTable } from "./table.ts";
 import { cellAt, cellObject, cellsInBlock, shownCells } from "./table-cells.ts";
 
@@ -91,6 +92,11 @@ export function editedCell(): DrawnCell | undefined {
 export function selectedCells(): readonly DrawnCell[] {
 	const edited = editedTable();
 	return edited === undefined ? [] : cellsInBlock(edited.table, edited.cells);
+}
+
+/** Whether a tap on a cell of the table named adds cells to the selected ones, as Select Several is on while the table is edited. */
+export function addsCells(name: string): boolean {
+	return isSelectingSeveral() && editedTable()?.object.name === name;
 }
 
 /** The object whose text is being edited, or undefined while none is. Of a table, it is the cell that holds the text cursor. */

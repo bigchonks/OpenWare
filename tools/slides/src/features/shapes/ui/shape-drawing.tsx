@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { chosenShape } from "../../../model/chosen-shape.ts";
-import { listen } from "../../../model/listen.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import type { DrawnFrame } from "../../../model/object-frame.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { galleryShape, isPath, type ShapeId } from "../../../model/shape-gallery.ts";
@@ -94,9 +94,7 @@ function DrawingLayer(props: {
 		const [from, to] = [now.from, now.to].map((point) => drawnPoint(props.id, point, now.alt));
 		return from && to && draggedFrame(props.id, from, to, now);
 	};
-	listen(layer, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	followPress(layer, { press, follow, release, cancel: () => setDrag(null) });
 	return (
 		<div ref={setLayer} class="shape-drawing" aria-hidden="true">
 			<Show when={frame()}>

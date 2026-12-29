@@ -32,3 +32,16 @@
 	margin-block: calc(-0.5 * var(--thickness));
 	cursor: row-resize;
 }
+
+/* On a phone the notes pane has a height of its own, as have the thumbnails while they are a row below the slide. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.pane-divider--notes {
+		display: none;
+	}
+}
+
+@media (width < 720px) and (height >= 480px) {
+	.pane-divider--thumbnails {
+		display: none;
+	}
+}

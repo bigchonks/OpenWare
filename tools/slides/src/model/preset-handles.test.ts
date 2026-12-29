@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { adjustHandles, draggedAdjustments } from "./preset-handles.ts";
 import { boxOf, presetOutline } from "./preset-outline.ts";

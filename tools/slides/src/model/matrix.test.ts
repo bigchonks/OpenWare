@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { inverted, joined, type Matrix, moved, scaled, scaledAbout, turned } from "./matrix.ts";
 

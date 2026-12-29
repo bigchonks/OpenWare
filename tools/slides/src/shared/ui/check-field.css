@@ -3,3 +3,10 @@
 	align-items: start;
 	gap: var(--openware-space-2);
 }
+
+/* A box for a finger is higher than a line of text. */
+@media (pointer: coarse) {
+	.check-field {
+		align-items: center;
+	}
+}

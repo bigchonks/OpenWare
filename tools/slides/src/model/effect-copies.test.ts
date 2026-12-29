@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { reflectionFade, reflectionMatrix, shadowMatrix } from "./effect-copies.ts";
 import type { Matrix } from "./matrix.ts";

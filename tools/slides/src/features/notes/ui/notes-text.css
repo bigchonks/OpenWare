@@ -6,6 +6,17 @@
 	box-shadow: inset 0 1px 0 var(--openware-border);
 }
 
+/* On a phone they are one line, which grows while it is edited. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.notes-text {
+		block-size: calc(1lh + 2 * var(--openware-space-2));
+	}
+
+	.notes-text:focus-within {
+		block-size: min(8rem, 25dvh);
+	}
+}
+
 /* On the notes page they lie in the frame that the notes master gives them. */
 .notes-text--page {
 	block-size: 100%;

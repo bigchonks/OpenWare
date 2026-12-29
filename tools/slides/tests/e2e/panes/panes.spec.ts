@@ -42,9 +42,9 @@ test("moves the focus through the parts of the window", async ({ page, openTool 
 	await openDeck(page, tool);
 	const stops = [
 		notes(tool),
-		tool.locator(".status-bar button").first(),
+		tool.locator(".status-bar button:visible").first(),
 		tool.getByRole("button", { name: "File", exact: true }),
-		tool.locator(".slides-frame__toolbars button:enabled").first(),
+		tool.locator(".slides-frame__toolbars button:enabled:visible").first(),
 		thumbnails(tool).getByRole("option", { name: "Numbers" }),
 		editor(tool),
 	];
@@ -56,7 +56,7 @@ test("moves the focus through the parts of the window", async ({ page, openTool 
 	await expect(thumbnails(tool).getByRole("option", { name: "Numbers" })).toBeFocused();
 	await notes(tool).click();
 	await page.keyboard.press("F6");
-	await expect(tool.locator(".status-bar button").first()).toBeFocused();
+	await expect(tool.locator(".status-bar button:visible").first()).toBeFocused();
 });
 
 test("sizes the panes by their dividers, and resets them", async ({ page, openTool }) => {

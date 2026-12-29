@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { movedInOrder, type OrderMove } from "./moved-in-order.ts";
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { pictureResolution } from "./picture-resolution.ts";
 import { withResolution } from "./with-resolution.ts";

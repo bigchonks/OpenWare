@@ -1,5 +1,6 @@
 import { createMemo, createUniqueId, Index, type JSX, Show } from "solid-js";
 import { depthView } from "../../../model/depth.ts";
+import { objectSelection } from "../../../model/document.ts";
 import type { DrawnFill } from "../../../model/fill.ts";
 import { linkOf } from "../../../model/object-link.ts";
 import type { LooksOf, ObjectLooks } from "../../../model/object-looks.ts";
@@ -140,6 +141,7 @@ export function ObjectView(props: ViewProps) {
 	const turn = () => [props.object, ...groups()].reduce((sum, { rotation }) => sum + rotation, 0);
 	/** In crop mode the slide editor draws the picture over the slide, with what the crop cuts off. */
 	const isCropped = () => props.editing && props.object === croppedPicture();
+	const isSelected = () => props.editing && objectSelection().names.has(props.object.name);
 	const isLit = () => isFiltered(props.object) || props.object.bevel !== null;
 	const view = createMemo(() => depthView(props.object.source));
 	const flatPlace = () => objectPlace(props.object, groups()[0]);
@@ -177,6 +179,7 @@ export function ObjectView(props: ViewProps) {
 				class="object-view"
 				classList={{
 					"object-view--empty": isEmpty(),
+					"object-view--selected": isSelected(),
 					"object-view--line": props.object.kind === "connector",
 				}}
 				aria-label={props.object.name}

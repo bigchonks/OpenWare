@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { placedArrows } from "./arrow-heads.ts";
 import { Pen } from "./outline-path.ts";

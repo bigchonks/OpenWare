@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { colourAt } from "./colour-at.ts";
 import { type DrawnFill, type Gradient, NO_FILL } from "./fill.ts";

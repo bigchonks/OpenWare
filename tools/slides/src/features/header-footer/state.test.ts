@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession } from "../../headless.ts";
 import { currentSlide, documentPackage, selectInNotes, slides } from "../../model/document.ts";

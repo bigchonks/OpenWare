@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { mailAddress } from "./mail-address.ts";
 import { readMail } from "./read-mail.ts";

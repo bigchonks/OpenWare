@@ -1,7 +1,8 @@
 import { onCleanup } from "solid-js";
 import { isDraggingCells, setDraggingCells } from "../../../model/cell-drag.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import { listen } from "../../../model/listen.ts";
-import { selectedCells } from "../../../model/object-selection.ts";
+import { addsCells, editedTable, selectedCells } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { cellPlaceAt } from "../../../shared/cell-place-at.ts";
 import { objectNamesAt } from "../../../shared/object-names-at.ts";
@@ -36,6 +37,13 @@ function editCell(session: Session, { table, place }: CellOnSlide, event: MouseE
 	placeCursor({ x: event.clientX, y: event.clientY });
 }
 
+/** Selects the cells from the one with the text cursor to one that was tapped while Select Several is on. */
+function addCells(session: Session, { table, place }: CellOnSlide): void {
+	const cursor = editedTable()?.cells.cursor;
+	if (cursor !== undefined)
+		selectBlock(session, { table, place: [cursor.row, cursor.column] }, place);
+}
+
 /** Keeps the selected cells for the menu that a right-click on one of them opens. The browser would move the text cursor there, which leaves that cell alone selected. */
 function keepForMenu(event: MouseEvent): void {
 	const place = cellUnder(event.target)?.place;
@@ -67,13 +75,21 @@ export function CellSelecting(props: { session: Session; region: HTMLElement | u
 		if (start === undefined || to === undefined) return;
 		// Once more, as the browser may have selected other text since.
 		if (isDraggingCells()) selectBlock(props.session, start, to);
+		else if (addsCells(start.table)) addCells(props.session, start);
 		else if (selectedCells().length > 0) editCell(props.session, start, event);
 		setDraggingCells(false);
 	};
 	listen(() => props.region, "mousedown", keepForMenu);
-	listen(() => props.region, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	const cancel = () => {
+		from = undefined;
+		setDraggingCells(false);
+	};
+	// A finger scrolls there, and selects cells by taps while Select Several is on.
+	followPress(
+		() => props.region,
+		{ press, follow, release, cancel },
+		() => false,
+	);
 	onCleanup(() => setDraggingCells(false));
 	return null;
 }

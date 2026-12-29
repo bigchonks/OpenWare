@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { letterStretches } from "./letter-sizes.ts";
 

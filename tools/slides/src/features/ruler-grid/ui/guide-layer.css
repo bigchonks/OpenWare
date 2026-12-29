@@ -48,6 +48,14 @@
 	pointer-events: auto;
 }
 
+/* A finger is on none before it presses, so it takes hold of any. */
+@media (pointer: coarse) {
+	.guide-layer__guide[data-guide] {
+		pointer-events: auto;
+		touch-action: none;
+	}
+}
+
 .guide-layer__guide:not([data-guide]) {
 	color: var(--openware-accent);
 }

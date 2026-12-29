@@ -1,11 +1,16 @@
+import { clickMode } from "../../../model/click-mode.ts";
 import { listen } from "../../../model/listen.ts";
-import { findObject, groupsAround, selectedObjects } from "../../../model/object-selection.ts";
+import {
+	addsCells,
+	findObject,
+	groupsAround,
+	selectedObjects,
+} from "../../../model/object-selection.ts";
 import { isPainting } from "../../../model/painter.ts";
 import { promptOf } from "../../../model/prompt.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
 import { cellPlaceAt } from "../../../shared/cell-place-at.ts";
-import { clickMode } from "../../../shared/click-mode.ts";
 import { isDrag } from "../../../shared/is-drag.ts";
 import { objectNamesAt } from "../../../shared/object-names-at.ts";
 import { placeCursor } from "../../../shared/place-cursor.ts";
@@ -63,7 +68,7 @@ export function ObjectClicks(props: { session: Session; region: HTMLElement | un
 		const target = event.target as Element;
 		const under = objectNamesAt(target);
 		const [object] = under;
-		if (object === undefined || isBrowsers(event.button, target)) return;
+		if (object === undefined || isBrowsers(event.button, target) || addsCells(object)) return;
 		// The browser would select text of the page and move the focus.
 		event.preventDefault();
 		props.region?.focus({ preventScroll: true });

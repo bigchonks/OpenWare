@@ -30,6 +30,11 @@
 	gap: var(--openware-space-2) var(--openware-space-4);
 }
 
+/* A text box is no wider than its column. */
+.print-dialog__pair > .field {
+	grid-template-columns: minmax(0, 1fr);
+}
+
 /* In a narrow window the settings lie below the preview. */
 @media (width < 40rem) {
 	.print-dialog__columns {

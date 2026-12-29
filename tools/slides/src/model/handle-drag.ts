@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { isDrag } from "../shared/is-drag.ts";
 import { pointOnLayer } from "../shared/point-on-layer.ts";
-import { listen } from "./listen.ts";
+import { followPress } from "./follow-press.ts";
 import type { Point } from "./turn-point.ts";
 
 /** What a layer over the slide does as the pointer presses, drags and lets go of the handles on it. */
@@ -82,9 +82,7 @@ export function followHandles<Grip>(
 		setHold(null);
 		if (last !== null) letGo(last, event, handles);
 	};
-	listen(handles.layer, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	followPress(handles.layer, { press, follow, release, cancel: () => setHold(null) });
 	return () => {
 		const now = hold();
 		return now === null || now.point === null ? undefined : { grip: now.grip, point: now.point };

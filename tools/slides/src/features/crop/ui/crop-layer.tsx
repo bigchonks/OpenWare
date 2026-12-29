@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
-import { listen } from "../../../model/listen.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import { croppedPicture } from "../../../model/object-selection.ts";
 import type { DrawnObject } from "../../../model/objects.ts";
 import { placeOnSlide } from "../../../model/place-on-slide.ts";
@@ -164,9 +164,11 @@ function Cropping(props: {
 		setChange(null);
 		if (last !== null) runCommand(props.session, last.command, { ...last.args });
 	};
-	listen(layer, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	const cancel = () => {
+		pressed = null;
+		setChange(null);
+	};
+	followPress(layer, { press, follow, release, cancel });
 	// The menu that starts crop mode has the focus, and Escape and Enter end it in the editor.
 	onMount(() => props.region?.focus({ preventScroll: true }));
 	return (

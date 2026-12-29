@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { readTransition, withChoice, withTransition } from "./transition.ts";
 import { usualChoice } from "./transition-gallery.ts";

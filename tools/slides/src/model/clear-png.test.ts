@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, test } from "vitest";
 import { clearPng } from "./clear-png.ts";
 import { pictureSize } from "./picture-size.ts";

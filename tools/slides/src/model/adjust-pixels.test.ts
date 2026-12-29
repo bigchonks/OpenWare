@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { adjustPixels, type ImagePixels } from "./adjust-pixels.ts";
 import { type ImageAdjustments, NO_ADJUSTMENTS } from "./image-adjustments.ts";

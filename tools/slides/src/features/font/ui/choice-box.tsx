@@ -99,6 +99,22 @@ class BoxState {
 	};
 }
 
+/** Room on each side of a box's arrow that belongs to it, in pixels. */
+const AROUND_ARROW = 8;
+
+/** Whether a press falls on the arrow of the box that it is in, or beside it, as browsers give a finger's press there to the text. */
+function isOnArrow({
+	clientX,
+	currentTarget,
+}: {
+	clientX: number;
+	currentTarget: Element;
+}): boolean {
+	const arrow = currentTarget.querySelector("svg")?.getBoundingClientRect();
+	if (arrow === undefined) return false;
+	return clientX >= arrow.left - AROUND_ARROW && clientX <= arrow.right + AROUND_ARROW;
+}
+
 /** A group's choices under its heading, if it has one. */
 function ChoiceGroupItems(props: { label: string; children: JSX.Element }) {
 	return (
@@ -175,8 +191,8 @@ export function ChoiceBox(props: BoxProps) {
 	const picked = () => (state.active() < 0 ? undefined : `${id}-${state.active()}`);
 	let input: HTMLInputElement | undefined;
 	/** A press on the box selects its text, to type over, unless it has the focus; one on its arrow opens or closes the list too. */
-	const press = (event: MouseEvent) => {
-		const isOnText = event.target === input;
+	const press = (event: MouseEvent & { currentTarget: Element }) => {
+		const isOnText = event.target === input && !isOnArrow(event);
 		if (props.disabled || (isOnText && document.activeElement === input)) return;
 		event.preventDefault();
 		input?.focus();

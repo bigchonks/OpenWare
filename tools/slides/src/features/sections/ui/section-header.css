@@ -51,3 +51,10 @@
 	color: var(--openware-text-muted);
 	font-weight: var(--openware-font-weight-regular);
 }
+
+/* In the row of thumbnails of a phone, a long name leaves room for the slides. */
+@media (width < 720px) and (height >= 480px) {
+	.section-header {
+		max-inline-size: 10rem;
+	}
+}

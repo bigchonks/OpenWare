@@ -3,6 +3,7 @@
 	position: absolute;
 	inset: 0;
 	direction: ltr;
+	touch-action: none;
 }
 
 .crop-layer__frame {

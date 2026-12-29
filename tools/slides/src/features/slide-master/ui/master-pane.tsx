@@ -2,6 +2,7 @@ import { type Component, createSignal, For } from "solid-js";
 import { presentation } from "../../../model/document.ts";
 import { keepInView } from "../../../model/keep-in-view.ts";
 import { type Pattern, patterns, selectedPattern } from "../../../model/master-view.ts";
+import { isUprightPhone } from "../../../model/phone-layout.ts";
 import { drawnPattern, type SlideDrawing } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import { watchSize } from "../../../model/watch-size.ts";
@@ -14,6 +15,9 @@ import "./master-pane.css";
 /** What a picture leaves free of the pane's width, in pixels: a master's, and a layout's, which is set in below it. */
 const AROUND_MASTER = 32;
 const AROUND_LAYOUT = 56;
+
+/** How wide a picture is in the row that the pane is on a phone held upright, in pixels. */
+const ROW_PICTURE = 80;
 
 /** Draws a slide, layout or master as a picture. */
 type SlidePicture = Component<{ slide: SlideDrawing; scale: number }>;
@@ -34,7 +38,8 @@ function PatternOption(props: {
 }) {
 	const isLayout = () => props.pattern.layout !== undefined;
 	const scale = () => {
-		const width = props.paneWidth - (isLayout() ? AROUND_LAYOUT : AROUND_MASTER);
+		const fitting = props.paneWidth - (isLayout() ? AROUND_LAYOUT : AROUND_MASTER);
+		const width = isUprightPhone() ? ROW_PICTURE : fitting;
 		return Math.max(0, width) / (presentation()?.size.width || 1);
 	};
 	// The picture lies over its option, not in it, as the texts it draws are no part of the option's name.

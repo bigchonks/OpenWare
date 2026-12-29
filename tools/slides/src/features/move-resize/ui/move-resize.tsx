@@ -1,6 +1,6 @@
 import { createMemo, createSignal, Show } from "solid-js";
-import { listen } from "../../../model/listen.ts";
-import { editedText, selectedObjects } from "../../../model/object-selection.ts";
+import { followPress } from "../../../model/follow-press.ts";
+import { croppedPicture, editedText, selectedObjects } from "../../../model/object-selection.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import type { Point } from "../../../model/turn-point.ts";
 import { isDrag } from "../../../shared/is-drag.ts";
@@ -56,8 +56,27 @@ function between(point: Point, from: Point): Point {
 	return { x: point.x - from.x, y: point.y - from.y };
 }
 
-/** What a press at a point of the slide takes hold of, or null for an empty part of it for text being edited and for a table's cells. `aside` is how far the point is from what the command drags. */
-function holdAt(target: Element, point: Point): Hold | null {
+/** The names of the objects that a drag from an element moves: none in text being edited, nor in a table's cells, unless a finger holds the table. */
+function movedNames(target: Element, isFinger: boolean): string[] {
+	const isKept = target.closest("[contenteditable]") !== null;
+	const isCell = target.closest("[data-cell]") !== null;
+	return isKept || (isCell && !isFinger) ? [] : objectNamesAt(target);
+}
+
+/** Whether any of the objects named is selected. */
+function hasSelected(names: readonly string[]): boolean {
+	const selected = new Set(selectedObjects().map(({ name }) => name));
+	return names.some((name) => selected.has(name));
+}
+
+/** Whether a finger drags what it is put on: a sizing handle or a selected object. Elsewhere it scrolls, and in crop mode it drags the crop. */
+function isHeldByFinger(target: Element): boolean {
+	if (croppedPicture()) return false;
+	return target.closest("[data-sizes]") !== null || hasSelected(movedNames(target, true));
+}
+
+/** What a press at a point of the slide takes hold of, or null for a part of it that a drag moves nothing from. `aside` is how far the point is from what the command drags. */
+function holdAt(target: Element, point: Point, isFinger: boolean): Hold | null {
 	const pressed = target.closest<HTMLElement>("[data-sizes]");
 	if (pressed !== null) {
 		const name = pressed.dataset.sizes ?? "";
@@ -65,10 +84,9 @@ function holdAt(target: Element, point: Point): Hold | null {
 		const aside = between(point, handlePoint(name, handle));
 		return { kind: "handle", aside, name, handle, cursor: pressed.style.cursor };
 	}
-	const under = objectNamesAt(target);
+	const under = movedNames(target, isFinger);
 	const [object] = under;
-	if (object === undefined || target.closest("[contenteditable], [data-cell]") !== null)
-		return null;
+	if (object === undefined) return null;
 	const from = graspPoint(object, point);
 	return { kind: "objects", aside: between(point, from), from, under };
 }
@@ -76,7 +94,9 @@ function holdAt(target: Element, point: Point): Hold | null {
 /** What a press on the slide under `layer` takes hold of, unless it is one with another button. */
 function pressOn(event: MouseEvent, layer: HTMLElement, scale: number): Press | null {
 	if (event.button !== 0) return null;
-	const hold = holdAt(event.target as Element, pointOnLayer(event, layer, scale));
+	// A mouse is followed by its mouse events, and a finger by its pointer events.
+	const isFinger = event instanceof PointerEvent;
+	const hold = holdAt(event.target as Element, pointOnLayer(event, layer, scale), isFinger);
 	return hold && { hold, at: windowPoint(event) };
 }
 
@@ -93,9 +113,7 @@ function outcomeOf(hold: Hold, point: Point, event: MouseEvent): Outcome {
 
 /** Selects the object a drag takes hold of, or the group around it, unless it is selected. A press with Shift or Ctrl held leaves that to the drag. */
 function selectHeld(session: Session, hold: Hold): void {
-	if (hold.kind === "handle") return;
-	const selected = new Set(selectedObjects().map(({ name }) => name));
-	if (hold.under.some((name) => selected.has(name))) return;
+	if (hold.kind === "handle" || hasSelected(hold.under)) return;
 	runCommand(session, "object.select", { objects: hold.under.slice(-1) });
 }
 
@@ -172,9 +190,11 @@ export function MoveResize(props: {
 		if (last !== null) runOutcome(props.session, last);
 	};
 	const preview = createMemo(() => previewOf(outcome()));
-	listen(() => props.region, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	const cancel = () => {
+		pressed = null;
+		setOutcome(null);
+	};
+	followPress(() => props.region, { press, follow, release, cancel }, isHeldByFinger);
 	return (
 		<div
 			ref={layer}

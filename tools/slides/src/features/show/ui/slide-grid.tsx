@@ -2,22 +2,18 @@ import { type Component, createSignal, For, onMount } from "solid-js";
 import { presentation, slideName, slides } from "../../../model/document.ts";
 import type { SlideDrawing } from "../../../model/presentation.ts";
 import { watchSize } from "../../../model/watch-size.ts";
+import { stepOf } from "../../../shared/step-of.ts";
 import { t } from "../../../text.ts";
 import { shownPosition } from "../state.ts";
 import "./slide-grid.css";
 
-/** How many pictures a row has. */
-const COLUMNS = 4;
-/** What the grid keeps free beside the pictures of a row, in pixels: its padding and gaps, and the padding of each slide. */
-const AROUND_PICTURES = 48 + 16 * (COLUMNS - 1) + 16 * COLUMNS;
+/** The width, in pixels, below which a row has fewer pictures, as on a phone. */
+const NARROW = 720;
 
-/** How many slides a key moves the focus by. */
-const STEPS: Readonly<Record<string, number>> = {
-	ArrowLeft: -1,
-	ArrowRight: 1,
-	ArrowUp: -COLUMNS,
-	ArrowDown: COLUMNS,
-};
+/** What the grid keeps free beside the pictures of a row, in pixels: its padding and gaps, and the padding of each slide. */
+function aroundPictures(columns: number): number {
+	return 48 + 16 * (columns - 1) + 16 * columns;
+}
 
 /** Every slide's picture, to choose the one that the show goes to. The arrow keys move between them, and Escape closes the grid. */
 export function SlideGrid(props: {
@@ -27,9 +23,10 @@ export function SlideGrid(props: {
 }) {
 	const [width, setWidth] = createSignal(0);
 	let grid: HTMLFieldSetElement | undefined;
+	const columns = () => (width() < NARROW ? 2 : 4);
 	const scale = () => {
 		const slideWidth = presentation()?.size.width || 1;
-		return Math.max(0, (width() - AROUND_PICTURES) / COLUMNS / slideWidth);
+		return Math.max(0, (width() - aroundPictures(columns())) / columns() / slideWidth);
 	};
 	const buttonAt = (index: number) => grid?.querySelectorAll("button")[index];
 
@@ -39,7 +36,7 @@ export function SlideGrid(props: {
 			props.onClose();
 			return;
 		}
-		const step = STEPS[event.key];
+		const step = stepOf(event.key, columns());
 		if (step === undefined) return;
 		event.preventDefault();
 		const buttons = [...(grid?.querySelectorAll("button") ?? [])];
@@ -56,7 +53,7 @@ export function SlideGrid(props: {
 		<fieldset
 			ref={grid}
 			class="slide-grid"
-			style={{ "grid-template-columns": `repeat(${COLUMNS}, minmax(0, 1fr))` }}
+			style={{ "grid-template-columns": `repeat(${columns()}, minmax(0, 1fr))` }}
 			aria-label={t("show.all-slides")}
 			onKeyDown={onKeyDown}
 		>

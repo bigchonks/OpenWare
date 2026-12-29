@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { momentOf } from "../../../shared/moment-of.ts";
 import { morphPieces } from "./morph-pieces.ts";

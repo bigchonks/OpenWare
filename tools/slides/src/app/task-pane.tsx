@@ -16,7 +16,7 @@ function close(): void {
 /** The side panel with the open task pane in it: its name, a button that closes it, and its settings. */
 export function TaskPane(props: { title: string; children: JSX.Element }) {
 	return (
-		<section class="task-pane" aria-labelledby="task-pane-title">
+		<section class="side-panel side-panel--closable task-pane" aria-labelledby="task-pane-title">
 			<div class="panel-header">
 				<h2 id="task-pane-title">{props.title}</h2>
 				<IconButton action={{ label: t("pane.close"), run: close }} icon={X} />

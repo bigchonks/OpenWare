@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { pathData } from "./outline-path.ts";
 import { presetOutline } from "./preset-outline.ts";

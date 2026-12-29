@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { dialogChoices, EFFECT_CLASSES, menuEffects } from "./effect-gallery.ts";
 import { effectLabel } from "./effect-label.ts";

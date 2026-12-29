@@ -8,6 +8,16 @@
 	border-radius: var(--openware-radius-full);
 	cursor: crosshair;
 	pointer-events: auto;
+	touch-action: none;
+}
+
+/* Room around a handle for a finger. */
+@media (pointer: coarse) {
+	.line-ends__handle::before {
+		content: "";
+		position: absolute;
+		inset: -0.5rem;
+	}
 }
 
 .line-ends__handle--glued {

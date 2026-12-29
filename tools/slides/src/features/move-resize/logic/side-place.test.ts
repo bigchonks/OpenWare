@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import type { Side } from "./handle-sides.ts";
 import { sidePlace } from "./side-place.ts";

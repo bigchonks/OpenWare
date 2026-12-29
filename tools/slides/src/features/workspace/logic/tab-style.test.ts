@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { tabStyle } from "./tab-style.ts";
 

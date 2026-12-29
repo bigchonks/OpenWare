@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { customOutline, customSites } from "./custom-outline.ts";
 import { element, type XmlElement } from "./xml.ts";

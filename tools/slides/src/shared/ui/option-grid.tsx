@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
+import { stepOf } from "../step-of.ts";
 import "./option-grid.css";
 
 /** One of several things to choose, named `label` and shown as `sample`. */
@@ -6,17 +7,6 @@ export interface GridOption {
 	readonly id: string;
 	readonly label: string;
 	readonly sample: string | (() => JSX.Element);
-}
-
-/** How many options a key goes on by, or undefined for a key that is not the grid's. */
-function stepOf(key: string, columns: number): number | undefined {
-	const steps: Readonly<Record<string, number>> = {
-		ArrowLeft: -1,
-		ArrowRight: 1,
-		ArrowUp: -columns,
-		ArrowDown: columns,
-	};
-	return steps[key];
 }
 
 /** What a grid that draws only some of its rows goes by. */

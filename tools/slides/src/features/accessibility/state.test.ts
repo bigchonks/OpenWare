@@ -1,3 +1,4 @@
+// @vitest-environment node
 import type { SlidesAccessibilityReport } from "@openware/tool-sdk/headless";
 import { beforeEach, expect, it } from "vitest";
 import { createSession } from "../../headless.ts";

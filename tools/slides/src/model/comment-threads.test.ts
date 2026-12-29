@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { strToU8 } from "fflate";
 import { expect, it } from "vitest";
 import { commentThreads } from "./comment-threads.ts";

@@ -44,7 +44,7 @@ function PickingLayer(props: { scale: number; onDone: () => void }) {
 	listen(() => layer, "mousedown", pick);
 	listen(
 		() => layer,
-		"mousemove",
+		"pointermove",
 		(event) => setPointer(pointOf(event)),
 	);
 	listen(

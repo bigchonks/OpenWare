@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff } from "lucide-solid";
 import { Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { clickMode } from "../../../model/click-mode.ts";
 import { objectSelection } from "../../../model/document.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
-import { clickMode } from "../../../shared/click-mode.ts";
 import { Tooltip } from "../../../shared/ui/tooltip.tsx";
 import { t } from "../../../text.ts";
 import { isCollapsed, type PaneItem, toggleGroup } from "../state.ts";

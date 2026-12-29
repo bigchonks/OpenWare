@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { type PathPoint, Pen, pathData } from "./outline-path.ts";
 import { parallelPath } from "./parallel-path.ts";

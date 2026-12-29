@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { tableElementOf } from "./table.ts";
 import { tableFrame } from "./table-element.ts";

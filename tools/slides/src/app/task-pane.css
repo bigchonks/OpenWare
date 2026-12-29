@@ -1,11 +1,7 @@
 .task-pane {
-	display: flex;
-	flex-direction: column;
-	gap: var(--openware-space-4);
+	grid-area: auto;
 	min-inline-size: 0;
-	padding: var(--openware-space-4);
 	overflow-y: auto;
-	background: var(--openware-surface);
 	box-shadow: inset 1px 0 0 var(--openware-border);
 }
 

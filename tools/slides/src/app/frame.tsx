@@ -224,6 +224,7 @@ import {
 	standardPalette,
 	themePalette,
 } from "../model/palette.ts";
+import { watchPhoneLayout } from "../model/phone-layout.ts";
 import { PICTURE_STYLES } from "../model/picture-styles.ts";
 import { recentColours } from "../model/recent-colours.ts";
 import { RECOLOURS, type RecolourChoice } from "../model/recolour.ts";
@@ -258,6 +259,7 @@ import { MenuButton } from "./menu-button.tsx";
 import type { MenuAction, MenuEntry, Submenu } from "./menu-list.tsx";
 import { ParagraphToolbar } from "./paragraph-toolbar.tsx";
 import { type HistoryActions, QuickAccess } from "./quick-access.tsx";
+import { SelectSeveral } from "./select-several.tsx";
 import { type Shortcut, Shortcuts } from "./shortcuts.tsx";
 import { ShowControls } from "./show-controls.tsx";
 import { ViewButtons } from "./view-buttons.tsx";
@@ -3247,16 +3249,24 @@ function barMenus(
 	};
 }
 
+/** The id of the menu bar, which the Menu button of a phone opens. */
+const MENU_BAR = "menus";
+
 /** The menu bar, given what each menu offers, or null for one whose object is not selected or whose view does not show. */
 function MenuBar(props: { menus: BarMenus }) {
 	const shown = createMemo(() => MENUS.filter((name) => props.menus[name] !== null));
 	return (
-		<div class="slides-frame__menus">
+		<nav
+			id={MENU_BAR}
+			class="menu-bar slides-frame__menus"
+			popover="auto"
+			aria-label={t("menu.bar")}
+		>
 			<For each={shown()}>
 				{(name) => <MenuButton label={t(`menu.${name}`)} entries={props.menus[name] ?? []} />}
 			</For>
 			<p class="slides-frame__document">{documentName()}</p>
-		</div>
+		</nav>
 	);
 }
 
@@ -3281,7 +3291,10 @@ function Toolbars(props: {
 		run: () => runCommand(props.host.session, "text.font-colour"),
 	});
 	return (
-		<div class="slides-frame__toolbars">
+		<div class="toolbar slides-frame__toolbars">
+			<button type="button" class="menu-bar__open quiet" popovertarget={MENU_BAR}>
+				{t("menu.open")}
+			</button>
 			<QuickAccess session={props.host.session} {...props.quickAccess} />
 			<span class="toolbar__divider" aria-hidden="true" />
 			<div role="toolbar" aria-label={t("toolbar.slides")} class="slides-frame__toolbar">
@@ -3314,14 +3327,16 @@ function Toolbars(props: {
 				outlines={props.paints.outlines}
 				isDisabled={props.isDisabled}
 			/>
-			<button
-				type="button"
-				class="primary slides-frame__present"
-				disabled={props.present.disabled}
-				onClick={() => props.present.run()}
-			>
-				{t("show.present")}
-			</button>
+			<div class="toolbar__end">
+				<button
+					type="button"
+					class="primary"
+					disabled={props.present.disabled}
+					onClick={() => props.present.run()}
+				>
+					{t("show.present")}
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -3335,7 +3350,7 @@ function Status(props: {
 	isDisabled: (command: string) => boolean;
 }) {
 	return (
-		<StatusBar>
+		<StatusBar first={<SelectSeveral />}>
 			<button
 				type="button"
 				class="quiet slides-frame__check"
@@ -3484,6 +3499,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 	const [inThumbnails, setInThumbnails] = createSignal(false);
 	const selectAll = () => selectAllAction(host, inThumbnails(), isDisabled);
 	const keys = () => frameShortcuts(host, actions, selectAll(), isDisabled);
+	watchPhoneLayout();
 	onMount(() => startWorkspace(host, (offer) => takeOfferedPictures(host, offer)));
 	return (
 		<main class="slides-frame">

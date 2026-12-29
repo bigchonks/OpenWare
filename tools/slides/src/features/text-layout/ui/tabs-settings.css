@@ -5,6 +5,14 @@
 	gap: var(--openware-space-4);
 }
 
+/* On a phone the stops lie below the settings of one. */
+@media (width < 40rem) {
+	.tabs-settings {
+		inline-size: auto;
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 .tabs-settings__side {
 	display: grid;
 	align-content: start;

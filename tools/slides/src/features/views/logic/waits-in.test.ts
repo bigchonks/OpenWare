@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { waitsIn } from "./waits-in.ts";
 

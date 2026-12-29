@@ -164,6 +164,10 @@ export function SlideShow(props: {
 		closeGrid();
 	};
 	listen(region, "pointermove", controls.noteMove);
+	// A finger that taps does not move, and has no other way to the controls.
+	listen(region, "pointerdown", ({ pointerType }) => {
+		if (pointerType === "touch") controls.noteMove();
+	});
 	watchSize(region, ({ clientWidth, clientHeight }) =>
 		setRoom({ width: clientWidth, height: clientHeight }),
 	);

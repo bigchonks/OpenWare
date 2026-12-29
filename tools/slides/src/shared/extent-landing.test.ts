@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { expect, it } from "vitest";
 import { extentLanding } from "./extent-landing.ts";
 

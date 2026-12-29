@@ -25,6 +25,23 @@
 	forced-color-adjust: none;
 }
 
+/* Large enough for a finger, with as many in a row as a phone is wide. */
+@media (pointer: coarse) {
+	.swatch-grid,
+	.swatch-grid__row {
+		gap: 1px;
+	}
+
+	.swatch-grid__row {
+		flex-wrap: wrap;
+	}
+
+	.swatch-grid .swatch-grid__swatch {
+		inline-size: 24px;
+		block-size: 24px;
+	}
+}
+
 /* The outline shows which swatch is chosen, so it keeps no room for a menu's mark. */
 .swatch-grid .swatch-grid__swatch::before {
 	content: none;

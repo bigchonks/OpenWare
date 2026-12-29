@@ -10,6 +10,14 @@
 	gap: var(--openware-space-4);
 }
 
+/* On a phone the sample lies below the colours. */
+@media (width < 40rem) {
+	.theme-colours-dialog__settings,
+	.theme-colours-dialog__settings > .theme-colours-dialog__colours {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 /* A problem, the name and the buttons are as wide as the dialog. */
 .theme-colours-dialog__settings > .field,
 .theme-colours-dialog__settings > .dialog-problem,

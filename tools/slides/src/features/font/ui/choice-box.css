@@ -47,6 +47,15 @@
 	box-shadow: var(--openware-shadow);
 }
 
+/* The toolbars of a phone, one row that is swiped, would cut the list off. It lies below them, clear of the keyboard. */
+@media (max-width: 719.98px), (max-height: 479.98px) {
+	.toolbar .choice-box__list {
+		position: fixed;
+		inset: calc(var(--openware-control-height) + 2 * var(--openware-space-1)) 0 auto;
+		max-block-size: 45dvh;
+	}
+}
+
 .choice-box__heading {
 	margin: 0;
 	padding: var(--openware-space-1) var(--openware-space-3);

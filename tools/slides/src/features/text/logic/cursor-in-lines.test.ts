@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { textLines } from "../../../model/text-lines.ts";
 import { cursorInLines } from "./cursor-in-lines.ts";

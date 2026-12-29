@@ -1,12 +1,10 @@
 import { type ComponentProps, type JSX, Show } from "solid-js";
 import { currentSlide } from "../../../model/document.ts";
+import { pageMargin } from "../../../model/phone-layout.ts";
 import { PageRegion } from "../../../shared/ui/page-region.tsx";
 import { t } from "../../../text.ts";
 import { SlideView } from "./slide-view.tsx";
 import "./slide-editor.css";
-
-/** The room left free on each side of the slide, in pixels. */
-const MARGIN = 24;
 
 /**
  * The current slide at the zoom level, with an element for each of its objects. `overlay`
@@ -18,7 +16,7 @@ export function SlideEditor(props: {
 	offers: ComponentProps<typeof SlideView>["offers"];
 }) {
 	return (
-		<PageRegion class="slide-editor" label={t("editor.name")} margin={MARGIN}>
+		<PageRegion class="slide-editor" label={t("editor.name")} margin={pageMargin()}>
 			{(scale, region) => (
 				<Show
 					when={currentSlide()}

@@ -1,7 +1,15 @@
 .table-grid {
+	--cell: 1.25rem;
 	display: grid;
 	gap: var(--openware-space-2);
 	padding: var(--openware-space-2) var(--openware-space-3);
+}
+
+/* For a finger. */
+@media (pointer: coarse) {
+	.table-grid {
+		--cell: 24px;
+	}
 }
 
 .table-grid__size {
@@ -12,14 +20,14 @@
 
 .table-grid__cells {
 	display: grid;
-	grid-template-columns: repeat(var(--columns), 1.25rem);
+	grid-template-columns: repeat(var(--columns), var(--cell));
 	gap: 2px;
 }
 
 .table-grid .table-grid__cell {
-	inline-size: 1.25rem;
+	inline-size: var(--cell);
 	min-block-size: 0;
-	block-size: 1.25rem;
+	block-size: var(--cell);
 	padding: 0;
 	background: var(--openware-surface-sunken);
 	border: 1px solid var(--openware-border-strong);

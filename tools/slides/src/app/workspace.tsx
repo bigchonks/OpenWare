@@ -7,7 +7,7 @@ import { PaneDivider, PaneFocus, paneSize, setRoom } from "../features/panes/ind
 import { MasterEditor, MasterPane } from "../features/slide-master/index.ts";
 import { NotesPageEditor, ReadingView } from "../features/views/index.ts";
 import { ObjectText, SlideView } from "../features/workspace/index.ts";
-import { WheelZoom } from "../features/zoom/index.ts";
+import { PinchZoom, WheelZoom } from "../features/zoom/index.ts";
 import { view } from "../model/view.ts";
 import { watchSize } from "../model/watch-size.ts";
 import { hasNotesPane, hasTaskPane, hidesThumbnails } from "../model/window-parts.ts";
@@ -144,6 +144,7 @@ export function Workspace(props: {
 			</Switch>
 			<PaneFocus />
 			<WheelZoom session={props.session} region={region()} />
+			<PinchZoom session={props.session} region={region()} />
 			<ClipboardKeys session={props.session} />
 			<Show when={hasTaskPane()}>
 				<FormatShapePane

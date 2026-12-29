@@ -32,6 +32,13 @@
 	grid-template-columns: subgrid;
 }
 
+/* A phone has room for two columns. */
+@media (width < 40rem) {
+	.paragraph-dialog__section {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
 .paragraph-dialog__tabs {
 	margin-inline-end: auto;
 }

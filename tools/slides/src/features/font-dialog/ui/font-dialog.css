@@ -25,6 +25,13 @@
 	gap: var(--openware-space-3) var(--openware-space-4);
 }
 
+/* A phone has no room for the names of the styles beside the button of their colour. */
+@media (width < 40rem) {
+	.font-dialog__fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
 .font-dialog__effects {
 	align-items: center;
 	min-inline-size: 0;

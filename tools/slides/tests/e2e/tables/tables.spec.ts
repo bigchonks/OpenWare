@@ -155,7 +155,10 @@ test("selects a table by its edge as an object and moves it", async ({ page, ope
 	await page.keyboard.press("Escape");
 	await expect(button(tool, "Table")).toHaveCount(0);
 
-	await page.mouse.click(before.x + before.width / 3, before.y + 60);
+	// Without the Table menu the menu bar takes one row less, which moves the slide.
+	const after = await table(tool).boundingBox();
+	if (after === null) throw new Error("The table is not shown");
+	await page.mouse.click(after.x + after.width / 3, after.y);
 	await button(tool, "Table").click();
 	await item(tool, "Select").click();
 	await expect(item(tool, "Select Table")).toBeEnabled();

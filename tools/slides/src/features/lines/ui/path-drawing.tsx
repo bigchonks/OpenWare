@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 import { chosenShape } from "../../../model/chosen-shape.ts";
-import { listen } from "../../../model/listen.ts";
+import { followPress } from "../../../model/follow-press.ts";
 import type { PathPoint } from "../../../model/outline-path.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
 import {
@@ -25,6 +25,23 @@ interface LayerProps {
 	kind: PathKind;
 }
 
+/** The longest time, in milliseconds, and way, in pixels, between the two presses of a double-click. */
+const REPEAT_TIME = 300;
+const REPEAT_REACH = 16;
+
+/** Makes the test of whether a press is the second one of a double-click, which not every browser tells of a finger's. */
+function repeatTest(): (event: MouseEvent) => boolean {
+	let last: MouseEvent | null = null;
+	return (event) => {
+		const before = last;
+		last = event;
+		if (event.detail > 1) return true;
+		if (before === null || event.timeStamp - before.timeStamp > REPEAT_TIME) return false;
+		const way = Math.hypot(event.clientX - before.clientX, event.clientY - before.clientY);
+		return way <= REPEAT_REACH;
+	};
+}
+
 /** Runs the command for a path that is done. A single point draws nothing. */
 function drawPath(session: Session, id: ShapeId, { points, ends }: PathStep): void {
 	if (points.length < 2) return;
@@ -36,6 +53,7 @@ function drawPath(session: Session, id: ShapeId, { points, ends }: PathStep): vo
 function PathLayer(props: LayerProps) {
 	const [points, setPoints] = createSignal<readonly PathPoint[]>([]);
 	const [pointer, setPointer] = createSignal<PathPoint>([0, 0]);
+	const isRepeat = repeatTest();
 	let layer!: HTMLDivElement;
 	const isScribble = () => props.kind === "scribble";
 	const pointAt = (event: MouseEvent): PathPoint => {
@@ -54,7 +72,7 @@ function PathLayer(props: LayerProps) {
 		event.stopPropagation();
 		props.region?.focus({ preventScroll: true });
 		const at = pointAt(event);
-		const click = { at, isRepeat: event.detail > 1, scale: props.scale };
+		const click = { at, isRepeat: isRepeat(event), scale: props.scale };
 		setPointer(at);
 		take(isScribble() ? { points: [at] } : clickedPath(points(), click));
 	};
@@ -67,9 +85,7 @@ function PathLayer(props: LayerProps) {
 		const isClosed = closesAt(points(), pointAt(event), props.scale);
 		take({ points: points(), ends: isClosed ? "closed" : "open" });
 	};
-	listen(() => layer, "mousedown", press);
-	listen(() => document, "mousemove", follow);
-	listen(() => document, "mouseup", release);
+	followPress(() => layer, { press, follow, release, cancel: () => setPoints([]) });
 	return (
 		<div ref={layer} class="path-drawing" aria-hidden="true">
 			<Show when={points().length > 0}>

@@ -6,6 +6,15 @@
 	box-shadow: inset -1px 0 0 var(--openware-border);
 }
 
+/* On a phone held upright, it lies below the slide. */
+@media (width < 720px) and (height >= 480px) {
+	.outline {
+		order: 1;
+		max-block-size: 25dvh;
+		box-shadow: inset 0 1px 0 var(--openware-border);
+	}
+}
+
 .outline__slides {
 	margin: 0;
 	padding: 0;

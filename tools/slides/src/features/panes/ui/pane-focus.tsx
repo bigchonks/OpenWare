@@ -30,7 +30,13 @@ function focusTarget(part: HTMLElement): HTMLElement | null {
 	const edited = part.querySelector<HTMLElement>(EDITED);
 	if (edited !== null) return edited;
 	if (part.hasAttribute("tabindex")) return part;
-	return part.querySelector<HTMLElement>(CURRENT) ?? part.querySelector<HTMLElement>(CONTROL);
+	const controls = [...part.querySelectorAll<HTMLElement>(CONTROL)];
+	return (
+		part.querySelector<HTMLElement>(CURRENT) ??
+		// The Menu button shows on a phone alone, and Select Several on a touch screen.
+		controls.find((control) => control.checkVisibility()) ??
+		null
+	);
 }
 
 /** Puts the focus in a part of the window, unless it is there. */

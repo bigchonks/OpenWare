@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { parseXml } from "./parse-xml.ts";
 import { textInside, writeXml } from "./xml.ts";

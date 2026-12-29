@@ -9,7 +9,7 @@ export function keepInView(
 	createEffect(
 		on([...changes], () => {
 			const option = list()?.querySelector<HTMLElement>(selector);
-			option?.scrollIntoView({ block: "nearest" });
+			option?.scrollIntoView({ block: "nearest", inline: "nearest" });
 			if (list()?.contains(document.activeElement)) option?.focus();
 		}),
 	);

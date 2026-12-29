@@ -3,6 +3,11 @@
 	display: contents;
 }
 
+/* A finger drags what is selected, and scrolls elsewhere. */
+.drag-to-line [role="option"][aria-selected="true"] {
+	touch-action: none;
+}
+
 /* Lies in the gap between two thumbnails, as long as --line-length tells, and lets the drag through to the pane below it. */
 .drag-to-line__line {
 	position: fixed;
