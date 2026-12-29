@@ -30,6 +30,10 @@ const [chosen, setChosen] = createSignal<number | null>(null);
 const [editing, setEditing] = createSignal<number | null>(null);
 let nextId = 0;
 
+/** How long after a tap a second one still makes a double-tap. */
+const DOUBLE_TAP_MS = 400;
+let scrolling: ReturnType<typeof setTimeout> | undefined;
+
 export { chosen, editing };
 
 /** The bookmarks whose page is still in the document, with that page's number, in page
@@ -83,6 +87,34 @@ onPagesLoad((file, pdf, added) =>
 	setBookmarks([...bookmarks(), ...fileBookmarks(file, pdf, added)]),
 );
 
+function stopScrolling(): void {
+	clearTimeout(scrolling);
+	scrolling = undefined;
+}
+
+/** Whether a tap on bookmark `id` now is the second of a double-tap, for which not every phone
+ * sends a double-click. */
+export function isSecondTap(id: number): boolean {
+	return scrolling !== undefined && chosen() === id;
+}
+
+function scrollToPage(id: string): void {
+	scrolling = undefined;
+	document
+		.querySelector(`[data-page-id="${CSS.escape(id)}"]`)
+		?.scrollIntoView({ block: "nearest" });
+}
+
+/** Scrolls page `id` into view when there is an interface. On a touch screen the bookmarks scroll
+ * with the pages, so it waits for a second tap, which renames the bookmark, to find it in place. */
+function showPage(id: string): void {
+	if (globalThis.document === undefined) return;
+	stopScrolling();
+	if (globalThis.matchMedia?.("(pointer: coarse)").matches)
+		scrolling = setTimeout(() => scrollToPage(id), DOUBLE_TAP_MS);
+	else scrollToPage(id);
+}
+
 /** Chooses the bookmark at `position` in the Bookmarks list, counting from 1, and selects its
  * page alone, scrolling it into view when there is an interface. */
 function goToBookmark(position: unknown): void {
@@ -91,9 +123,7 @@ function goToBookmark(position: unknown): void {
 		throw new Error(`There is no bookmark at position ${String(position)}.`);
 	setChosen(bookmark.id);
 	selectPage(bookmark.pageId, "single");
-	globalThis.document
-		?.querySelector(`[data-page-id="${CSS.escape(bookmark.pageId)}"]`)
-		?.scrollIntoView({ block: "nearest" });
+	showPage(bookmark.pageId);
 }
 
 /** Adds a bookmark to the first selected page, after the others on it, and starts naming it. */
@@ -109,6 +139,7 @@ function addBookmark(): void {
 
 /** Starts renaming bookmark `id`. */
 export function startRename(id: number): void {
+	stopScrolling();
 	setChosen(id);
 	setEditing(id);
 }

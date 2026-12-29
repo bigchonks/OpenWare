@@ -1,16 +1,14 @@
+/* A finger scrolls the pages up and down from a tile, and every other move is the tool's: a long
+ * press picks the page up. */
 .page-tile {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--openware-space-1);
 	justify-items: center;
 	padding: var(--openware-space-2);
-	border-radius: var(--openware-radius);
-	cursor: pointer;
+	touch-action: pan-y pinch-zoom;
+	-webkit-user-select: none;
 	user-select: none;
-}
-
-.page-tile[aria-selected="true"] {
-	background: var(--openware-accent-subtle);
-	box-shadow: inset 0 0 0 2px var(--openware-accent);
 }
 
 .page-tile__position {

@@ -1,0 +1,21 @@
+.finger-drag__page,
+.finger-drag__mark {
+	position: fixed;
+	inset: 0 auto auto 0;
+	z-index: var(--openware-z-modal);
+	pointer-events: none;
+}
+
+/* Above the finger, so that the page it would drop on stays in view. */
+.finger-drag__page {
+	scale: 0.6;
+	transform-origin: 0 0;
+	opacity: 0.85;
+	box-shadow: var(--openware-shadow-large);
+}
+
+.finger-drag__mark {
+	inline-size: 4px;
+	border-radius: var(--openware-radius-full);
+	background: var(--openware-accent);
+}

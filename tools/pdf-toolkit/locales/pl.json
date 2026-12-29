@@ -1,5 +1,7 @@
 {
 	"tool.name": "Narzędzia PDF",
+	"menu.open": "Menu",
+	"menu.bar": "Pasek menu",
 	"menu.file": "Plik",
 	"menu.document": "Dokument",
 	"file.open": "Otwórz PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Podziel na pojedyncze strony",
 	"file.save-per-sheet": "Zapisz kilka stron na arkuszu",
 	"file.save": "Zapisz PDF",
+	"document.select-all": "Zaznacz wszystko",
 	"document.reverse": "Odwróć kolejność stron",
 	"document.page-numbers": "Dodaj numery stron",
 	"document.resize": "Zmień rozmiar stron",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Obszar roboczy",
 	"workspace.pages": "Strony",
+	"workspace.select-several": "Zaznacz kilka",
 	"workspace.start": "Otwórz plik PDF, aby zobaczyć i uporządkować jego strony.",
 	"workspace.document": "Dokument",
 	"workspace.status": {

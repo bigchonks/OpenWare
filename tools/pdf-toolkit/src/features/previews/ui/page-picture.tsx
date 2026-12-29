@@ -31,7 +31,7 @@ export function PagePicture(props: { page: PageItem }) {
 			ref={canvas}
 			class="page-picture"
 			dir="ltr"
-			style={{ width: `${size().width}px`, height: `${size().height}px` }}
+			style={{ width: `${size().width}px`, "aspect-ratio": `${size().width} / ${size().height}` }}
 		/>
 	);
 }

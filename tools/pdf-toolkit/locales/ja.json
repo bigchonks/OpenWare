@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF ツールキット",
+	"menu.open": "メニュー",
+	"menu.bar": "メニューバー",
 	"menu.file": "ファイル",
 	"menu.document": "ドキュメント",
 	"file.open": "PDF を開く",
@@ -11,6 +13,7 @@
 	"file.split": "1 ページずつに分割",
 	"file.save-per-sheet": "1 枚に複数ページで保存",
 	"file.save": "PDF を保存",
+	"document.select-all": "すべて選択",
 	"document.reverse": "ページの順序を逆にする",
 	"document.page-numbers": "ページ番号を追加",
 	"document.resize": "ページサイズを変更",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "ワークスペース",
 	"workspace.pages": "ページ",
+	"workspace.select-several": "複数選択",
 	"workspace.start": "PDF を開くと、ページを表示して並べ替えられます。",
 	"workspace.document": "ドキュメント",
 	"workspace.status": {

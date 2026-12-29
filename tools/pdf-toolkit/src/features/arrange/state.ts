@@ -2,6 +2,7 @@ import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { type Command, type Commands, pageAt } from "../../model/command.ts";
 import { arrangePages, pages, selection } from "../../model/document.ts";
+import { dropSide } from "./logic/drop-side.ts";
 import { movePages } from "./logic/move-pages.ts";
 import { shiftPage } from "./logic/shift-page.ts";
 
@@ -61,8 +62,34 @@ export const commands: Commands = {
 	"pages.move-earlier": shiftFocused(-1),
 };
 
-function tileOf(target: EventTarget | null): HTMLElement | null {
+/** Where a dragged page would go: beside the page at `position`, on `side` of it, and that edge of
+ * its tile in the window. */
+export interface DropSpot {
+	position: number;
+	side: "before" | "after";
+	edge: number;
+	top: number;
+	height: number;
+}
+
+/** The tile of the page that `target` is in, or null outside the pages. */
+export function tileOf(target: EventTarget | null): HTMLElement | null {
 	return target instanceof Element ? target.closest<HTMLElement>("[data-page-id]") : null;
+}
+
+/** Where a page dropped on `tile` with the pointer at `x` would go. */
+export function spotOn(tile: HTMLElement, x: number): DropSpot {
+	const { left, right, top, width, height } = tile.getBoundingClientRect();
+	const side = dropSide(x, left, width);
+	const edge = side === "before" ? left : right;
+	return { position: positionOf(tile.dataset.pageId), side, edge, top, height };
+}
+
+/** Moves the page `id` to `spot`; dropped on itself, it stays where it is. */
+export function dropAt(id: string, spot: DropSpot, session: Session): void {
+	const from = positionOf(id);
+	if (from === 0 || from === spot.position) return;
+	void session.run("pages.move", { from, to: spot.position, side: spot.side });
 }
 
 /** Starts dragging a page. */
@@ -83,13 +110,11 @@ function allowDrop(event: DragEvent): void {
 /** Moves the dragged page before the page under the pointer, or after it on its right half. */
 function dropPage(event: DragEvent, session: Session): void {
 	const tile = tileOf(event.target);
-	const from = positionOf(dragged);
+	const id = dragged;
 	dragged = null;
-	if (tile === null || from === 0) return;
+	if (tile === null || id === null) return;
 	event.preventDefault();
-	const box = tile.getBoundingClientRect();
-	const side = event.clientX > box.left + box.width / 2 ? "after" : "before";
-	void session.run("pages.move", { from, to: positionOf(tile.dataset.pageId), side });
+	dropAt(id, spotOn(tile, event.clientX), session);
 }
 
 /** Alt and an arrow key moves the focused page one place, and it keeps the focus. */

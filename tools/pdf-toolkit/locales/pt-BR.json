@@ -1,5 +1,7 @@
 {
 	"tool.name": "Kit de ferramentas PDF",
+	"menu.open": "Menu",
+	"menu.bar": "Barra de menus",
 	"menu.file": "Arquivo",
 	"menu.document": "Documento",
 	"file.open": "Abrir PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Dividir em páginas individuais",
 	"file.save-per-sheet": "Salvar várias páginas por folha",
 	"file.save": "Salvar PDF",
+	"document.select-all": "Selecionar tudo",
 	"document.reverse": "Inverter a ordem das páginas",
 	"document.page-numbers": "Adicionar números de página",
 	"document.resize": "Redimensionar páginas",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Área de trabalho",
 	"workspace.pages": "Páginas",
+	"workspace.select-several": "Selecionar várias",
 	"workspace.start": "Abra um PDF para ver e organizar suas páginas.",
 	"workspace.document": "Documento",
 	"workspace.status": {

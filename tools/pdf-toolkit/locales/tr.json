@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF araç seti",
+	"menu.open": "Menü",
+	"menu.bar": "Menü çubuğu",
 	"menu.file": "Dosya",
 	"menu.document": "Belge",
 	"file.open": "PDF aç",
@@ -11,6 +13,7 @@
 	"file.split": "Tek sayfalara böl",
 	"file.save-per-sheet": "Yaprak başına birden çok sayfayla kaydet",
 	"file.save": "PDF'yi kaydet",
+	"document.select-all": "Tümünü Seç",
 	"document.reverse": "Sayfa sırasını ters çevir",
 	"document.page-numbers": "Sayfa numarası ekle",
 	"document.resize": "Sayfaları yeniden boyutlandır",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Çalışma alanı",
 	"workspace.pages": "Sayfalar",
+	"workspace.select-several": "Birkaçını Seç",
 	"workspace.start": "Sayfalarını görmek ve düzenlemek için bir PDF açın.",
 	"workspace.document": "Belge",
 	"workspace.status": {

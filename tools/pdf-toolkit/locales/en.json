@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF toolkit",
+	"menu.open": "Menu",
+	"menu.bar": "Menu bar",
 	"menu.file": "File",
 	"menu.document": "Document",
 	"file.open": "Open PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Split into single pages",
 	"file.save-per-sheet": "Save pages per sheet",
 	"file.save": "Save PDF",
+	"document.select-all": "Select All",
 	"document.reverse": "Reverse page order",
 	"document.page-numbers": "Add page numbers",
 	"document.resize": "Resize pages",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Workspace",
 	"workspace.pages": "Pages",
+	"workspace.select-several": "Select Several",
 	"workspace.start": "Open a PDF to see and arrange its pages.",
 	"workspace.document": "Document",
 	"workspace.status": {

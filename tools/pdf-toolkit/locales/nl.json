@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF-gereedschapskist",
+	"menu.open": "Menu",
+	"menu.bar": "Menubalk",
 	"menu.file": "Bestand",
 	"menu.document": "Document",
 	"file.open": "PDF openen",
@@ -11,6 +13,7 @@
 	"file.split": "Splitsen in losse pagina's",
 	"file.save-per-sheet": "Meerdere pagina's per vel opslaan",
 	"file.save": "PDF opslaan",
+	"document.select-all": "Alles selecteren",
 	"document.reverse": "Paginavolgorde omkeren",
 	"document.page-numbers": "Paginanummers toevoegen",
 	"document.resize": "Paginaformaat wijzigen",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Werkruimte",
 	"workspace.pages": "Pagina's",
+	"workspace.select-several": "Meerdere selecteren",
 	"workspace.start": "Open een PDF om de pagina's te zien en te ordenen.",
 	"workspace.document": "Document",
 	"workspace.status": {

@@ -1,7 +1,9 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
+import { createSignal } from "solid-js";
 import { type Commands, pageAt } from "../../model/command.ts";
 import {
+	documentName,
 	openDocument,
 	type SelectMode,
 	selectAll,
@@ -11,6 +13,11 @@ import {
 import { t } from "../../text.ts";
 
 const MODES: readonly string[] = ["single", "range", "toggle"];
+
+const [several, setSeveral] = createSignal(false);
+
+/** Whether Select Several is on, so that a tap adds a page to the selection or removes it. */
+export { several };
 
 let chooser: HTMLInputElement | undefined;
 
@@ -22,6 +29,11 @@ export function setChooser(input: HTMLInputElement): void {
 /** Opens the file chooser for one PDF. */
 export function requestOpen(): void {
 	chooser?.click();
+}
+
+/** Turns Select Several on or off. */
+export function toggleSeveral(): void {
+	setSeveral(!several());
 }
 
 /** Opens the PDF `name`, whose bytes are `data`, as the document. A file that cannot be read is a
@@ -53,5 +65,5 @@ export const commands: Commands = {
 			selectPage(page.id, mode as SelectMode);
 		},
 	},
-	"pages.select-all": { run: selectAll },
+	"pages.select-all": { run: selectAll, disabled: () => documentName() === null },
 };

@@ -1,9 +1,16 @@
 import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
 import { For, type JSX, Show } from "solid-js";
-import { documentName, type PageItem, pages, problem, selection } from "../../../model/document.ts";
+import {
+	documentName,
+	type PageItem,
+	pages,
+	problem,
+	type SelectMode,
+	selection,
+} from "../../../model/document.ts";
 import { readFiles } from "../../../shared/read-files.ts";
 import { t } from "../../../text.ts";
-import { requestOpen, setChooser } from "../state.ts";
+import { requestOpen, setChooser, several, toggleSeveral } from "../state.ts";
 import { PageTile } from "./page-tile.tsx";
 import "./workspace-view.css";
 
@@ -38,6 +45,20 @@ async function openChosen(input: HTMLInputElement, session: HeadlessSession<PdfS
 	if (file !== undefined) await session.open([file]).catch(() => undefined);
 }
 
+/** How a click changes the selection: a plain one is a toggle while Select Several is on. */
+function selectMode(clicked: SelectMode): SelectMode {
+	return clicked === "single" && several() ? "toggle" : clicked;
+}
+
+/** The toggle that lets a finger, which holds no Control, pick several pages. */
+function SelectSeveral() {
+	return (
+		<button type="button" class="touch-only" aria-pressed={several()} onClick={toggleSeveral}>
+			{t("workspace.select-several")}
+		</button>
+	);
+}
+
 function PageList(props: WorkspaceProps) {
 	return (
 		<div
@@ -61,7 +82,10 @@ function PageList(props: WorkspaceProps) {
 						position={index() + 1}
 						selected={selection().has(page.id)}
 						onSelect={(mode) =>
-							void props.session.run("pages.select", { position: index() + 1, mode })
+							void props.session.run("pages.select", {
+								position: index() + 1,
+								mode: selectMode(mode),
+							})
 						}
 					>
 						{props.view.picture(page)}
@@ -108,7 +132,10 @@ export function WorkspaceView(props: WorkspaceProps) {
 						<p class="workspace__status" role="status" aria-label={t("workspace.document")}>
 							{t("workspace.status", { name: name(), count: pages().length })}
 						</p>
-						{props.view.controls}
+						<div class="workspace__controls">
+							{props.view.controls}
+							<SelectSeveral />
+						</div>
 						<PageList {...props} />
 					</>
 				)}

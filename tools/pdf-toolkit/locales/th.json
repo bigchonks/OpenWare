@@ -1,5 +1,7 @@
 {
 	"tool.name": "ชุดเครื่องมือ PDF",
+	"menu.open": "เมนู",
+	"menu.bar": "แถบเมนู",
 	"menu.file": "ไฟล์",
 	"menu.document": "เอกสาร",
 	"file.open": "เปิด PDF",
@@ -11,6 +13,7 @@
 	"file.split": "แยกเป็นหน้าเดี่ยว",
 	"file.save-per-sheet": "บันทึกหลายหน้าต่อแผ่น",
 	"file.save": "บันทึก PDF",
+	"document.select-all": "เลือกทั้งหมด",
 	"document.reverse": "กลับลำดับหน้า",
 	"document.page-numbers": "เพิ่มเลขหน้า",
 	"document.resize": "ปรับขนาดหน้า",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "พื้นที่ทำงาน",
 	"workspace.pages": "หน้า",
+	"workspace.select-several": "เลือกหลายหน้า",
 	"workspace.start": "เปิด PDF เพื่อดูและจัดเรียงหน้า",
 	"workspace.document": "เอกสาร",
 	"workspace.status": {

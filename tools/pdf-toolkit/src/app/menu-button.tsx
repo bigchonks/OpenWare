@@ -5,10 +5,11 @@ import "./menu-button.css";
 export interface MenuEntry {
 	label: string;
 	onSelect: () => void;
+	disabled?: boolean;
 }
 
 function items(list: HTMLElement): HTMLElement[] {
-	return Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+	return Array.from(list.querySelectorAll<HTMLElement>('[role="menuitem"]:enabled'));
 }
 
 function step(list: HTMLElement, key: string): void {
@@ -26,6 +27,29 @@ function step(list: HTMLElement, key: string): void {
 function isOutside(trigger: HTMLElement | undefined, event: Event): boolean {
 	const root = trigger?.parentElement;
 	return root != null && !root.contains(event.target as Node);
+}
+
+/** Whether the press is in the menu bar while it covers a phone. Closing a menu there at once would
+ * move the button under the finger before its click. */
+function inOpenBar(event: Event): boolean {
+	const { target } = event;
+	return target instanceof Element && target.closest(".menu-bar:popover-open") !== null;
+}
+
+/** Calls `close` on a press outside the menu of `trigger`, or in an open menu bar on the click. */
+function closeOutside(trigger: () => HTMLElement | undefined, close: () => void): void {
+	const onClick = (event: Event) => {
+		if (isOutside(trigger(), event)) close();
+	};
+	const onPress = (event: Event) => {
+		if (!inOpenBar(event)) onClick(event);
+	};
+	document.addEventListener("pointerdown", onPress);
+	document.addEventListener("click", onClick);
+	onCleanup(() => {
+		document.removeEventListener("pointerdown", onPress);
+		document.removeEventListener("click", onClick);
+	});
 }
 
 /** Focuses the first item of a menu's list, once the list is rendered. */
@@ -54,11 +78,10 @@ export function MenuButton(props: { label: string; entries: MenuEntry[] }) {
 		setOpen(false);
 		if (refocus) trigger?.focus();
 	};
-	const onOutside = (event: PointerEvent) => {
-		if (open() && isOutside(trigger, event)) close(false);
-	};
-	document.addEventListener("pointerdown", onOutside);
-	onCleanup(() => document.removeEventListener("pointerdown", onOutside));
+	closeOutside(
+		() => trigger,
+		() => open() && close(false),
+	);
 
 	return (
 		<div class="menu">
@@ -87,6 +110,7 @@ export function MenuButton(props: { label: string; entries: MenuEntry[] }) {
 							type="button"
 							role="menuitem"
 							tabIndex={-1}
+							disabled={entry.disabled}
 							onClick={() => {
 								close(true);
 								entry.onSelect();

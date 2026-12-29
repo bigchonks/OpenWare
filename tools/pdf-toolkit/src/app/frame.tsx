@@ -1,6 +1,6 @@
 import type { Openware } from "@openware/tool-sdk";
 import type { HeadlessSession, PdfState } from "@openware/tool-sdk/headless";
-import { arrangeHandlers } from "../features/arrange/index.ts";
+import { arrangeHandlers, FingerDrag } from "../features/arrange/index.ts";
 import { BlankButton } from "../features/blank/index.ts";
 import { BookmarksPanel } from "../features/bookmarks/index.ts";
 import { DeleteButton } from "../features/delete/index.ts";
@@ -43,6 +43,13 @@ function fileEntries(openware: Openware, session: HeadlessSession<PdfState>) {
 function documentEntries(session: HeadlessSession<PdfState>) {
 	const run = (id: string) => () => void session.run(id);
 	return [
+		{
+			label: t("document.select-all"),
+			onSelect: run("pages.select-all"),
+			get disabled() {
+				return documentName() === null;
+			},
+		},
 		{ label: t("document.reverse"), onSelect: run("document.reverse") },
 		{ label: t("document.page-numbers"), onSelect: run("document.page-numbers") },
 		{ label: t("document.resize"), onSelect: openResizeDialog },
@@ -82,8 +89,13 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<PdfS
 		<div class="frame">
 			<header class="toolbar">
 				<h1 class="visually-hidden">{t("tool.name")}</h1>
-				<MenuButton label={t("menu.file")} entries={fileEntries(props.openware, props.session)} />
-				<MenuButton label={t("menu.document")} entries={documentEntries(props.session)} />
+				<button type="button" class="menu-bar__open quiet" popovertarget="menus">
+					{t("menu.open")}
+				</button>
+				<nav id="menus" class="menu-bar" popover aria-label={t("menu.bar")}>
+					<MenuButton label={t("menu.file")} entries={fileEntries(props.openware, props.session)} />
+					<MenuButton label={t("menu.document")} entries={documentEntries(props.session)} />
+				</nav>
 				<HistoryButtons session={props.session} />
 				<RotateButtons session={props.session} />
 				<DeleteButton session={props.session} />
@@ -91,7 +103,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<PdfS
 				<BlankButton session={props.session} />
 				<button
 					type="button"
-					class="primary toolbar__save"
+					class="primary toolbar__end"
 					disabled={documentName() === null}
 					onClick={() => void saveDocument(props.openware, props.session)}
 				>
@@ -109,6 +121,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<PdfS
 				<PropertiesPanel session={props.session} />
 				<BookmarksPanel session={props.session} />
 			</aside>
+			<FingerDrag session={props.session} picture={(page) => <PagePicture page={page} />} />
 			<ResizeDialog session={props.session} />
 			<WatermarkDialog session={props.session} />
 			<MergePicker session={props.session} />

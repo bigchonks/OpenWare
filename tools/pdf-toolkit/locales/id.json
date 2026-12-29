@@ -1,5 +1,7 @@
 {
 	"tool.name": "Perangkat PDF",
+	"menu.open": "Menu",
+	"menu.bar": "Bilah menu",
 	"menu.file": "Berkas",
 	"menu.document": "Dokumen",
 	"file.open": "Buka PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Pisahkan menjadi halaman tunggal",
 	"file.save-per-sheet": "Simpan beberapa halaman per lembar",
 	"file.save": "Simpan PDF",
+	"document.select-all": "Pilih Semua",
 	"document.reverse": "Balik urutan halaman",
 	"document.page-numbers": "Tambahkan nomor halaman",
 	"document.resize": "Ubah ukuran halaman",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Ruang kerja",
 	"workspace.pages": "Halaman",
+	"workspace.select-several": "Pilih Beberapa",
 	"workspace.start": "Buka PDF untuk melihat dan menata halamannya.",
 	"workspace.document": "Dokumen",
 	"workspace.status": {

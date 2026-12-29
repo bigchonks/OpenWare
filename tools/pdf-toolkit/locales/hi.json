@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF टूलकिट",
+	"menu.open": "मेनू",
+	"menu.bar": "मेनू बार",
 	"menu.file": "फ़ाइल",
 	"menu.document": "दस्तावेज़",
 	"file.open": "PDF खोलें",
@@ -11,6 +13,7 @@
 	"file.split": "अलग-अलग पृष्ठों में बाँटें",
 	"file.save-per-sheet": "प्रति शीट कई पृष्ठ सहेजें",
 	"file.save": "PDF सहेजें",
+	"document.select-all": "सभी चुनें",
 	"document.reverse": "पृष्ठों का क्रम उलटें",
 	"document.page-numbers": "पृष्ठ संख्याएँ जोड़ें",
 	"document.resize": "पृष्ठों का आकार बदलें",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "कार्यक्षेत्र",
 	"workspace.pages": "पृष्ठ",
+	"workspace.select-several": "कई चुनें",
 	"workspace.start": "पृष्ठ देखने और व्यवस्थित करने के लिए एक PDF खोलें।",
 	"workspace.document": "दस्तावेज़",
 	"workspace.status": {

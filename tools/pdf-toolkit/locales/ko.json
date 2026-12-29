@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF 도구 모음",
+	"menu.open": "메뉴",
+	"menu.bar": "메뉴 막대",
 	"menu.file": "파일",
 	"menu.document": "문서",
 	"file.open": "PDF 열기",
@@ -11,6 +13,7 @@
 	"file.split": "한 페이지씩 분할",
 	"file.save-per-sheet": "한 장에 여러 페이지로 저장",
 	"file.save": "PDF 저장",
+	"document.select-all": "모두 선택",
 	"document.reverse": "페이지 순서 뒤집기",
 	"document.page-numbers": "페이지 번호 추가",
 	"document.resize": "페이지 크기 변경",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "작업 공간",
 	"workspace.pages": "페이지",
+	"workspace.select-several": "여러 개 선택",
 	"workspace.start": "PDF를 열어 페이지를 보고 정렬하세요.",
 	"workspace.document": "문서",
 	"workspace.status": {

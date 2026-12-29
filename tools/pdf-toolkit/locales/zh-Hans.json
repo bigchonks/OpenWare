@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF 工具箱",
+	"menu.open": "菜单",
+	"menu.bar": "菜单栏",
 	"menu.file": "文件",
 	"menu.document": "文档",
 	"file.open": "打开 PDF",
@@ -11,6 +13,7 @@
 	"file.split": "拆分为单页",
 	"file.save-per-sheet": "每张多页保存",
 	"file.save": "保存 PDF",
+	"document.select-all": "全选",
 	"document.reverse": "反转页面顺序",
 	"document.page-numbers": "添加页码",
 	"document.resize": "调整页面大小",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "工作区",
 	"workspace.pages": "页面",
+	"workspace.select-several": "选择多个",
 	"workspace.start": "打开一个 PDF 以查看和整理其页面。",
 	"workspace.document": "文档",
 	"workspace.status": {

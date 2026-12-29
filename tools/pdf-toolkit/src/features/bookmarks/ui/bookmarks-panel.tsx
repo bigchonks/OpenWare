@@ -4,7 +4,14 @@ import { For, Show } from "solid-js";
 import { documentName } from "../../../model/document.ts";
 import { IconButton } from "../../../shared/ui/icon-button.tsx";
 import { t } from "../../../text.ts";
-import { cancelRename, chosen, editing, placedBookmarks, startRename } from "../state.ts";
+import {
+	cancelRename,
+	chosen,
+	editing,
+	isSecondTap,
+	placedBookmarks,
+	startRename,
+} from "../state.ts";
 import "./bookmarks-panel.css";
 
 type Session = HeadlessSession<PdfState>;
@@ -18,6 +25,11 @@ async function onNameKey(event: KeyboardEvent, session: Session, input: HTMLInpu
 	if (event.key === "Enter") await session.run("bookmarks.rename", { title: input.value });
 	else cancelRename();
 	list?.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+}
+
+function onOptionClick(session: Session, id: number, bookmark: number) {
+	if (isSecondTap(id)) startRename(id);
+	else void session.run("bookmarks.go-to", { bookmark });
 }
 
 function onOptionKey(event: KeyboardEvent, session: Session, id: number, bookmark: number) {
@@ -73,9 +85,7 @@ export function BookmarksPanel(props: { session: Session }) {
 									role="option"
 									tabIndex={0}
 									aria-selected={chosen() === bookmark.id}
-									onClick={() =>
-										void props.session.run("bookmarks.go-to", { bookmark: index() + 1 })
-									}
+									onClick={() => onOptionClick(props.session, bookmark.id, index() + 1)}
 									onDblClick={() => startRename(bookmark.id)}
 									onKeyDown={(event) => onOptionKey(event, props.session, bookmark.id, index() + 1)}
 								>

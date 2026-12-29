@@ -1,4 +1,7 @@
+/* A narrow tile makes the picture smaller, in its page's shape. */
 .page-picture {
 	display: block;
+	max-inline-size: 100%;
+	block-size: auto;
 	box-shadow: 0 0 0 1px var(--openware-border-strong);
 }

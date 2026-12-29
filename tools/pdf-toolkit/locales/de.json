@@ -1,5 +1,7 @@
 {
 	"tool.name": "PDF-Werkzeugkasten",
+	"menu.open": "Menü",
+	"menu.bar": "Menüleiste",
 	"menu.file": "Datei",
 	"menu.document": "Dokument",
 	"file.open": "PDF öffnen",
@@ -11,6 +13,7 @@
 	"file.split": "In einzelne Seiten aufteilen",
 	"file.save-per-sheet": "Mehrere Seiten pro Blatt speichern",
 	"file.save": "PDF speichern",
+	"document.select-all": "Alles auswählen",
 	"document.reverse": "Seitenreihenfolge umkehren",
 	"document.page-numbers": "Seitenzahlen hinzufügen",
 	"document.resize": "Seitengröße ändern",
@@ -26,6 +29,7 @@
 	"key.delete": "Entf",
 	"workspace.name": "Arbeitsbereich",
 	"workspace.pages": "Seiten",
+	"workspace.select-several": "Mehrere auswählen",
 	"workspace.start": "Öffnen Sie ein PDF, um seine Seiten zu sehen und anzuordnen.",
 	"workspace.document": "Dokument",
 	"workspace.status": {

@@ -1,5 +1,7 @@
 {
 	"tool.name": "Инструменты PDF",
+	"menu.open": "Меню",
+	"menu.bar": "Строка меню",
 	"menu.file": "Файл",
 	"menu.document": "Документ",
 	"file.open": "Открыть PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Разделить на отдельные страницы",
 	"file.save-per-sheet": "Сохранить несколько страниц на листе",
 	"file.save": "Сохранить PDF",
+	"document.select-all": "Выделить всё",
 	"document.reverse": "Обратить порядок страниц",
 	"document.page-numbers": "Добавить номера страниц",
 	"document.resize": "Изменить размер страниц",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Рабочая область",
 	"workspace.pages": "Страницы",
+	"workspace.select-several": "Выделить несколько",
 	"workspace.start": "Откройте PDF, чтобы увидеть и упорядочить его страницы.",
 	"workspace.document": "Документ",
 	"workspace.status": {

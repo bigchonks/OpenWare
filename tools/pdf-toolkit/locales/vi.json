@@ -1,5 +1,7 @@
 {
 	"tool.name": "Bộ công cụ PDF",
+	"menu.open": "Menu",
+	"menu.bar": "Thanh menu",
 	"menu.file": "Tệp",
 	"menu.document": "Tài liệu",
 	"file.open": "Mở PDF",
@@ -11,6 +13,7 @@
 	"file.split": "Tách thành từng trang",
 	"file.save-per-sheet": "Lưu nhiều trang trên mỗi tờ",
 	"file.save": "Lưu PDF",
+	"document.select-all": "Chọn tất cả",
 	"document.reverse": "Đảo ngược thứ tự trang",
 	"document.page-numbers": "Thêm số trang",
 	"document.resize": "Đổi kích thước trang",
@@ -26,6 +29,7 @@
 	"key.delete": "Delete",
 	"workspace.name": "Không gian làm việc",
 	"workspace.pages": "Các trang",
+	"workspace.select-several": "Chọn nhiều trang",
 	"workspace.start": "Mở một tệp PDF để xem và sắp xếp các trang của tệp.",
 	"workspace.document": "Tài liệu",
 	"workspace.status": {

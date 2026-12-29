@@ -28,7 +28,7 @@ export function IconButton(props: {
 			>
 				{props.children}
 			</button>
-			<span id={tipId} role="tooltip" class="icon-button__tip">
+			<span id={tipId} role="tooltip" class="icon-button__tooltip">
 				{tip()}
 			</span>
 		</span>
