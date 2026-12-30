@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness.bench.runner import BenchmarkError, BenchSession, Measurement
 from openware_harness.bench.session import HARNESS_PATH
 from openware_harness.sandbox.docker import Container, Limits, Mount
@@ -97,7 +98,7 @@ ADLER = "tools/example/crates/example-core/src/adler32.rs"
 
 def cargo_tree(root: Path, name: str, change: tuple[str, str] | None = None) -> Tree:
     """A copy of the example crate and its benchmark, with the root node_modules for wasm-opt."""
-    repo = find_root(Path(__file__))
+    repo = practice_root()
     for item in CARGO_FILES:
         source, target = repo / item, root / name / item
         if source.is_dir():

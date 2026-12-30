@@ -209,7 +209,7 @@ Validation never opens a browser, so it does not see your interface. The round's
 
 A tool may keep browser tests in `tools/<project>/tests/e2e/<feature>/`. They are yours: validators do not run them and they add no value. You may add, change and delete them freely, whoever wrote them.
 
-Browser tests import `test` and `expect` from `@openware/e2e` and run against the real shell. `tools/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
+Browser tests import `test` and `expect` from `@openware/e2e` and run against the real shell. `tests/example/tests/e2e` uses `openTool`, `testFile` and `signIn`.
 
 | Helper | Does |
 |---|---|
@@ -232,7 +232,7 @@ test("shows who is signed in", async ({ signIn, openTool }) => {
 
 ## Check, then submit
 
-Run the whole harness on your change, exactly as validators will. `<project>` is the id of the project you changed, such as `pdf-toolkit`:
+Run the whole harness on your change, exactly as validators will. `<project>` is the id of the project you changed, such as `press`:
 
 ```sh
 uv run miner check --project <project>

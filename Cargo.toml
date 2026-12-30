@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["tools/*/crates/*"]
+# Crates of the apps in tools/, and of the Example in tests/. A pattern that matches nothing is an
+# error, so one covers both.
+members = ["t*s/*/crates/*"]
 
 [workspace.package]
 edition = "2024"

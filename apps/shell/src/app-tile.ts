@@ -12,17 +12,9 @@ export function hashText(text: string): number {
 	return hash;
 }
 
-/** The hue of a project whose icon is drawn in another one than its hash gives. */
-const DRAWN_IN: Record<string, string> = { "audio-editor": "magenta" };
-
 /** The project's colours: of its icon's glow, and of its tile while it has no icon. */
 export function tileColours(project: string): TileColours {
-	const drawn = TILE_PALETTE.find((tile) => tile.hue === DRAWN_IN[project]);
-	return (
-		drawn ??
-		TILE_PALETTE[hashText(project) % TILE_PALETTE.length] ??
-		(TILE_PALETTE[0] as TileColours)
-	);
+	return TILE_PALETTE[hashText(project) % TILE_PALETTE.length] ?? (TILE_PALETTE[0] as TileColours);
 }
 
 /** Where the site serves the icon of a project (apps/shell/public/app-icons). */

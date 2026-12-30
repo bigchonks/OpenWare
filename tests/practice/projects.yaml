@@ -1,0 +1,23 @@
+# The apps the tests of the platform and of the subnet work on. They are not products: no site, miner
+# or release has them. The apps are in tests/example and tests/pdf-toolkit, and the PDF toolkit's
+# spec, fixtures and validation tests are in this folder. subnet/e2e/practice.py puts them where a
+# product's are, in a copy of the repository.
+projects:
+  - id: pdf-toolkit
+    description: Merge, split, reorder and rotate PDF pages, and add watermarks, page numbers and bookmarks.
+    paths: [tools/pdf-toolkit/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, storage.scratch, session.state, ui.theme, ui.toast, ui.dialog,
+       telemetry.event]
+    allowed_packages: [pdf-lib, fflate, pdfjs-dist, lucide-solid]
+
+  - id: example
+    description: A test app that tries every feature the platform gives to apps.
+    paths: [tools/example/**]
+    emission_share: 0
+    allowed_capabilities:
+      [files.open, files.save, files.send, files.print, storage.scratch, render.submit, ui.theme, ui.toast,
+       ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
+       cloud.save, session.state, session.live]
+    allowed_packages: [lucide-solid]

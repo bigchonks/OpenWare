@@ -15,8 +15,8 @@ import { readTree, treeListing } from "./files.ts";
 export { readTree };
 
 export const FIXTURE_ROOTS = {
-	extraToolRoots: ["tests/security/tools"],
-	extraProjectsFile: "tests/security/projects.yaml",
+	extraToolRoots: ["tests/security/tools", "tests"],
+	extraProjectsFiles: ["tests/security/projects.yaml", "tests/practice/projects.yaml"],
 };
 
 const UNKNOWN_COMMIT = "0".repeat(40);
@@ -168,7 +168,7 @@ export async function localBuilds(
 		const dist = join(root, entry.dir, "dist");
 		const dir = existsSync(dist)
 			? dist
-			: entry.dir.startsWith("tests/")
+			: entry.dir.startsWith("tests/security/")
 				? join(root, entry.dir)
 				: null;
 		if (dir === null) continue;

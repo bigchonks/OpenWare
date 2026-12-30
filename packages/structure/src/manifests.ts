@@ -134,15 +134,12 @@ function checkTool(
 export interface LoadOptions {
 	/** Extra directories holding tool folders, such as test fixtures. Relative to the root. */
 	extraToolRoots?: string[];
-	/** Extra projects file merged with product/projects.yaml, such as test fixtures. */
-	extraProjectsFile?: string;
+	/** Extra projects files merged with product/projects.yaml, such as test fixtures. */
+	extraProjectsFiles?: string[];
 }
 
 function loadProjects(root: string, options: LoadOptions, validate: ValidateFunction): Project[] {
-	const files = [
-		"product/projects.yaml",
-		...(options.extraProjectsFile ? [options.extraProjectsFile] : []),
-	];
+	const files = ["product/projects.yaml", ...(options.extraProjectsFiles ?? [])];
 	const projects: Project[] = [];
 	const problems: string[] = [];
 	for (const file of files) {

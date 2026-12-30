@@ -162,15 +162,15 @@ a {
 
 ```yaml
 # Bad
-id: pdf-toolkit
-name: PDF toolkit
+id: press
+name: Press
 capabilities: [files.open, files.save]
 ```
 
 ```yaml
 # Good
-id: pdf-toolkit
-name: PDF toolkit
+id: press
+name: Press
 capabilities: [ui.theme, files.open, files.save]
 ```
 
@@ -514,4 +514,4 @@ The check and the download run on a worker thread, with the status reading Check
 
 ## Where to start
 
-`tools/example` is the reference implementation and passes every rule. It takes the page, the frame, buttons, the table, the well, the empty state and notices from Openware stylesheet and carries only its own rules: `src/main.css` makes each panel header a bar, `src/app/frame.css` places the toolbar's description and the panel headers, and each panel's stylesheet holds what belongs to that panel, such as the inspect panel's edge-to-edge table and the progress bar on its header. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a short `src/main.css` that shows the tool's name as a bar across the top until the first feature replaces it with the frame, and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.
+`tests/example` is the reference implementation and passes every rule. It takes the page, the frame, buttons, the table, the well, the empty state and notices from Openware stylesheet and carries only its own rules: `src/main.css` makes each panel header a bar, `src/app/frame.css` places the toolbar's description and the panel headers, and each panel's stylesheet holds what belongs to that panel, such as the inspect panel's edge-to-edge table and the progress bar on its header. `pnpm structure new tool` writes a `src/main.tsx` with the `h1` directly in `<main>`, a short `src/main.css` that shows the tool's name as a bar across the top until the first feature replaces it with the frame, and an `index.html` that declares `<meta name="color-scheme" content="dark light">` so the page matches the shell before the theme arrives. `src/main.css` and each component stylesheet are limited to 200 lines, so put a feature's styles in the stylesheet next to its component.

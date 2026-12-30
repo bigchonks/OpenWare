@@ -11,6 +11,7 @@ from typing import Any
 import uvicorn
 import yaml
 
+from e2e.practice import practice_root
 from e2e.waiting import wait_for
 from openware_devsim import gitrepo
 from openware_devsim.api import AppContext, create_app
@@ -71,7 +72,7 @@ def git(cwd: Path, *args: str) -> str:
 def owner_tree(target: Path) -> Path:
     """The owner files the sim reads, with a small spec so the tests do not follow spec edits."""
     for folder in ("product", "schemas"):
-        shutil.copytree(ROOT / folder, target / folder)
+        shutil.copytree(practice_root() / folder, target / folder)
     (target / "product/spec/pdf-toolkit.yaml").write_text(yaml.safe_dump(SPEC))
     (target / "tools/pdf-toolkit").mkdir(parents=True)
     (target / "tools/pdf-toolkit/tool.yaml").write_text("id: pdf-toolkit\n")

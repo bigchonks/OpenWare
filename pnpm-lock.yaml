@@ -377,9 +377,6 @@ catalogs:
     vitest:
       specifier: 5.0.5
       version: 5.0.5
-    wasm-media-encoders:
-      specifier: 0.7.0
-      version: 0.7.0
     wrangler:
       specifier: 4.157.0
       version: 4.157.0
@@ -779,47 +776,7 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  tools/audio-editor:
-    dependencies:
-      '@openware/tool-sdk':
-        specifier: 'catalog:'
-        version: link:../../packages/tool-sdk
-      fflate:
-        specifier: 'catalog:'
-        version: 0.8.3
-      lucide-solid:
-        specifier: 'catalog:'
-        version: 1.61.0(solid-js@1.9.18)
-      solid-js:
-        specifier: 'catalog:'
-        version: 1.9.18
-      wasm-media-encoders:
-        specifier: 'catalog:'
-        version: 0.7.0
-    devDependencies:
-      '@openware/e2e':
-        specifier: 'catalog:'
-        version: link:../../packages/e2e
-      '@openware/tool-build':
-        specifier: 'catalog:'
-        version: link:../../packages/tool-build
-      '@solidjs/testing-library':
-        specifier: 'catalog:'
-        version: 0.8.10(solid-js@1.9.18)
-      jsdom:
-        specifier: 'catalog:'
-        version: 30.1.3
-      typescript:
-        specifier: 'catalog:'
-        version: 7.0.2
-      vite:
-        specifier: 'catalog:'
-        version: 8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(jsdom@30.1.3)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  tools/example:
+  tests/example:
     dependencies:
       '@openware/tool-sdk':
         specifier: 'catalog:'
@@ -850,7 +807,7 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(jsdom@30.1.3)(vite@8.3.5(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  tools/pdf-toolkit:
+  tests/pdf-toolkit:
     dependencies:
       '@openware/tool-sdk':
         specifier: 'catalog:'
@@ -2290,9 +2247,6 @@ packages:
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
-
-  '@swc/helpers@0.5.24':
-    resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
 
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
@@ -3751,10 +3705,6 @@ packages:
     resolution: {integrity: sha512-3hu+tD8YzSLGuFYtPRb48vdhKMi0KQV5sn+uWr8+7dMEq/2G/dtLrdDinkLjqq5TIbIBjYJ4Ax/n3YiaW7QM8A==}
     engines: {node: 20 || >=22}
 
-  wasm-media-encoders@0.7.0:
-    resolution: {integrity: sha512-Sp4wUasgxOK/IFfNhpon6LQQgYGwtpxyV4isjGIe1rvhnJL3w2KYr4f+CdqDNtGPDcgCDRY+uBanVfSx6Si0WQ==}
-    engines: {node: '>= 10'}
-
   watskeburt@6.0.0:
     resolution: {integrity: sha512-jfiuDABaxSkC71T6oZ3vCS99roYkSHm/+As+G0Dz8taAHQb+SJBvLEm5RlsgG71XdfAj3rv7eudUBTgwcQUPlQ==}
     engines: {node: ^22.13||^24||>=26}
@@ -4830,8 +4780,6 @@ snapshots:
       solid-js: 1.9.18
 
   '@speed-highlight/core@1.2.24': {}
-
-  '@swc/helpers@0.5.24': {}
 
   '@testing-library/dom@10.4.2':
     dependencies:
@@ -6238,10 +6186,6 @@ snapshots:
       xml-name-validator: 5.0.0
 
   walk-up-path@4.0.0: {}
-
-  wasm-media-encoders@0.7.0:
-    dependencies:
-      '@swc/helpers': 0.5.24
 
   watskeburt@6.0.0: {}
 

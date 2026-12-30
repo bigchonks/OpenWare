@@ -91,8 +91,9 @@ def owner_update(
     `retire`, which are deleted. Files miners may not change there, such as package.json, take the
     source's copy.
     The tool directories in `reset` go back to the source's copy instead, dropping what miners
-    added. The commit goes to PENDING, not staging. Returns it, or None when nothing changed."""
-    kept = tuple(directory for directory in tool_dirs if directory not in reset)
+    added, and one the source no longer has is deleted.
+    The commit goes to PENDING, not staging. Returns it, or None when nothing changed."""
+    kept = tuple(d for d in tool_dirs if d not in reset and (source / d).is_dir())
     if scratch.exists():
         shutil.rmtree(scratch)
     scratch.parent.mkdir(parents=True, exist_ok=True)

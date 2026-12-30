@@ -97,7 +97,7 @@ For an OpenAI-compatible endpoint: `init --agent openai --model <model> --base-u
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `projects` | On the subnet, every project that has a share of the pay | The projects to work on in a round, such as `[pdf-toolkit, audio-editor]`. The miner's page changes this for you. |
+| `projects` | On the subnet, every project that has a share of the pay | The projects to work on in a round, such as `[slides, press]`. The miner's page changes this for you. |
 | `parallel` | `1` | How many projects to work on at the same time; with more, the one whose next task earns the most goes first. See [Several projects at once](#several-projects-at-once). The miner's page changes this for you. |
 | `serve_ports` | `[4173, 4174]` | Two free local ports the check serves the platform on. With `parallel` above 1, the second project uses the next two, and so on. |
 | `jobs` | `3` | Check steps that run at the same time |
@@ -114,15 +114,15 @@ The miner's page saves what you choose for a project under `project_settings`. Y
 
 ```yaml
 project_settings:
-  pdf-toolkit:
-    tasks: [pdf.split, pdf.merge]   # features and bugs to work on, in this order
+  press:
+    tasks: [press.find, press.undo]   # features and bugs to work on, in this order
     after_tasks: stop               # or choose: then the agent picks open tasks itself
     model: opus
     effort: high
     time_limit_minutes: 30          # agent time for the project in one round
     max_fix_rounds: 2
     task_settings:
-      pdf.merge: {model: sonnet, effort: max, time_limit_minutes: 15}
+      press.undo: {model: sonnet, effort: max, time_limit_minutes: 15}
 ```
 
 Every setting is optional. A task's own setting comes first, then its project's, then the miner's: `agent.cli.model` and `agent.cli.effort`, or the API's `model` and `effort`, `agent.time_budget_minutes` and `max_fix_rounds`. Effort is one of `low`, `medium`, `high`, `xhigh` and `max`.
@@ -135,7 +135,7 @@ uv run --package openware-agent-miner agent-miner check
 
 This is the validators' check: the same gates, the same tests and the same score for features and bugs. It leaves out what needs the validators' sandbox: comparing with other miners' work, benchmarks, and the value of speedups and maintenance. `miner check` measures the last three as well. It checks the whole working tree against the round's base, which is the newest main with your project's current code, and prints the gates, the validation tests that newly pass and the score. `--json` prints the full report, `--base` and `--project` pick another base or project. Changes outside `tools/<project>/` fail the scope gate.
 
-To look at a few tests quickly, `agent-miner check --files tests/validation/pdf-toolkit/merge.test.ts` runs only the given test files, validation tests or the tool's own browser tests, with each test's result and first error. It decides nothing; the full check does.
+To look at a few tests quickly, `agent-miner check --files tests/validation/press/text.test.ts` runs only the given test files, validation tests or the tool's own browser tests, with each test's result and first error. It decides nothing; the full check does.
 
 `agent-miner check --files tests/damaged/<project>.test.ts` runs the project's [damaged-file tests](../validation.md#damaged-file-tests), which give the tool broken files. The full check does not run them. The owner's winner check does, with the same files, and a file that newly stops the tool keeps a winner from merging.
 

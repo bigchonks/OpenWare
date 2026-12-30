@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_agent_miner import checking
 from openware_agent_miner.checking import WorkTree, run_files
 from openware_agent_miner.config import Config
@@ -11,7 +12,7 @@ from openware_harness.local.browser import OpenwareResult
 from openware_harness.local.validation import CODE, CodeResult
 from openware_shared.errors import HarnessError
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = practice_root()
 TOOL = "tools/pdf-toolkit"
 
 

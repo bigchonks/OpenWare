@@ -50,7 +50,7 @@ describe.skipIf(process.platform === "win32")("a tool given damaged files", () =
 		writeFileSync(binary, `#!/bin/sh\nexec '${process.execPath}' '${binary}.cjs'\n`);
 		chmodSync(binary, 0o755);
 		vi.stubEnv("OPENWARE_HEADLESS", binary);
-		vi.stubEnv("OPENWARE_PROJECT", "pdf-toolkit");
+		vi.stubEnv("OPENWARE_PROJECT", "slides");
 		vi.stubEnv("OPENWARE_DAMAGED_FILES", kept);
 	});
 	afterAll(() => {

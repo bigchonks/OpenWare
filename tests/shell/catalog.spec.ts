@@ -10,12 +10,12 @@ test("the search stays in the address and survives a reload", async ({ page }) =
 	await search.fill("example");
 	await expect(page).toHaveURL(/\/apps\?q=example$/);
 	await expect(appLink(page, "Example")).toBeVisible();
-	await expect(appLink(page, "PDF toolkit")).toHaveCount(0);
+	await expect(appLink(page, "Slides")).toHaveCount(0);
 
 	await page.reload();
 	await expect(page.getByLabel("Search apps")).toHaveValue("example");
 	await expect(appLink(page, "Example")).toBeVisible();
-	await expect(appLink(page, "PDF toolkit")).toHaveCount(0);
+	await expect(appLink(page, "Slides")).toHaveCount(0);
 });
 
 test("the result count is announced politely", async ({ page }) => {
@@ -35,18 +35,21 @@ test("tags filter the apps, and the chosen one stays in the address", async ({ p
 	await expect(chips.getByRole("button").first()).toHaveText("All");
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
 
-	await chips.getByRole("button", { name: "PDF" }).click();
-	await expect(chips.getByRole("button", { name: "PDF" })).toHaveAttribute("aria-pressed", "true");
+	await chips.getByRole("button", { name: "Presentations" }).click();
+	await expect(chips.getByRole("button", { name: "Presentations" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
 	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(/^1 app\b/);
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await expect(appLink(page, "Slides")).toBeVisible();
 	await expect(appLink(page, "Example")).toHaveCount(0);
-	await expect(page).toHaveURL(/\/apps\?tag=pdf$/);
+	await expect(page).toHaveURL(/\/apps\?tag=presentations$/);
 
 	await chips.getByRole("button", { name: "All" }).click();
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
 	await expect(appLink(page, "Example")).toBeVisible();
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await expect(appLink(page, "Slides")).toBeVisible();
 });
 
 test("apps opened in this browser appear under Recently used, newest first", async ({ page }) => {
@@ -55,13 +58,13 @@ test("apps opened in this browser appear under Recently used, newest first", asy
 	await expect(page.getByRole("heading", { name: "Recently used" })).toHaveCount(0);
 
 	await openTool(page, "example");
-	await openTool(page, "pdf-toolkit");
+	await openTool(page, "slides");
 	await page.goto("/apps");
 	const recent = page.getByRole("region", { name: "Recently used" });
-	await expect(recent.getByRole("link")).toHaveText(["PDF toolkit", "Example"]);
+	await expect(recent.getByRole("link")).toHaveText(["Slides", "Example"]);
 	await expect(recent.getByRole("link", { name: "Example" })).toHaveAttribute("href", "/t/example");
 
-	await page.getByLabel("Search apps").fill("pdf");
+	await page.getByLabel("Search apps").fill("slide");
 	await expect(page.getByRole("heading", { name: "Recently used" })).toHaveCount(0);
 });
 

@@ -127,11 +127,11 @@ Every file under `tools/` must match a role in `structure.yaml`. Any other file 
 
 The checker skips build output and installed packages only where the build tools put them: `node_modules/`, `dist/` and `target/` directly in `tools/<tool-id>/`, and `pkg/` and `target/` directly in a crate. A folder with one of these names anywhere else is read like any other, so its files need a role. A symbolic link never has a role: a tool holds regular files only.
 
-Bad: `tools/pdf-toolkit/src/utils/helpers.ts`
+Bad: `tools/press/src/utils/helpers.ts`
 
-Bad: `tools/pdf-toolkit/src/features/merge/logic/dist/worker.ts`
+Bad: `tools/press/src/features/merge/logic/dist/worker.ts`
 
-Good: `tools/pdf-toolkit/src/features/merge/logic/parse-range.ts`
+Good: `tools/press/src/features/merge/logic/parse-range.ts`
 
 ### Names `[naming]` `[export-name]`
 
@@ -273,8 +273,8 @@ A function may not repeat another function of the same tool. The checker compare
 The error names the function that already exists. Shared files count as existing first, then files in path order.
 
 ```
-tools/pdf-toolkit/src/features/split/logic/total-bytes.ts:3  [reimplementation]
-  `totalBytes` repeats `sumSizes` in tools/pdf-toolkit/src/features/merge/logic/sum-sizes.ts:3. Import `sumSizes` instead; if two features need it, keep it in src/shared/.
+tools/press/src/features/split/logic/total-bytes.ts:3  [reimplementation]
+  `totalBytes` repeats `sumSizes` in tools/press/src/features/merge/logic/sum-sizes.ts:3. Import `sumSizes` instead; if two features need it, keep it in src/shared/.
 ```
 
 Here both features need the function, so move `sumSizes` to `src/shared/sum-sizes.ts`, import it in both features and delete `totalBytes`.

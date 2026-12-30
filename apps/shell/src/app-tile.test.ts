@@ -39,7 +39,6 @@ describe("tileColours", () => {
 		expect(tileColours("example").hue).toBe("violet");
 		expect(tileColours("pdf-toolkit").hue).toBe("green");
 		expect(tileColours("security-fixtures").hue).toBe("orange");
-		expect(tileColours("audio-editor").hue, "its icon is pink").toBe("magenta");
 	});
 
 	it("spreads projects over several hues", () => {

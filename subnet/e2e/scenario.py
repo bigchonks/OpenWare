@@ -1,7 +1,7 @@
 """Test repositories and generated miner changes for the end-to-end tests.
 
 The scripted loop uses a trimmed copy of the working tree: the owner's product and schema files and
-the two tools. Its product files give the example tool a spec and half the emission, so rounds have
+the two practice apps (`practice.py`). Its product files give the example tool a spec and half the emission, so rounds have
 two projects, and the harness runs with scripted evidence, so no builds or browsers are needed.
 The full loop uses the whole working tree, with real changes from `e2e/miners.py`.
 """
@@ -17,11 +17,12 @@ from typing import Any
 
 import yaml
 
+from e2e.practice import place, put_in_place
 from openware_shared.repo import working_tree_files
 
 ROOT = Path(__file__).resolve().parents[2]
 KEEP = ("product/", "schemas/", "tools/pdf-toolkit/", "tools/example/")
-KEEP_FILES = ("structure.yaml", "structure-baseline.yaml")
+KEEP_FILES = ("structure.yaml", "structure-baseline.yaml", "tests/practice/projects.yaml")
 SKIP_PARTS = {"node_modules", "dist", "target", ".turbo", "pkg"}
 GIT = [
     "git",
@@ -126,7 +127,7 @@ def _tracked() -> list[str]:
     return [
         p
         for p in working_tree()
-        if (p.startswith(KEEP) or p in KEEP_FILES) and not SKIP_PARTS & set(p.split("/"))
+        if (place(p).startswith(KEEP) or p in KEEP_FILES) and not SKIP_PARTS & set(p.split("/"))
     ]
 
 
@@ -140,10 +141,20 @@ def _bare_from(work: Path, target: Path) -> tuple[Path, str]:
     return bare, git(bare, "rev-parse", "main").strip()
 
 
+def _pay(work: Path, shares: dict[str, float]) -> None:
+    """Gives these projects of the scenario the emission, and the others none."""
+    path = work / "product/projects.yaml"
+    projects = yaml.safe_load(path.read_text())
+    for project in projects["projects"]:
+        project["emission_share"] = shares.get(project["id"], 0)
+    path.write_text(yaml.safe_dump(projects, sort_keys=False))
+
+
 def build_full_repo(target: Path) -> tuple[Path, str]:
     """A bare repository with main holding the whole working tree, for the full harness.
 
-    Only the round clock differs from the working tree: full evaluations take minutes.
+    The round clock differs from the working tree, as full evaluations take minutes, and the PDF
+    toolkit, which the simulated miners work on, has the whole emission.
     """
     if target.exists():
         shutil.rmtree(target)
@@ -152,6 +163,8 @@ def build_full_repo(target: Path) -> tuple[Path, str]:
         destination = work / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, destination)
+    put_in_place(work)
+    _pay(work, {"pdf-toolkit": 1})
     (work / "product/rounds.yaml").write_text(yaml.safe_dump(FULL_ROUNDS, sort_keys=False))
     return _bare_from(work, target)
 
@@ -160,10 +173,7 @@ def _owner_files(work: Path) -> None:
     """The loop tests' product settings: half the emission, a spec for the example tool, which
     lists one bug, the PDF toolkit's spec without dependencies, since scripted miners deliver one
     feature at a time, and a fast round clock."""
-    projects = yaml.safe_load((work / "product/projects.yaml").read_text())
-    for project in projects["projects"]:
-        project["emission_share"] = 0.5
-    (work / "product/projects.yaml").write_text(yaml.safe_dump(projects, sort_keys=False))
+    _pay(work, {"pdf-toolkit": 0.5, "example": 0.5})
     pdf = work / "product/spec/pdf-toolkit.yaml"
     spec = yaml.safe_load(pdf.read_text())
     for feature in spec["features"]:
@@ -178,6 +188,7 @@ def _copy(paths: list[str], work: Path) -> None:
         destination = work / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, destination)
+    put_in_place(work)
 
 
 def build_repo(target: Path) -> tuple[Path, str]:

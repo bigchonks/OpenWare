@@ -51,7 +51,7 @@ Answers say what would have worked, so an agent needs fewer calls:
 
 In the open window (below) the server has a seventh tool, `screenshot`, which returns a picture of the window as the person sees it.
 
-To add a tool to Claude Code: `claude mcp add audio-editor -- /path/to/audio-editor mcp`, or for a browser tool `claude mcp add pdf-toolkit -- node /path/to/agent.mjs mcp`.
+To add a tool to Claude Code: `claude mcp add audio-editor -- /path/to/audio-editor mcp`, or for a browser tool `claude mcp add press -- node /path/to/agent.mjs mcp`.
 
 ### Files
 

@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness import pipeline
 from openware_harness.bench.runner import BenchmarkError
 from openware_harness.config import HarnessConfig
@@ -31,11 +32,10 @@ from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.manifest import Manifest
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 from openware_shared.spec import Spec
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 TOOL = "tools/pdf-toolkit"
 CONTEXT = EvaluationContext("s", "c", datetime.now(UTC))
 

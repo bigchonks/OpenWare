@@ -20,9 +20,9 @@ export function createSession() {
 }
 `;
 
-// A tool named example, as product/agents/example.json describes one, with a session of its own.
+// A tool named slides, as product/agents/slides.json describes one, with a session of its own.
 const root = mkdtempSync(join(tmpdir(), "openware-agent-build-"));
-const [toolDir, outDir] = [join(root, "example"), join(root, "example/dist")];
+const [toolDir, outDir] = [join(root, "slides"), join(root, "slides/dist")];
 mkdirSync(join(toolDir, "src"), { recursive: true });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -56,7 +56,7 @@ describe("the file a build holds for agents", () => {
 	}, 60_000);
 
 	it("holds the fonts and dictionaries its session loads", async () => {
-		const [tool, out] = [join(root, "fonts/example"), join(root, "fonts/dist")];
+		const [tool, out] = [join(root, "fonts/slides"), join(root, "fonts/dist")];
 		mkdirSync(join(tool, "src"), { recursive: true });
 		const run = `{
 			const font = await loadFont("Lato");

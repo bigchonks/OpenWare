@@ -14,7 +14,7 @@ OPEN = {
     "OPENWARE_DEVSIM_HTTP": "1",
     "OPENWARE_DEVSIM_MINER": "pc",
     "OPENWARE_DEVSIM_ROUNDS": f"pdf-toolkit={(NOW + timedelta(minutes=5)).isoformat()}",
-    "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit,audio-editor",
+    "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit,slides",
 }
 
 
@@ -55,12 +55,12 @@ def test_owner_tokens_and_closed_rounds_are_refused() -> None:
 
 
 def test_each_project_takes_pushes_only_while_its_own_round_is_open() -> None:
-    audio = "refs/heads/miners/pc/audio-editor"
+    audio = "refs/heads/miners/pc/slides"
     assert refusals([line(audio)], OPEN, NOW) == [
-        f"{audio}: audio-editor has no open round; wait for its next round"
+        f"{audio}: slides has no open round; wait for its next round"
     ]
     both = OPEN | {
-        "OPENWARE_DEVSIM_ROUNDS": f"{OPEN['OPENWARE_DEVSIM_ROUNDS']},audio-editor={(NOW + timedelta(minutes=1)).isoformat()}"
+        "OPENWARE_DEVSIM_ROUNDS": f"{OPEN['OPENWARE_DEVSIM_ROUNDS']},slides={(NOW + timedelta(minutes=1)).isoformat()}"
     }
     assert refusals([line(audio), line("refs/heads/miners/pc/pdf-toolkit")], both, NOW) == []
 

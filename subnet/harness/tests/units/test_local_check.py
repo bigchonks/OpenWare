@@ -6,6 +6,7 @@ from typing import get_args, get_type_hints
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness.local import browser, check
 from openware_harness.local.base import BaseResults, ProjectRun, acceptance_outcomes
 from openware_harness.local.browser import OpenwareResult, Rerun, confirm_failures
@@ -17,11 +18,10 @@ from openware_harness.local.validation import CODE, CodeResult, coverage_problem
 from openware_shared.devsim import DevsimSettings
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 from openware_shared.spec import Spec, load_spec
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 EXISTING = "tools/pdf-toolkit/tests/e2e/merge/merge.spec.ts"
 
 

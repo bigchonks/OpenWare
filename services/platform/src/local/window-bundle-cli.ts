@@ -56,7 +56,7 @@ const registry = loadRegistry(root, options.fixtures ? FIXTURE_ROOTS : {});
 const tools = registry.tools;
 const tool = [openware, ...tools].find((entry) => entry.id === id);
 if (tool === undefined) fail(`${id} is not a tool of this repository`);
-const built = tool.dir?.startsWith("tests/") ? "" : "dist";
+const built = tool.dir?.startsWith("tests/security/") ? "" : "dist";
 const dist = tool.dir === null ? null : join(root, tool.dir, built);
 const shell = resolve(options.shell ?? join(root, "apps/shell/dist"));
 for (const [what, dir] of [

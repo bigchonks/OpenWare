@@ -353,11 +353,11 @@ features:
         then: one file, deck.pptx, holding the three slides goes to deck-viewer
       - id: slides.send-to.pdf
         given: deck.pptx is open
-        when: the user sends File > Send To > PDF to the app pdf-toolkit
-        then: one file, deck.pdf, of three 960 x 540 pt pages goes to pdf-toolkit, its second page holding Agenda, Results, Plans and Questions
+        when: the user sends File > Send To > PDF to the app pdf-viewer
+        then: one file, deck.pdf, of three 960 x 540 pt pages goes to pdf-viewer, its second page holding Agenda, Results, Plans and Questions
       - id: slides.send-to.hidden
         given: deck.pptx is open with slide 2 hidden
-        when: the user sends PDF, then Presentation, to the app pdf-toolkit and the app deck-viewer
+        when: the user sends PDF, then Presentation, to the app pdf-viewer and the app deck-viewer
         then: deck.pdf has two pages, Quarterly review and Numbers, since Export to PDF leaves hidden slides out by default, and deck.pptx holds all three slides with slide 2 hidden
       - id: slides.send-to.unsaved
         given: a new presentation to which Ctrl+M has added a second slide

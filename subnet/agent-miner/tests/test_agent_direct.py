@@ -281,7 +281,7 @@ def test_projects_that_earn_the_same_take_turns_after_each_task(
     sim: Sim, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(Miner, "earns", lambda *_: 1.0)
-    audio, runs, said = "audio-editor", list[tuple[str, int]](), list[str]()
+    audio, runs, said = "slides", list[tuple[str, int]](), list[str]()
     miner = Miner(
         repo=sim.clone, name="pc", projects=(PDF, audio), push_margin=5, max_fix_rounds=1,
         time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, runs),
@@ -297,7 +297,7 @@ def test_projects_that_earn_the_same_take_turns_after_each_task(
         if len(runs) >= 3 and not changed:
             # Something else changes one project between its turns, so its work moves.
             sim.merge()
-            sim.owner_commit("tools/audio-editor/owner.ts", "export const owner = 1;\n")
+            sim.owner_commit("tools/slides/owner.ts", "export const owner = 1;\n")
             changed = True
         return sim.client.current_round()
 
@@ -320,7 +320,7 @@ def test_projects_that_earn_the_same_take_turns_after_each_task(
 def test_the_next_task_goes_to_the_project_where_it_earns_the_most(
     sim: Sim, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    audio, shares = "audio-editor", {PDF: 0.0, "audio-editor": 0.0}
+    audio, shares = "slides", {PDF: 0.0, "slides": 0.0}
     known = {p: SimpleNamespace(emission_share=0.0) for p in shares}
     monkeypatch.setattr(workflow, "load_projects", lambda _: known)
     miner = Miner(
@@ -361,7 +361,7 @@ def test_the_worth_of_the_next_task_leaves_out_what_is_done_or_still_waits(sim: 
 
 def test_one_project_alone_keeps_its_place(sim: Sim) -> None:
     miner = Miner(
-        repo=sim.clone, name="pc", projects=(PDF, "audio-editor"), push_margin=5, max_fix_rounds=0,
+        repo=sim.clone, name="pc", projects=(PDF, "slides"), push_margin=5, max_fix_rounds=0,
         time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, []),
         check_hint="", say=lambda _: None, settings=dict(DIRECT),
     )  # fmt: skip

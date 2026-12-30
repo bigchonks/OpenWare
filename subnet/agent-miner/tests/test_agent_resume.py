@@ -16,6 +16,7 @@ import anthropic
 import pytest
 from agent_fixture import git
 
+from e2e.practice import practice_root
 from openware_agent_miner import files
 from openware_agent_miner.agents import CLI_ENV, agent_factory, provider
 from openware_agent_miner.checking import (
@@ -38,11 +39,10 @@ from openware_harness.local.base import BaseResults
 from openware_harness.local.check import CheckReport
 from openware_shared.devsim import DevsimSettings
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 from openware_shared.spec import load_spec
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 
 
 def test_the_best_push_on_a_base_is_remembered_through_its_rounds(clone: Path) -> None:
@@ -199,9 +199,9 @@ def test_each_project_keeps_its_own_check_time(tmp_path: Path) -> None:
     config = Config("http://s", "pc", tmp_path, cache=tmp_path / "cache")
     checker = LocalChecker(config, SimClient("http://s", "t"))
     write_state(config.cache, check_seconds=1500)
-    assert checker.check_seconds("audio-editor") == 600, "one time for every project is not used"
-    write_state(config.cache, check_seconds={"audio-editor": 1500})
-    assert checker.check_seconds("audio-editor") == 1500
+    assert checker.check_seconds("slides") == 600, "one time for every project is not used"
+    write_state(config.cache, check_seconds={"slides": 1500})
+    assert checker.check_seconds("slides") == 1500
     assert checker.check_seconds("pdf-toolkit") == 600
 
 

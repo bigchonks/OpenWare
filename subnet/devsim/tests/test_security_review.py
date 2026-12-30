@@ -33,7 +33,7 @@ from openware_harness.model import store as model_store
 from openware_harness.model.config import ModelConfig
 from openware_harness.review import RUBRIC
 
-AUDIO = "audio-editor"
+AUDIO = "slides"
 CHANGED = "tools/pdf-toolkit/src/feature.ts"
 KEY = "sk-test-0123456789abcdef"
 INFO = {"projects": [PDF], "git_url": "", "version": "0", "round_minutes": 60}

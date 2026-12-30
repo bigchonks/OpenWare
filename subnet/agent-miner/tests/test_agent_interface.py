@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from e2e.practice import practice_root
 from e2e.waiting import wait_for
 from openware_agent_miner.activity import TaskRecord
 from openware_agent_miner.config import Config, load_config, save_config
@@ -30,7 +31,6 @@ from openware_agent_miner.workflow import Miner, Outcome, RoundInfo
 from openware_shared.devsim import load_devsim
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import load_projects
-from openware_shared.repo import find_root
 from openware_shared.spec import load_spec
 
 
@@ -55,12 +55,12 @@ def open_data(now: datetime, first: int, projects: tuple[str, ...]) -> dict[str,
 
 
 class Recording(Miner):
-    """Picks audio-editor on the page while it works on pdf-toolkit."""
+    """Picks slides on the page while it works on pdf-toolkit."""
 
     def _project(self, info: RoundInfo, project: str) -> Outcome:
         self.activity.step("Agent working", project)
         if project == "pdf-toolkit":
-            self.projects = ("pdf-toolkit", "audio-editor")
+            self.projects = ("pdf-toolkit", "slides")
         return Outcome(project, None, 0.0, "Done here")
 
 
@@ -92,36 +92,36 @@ class Concurrent(Miner):
 
 def test_raising_parallel_mid_round_runs_the_next_project_alongside() -> None:
     now = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
-    data = open_data(now, 8, ("pdf-toolkit", "audio-editor"))
+    data = open_data(now, 8, ("pdf-toolkit", "slides"))
     miner = Concurrent(
-        repo=Path(), name="pc", projects=("pdf-toolkit", "audio-editor"), push_margin=5,
+        repo=Path(), name="pc", projects=("pdf-toolkit", "slides"), push_margin=5,
         max_fix_rounds=0, time_budget=None, checker=FakeChecker(),  # type: ignore[arg-type]
         make_agent=lambda *_: None, check_hint="", say=lambda _m: None,  # type: ignore[arg-type]
     )  # fmt: skip
     miner.seen, miner.together = {}, threading.Barrier(2, timeout=10)
     outcomes = miner.mine(lambda: data, once=True)
     assert sorted((o.project, o.note) for o in outcomes) == [
-        ("audio-editor", "Done here"),
+        ("slides", "Done here"),
         ("pdf-toolkit", "Done here"),
     ]
     # The second slot serves on the next ports, and its agent leaves room for the first's check.
     assert miner.seen == {
         "pdf-toolkit": (0, (4173, 4174), 6.0),
-        "audio-editor": (1, (4175, 4176), 7.0),
+        "slides": (1, (4175, 4176), 7.0),
     }
     assert miner.ports(2) == (4177, 4178) and not miner._slots
 
 
 def test_a_project_chosen_while_another_works_starts_on_its_own_round() -> None:
     now = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
-    data = open_data(now, 7, ("pdf-toolkit", "audio-editor"))
+    data = open_data(now, 7, ("pdf-toolkit", "slides"))
     miner = recording()
     outcomes = miner.mine(lambda: data, once=True)
-    assert [o.project for o in outcomes] == ["pdf-toolkit", "audio-editor"]
+    assert [o.project for o in outcomes] == ["pdf-toolkit", "slides"]
     view = miner.activity.view()
     assert [(p, s.round, s.stage, s.note) for p, s in view.projects] == [
         ("pdf-toolkit", 7, "Done", "Done here"),
-        ("audio-editor", 8, "Done", "Done here"),
+        ("slides", 8, "Done", "Done here"),
     ]
 
 
@@ -139,7 +139,7 @@ def test_each_project_starts_once_per_round_as_its_own_rounds_open() -> None:
     now = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
     data = open_data(now, 1, ("pdf-toolkit",))
     miner = Counting(
-        repo=Path(), name="pc", projects=("pdf-toolkit", "audio-editor"), push_margin=1,
+        repo=Path(), name="pc", projects=("pdf-toolkit", "slides"), push_margin=1,
         max_fix_rounds=0, time_budget=None, checker=FakeChecker(),  # type: ignore[arg-type]
         make_agent=lambda *_: None, check_hint="", say=lambda _m: None,  # type: ignore[arg-type]
         poll_seconds=0.01,
@@ -151,18 +151,16 @@ def test_each_project_starts_once_per_round_as_its_own_rounds_open() -> None:
         nonlocal polls
         polls += 1
         if polls == 5:
-            data["projects"]["audio-editor"] = open_data(now, 2, ("audio-editor",))["projects"][
-                "audio-editor"
-            ]
+            data["projects"]["slides"] = open_data(now, 2, ("slides",))["projects"]["slides"]
         if polls == 9:
             data["projects"]["pdf-toolkit"]["number"] = 3
         return data
 
     miner.mine(fetch, once=True)
-    assert miner.worked == [("pdf-toolkit", 1), ("audio-editor", 2)]
+    assert miner.worked == [("pdf-toolkit", 1), ("slides", 2)]
     while polls < 12:
         miner.mine(fetch, once=True)
-    assert miner.worked == [("pdf-toolkit", 1), ("audio-editor", 2), ("pdf-toolkit", 3)]
+    assert miner.worked == [("pdf-toolkit", 1), ("slides", 2), ("pdf-toolkit", 3)]
 
 
 def test_claude_code_events_become_readable_lines() -> None:
@@ -191,14 +189,14 @@ class Quick(Miner):
 
 def test_a_paused_miner_starts_nothing_until_resumed_and_a_skipped_project_sits_out() -> None:
     now = datetime(2026, 11, 11, 12, 0, tzinfo=UTC)
-    data = open_data(now, 9, ("pdf-toolkit", "audio-editor"))
+    data = open_data(now, 9, ("pdf-toolkit", "slides"))
     miner = Quick(
-        repo=Path(), name="pc", projects=("pdf-toolkit", "audio-editor"), push_margin=1,
+        repo=Path(), name="pc", projects=("pdf-toolkit", "slides"), push_margin=1,
         max_fix_rounds=0, time_budget=None, checker=FakeChecker(),  # type: ignore[arg-type]
         make_agent=lambda *_: None, check_hint="", say=lambda _m: None,  # type: ignore[arg-type]
     )  # fmt: skip
     miner.control.pause()
-    miner.control.skip("audio-editor")
+    miner.control.skip("slides")
     resumed: list[bool] = []
 
     def resume() -> None:
@@ -209,10 +207,10 @@ def test_a_paused_miner_starts_nothing_until_resumed_and_a_skipped_project_sits_
     outcomes = miner.mine(lambda: data, once=True)
     assert resumed == [True], "nothing ran while paused"
     assert sorted((o.project, o.note) for o in outcomes) == [
-        ("audio-editor", "Skipped for this round"),
+        ("slides", "Skipped for this round"),
         ("pdf-toolkit", "Done here"),
     ]
-    assert not miner.control.is_skipped("audio-editor"), "a skip lasts one round"
+    assert not miner.control.is_skipped("slides"), "a skip lasts one round"
 
 
 class FakeClient:
@@ -240,7 +238,7 @@ def controls(
     tmp_path: Path, platform: str = "linux", clock: Callable[[], float] = time.monotonic
 ) -> tuple[MinerControls, Path]:
     path = tmp_path / "config.yaml"
-    save_config(Config("http://sim", "pc", find_root(), cache=tmp_path / "cache"), path)
+    save_config(Config("http://sim", "pc", practice_root(), cache=tmp_path / "cache"), path)
     config = load_config(path)
     miner = recording()
     client: Any = FakeClient()
@@ -287,7 +285,7 @@ class Api:
 @pytest.fixture
 def api(tmp_path: Path) -> Iterator[Api]:
     c, path = controls(tmp_path)
-    page = Interface(c, title="pc on sim", repo=find_root())
+    page = Interface(c, title="pc on sim", repo=practice_root())
     port = int(page.start("127.0.0.1", 0).rsplit(":", 1)[1])
     yield Api(c, path, page, port)
     page.stop()
@@ -300,7 +298,7 @@ def test_the_api_answers_only_this_computer_and_changes_need_its_token(api: Api)
     assert f'<meta name="miner-token" content="{api.page.token}">' in html
     assert api.request("GET", "/api/state", host="evil.example")[0] == 421
     status, state, _ = api.request("GET", "/api/state")
-    assert [p["id"] for p in state["projects"]] == list(load_devsim(find_root()).projects)
+    assert [p["id"] for p in state["projects"]] == list(load_devsim(practice_root()).projects)
     assert state["miner"]["agent"]["kind"] == "Claude Code" and state["miner"]["parallel"] == 1
     assert state["results"]["submissions"][0]["status"] == "scored"
     status, tasks, _ = api.request("GET", "/api/projects/pdf-toolkit/tasks")
@@ -389,7 +387,7 @@ def test_the_page_reads_the_agents_output_and_what_a_task_left_behind(
 
 
 def test_a_ticked_project_reaches_the_config_and_the_running_miner(tmp_path: Path) -> None:
-    root = find_root()
+    root = practice_root()
     offered, known = load_devsim(root).projects, load_projects(root)
     browser = [p for p in offered if not known[p].native]
     native = [p for p in offered if known[p].native]
@@ -494,12 +492,12 @@ def test_a_projects_tasks_are_known_once_its_own_results_on_the_base_are(api: Ap
     closes = datetime.now(UTC) + timedelta(minutes=20)
     api.controls.miner.activity.round_opened("pdf-toolkit", 7, closes, base)
     first = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
-    criterion = load_spec(find_root(), "pdf-toolkit").by_priority()[0].criteria[0].id
+    criterion = load_spec(practice_root(), "pdf-toolkit").by_priority()[0].criteria[0].id
     assert first["base"] == base and not first["known"] and first["tasks"][0]["met"] == 0
-    client.base = base_of(base, {"audio-editor": [criterion]})
+    client.base = base_of(base, {"slides": [criterion]})
     again = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
     assert not again["known"], "another project's results say nothing about this one"
-    client.base = base_of(base, {"audio-editor": [], "pdf-toolkit": [criterion]})
+    client.base = base_of(base, {"slides": [], "pdf-toolkit": [criterion]})
     known = api.request("GET", "/api/projects/pdf-toolkit/tasks")[1]
     assert known["known"] and known["tasks"][0]["met"] == 1
 

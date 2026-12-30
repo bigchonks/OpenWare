@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -119,6 +120,23 @@ def test_an_owner_update_can_put_a_tool_directory_back_to_the_owners_copy(tmp_pa
     assert "Reset to the owner's copy: tools/demo" in git(repo, "log", "-1", "--format=%B", commit)
 
 
+def test_an_owner_update_deletes_an_app_the_owner_deleted(tmp_path: Path) -> None:
+    source = source_tree(tmp_path / "source")
+    snapshot(source, tmp_path / "work")
+    repo = tmp_path / "repo.git"
+    gitrepo.create(repo, tmp_path / "work", 1024)
+    miner = tmp_path / "miner"
+    subprocess.run([*GIT, "clone", "-q", "--branch", "staging", str(repo), str(miner)], check=True)
+    (miner / "tools/demo/feature.ts").write_text("merged feature\n")
+    git(miner, "add", "-A")
+    git(miner, "commit", "-qm", "merged")
+    git(miner, "push", "-q", "origin", "HEAD:staging")
+    shutil.rmtree(source / "tools/demo")
+    commit = owner_update(source, repo, tmp_path / "scratch", ("tools/demo",))
+    assert commit is not None
+    assert not [path for path in committed(repo, commit) if path.startswith("tools/demo/")]
+
+
 def test_owner_updates_retire_only_browser_tests_in_tool_directories(tmp_path: Path) -> None:
     source = source_tree(tmp_path / "source")
     test_file = "tools/demo/tests/e2e/merge/old.spec.ts"
@@ -162,14 +180,14 @@ def test_a_refused_owner_update_leaves_staging_where_it_was(
 
 def test_freezing_a_round_again_gives_the_refs_it_froze_the_first_time(settings: Settings) -> None:
     repo, commit = settings.repo, gitrepo.head(settings.repo, "staging")
-    for ref in ("miners/a/pdf-toolkit", "miners/b/pdf-toolkit", "miners/a/audio-editor"):
+    for ref in ("miners/a/pdf-toolkit", "miners/b/pdf-toolkit", "miners/a/slides"):
         git(repo, "update-ref", f"refs/heads/{ref}", commit)
     frozen = gitrepo.freeze(repo, 7, "pdf-toolkit")
     assert [(ref.miner, ref.project, ref.commit) for ref in frozen] == [
         ("a", "pdf-toolkit", commit),
         ("b", "pdf-toolkit", commit),
     ]
-    assert [ref.project for ref in gitrepo.miner_refs(repo)] == ["audio-editor"]
+    assert [ref.project for ref in gitrepo.miner_refs(repo)] == ["slides"]
     assert gitrepo.freeze(repo, 7, "pdf-toolkit") == frozen, "as after a close that was cut short"
     assert gitrepo.freeze(repo, 8, "pdf-toolkit") == [], "another round has none of them"
     assert [ref.miner for ref in gitrepo.freeze(repo, 9)] == ["a"], "a round every project shared"

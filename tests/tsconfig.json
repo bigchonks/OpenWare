@@ -6,6 +6,8 @@
 		"validation/*/*.ts",
 		"security/*.ts",
 		"accessibility/*.ts",
+		"practice/*.ts",
+		"practice/validation/*.ts",
 		"damaged/*.ts",
 		"speed/*.ts",
 		"harness/*.ts",

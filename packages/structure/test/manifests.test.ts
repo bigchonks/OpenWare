@@ -45,7 +45,7 @@ afterEach(() => {
 describe("loadRegistry", () => {
 	it("loads the repository's own manifests", () => {
 		const registry = loadRegistry(REPO);
-		expect(registry.projects.map((project) => project.id)).toContain("pdf-toolkit");
+		expect(registry.projects.map((project) => project.id)).toContain("slides");
 	});
 
 	it("refuses a tool that takes an id reserved for the platform", () => {

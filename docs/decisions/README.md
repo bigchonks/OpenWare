@@ -91,3 +91,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D85](0085-documents-with-their-files.md) | Documents are saved with the files in them, each sent once, and of the rest only what changed |
 | [D86](0086-sharing-documents.md) | A document is shared by inviting addresses or by a link, to view; a viewer can save a copy of their own |
 | [D87](0087-working-together.md) | People who can edit a shared document work on it at the same time, through a live room for each document; the SDK merges their changes in the app |
+| [D88](0088-only-real-products.md) | The browser audio editor is deleted; the Example and the PDF toolkit are practice apps in `tests/`, on no site; Slides and Press have half of the emission each |

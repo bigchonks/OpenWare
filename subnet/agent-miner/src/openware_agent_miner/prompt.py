@@ -14,7 +14,7 @@ DOCS = (
     ("docs/structure.md", "the file layout and every structure rule, with examples"),
     ("docs/styling.md", "theme tokens, style rules and layout patterns"),
     ("packages/tool-sdk/README.md", "the only way a tool reaches the platform"),
-    ("tools/example/", "a reference tool that follows every rule"),
+    ("tests/example/", "a reference tool that follows every rule"),
 )
 NATIVE_DOCS = (
     ("docs/structure.md", "the file layout and every structure rule; see Native tools"),

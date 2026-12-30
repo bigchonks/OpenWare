@@ -18,6 +18,7 @@ import pytest
 
 from devsim.tests.sim_fixture import git as owner_git
 from devsim.tests.sim_fixture import served, sim_settings
+from e2e.practice import practice_root
 from e2e.waiting import wait_for
 from openware_agent_miner import workflow
 from openware_agent_miner.checking import Prepared, WorkTree
@@ -45,11 +46,10 @@ from openware_harness.local.base import BaseResults, ProjectRun
 from openware_harness.local.check import CheckReport
 from openware_shared.devsim import DevsimSettings
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 from openware_shared.spec import load_spec
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 FAKE_AGENT = """
 import pathlib, sys
 prompt = sys.stdin.read()

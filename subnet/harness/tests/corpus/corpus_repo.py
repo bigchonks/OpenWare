@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 from e2e.miners import apply_recipe, recipe
+from e2e.practice import put_in_place
 
 ROOT = Path(__file__).resolve().parents[4]
 CORPUS = Path(__file__).resolve().parent
@@ -106,6 +107,7 @@ def build_repo(target: Path) -> tuple[Path, str]:
         destination = target / path
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, destination)
+    put_in_place(target)
     git(target, "init", "-q", "-b", "main")
     git(target, "add", "-A")
     git(target, "commit", "-q", "-m", "working tree")

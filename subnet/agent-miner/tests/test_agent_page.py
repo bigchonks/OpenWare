@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from test_agent_interface import Api, FakeClient, agents_own_task, base_of, controls
 
+from e2e.practice import practice_root
 from openware_agent_miner import page as page_module
 from openware_agent_miner.interface import Interface
 from openware_agent_miner.page import SCRIPT, STYLE, THEME, page_html
@@ -111,18 +112,18 @@ class Page:
 @pytest.fixture
 def page(browser: Browser, tmp_path: Path) -> Iterator[Page]:
     c, path = controls(tmp_path)
-    interface = Interface(c, title="pc on sim", repo=find_root())
+    interface = Interface(c, title="pc on sim", repo=practice_root())
     port = int(interface.start("127.0.0.1", 0).rsplit(":", 1)[1])
     yield Page(browser, Api(c, path, interface, port))
     interface.stop()
 
 
 def test_the_page_is_styled_from_what_it_shares_with_the_dev_sim_and_the_openwares_tokens() -> None:
-    html = page_html(title="pc", repo=find_root(), token="t", nonce="n")
+    html = page_html(title="pc", repo=practice_root(), token="t", nonce="n")
     assert STYLE.startswith(BASE) and BASE in html
     assert "button.danger{background:var(--openware-danger-fill)" in BASE
     assert "button:hover:enabled{background:var(--openware-surface-hover)}" in BASE
-    tokens = json.loads((find_root() / THEME).read_text(encoding="utf-8"))["light"]
+    tokens = json.loads((practice_root() / THEME).read_text(encoding="utf-8"))["light"]
     assert set(re.findall(r"var\(--openware-([a-z0-9-]+)", STYLE)) <= set(tokens)
     assert "rgb" not in STYLE and "box-shadow:var(--openware-shadow)" in STYLE
     assert STYLE.count("z-index:var(--openware-z-") == STYLE.count("z-index:") == 2
@@ -260,7 +261,7 @@ def test_polls_take_turns_a_hidden_page_asks_nothing_and_a_late_answer_is_droppe
       const own = el("output").textContent;
       test.hold("/api/projects/pdf-toolkit/output");
       const slow = refreshOutput();
-      open("audio-editor");
+      open("slides");
       await test.settle();
       test.release();
       await slow;
@@ -283,7 +284,7 @@ def test_the_tasks_tab_follows_the_round_and_keeps_what_the_person_was_doing(
     page: Page, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     activity = page.api.controls.miner.activity
-    base, features = "b" * 40, load_spec(find_root(), "pdf-toolkit").by_priority()
+    base, features = "b" * 40, load_spec(practice_root(), "pdf-toolkit").by_priority()
     one, two = features[0].id, features[1].id
     activity.round_opened("pdf-toolkit", 7, datetime.now(UTC) + timedelta(minutes=20), base)
     page.open()
@@ -357,7 +358,7 @@ def test_the_tasks_tab_follows_the_round_and_keeps_what_the_person_was_doing(
       el("tasks-again").focus();
       await click("tasks-again");
       const listed = [el("task-rows").querySelectorAll(".task-row").length > 0, document.activeElement.id];
-      open("audio-editor");
+      open("slides");
       await test.settle();
       const priority = el("task-priority");
       priority.value = [...priority.options].at(-1).value;
@@ -365,11 +366,11 @@ def test_the_tasks_tab_follows_the_round_and_keeps_what_the_person_was_doing(
       const chosen = priority.value;
       open("pdf-toolkit");
       const other = [el("task-priority").value, el("task-rows").querySelectorAll(".task-row").length > 0];
-      open("audio-editor");
+      open("slides");
       return { listed, chosen, other, back: el("task-priority").value };
     """)
     assert again == {
-        "listed": [True, "tab-tasks"], "chosen": "4", "other": ["all", True], "back": "4",
+        "listed": [True, "tab-tasks"], "chosen": "3", "other": ["all", True], "back": "3",
     }  # fmt: skip
 
 

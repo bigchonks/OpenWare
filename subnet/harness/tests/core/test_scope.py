@@ -1,15 +1,13 @@
-from pathlib import Path
-
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness.gates.scope import Scope, check_scope
 from openware_harness.patch import parse_patch
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 PROJECT = load_project(ROOT, "pdf-toolkit")
 SCORING = load_scoring(ROOT)
 TOOL = "tools/pdf-toolkit"

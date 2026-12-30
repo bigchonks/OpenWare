@@ -32,8 +32,8 @@ echo "Installing and building with the network disabled"
 	cd '$work'
 	pnpm install --offline --frozen-lockfile --store-dir '$store'
 	pnpm turbo run build --output-logs=errors-only
-	test -f tools/example/dist/index.html
+	test -f tests/example/dist/index.html
 	test -f apps/shell/dist/index.html
-	ls tools/example/dist/assets/*.wasm >/dev/null
+	ls tests/example/dist/assets/*.wasm >/dev/null
 "
 echo "Offline build succeeded"

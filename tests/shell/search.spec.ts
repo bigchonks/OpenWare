@@ -5,23 +5,23 @@ const appLink = (page: Page, name: string) =>
 
 test("the catalog finds apps by a well-known program for the same work", async ({ page }) => {
 	await page.goto("/apps");
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
-	await expect(page.getByText(/Alternative to|Acrobat/)).toHaveCount(0);
-	await page.getByLabel("Search apps").fill("acrobat");
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await expect(appLink(page, "Slides")).toBeVisible();
+	await expect(page.getByText(/Alternative to|Keynote/)).toHaveCount(0);
+	await page.getByLabel("Search apps").fill("keynote");
+	await expect(appLink(page, "Slides")).toBeVisible();
 	await expect(appLink(page, "Example")).toHaveCount(0);
 	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(
-		/^\d+ apps? related to “acrobat”$/,
+		/^\d+ apps? related to “keynote”$/,
 	);
-	await expect(page.getByText(/Similar to|Adobe/)).toHaveCount(0);
+	await expect(page.getByText(/Similar to|Apple/)).toHaveCount(0);
 });
 
 test("the catalog forgives a typing mistake and words around a name", async ({ page }) => {
-	await page.goto("/apps?q=free+alternative+to+acrobt");
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await page.goto("/apps?q=free+alternative+to+keynoet");
+	await expect(appLink(page, "Slides")).toBeVisible();
 	await page.getByLabel("Search apps").fill("exmaple");
 	await expect(appLink(page, "Example")).toBeVisible();
-	await expect(appLink(page, "PDF toolkit")).toHaveCount(0);
+	await expect(appLink(page, "Slides")).toHaveCount(0);
 });
 
 test("the slash key moves focus to the catalog's search", async ({ page }) => {
@@ -38,12 +38,12 @@ test("quick search lists similar apps and opens the catalog's results", async ({
 	await page.goto("/");
 	await page.keyboard.press("Control+k");
 	const dialog = page.getByRole("dialog", { name: "Search Openware" });
-	await dialog.getByRole("combobox", { name: "Search Openware" }).fill("acrobat");
-	await expect(dialog.getByRole("option", { name: /PDF toolkit/ })).toBeVisible();
-	await expect(dialog.getByText(/Similar to|Adobe/)).toHaveCount(0);
-	await dialog.getByRole("option", { name: "Search the catalog for “acrobat”" }).click();
-	await expect(page).toHaveURL(/\/apps\?q=acrobat$/);
-	await expect(appLink(page, "PDF toolkit")).toBeVisible();
+	await dialog.getByRole("combobox", { name: "Search Openware" }).fill("keynote");
+	await expect(dialog.getByRole("option", { name: /Slides/ })).toBeVisible();
+	await expect(dialog.getByText(/Similar to|Apple/)).toHaveCount(0);
+	await dialog.getByRole("option", { name: "Search the catalog for “keynote”" }).click();
+	await expect(page).toHaveURL(/\/apps\?q=keynote$/);
+	await expect(appLink(page, "Slides")).toBeVisible();
 });
 
 test("quick search opens from the keyboard and opens the chosen app", async ({ page }) => {
@@ -55,12 +55,12 @@ test("quick search opens from the keyboard and opens the chosen app", async ({ p
 	await expect(search).toBeFocused();
 	await expect(dialog.getByRole("option", { name: "Settings" })).toBeVisible();
 
-	await search.fill("acrobat");
+	await search.fill("keynote");
 	const first = dialog.getByRole("option").first();
-	await expect(first).toContainText("PDF toolkit");
+	await expect(first).toContainText("Slides");
 	await expect(first).toHaveAttribute("aria-selected", "true");
 	await page.keyboard.press("Enter");
-	await expect(page).toHaveURL(/\/t\/pdf-toolkit\?session=[\w-]+$/);
+	await expect(page).toHaveURL(/\/t\/slides\?session=[\w-]+$/);
 	await expect(dialog).toBeHidden();
 });
 

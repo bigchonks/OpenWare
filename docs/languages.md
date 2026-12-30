@@ -51,7 +51,7 @@ Nothing else is needed. The shell has a Language select in the app bar and in Se
 The program and its headless binary give the crate their catalogs once, before anything is shown:
 
 ```rust
-openware_native::text::install("audio-editor", openware_native::catalogs!());
+openware_native::text::install("audio-editor-native", openware_native::catalogs!());
 ```
 
 `catalogs!` compiles in the files of the tool's `locales` folder, and a language with no file stops the build. Text then comes from `t`, or `t_with` for a text with places:

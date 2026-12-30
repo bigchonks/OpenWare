@@ -296,6 +296,6 @@ def test_a_session_may_run_the_coverage_check_of_its_own_copy_and_no_other_sim_c
     assert allowed.endswith(f",Bash({check})"), "as written, with nothing allowed after it"
     assert "uv run" not in allowed.removesuffix(f"Bash({check})")
 
-    draft = Draft("id", "pdf-toolkit", "bug", "A title", "A request")
+    draft = Draft("id", "slides", "bug", "A title", "A request")
     prompt = build_prompt(draft, ROOT, check)
     assert f"\n- {check}\n" in prompt and prompt.count("uv run") == 1

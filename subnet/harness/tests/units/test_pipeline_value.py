@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness import pipeline
 from openware_harness.config import HarnessConfig
 from openware_harness.patch import Patch
@@ -15,11 +16,10 @@ from openware_harness.workspace import Candidate
 from openware_shared.context import EvaluationContext
 from openware_shared.manifest import Manifest
 from openware_shared.projects import load_project
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 from openware_shared.spec import PerfTarget, Spec
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 SCORING = load_scoring(ROOT)
 BENCH = "tools/pdf-toolkit/bench/merge.yaml"
 

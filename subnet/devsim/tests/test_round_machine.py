@@ -16,7 +16,7 @@ from openware_devsim.rounds import (
 from openware_devsim.store import Store
 from openware_shared.errors import ErrorCode, HarnessError
 
-PDF, AUDIO = "pdf-toolkit", "audio-editor"
+PDF, AUDIO = "pdf-toolkit", "slides"
 
 
 class Clock:
@@ -294,7 +294,7 @@ def test_owner_updates_apply_at_once_and_open_rounds_keep_their_base(tmp_path: P
     clock.now += timedelta(minutes=61)
     settle(rounds)
     assert {store.current_round(p)["base_commit"] for p in (PDF, AUDIO)} == {"owner-commit"}
-    assert sorted(ops.prepared) == [("owner-commit", AUDIO), ("owner-commit", PDF)]
+    assert sorted(ops.prepared) == [("owner-commit", PDF), ("owner-commit", AUDIO)]
 
 
 def test_a_head_that_left_an_open_round_behind_is_prepared_while_the_round_is_open(
@@ -306,10 +306,10 @@ def test_a_head_that_left_an_open_round_behind_is_prepared_while_the_round_is_op
     assert ops.prepared == []
     ops.head, ops.broken = "direct", {AUDIO}
     settle(rounds)
-    assert sorted(ops.prepared) == [("direct", AUDIO), ("direct", PDF)]
+    assert sorted(ops.prepared) == [("direct", PDF), ("direct", AUDIO)]
     assert {store.current_round(p)["base_commit"] for p in (PDF, AUDIO)} == {"base1"}
     assert {store.current_round(p)["status"] for p in (PDF, AUDIO)} == {"open"}
-    assert "audio-editor: its next round cannot open" in rounds.problems[AUDIO]
+    assert "slides: its next round cannot open" in rounds.problems[AUDIO]
     ops.head, ops.broken = "repaired", set()
     settle(rounds)
     assert AUDIO not in rounds.problems and ("repaired", AUDIO) in ops.prepared
@@ -324,7 +324,7 @@ def test_a_project_whose_base_fails_waits_for_staging_to_move(tmp_path: Path) ->
     assert ops.prepared == [("next", PDF), ("next", AUDIO)]
     assert store.current_round(PDF)["base_commit"] == "next"
     assert store.current_round(AUDIO)["status"] == "done"
-    assert "audio-editor: its next round cannot open" in rounds.problems[AUDIO]
+    assert "slides: its next round cannot open" in rounds.problems[AUDIO]
     ops.head, ops.broken = "fixed", set()
     settle(rounds)
     assert store.current_round(AUDIO)["base_commit"] == "fixed"

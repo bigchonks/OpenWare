@@ -12,7 +12,7 @@ from openware_shared.projects import load_projects
 from openware_shared.spec import load_spec
 
 
-@pytest.mark.parametrize("name", ["pdf-toolkit", "audio-editor", "audio-editor-native"])
+@pytest.mark.parametrize("name", ["audio-editor-native", "slides", "press"])
 def test_validation_titles_cover_the_spec(tmp_path: Path, name: str) -> None:
     project = load_projects(ROOT)[name]
     if not validation_files(ROOT, project):

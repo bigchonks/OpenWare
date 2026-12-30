@@ -43,14 +43,8 @@ export function hashText(text: string): number {
 	return hash;
 }
 
-/** Where an app's icon is drawn in another hue than its hash gives: magenta. */
-const DRAWN_IN: Record<string, number> = { "audio-editor": 2 };
-
 export function tileColours(id: string): TileColours {
-	const drawn = TILE_PALETTE[DRAWN_IN[id] ?? -1];
-	return (
-		drawn ?? TILE_PALETTE[hashText(id) % TILE_PALETTE.length] ?? (TILE_PALETTE[0] as TileColours)
-	);
+	return TILE_PALETTE[hashText(id) % TILE_PALETTE.length] ?? (TILE_PALETTE[0] as TileColours);
 }
 
 /** The custom properties that colour an app's tile and board, or a miner's mark. */

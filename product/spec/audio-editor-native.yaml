@@ -20,8 +20,8 @@
 #   melody.mid   one track at 120 bpm: middle C (note 60) from 0 to 0.5 s
 #   notes.txt    plain text, not audio
 #   eg-amp.lv2   the LV2 example plug-in Simple Amplifier, whose one control is Gain in dB, from -90 to 24
-# Each criterion has one validation test titled with its id: in tests/validation/audio/ when audio-editor has the
-# same criterion, else in tests/validation/audio-editor-native/. The tests drive the tool's headless binary described
+# Each criterion has one validation test titled with its id: in tests/validation/audio/ or
+# tests/validation/audio-editor-native/. The tests drive the tool's headless binary described
 # in packages/tool-sdk/src/headless/: they open fixtures, run the commands listed here and check the state
 # (AudioState in audio.ts) and the saved files. Nothing is clicked. A given state such as "tone.wav is imported"
 # opens the file in a new session, and a given selection such as "0.25 to 0.75 s selected" is made with select.time

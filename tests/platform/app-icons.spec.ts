@@ -16,7 +16,7 @@ test.skip(({ browserName }) => browserName !== "chromium", "one engine draws the
 
 test("every project has a drawing and a picture, and nothing else has", () => {
 	const wanted = projects.flatMap((id) => [`${id}.png`, `${id}.svg`]).sort();
-	expect(projects.length).toBeGreaterThan(3);
+	expect(projects.length).toBeGreaterThan(2);
 	expect(readdirSync(FOLDER).sort()).toEqual(wanted);
 });
 

@@ -232,10 +232,10 @@ An image release is `{image, weights_version, created_at}`, signed by the subnet
 
 ```sh
 uv run miner spec                                      # open criteria and the current round
-uv run miner check --project pdf-toolkit               # the whole harness on your working tree
-uv run miner submit --project pdf-toolkit --project example
+uv run miner check --project press               # the whole harness on your working tree
+uv run miner submit --project press --project slides
 uv run miner status
-uv run miner merge --project pdf-toolkit --reason "Foundation"   # the owner only
+uv run miner merge --project press --reason "Foundation"   # the owner only
 ```
 
 `check` and `submit` build the same patch for a project: the working tree against where the branch left `origin/main` (`--main` names another ref), or against the commit `--base` names, limited to the project's tool directory. The manifest a submission carries holds the project and that base commit, and the commands write it. `check` lists changed paths outside that directory, which a submission never carries.

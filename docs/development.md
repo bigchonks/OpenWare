@@ -20,7 +20,7 @@ What each folder holds, how to build and run everything on your own machine, and
 | `packages/e2e/` | Playwright helpers for tool browser tests, including `signIn`, which signs up a new account | Owner |
 | `packages/native-sdk/` | The `openware-native` Rust crate every native tool uses: its version and in-app updates ([guide](../packages/native-sdk/README.md)) | Owner |
 | `tools/<tool-id>/` | One directory per tool, with a fixed layout ([docs/structure.md](structure.md)) | Miners |
-| `tools/example/` | Template tool that uses every bridge capability. Not a product. | Owner |
+| `tests/example/`, `tests/pdf-toolkit/`, `tests/practice/` | The practice apps of the tests: the Example, which uses every bridge capability, and a small PDF toolkit, with its spec, fixtures and tests. Not products ([D88](decisions/0088-only-real-products.md)) | Owner |
 | `product/` | `projects.yaml` (projects, capabilities, packages), `spec/` (ranked features and criteria), `scoring.yaml` (scoring settings and limits), `rounds.yaml` (round clock, carry-over, upload limits), `chain.yaml` (subnet hyperparameters), `audit-rubric.md` (the AI security review's rubric), `fixtures/` (shared input files), `devsim.yaml` (the development sim's projects, round length and quality weights), `drafts/` (the sim's owner drafts of spec entries and validation tests, before they are pushed live) | Owner |
 | `subnet/` | Incentive infrastructure, Python: the harness ([guide](harness.md)), coordinator, indexer, validator, updater, releaser, miner CLI, simulator ([guide](subnet.md)), the development sim ([guide](devsim.md)) and the Docker Compose deployments in `subnet/deploy/`. MIT licence. | Owner |
 | `schemas/` | JSON Schemas for every owner and harness file format | Owner |

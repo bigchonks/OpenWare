@@ -174,13 +174,13 @@ Each shell origin answers `GET /releases/apps.json`, without a cache, for the Op
       "downloads": [{ "os": "windows", "arch": "x86_64", "url": "...", "size": 123, "sha256": "...", "signature": "..." }]
     },
     {
-      "id": "pdf-toolkit",
-      "name": "PDF toolkit",
+      "id": "press",
+      "name": "Press",
       "description": "...",
-      "project": "pdf-toolkit",
+      "project": "press",
       "version": "0.4.8",
-      "page": "https://<shell origin>/apps/pdf-toolkit",
-      "open": "https://<shell origin>/t/pdf-toolkit",
+      "page": "https://<shell origin>/apps/press",
+      "open": "https://<shell origin>/t/press",
       "opens": [],
       "changes": [],
       "downloads": []
@@ -261,7 +261,7 @@ The shell (`apps/shell`) is a single-page app that the site Worker serves on eve
 | `/account` | Signed out, the sign-in panel (see [Signing in](#signing-in)). Signed in, it shows the profile, credits left, cloud storage use, sign-in methods and **Sign out** |
 | `/account/app` | Signs the Openware app in ([D61](decisions/0061-openware-app-sign-in.md)). The Openware app opens it with `challenge`, `port`, `state` and `device`. Signed out, it shows the sign-in panel first. Signed in, it names the computer and the account and asks to **Continue** or **Cancel**, with **Use another account** beside them. Continue asks the accounts Worker for a code and sends the browser to `http://127.0.0.1:<port>/` with it; Cancel sends it there without one. A link with a missing or malformed part says so and goes nowhere |
 | `/account/app/done`, `/account/app/cancelled`, `/account/app/failed` | Where the Openware app sends the browser afterwards: signed in, cancelled, or not signed in. Each links to the account |
-| `/account/app` with `app` | Signs the desktop version of the browser app `app` in ([D62](decisions/0062-desktop-windows-for-browser-apps.md)). The page names the app from the release, such as "PDF toolkit on Ada's PC will be signed in as Ada", and approves with the app's id. Everything else is as for the Openware app |
+| `/account/app` with `app` | Signs the desktop version of the browser app `app` in ([D62](decisions/0062-desktop-windows-for-browser-apps.md)). The page names the app from the release, such as "Press on Ada's PC will be signed in as Ada", and approves with the app's id. Everything else is as for the Openware app |
 | `/account/app/return` | Where a desktop window sends the browser once it has the code: it says to go back to the app's window. The window also uses `cancelled` and `failed`, and adds `?app=<id>` so each page names the app |
 
 `/tools/<id>`, the old address of an app's page, redirects to `/apps/<id>`. Any other address shows **Page not found**. Each page sets the document title and, after a navigation, moves focus to its heading, or to the app area in the workspace. Focus is also moved when an action removes the control that had it: after a file is deleted, an app's storage is cleared or a computer is signed out, it goes to the same button of the next row, or to the panel or the card's heading when no row is left; after **Try again** loads files or storage that could not be loaded, it goes to the list or the card's heading; after signing in or out it goes to the Account page's heading. The sidebar is beside every page and app: the logo and name, **New session**, the pages Home, Apps and Files, **Search**, the sessions, and at its foot **Settings** and the account. A page scrolls inside the frame. On a staging site the sidebar says **Staging**.
@@ -340,7 +340,7 @@ A file moves from one app to another without the person saving it somewhere and 
 
 ## Working together
 
-People who may edit a shared document have it open at the same time, and each other's changes show about a second later ([D87](decisions/0087-working-together.md)). An app takes part when it declares `session.live` and does four things. The Example does all of them ([`document.ts`](../tools/example/src/model/document.ts) and its notes feature).
+People who may edit a shared document have it open at the same time, and each other's changes show about a second later ([D87](decisions/0087-working-together.md)). An app takes part when it declares `session.live` and does four things. The Example does all of them ([`document.ts`](../tests/example/src/model/document.ts) and its notes feature).
 
 1. **Follow the document.** After `session.load`, call `session.follow({ current, apply })` once. `current` gives the document's state as `save` would. `apply(state, current)` shows `state`, which is that document with everybody's changes in it, and answers `true`, or `false` when the document changed since `current` was read. Go on calling `save` as before.
 2. **Keep the person's place.** What is selected, the text cursor and what is in view stay with the same things, also when something was put in before them. What a person had selected may be gone.

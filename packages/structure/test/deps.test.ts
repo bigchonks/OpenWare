@@ -22,8 +22,8 @@ describe("generated dependency-cruiser rules", () => {
 				"entry-imports",
 				"feature-api-imports",
 				"bench-flow-imports",
-				"logic-imports-example",
-				"logic-imports-pdf-toolkit",
+				"logic-imports-slides",
+				"logic-imports-press",
 				"cross-feature-imports",
 				"import-escapes-tool",
 			]),
@@ -40,8 +40,8 @@ describe("generated dependency-cruiser rules", () => {
 				expect(() => new RegExp(pattern)).not.toThrow();
 			}
 		}
-		const logic = config.forbidden.find((rule) => rule.name === "logic-imports-example");
-		const test = "tools/example/src/features/inspect/logic/checksum.test.ts";
+		const logic = config.forbidden.find((rule) => rule.name === "logic-imports-slides");
+		const test = "tools/slides/src/features/export/logic/pages.test.ts";
 		expect(logic?.from.pathNot?.some((pattern) => new RegExp(pattern).test(test))).toBe(true);
 	});
 });

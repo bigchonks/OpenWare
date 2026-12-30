@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from e2e.practice import practice_root
 from openware_harness import speed
 from openware_harness.speed import (
     Speeds,
@@ -149,6 +150,6 @@ def test_totals_add_up_what_each_command_took_in_the_chosen_tests() -> None:
 
 
 def test_every_project_with_speed_tests_has_them_in_one_file() -> None:
-    root = find_root(Path(__file__))
+    root = practice_root()
     assert speed.speed_test_file(root, "pdf-toolkit") == ["tests/speed/pdf-toolkit.test.ts"]
     assert speed.speed_test_file(root, "example") == []

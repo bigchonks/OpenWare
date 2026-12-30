@@ -62,7 +62,7 @@ Only `openware-harness evaluate` takes:
 Each submission carries a `manifest.yaml`, validated against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json). It names the project and the main commit the change was written on, and nothing else:
 
 ```yaml
-project: pdf-toolkit
+project: press
 base_commit: 9f2c1e7
 ```
 

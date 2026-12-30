@@ -208,7 +208,7 @@ expect(platform.toasts).toEqual([{ message: "Opened" }]);
 
 Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog`, `sendsTo` and `sessionState`. The platform records `saved`, `sent`, `printed`, `toasts`, `dialogs`, `events`, `renderJobs`, `sessionSaves` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
 
-Browser tests run against the real shell. See `tools/example/tests/e2e` and `@openware/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#your-own-browser-tests). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
+Browser tests run against the real shell. See `tests/example/tests/e2e` and `@openware/e2e`, whose helpers are listed in the [miner guide](../../docs/guides/miner.md#your-own-browser-tests). Its `signIn` and `addCloudFile` helpers work against the local stack and in the harness that runs a claim's tests.
 
 ## Commands
 

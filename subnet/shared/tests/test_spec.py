@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 import yaml
 
+from e2e.practice import practice_root
 from openware_shared.errors import HarnessError
 from openware_shared.repo import find_root
 from openware_shared.spec import load_spec
@@ -78,7 +79,7 @@ def test_the_spec_of_every_app_is_valid(path: Path) -> None:
 
 
 def test_the_pdf_toolkit_spec_loads_with_its_dependencies() -> None:
-    spec = load_spec(ROOT, "pdf-toolkit")
+    spec = load_spec(practice_root(), "pdf-toolkit")
     history, watermark = spec.feature("pdf.history"), spec.feature("pdf.watermark")
     assert history is not None and history.depends_on == ("pdf.workspace", "pdf.delete")
     assert watermark is not None and "pdf.reverse" in watermark.depends_on
@@ -140,9 +141,8 @@ def test_a_setting_whose_default_it_cannot_take_is_rejected(
         load_spec(write(tmp_path, with_command({"delay": setting})), "demo")
 
 
-@pytest.mark.parametrize("project", ["audio-editor", "audio-editor-native"])
-def test_each_feature_with_settings_has_a_settings_criterion(project: str) -> None:
-    spec = load_spec(ROOT, project)
+def test_each_feature_with_settings_has_a_settings_criterion() -> None:
+    spec = load_spec(ROOT, "audio-editor-native")
     with_settings = spec.settings()
     assert len(with_settings) > 30
     for feature_id in with_settings:

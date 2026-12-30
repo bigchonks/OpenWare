@@ -542,16 +542,16 @@ features:
     criteria:
       - id: press.send-to.docx
         given: report.docx is open
-        when: the user sends File > Send To > Document to the app pdf-toolkit
-        then: one file, report.docx, holding the eleven paragraphs and Table 1 goes to pdf-toolkit, and the result says 1 page
+        when: the user sends File > Send To > Document to the app pdf-viewer
+        then: one file, report.docx, holding the eleven paragraphs and Table 1 goes to pdf-viewer, and the result says 1 page
       - id: press.send-to.pdf
         given: long.docx is open
-        when: the user sends File > Send To > PDF to the app pdf-toolkit
-        then: one file, long.pdf, of five 595.3 x 841.9 pt pages goes to pdf-toolkit, its third page holding Chapter 3
+        when: the user sends File > Send To > PDF to the app pdf-viewer
+        then: one file, long.pdf, of five 595.3 x 841.9 pt pages goes to pdf-viewer, its third page holding Chapter 3
       - id: press.send-to.unsaved
         given: a new document into which Plan has been typed
-        when: the user sends Document to the app pdf-toolkit, then chooses File > New without an answer
-        then: Document1.docx holding Plan goes to pdf-toolkit, and File > New asks to save the changes to Document1, since sending saved nothing
+        when: the user sends Document to the app pdf-viewer, then chooses File > New without an answer
+        then: Document1.docx holding Plan goes to pdf-viewer, and File > New asks to save the changes to Document1, since sending saved nothing
   - id: press.templates
     priority: 2
     depends_on: [press.save, press.styles, press.bullets, press.numbering, press.tables, press.table-design, press.columns, press.breaks, press.alignment, press.tabs, press.borders-shading]

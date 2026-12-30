@@ -47,7 +47,7 @@ Each tool's state type is in `packages/tool-sdk/src/headless/<tool>.ts`, such as
 
 [Writing specs and their tests](writing-specs.md) has the rules for the words of a criterion and for a fair test. This section says how the tests work.
 
-Each project lists its test folders in [`product/projects.yaml`](../product/projects.yaml) (`validation`, by default `tests/validation/<project>`). The two audio editors share `tests/validation/audio`, with their own extra criteria in `tests/validation/audio-editor` and `tests/validation/audio-editor-native`.
+Each project lists its test folders in [`product/projects.yaml`](../product/projects.yaml) (`validation`, by default `tests/validation/<project>`). The desktop audio editor has two, `tests/validation/audio` and `tests/validation/audio-editor-native`.
 
 - One `test("<id>", ...)` per criterion and bug, with the id as the only title, in a file named after its feature. `support.ts` in each folder holds the shared helpers.
 - The criterion text is what counts. A test opens the fixtures, runs the commands for "given" and "when", then checks `state()` or the saved file. Keep it to what makes the criterion fairly sure.

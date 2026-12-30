@@ -27,7 +27,7 @@ import {
 	zeroCrossingFrequency,
 } from "./index.ts";
 
-const FIXTURES = resolve(import.meta.dirname, "../../../../product/fixtures/audio-editor");
+const FIXTURES = resolve(import.meta.dirname, "../../../../product/fixtures/audio-editor-native");
 const bytes = (name: string) => new Uint8Array(readFileSync(resolve(FIXTURES, name)));
 const audio = (name: string) => decodeAudio(bytes(name));
 

@@ -23,12 +23,17 @@ const FIXTURES = new Set(["notes"]);
 
 const has = (tool: string) => spawnSync("which", [tool]).status === 0;
 
+/** Where the source of an app is: the Example is one of the tests' own. */
+const sourceOf = (app: string) => (app === "example" ? "tests/example" : `tools/${app}`);
+
 /** Whether the debug build for these apps, the built apps and what drives the window are here. */
 export const ready = (apps: string[]): boolean =>
 	apps.every((app) => existsSync(runtimeOf(app))) &&
 	apps.every(
 		(app) =>
-			app === OPENWARE || FIXTURES.has(app) || existsSync(resolve(`tools/${app}/dist/index.html`)),
+			app === OPENWARE ||
+			FIXTURES.has(app) ||
+			existsSync(resolve(sourceOf(app), "dist/index.html")),
 	) &&
 	["WebKitWebDriver", "xvfb-run", "openbox", "xdotool"].every(has);
 
@@ -58,7 +63,7 @@ export function packaged(app: string): string {
 			resolve("services/platform/src/local/window-bundle-cli.ts"),
 			...["--tool", app, "--system", "linux", "--version", VERSION, "--out", bundle],
 			...(shell === undefined ? [] : ["--shell", shell]),
-			...(FIXTURES.has(app) ? ["--fixtures"] : []),
+			...(app === "example" || FIXTURES.has(app) ? ["--fixtures"] : []),
 		],
 		{ encoding: "utf8" },
 	);

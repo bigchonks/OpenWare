@@ -1,4 +1,12 @@
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect } from "vitest";
@@ -8,7 +16,13 @@ import { checkSecurity } from "../src/security/index.ts";
 export const REPO = join(import.meta.dirname, "../../..");
 export const TOOL = "tools/example";
 
-const COPIED = ["structure.yaml", "product/projects.yaml", "schemas", TOOL];
+/** What a temporary repository holds, by where it is here. */
+const COPIED = {
+	"structure.yaml": "structure.yaml",
+	"tests/practice/projects.yaml": "product/projects.yaml",
+	schemas: "schemas",
+	"tests/example": TOOL,
+};
 const SKIPPED = /\/(node_modules|dist|target|pkg|\.turbo)$/;
 
 export interface Repo {
@@ -27,13 +41,16 @@ const roots: string[] = [];
 export function exampleRepo(): Repo {
 	const root = mkdtempSync(join(tmpdir(), "structure-"));
 	roots.push(root);
-	for (const path of COPIED) {
-		cpSync(join(REPO, path), join(root, path), {
+	for (const [from, to] of Object.entries(COPIED)) {
+		cpSync(join(REPO, from), join(root, to), {
 			recursive: true,
 			filter: (source) => !SKIPPED.test(source),
 		});
 	}
 	const at = (path: string) => join(root, path);
+	// The products after the apps the tests work on, as one list.
+	const products = readFileSync(join(REPO, "product/projects.yaml"), "utf8");
+	appendFileSync(at("product/projects.yaml"), products.slice(products.indexOf("  - id:")));
 	const repo: Repo = {
 		root,
 		write(path, content) {

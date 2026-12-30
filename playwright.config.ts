@@ -34,6 +34,7 @@ const SERVERS = [
 export default defineConfig({
 	testMatch: [
 		"tools/*/tests/e2e/**/*.spec.ts",
+		"tests/example/tests/e2e/**/*.spec.ts",
 		"tests/security/**/*.spec.ts",
 		"tests/accessibility/**/*.spec.ts",
 		"tests/platform/**/*.spec.ts",

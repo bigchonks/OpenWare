@@ -371,7 +371,7 @@ def test_rounds_are_found_by_project_and_number_and_submissions_name_them(
     app, owner, miner = client
     store = Store(settings.db)
     times = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
-    store.open_round("audio-editor", "a" * 40, *times)
+    store.open_round("slides", "a" * 40, *times)
     second = store.open_round("pdf-toolkit", "b" * 40, *times)
     store.add_submission(second, "pc", "pdf-toolkit", "c" * 40, "tree", times[0])
     found = app.get("/api/rounds/pdf-toolkit/1", headers=bearer(owner)).json()

@@ -137,21 +137,21 @@ def test_newly_passing_tests_come_first_and_unchanged_ones_fold_away() -> None:
 
 
 def test_rounds_are_named_by_their_projects_number_and_shared_rounds_by_their_own() -> None:
-    assert pages.round_link("audio-editor", 3) == '<a href="/rounds/audio-editor/3">Round 3</a>'
+    assert pages.round_link("slides", 3) == '<a href="/rounds/slides/3">Round 3</a>'
     assert pages.round_link(None, 206) == '<a href="/rounds/shared/206">Shared round 206</a>'
 
 
 def test_the_rounds_page_shows_every_project_or_the_one_chosen() -> None:
-    info = INFO | {"projects": ["pdf-toolkit", "audio-editor"]}
-    row = {"id": 4, "number": 2, "project": "audio-editor", "status": "done", "base_commit": "c" * 40,
+    info = INFO | {"projects": ["pdf-toolkit", "slides"]}
+    row = {"id": 4, "number": 2, "project": "slides", "status": "done", "base_commit": "c" * 40,
            "opens_at": "2026-01-01T00:00:00+00:00", "closes_at": "2026-01-01T00:30:00+00:00"}  # fmt: skip
-    current = {"pdf-toolkit": None, "audio-editor": row}
+    current = {"pdf-toolkit": None, "slides": row}
     every = pages.index_page(info, current, [row], {}, pages.OWNER, [])
     assert '<a href="/" aria-current="page">All projects</a>' in every
     assert '<th scope="col">Project</th>' in every and "Opens once its base is tested" in every
-    one = pages.index_page(info, current, [row], {}, pages.OWNER, [], "audio-editor")
-    assert '<a href="/?project=audio-editor" aria-current="page">audio-editor</a>' in one
-    assert "<h1>Rounds of audio-editor</h1>" in one
+    one = pages.index_page(info, current, [row], {}, pages.OWNER, [], "slides")
+    assert '<a href="/?project=slides" aria-current="page">slides</a>' in one
+    assert "<h1>Rounds of slides</h1>" in one
     assert '<th scope="col">Project</th>' in one, "the latest-round table still names the project"
     assert one.count('<th scope="col">Project</th>') == 1, "the history drops the column"
     assert "Opens once its base is tested" not in one, "other projects are left out"
@@ -169,8 +169,8 @@ def test_round_pages_load_again_by_themselves_only_while_a_round_is_evaluated() 
         index = pages.index_page(INFO, current, [row(status)], {}, pages.OWNER, [])
         one = pages.round_page(INFO, row(status), [], [], {}, pages.OWNER)
         assert (again in index, again in one) == (reloads, reloads), status
-    other = {"pdf-toolkit": row("done"), "audio-editor": row("evaluating")}
-    info = INFO | {"projects": ["pdf-toolkit", "audio-editor"]}
+    other = {"pdf-toolkit": row("done"), "slides": row("evaluating")}
+    info = INFO | {"projects": ["pdf-toolkit", "slides"]}
     assert again in pages.index_page(info, other, [], {}, pages.OWNER, [])
     chosen = pages.index_page(info, other, [], {}, pages.OWNER, [], "pdf-toolkit")
     assert again not in chosen, "the round being evaluated is not on the page"
@@ -292,14 +292,12 @@ def test_draft_pages_escape_the_request_and_offer_the_next_step() -> None:
 
 
 def test_the_drafts_list_has_the_rounds_pages_project_filter() -> None:
-    info = INFO | {"projects": ["pdf-toolkit", "audio-editor"]}
+    info = INFO | {"projects": ["pdf-toolkit", "slides"]}
     every = draft_pages.drafts_page(info, [], None)
     assert pages.project_filter(info["projects"], None, "/owner/drafts") in every
     assert '<a href="/owner/drafts" aria-current="page">All projects</a>' in every
-    one = draft_pages.drafts_page(info, [], "audio-editor")
-    assert (
-        '<a href="/owner/drafts?project=audio-editor" aria-current="page">audio-editor</a>' in one
-    )
+    one = draft_pages.drafts_page(info, [], "slides")
+    assert '<a href="/owner/drafts?project=slides" aria-current="page">slides</a>' in one
     assert '<a href="/owner/drafts?project=pdf-toolkit">pdf-toolkit</a>' in one
 
 

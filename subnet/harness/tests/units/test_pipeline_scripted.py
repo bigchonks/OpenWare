@@ -11,16 +11,16 @@ from typing import Any
 import pytest
 import yaml
 
+from e2e.practice import practice_root
 from openware_harness import pipeline
 from openware_harness.config import HarnessConfig
 from openware_harness.pipeline import Submission, evaluate
 from openware_harness.scripted import winner_issue
 from openware_shared.context import EvaluationContext
 from openware_shared.ledger import digest
-from openware_shared.repo import find_root
 from openware_shared.scoring import load_scoring
 
-ROOT = find_root(Path(__file__))
+ROOT = practice_root()
 SCORING = load_scoring(ROOT)
 TOOL = "tools/pdf-toolkit"
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]

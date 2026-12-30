@@ -29,7 +29,7 @@ import {
 //
 // It runs where that debug build, WebKitWebDriver, xvfb-run, openbox and xdotool are, and the
 // tool and the shell are built. OPENWARE_WINDOW_SHELL names a built shell other than apps/shell/dist.
-const APP = "pdf-toolkit";
+const APP = "slides";
 const TOOL_ORIGIN = "openwaretool://localhost";
 const HOME_PAGE = `${SHELL_ORIGIN}/t/${APP}`;
 /** A built tool that opens and saves files through Openware, for the files between apps. */
@@ -64,7 +64,7 @@ async function updateSite(bytes: Buffer): Promise<{ server: Server; site: string
 			answer.end(
 				JSON.stringify({
 					id: APP,
-					name: "PDF toolkit",
+					name: "Slides",
 					version: "9.9.9",
 					page: `${site}/apps/${APP}`,
 					changes: [
@@ -181,7 +181,7 @@ test.describe("the desktop version of a browser app", () => {
 			status: 200,
 			body: {
 				app: APP,
-				name: "PDF toolkit",
+				name: "Slides",
 				version: VERSION,
 				site: null,
 				channel: "stable",
@@ -411,9 +411,9 @@ test.describe("the desktop version of a browser app", () => {
 			// The program looks for updates by itself, a moment after it starts, and says what it found.
 			await expect
 				.poll(() => desktop?.text(), { timeout: SLOW })
-				.toContain("Version 9.9.9 of PDF toolkit is available");
+				.toContain("Version 9.9.9 of Slides is available");
 			await desktop.click("Show update");
-			await expect.poll(() => desktop?.text()).toContain("About PDF toolkit");
+			await expect.poll(() => desktop?.text()).toContain("About Slides");
 			expect(await desktop.text()).toContain(`Version ${VERSION}`);
 			await expect
 				.poll(() => desktop?.text(), { timeout: SLOW })

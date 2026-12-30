@@ -25,7 +25,7 @@ HOOK = {
     "OPENWARE_DEVSIM_HTTP": "1",
     "OPENWARE_DEVSIM_MINER": "pc",
     "OPENWARE_DEVSIM_ROUNDS": "",
-    "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit,audio-editor",
+    "OPENWARE_DEVSIM_PROJECTS": "pdf-toolkit,slides",
     "OPENWARE_DEVSIM_DIRECT": "1",
 }
 INFO = {"projects": [PDF], "git_url": "http://sim/git/repo.git"}
@@ -50,7 +50,7 @@ def test_a_newer_direct_push_takes_the_place_of_one_still_queued(tmp_path: Path)
     first = store.add_direct("pc", PDF, "a" * 40)
     assert first and store.add_direct("pc", PDF, "a" * 40) is None
     second = store.add_direct("pc", PDF, "b" * 40)
-    other = store.add_direct("pc", "audio-editor", "c" * 40)
+    other = store.add_direct("pc", "slides", "c" * 40)
     assert store.direct(first)["status"] == "replaced"  # type: ignore[index,arg-type]
     assert [row["id"] for row in store.direct_merges(miner="pc", project=PDF)] == [second, first]
     assert store.next_direct()["id"] == second  # type: ignore[index]
@@ -270,7 +270,7 @@ def test_a_direct_push_that_conflicts_with_staging_is_refused(sim: Sim) -> None:
     ("path", "code"),
     [
         ("product/spec/pdf-toolkit.yaml", "MINER_PROTECTED_FILE"),
-        ("tools/audio-editor/src/a.ts", "MINER_SCOPE"),
+        ("tools/slides/src/a.ts", "MINER_SCOPE"),
         ("tools/pdf-toolkit/package.json", "MINER_DEPENDENCY_CHANGE"),
     ],
 )

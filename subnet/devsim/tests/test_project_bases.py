@@ -45,7 +45,7 @@ from openware_harness.local.winner import (
 from openware_harness.workspace import build_candidate
 from openware_shared.errors import ErrorCode, HarnessError
 
-PDF, AUDIO = "pdf-toolkit", "audio-editor"
+PDF, AUDIO = "pdf-toolkit", "slides"
 NATIVE = "audio-editor-native"
 TIMES = ("2026-01-01T00:00:00+00:00", "2026-01-01T01:00:00+00:00")
 MET = {("tests/validation/pdf-toolkit/merge.test.ts", "pdf.merge.output", CODE): "passed"}
@@ -88,8 +88,8 @@ def test_results_stand_while_staging_moves_only_in_other_projects_files(
     save_project(settings.cache, first, PDF, PDF, ProjectRun(MET, []), metrics)
     store.open_round(PDF, first, *TIMES)
     elsewhere = staging.commit(
-        "tools/audio-editor/src/a.ts", "tests/validation/audio/a.test.ts",
-        "product/spec/audio-editor.yaml", "docs/notes.md", "subnet/agent-miner/x.py",
+        "tools/slides/src/a.ts", "tests/validation/audio/a.test.ts",
+        "product/spec/slides.yaml", "docs/notes.md", "subnet/agent-miner/x.py",
     )  # fmt: skip
     assert ops.base_ready(elsewhere, PDF)
     found = load_base(settings.cache, elsewhere)
@@ -132,10 +132,10 @@ def test_a_winner_merges_without_a_second_check_when_staging_moved_elsewhere(
 ) -> None:
     ops, store, staging = sim
     row = _submission(ops, store, settings, staging, tmp_path)
-    staging.commit("tools/audio-editor/src/c.ts")
+    staging.commit("tools/slides/src/c.ts")
 
     def recheck(_row: dict[str, Any], _head: str) -> Outcome:
-        raise AssertionError("staging moved only in audio-editor's files")
+        raise AssertionError("staging moved only in slides's files")
 
     merger = Merger(
         settings.repo, settings.cache, recheck, ops.unaffected, lambda *_: (PASSED, "r")
@@ -144,7 +144,7 @@ def test_a_winner_merges_without_a_second_check_when_staging_moved_elsewhere(
     after = ops.staging_head()
     git(staging.clone, "fetch", "-q", "origin", "staging")
     files = git(staging.clone, "ls-tree", "-r", "--name-only", after).split()
-    assert {"tools/pdf-toolkit/src/feature.ts", "tools/audio-editor/src/c.ts"} <= set(files)
+    assert {"tools/pdf-toolkit/src/feature.ts", "tools/slides/src/c.ts"} <= set(files)
     merged = store.submission(row["id"])
     assert merged is not None and merged["winner_status"] == "passed"
 
@@ -595,9 +595,9 @@ def test_a_merged_winners_run_stands_for_staging_until_what_the_check_reads_chan
     assert load_run(kept_run(settings.cache, merged, PDF)) == winners, "the tree that was checked"
 
     git(staging.clone, "pull", "-q", "origin", "staging")
-    elsewhere = staging.commit("tools/audio-editor/src/c.ts", "docs/notes.md")
+    elsewhere = staging.commit("tools/slides/src/c.ts", "docs/notes.md")
     assert ops.earlier_interface(elsewhere, PDF) == winners
-    assert ops.earlier_interface(elsewhere, AUDIO) is None, "audio-editor has no run to take"
+    assert ops.earlier_interface(elsewhere, AUDIO) is None, "slides has no run to take"
     made.clear()
     assert evaluator._staging_run(elsewhere, PDF, lambda: WHOLE) == winners
     assert made == [] and load_run(kept_run(settings.cache, elsewhere, PDF)) == winners
@@ -644,7 +644,7 @@ def test_a_merge_that_runs_again_keeps_a_failed_winner_check_and_takes_one_penal
     assert calls == [first], "the failed check on the same staging head stands"
     assert (ranked()[0]["score"], ranked()[0]["penalty"]) == (0.3, 0.5)
 
-    staging.commit("tools/audio-editor/src/c.ts")
+    staging.commit("tools/slides/src/c.ts")
     assert merger.merge(store, row["round"], PDF, ranked()) is None
     assert calls == [first, ops.staging_head()], "staging moved, so it is checked there"
     assert ranked()[0]["score"] == 0.3, "the penalty is taken from the score as it was scored"
@@ -652,7 +652,7 @@ def test_a_merge_that_runs_again_keeps_a_failed_winner_check_and_takes_one_penal
     merger = Merger(
         settings.repo, settings.cache, lambda *_: None, ops.unaffected, lambda *_: (PASSED, "r")  # type: ignore[arg-type,return-value]
     )  # fmt: skip
-    staging.commit("tools/audio-editor/src/d.ts")
+    staging.commit("tools/slides/src/d.ts")
     assert merger.merge(store, row["round"], PDF, ranked()) == row["id"]
     assert (ranked()[0]["score"], ranked()[0]["penalty"]) == (0.8, 0), "a pass gives it back"
 
@@ -1113,7 +1113,7 @@ def test_a_desktop_window_that_does_not_build_leaves_the_browser_apps_without_do
         "not packaged"
         for name in (PDF, AUDIO)
     ]
-    after = packaging.built(staging.commit("tools/audio-editor/src/a.ts"))
+    after = packaging.built(staging.commit("tools/slides/src/a.ts"))
     assert packaging.all(ready=True) == 2, "each is recorded as not packaged"
     assert len(packaging.windows) == 2, "a build that failed is not made again"
     assert not ops.publisher.packaged(after, AUDIO)

@@ -65,7 +65,7 @@ def test_each_merged_version_lists_what_it_added_and_fixed_in_the_specs_words(
     assert log.changes(PROJECT, TOOL, (), start) == []
 
     first = merges.merge(["pdf.merge"], [])
-    merges.merge(["pdf.split"], [], project="audio-editor")
+    merges.merge(["pdf.split"], [], project="slides")
     merges.commit("docs/a.md")
     merges.merge(["pdf.gone"], [])
     latest = merges.merge(["pdf.split"], ["pdf.merge.bug-order", "pdf.unknown"])

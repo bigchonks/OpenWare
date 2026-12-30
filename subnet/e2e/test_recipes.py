@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from e2e.miners import GIT, LIBRARY, build_change, recipe
+from e2e.practice import put_in_place
 from e2e.scenario import ROOT, working_tree
 from openware_harness.config import HarnessConfig
 from openware_harness.pipeline import Submission, build_only, evaluate, main_outcomes
@@ -72,6 +73,7 @@ def workspace(tmp_path_factory: pytest.TempPathFactory) -> Workspace:
     for path in working_tree():
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, repo / path)
+    put_in_place(repo)
     git(repo, "init", "-q", "-b", "main")
     git(repo, "add", "-A")
     git(repo, "commit", "-q", "-m", "working tree")

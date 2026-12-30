@@ -7,7 +7,7 @@ A miner seals each project's submission into a bundle, encrypts it into a blob, 
 UTF-8 JSON with sorted keys and no whitespace (`separators=(",", ":")`), non-ASCII characters kept as is:
 
 ```json
-{"format":1,"manifest":{...},"patch":"diff --git ...","project":"pdf-toolkit"}
+{"format":1,"manifest":{...},"patch":"diff --git ...","project":"press"}
 ```
 
 | Key | Holds |
@@ -40,7 +40,7 @@ version (1 byte, = 1) || round (8 bytes, big-endian) || count (1 byte) || entrie
 entry = project length (1 byte) || project id (UTF-8) || blob_sha256 (32) || bundle_sha256 (32) || K (32)
 ```
 
-Each field is sealed with timelock encryption to the drand round at which the coordinator round closes, and is sent as a `TimelockEncrypted` field. An entry for `pdf-toolkit` takes 108 bytes, so one field holds 7 such entries. A commitment may use up to 3 fields. Every field must name the same round, and each project appears once.
+Each field is sealed with timelock encryption to the drand round at which the coordinator round closes, and is sent as a `TimelockEncrypted` field. An entry for a project with an id of 11 letters takes 108 bytes, so one field holds 7 such entries. A commitment may use up to 3 fields. Every field must name the same round, and each project appears once.
 
 The chain decrypts each field on its own at the drand round and appends it to `RevealedCommitments`, with the reveal block. Validators and the coordinator read the fields of one reveal block together.
 

@@ -16,10 +16,10 @@ from e2e.miners import (
     place_parts,
     recipe,
 )
-from e2e.scenario import ROOT
+from e2e.practice import practice_root
 from openware_shared.spec import load_spec
 
-STARTER = ROOT / "tools/pdf-toolkit"
+STARTER = practice_root() / "tools/pdf-toolkit"
 TOOLBAR = (LIBRARY / "workspace/tool/src/app/toolbar.tsx").read_text()
 RECIPES = sorted(p.parent.name for p in LIBRARY.glob("*/recipe.yaml"))
 # The base the other recipes build on. A change that brings it claims it too.
@@ -79,7 +79,7 @@ def test_capabilities_are_merged_and_sorted() -> None:
 @pytest.mark.parametrize("name", RECIPES)
 def test_every_recipe_names_real_criteria(name: str) -> None:
     item = recipe(name)
-    spec = load_spec(ROOT, item.project)
+    spec = load_spec(practice_root(), item.project)
     for criterion in item.meets:
         assert spec.criterion(criterion) is not None, criterion
     assert item.builds_on in (None, BASE)

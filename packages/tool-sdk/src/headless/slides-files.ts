@@ -76,7 +76,7 @@ export interface SlidesStatistics {
 // slides.send-to
 /** What file.send-to resolves with: the app that took the file, and the file itself. */
 export interface SlidesSent {
-	/** The id of the app that took the file, such as pdf-toolkit, or null when no app took it. */
+	/** The id of the app that took the file, such as pdf-viewer, or null when no app took it. */
 	readonly app: string | null;
 	/** The file's name, such as deck.pptx or deck.pdf. */
 	readonly name: string;
