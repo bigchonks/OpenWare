@@ -1,5 +1,6 @@
 import { unzipSync, type Zippable, zipSync } from "fflate";
 import { parseXml } from "./parse-xml.ts";
+import { randomNumber } from "./random-number.ts";
 import {
 	childElements,
 	childrenNamed,
@@ -119,12 +120,17 @@ function resolveTarget(source: string, target: string): string {
 	return steps.join("/");
 }
 
+/** The last word of a relationship's type. */
+function kindOf(type: string): string {
+	return type.split("/").at(-1) ?? "";
+}
+
 function readRelationship(source: string, { attributes }: XmlElement): Relationship {
 	const { Target: target = "", Type: type = "" } = attributes;
 	const isExternal = attributes.TargetMode === "External";
 	return {
 		id: attributes.Id ?? "",
-		kind: type.split("/").at(-1) ?? "",
+		kind: kindOf(type),
 		target: isExternal ? target : resolveTarget(source, target),
 		type,
 		isExternal,
@@ -148,11 +154,28 @@ export function imagesOf(pack: OfficePackage, path: string): ReadonlyMap<string,
 	return new Map(images.map((each) => [each.id, each.target]));
 }
 
-/** The first of `prefix`1, `prefix`2 and so on that is not among `taken`. */
-function firstFree(prefix: string, taken: ReadonlySet<string>): string {
-	let number = 1;
-	while (taken.has(`${prefix}${number}`)) number += 1;
+/**
+ * The kinds of relationship that a part has one of at most. Its id tells the kind and not a number,
+ * so that two people who both add such a part to a presentation add the same relationship.
+ */
+const SINGLE: ReadonlySet<string> = new Set([
+	"notesMaster",
+	"handoutMaster",
+	"tableStyles",
+	"viewProps",
+]);
+
+/** `prefix` and a number, drawn at random, that together are not among `taken`. */
+function freeName(prefix: string, taken: ReadonlySet<string>): string {
+	const number = randomNumber({ least: 1 }, (each) => taken.has(`${prefix}${each}`));
 	return `${prefix}${number}`;
+}
+
+/** The id of a new relationship of a type beside those `taken`. */
+function relationshipId(type: string, taken: ReadonlySet<string>): string {
+	const kind = kindOf(type);
+	const single = `rId_${kind}`;
+	return SINGLE.has(kind) && !taken.has(single) ? single : freeName("rId", taken);
 }
 
 /** The package with another relationship of the part at `source`, and its id. */
@@ -164,7 +187,7 @@ function addRelationship(
 	const path = relationshipsPath(source);
 	const root = findPart(pack, path) ?? element("Relationships", { xmlns: RELATIONSHIPS_NAMESPACE });
 	const taken = new Set(childElements(root).map((each) => each.attributes.Id ?? ""));
-	const id = firstFree("rId", taken);
+	const id = relationshipId(type, taken);
 	const added = element("Relationship", {
 		Id: id,
 		Type: type,
@@ -259,11 +282,11 @@ export function withoutParts(pack: OfficePackage, paths: ReadonlySet<string>): O
 	return { parts: parts.set(CONTENT_TYPES, types) };
 }
 
-/** The first free path for a new part, such as ppt/slides/slide4.xml for the prefix ppt/slides/slide. */
+/** A free path for a new part, such as ppt/slides/slide1834.xml for the prefix ppt/slides/slide. */
 export function freePartPath(pack: OfficePackage, prefix: string, extension = ".xml"): string {
 	const paths = [...pack.parts.keys()].filter((path) => path.endsWith(extension));
 	const taken = new Set(paths.map((path) => path.slice(0, path.length - extension.length)));
-	return `${firstFree(prefix, taken)}${extension}`;
+	return `${freeName(prefix, taken)}${extension}`;
 }
 
 /** A package with no parts but its content types. */

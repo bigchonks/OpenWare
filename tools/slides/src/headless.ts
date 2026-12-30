@@ -56,7 +56,14 @@ import { commands as sections } from "./features/sections/state.ts";
 import { commands as selection } from "./features/selection/state.ts";
 import { commands as selectionPane, selectionPaneState } from "./features/selection-pane/state.ts";
 import { sendCommands } from "./features/send-to/state.ts";
-import { keepSession, leaveSession, restoreSession } from "./features/session/state.ts";
+import {
+	isStateNow,
+	keepSession,
+	leaveSession,
+	readShared,
+	restoreSession,
+	sessionState,
+} from "./features/session/state.ts";
 import { commands as shapeEffects } from "./features/shape-effects/state.ts";
 import { commands as shapeStyles } from "./features/shape-styles/state.ts";
 import { commands as shapes } from "./features/shapes/state.ts";
@@ -74,6 +81,7 @@ import { commands as textCase } from "./features/text-case/state.ts";
 import { commands as textLayout } from "./features/text-layout/state.ts";
 import { customSchemeNames, commands as themeSchemes } from "./features/theme-schemes/state.ts";
 import { commands as themes } from "./features/themes/state.ts";
+import { followOthers, leaveOthers, takeTurn } from "./features/together/state.ts";
 import { commands as transitionTiming } from "./features/transition-timing/state.ts";
 import { previewState, commands as transitions } from "./features/transitions/state.ts";
 import { historyCommands, historyState, type Runner, runAsStep } from "./features/undo/state.ts";
@@ -359,11 +367,19 @@ async function runAndFit(id: string, args: Arguments): Promise<unknown> {
 	return result;
 }
 
-/** Answers a call, then saves what it changed in the Openware session that Slides runs in. */
-async function answerAndKeep<Result>(action: () => Result | Promise<Result>): Promise<Result> {
-	const result = await answer(action);
-	await keepSession();
-	return result;
+/** Answers a call, then saves what it changed in the Openware session that Slides runs in. What others change waits until then. */
+function answerAndKeep<Result>(action: () => Result | Promise<Result>): Promise<Result> {
+	return takeTurn(async () => {
+		const result = await answer(action);
+		await keepSession();
+		return result;
+	});
+}
+
+/** Opens what `platform` last kept, and shows from then on what others change in it. */
+async function joinSession(platform: HeadlessPlatform): Promise<void> {
+	const isKept = await restoreSession(platform);
+	if (isKept) followOthers(platform, { state: sessionState, isNow: isStateNow, read: readShared });
 }
 
 /**
@@ -377,6 +393,7 @@ export function createSession(): HeadlessSession<SlidesSessionState>;
 export function createSession(
 	platform?: HeadlessPlatform,
 ): HeadlessSession<SlidesSessionState> | Promise<HeadlessSession<SlidesSessionState>> {
+	leaveOthers();
 	leaveSession();
 	closePresentation();
 	resetNumbering();
@@ -405,5 +422,5 @@ export function createSession(
 		save: (options = {}) => answerAndKeep(() => saveFile(options)),
 		commands: () => ["open", ...COMMANDS.keys()],
 	};
-	return platform === undefined ? session : restoreSession(platform).then(() => session);
+	return platform === undefined ? session : joinSession(platform).then(() => session);
 }

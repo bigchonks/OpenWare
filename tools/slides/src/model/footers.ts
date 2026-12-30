@@ -1,4 +1,4 @@
-import { highestId, withInFront } from "./add-object.ts";
+import { freeId, freeNumberAmong, withInFront } from "./add-object.ts";
 import { emptyPlaceholder } from "./empty-placeholder.ts";
 import { placeholderOf, shapesOf } from "./placeholder.ts";
 import { withoutObjects } from "./remove-objects.ts";
@@ -6,7 +6,13 @@ import { type FooterType, withShownFooters } from "./shown-footers.ts";
 import { showsNumber } from "./shows-number.ts";
 import { textBody, withTextBody } from "./text-body.ts";
 import { replaceText, replaceWithField, withoutText } from "./text-edit.ts";
-import { findChild, replaceElement, replaceElements, type XmlElement } from "./xml.ts";
+import {
+	elementsNamed,
+	findChild,
+	replaceElement,
+	replaceElements,
+	type XmlElement,
+} from "./xml.ts";
 
 /** What a header, footer, date or number reads: a text as it is typed, or a field made with the a:rPr that it takes. */
 export type FooterContent = string | ((format: XmlElement | undefined) => XmlElement);
@@ -43,8 +49,8 @@ function withPlaceholder(root: XmlElement, pattern: XmlElement, type: FooterType
 	const tree = findChild(root, "p:cSld/p:spTree");
 	const [place] = placeholdersOf(pattern, type);
 	if (tree === undefined || place === undefined) return root;
-	const id = highestId(tree) + 1;
-	const added = emptyPlaceholder(place, { id, number: id - 1 });
+	const names = elementsNamed(tree, "p:cNvPr").map(({ attributes }) => attributes.name ?? "");
+	const added = emptyPlaceholder(place, { id: freeId(tree), number: freeNumberAmong(names) });
 	return replaceElement(root, tree, withInFront(tree, [added]));
 }
 

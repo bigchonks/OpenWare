@@ -5,7 +5,14 @@ import { setCollapsedSlides } from "./collapsed-slides.ts";
 import { withDatesNow } from "./dates-now.ts";
 import { withoutEmptyTextBox } from "./empty-text-box.ts";
 import { endModes } from "./end-modes.ts";
-import { clearHistory, dropLastStep, type Moment, past, recordChange } from "./history.ts";
+import {
+	clearHistory,
+	dropLastStep,
+	type Moment,
+	noteOthersChange,
+	past,
+	recordChange,
+} from "./history.ts";
 import { contentTypeOf, type OfficePackage, withContentType } from "./package.ts";
 import type { ObjectSelection, Place, SlideSelection, TextSelection } from "./place.ts";
 import {
@@ -40,6 +47,8 @@ const [selectionPane, setSelectionPane] = createSignal<"slides" | "editor">("sli
 /** The selected text of the current slide's notes, or null while they are not being edited. */
 const [notesSelection, setNotesSelection] = createSignal<TextSelection | null>(null);
 const [problem, setProblem] = createSignal<string | null>(null);
+/** How often the presentation was changed by others, which tells their changes from this person's. */
+const [othersChanges, setOthersChanges] = createSignal(0);
 /** How many presentations were opened, which tells the open one from those before it. */
 const [presentationNumber, setPresentationNumber] = createSignal(0);
 
@@ -49,6 +58,7 @@ export {
 	hasFile,
 	notesSelection,
 	objectSelection,
+	othersChanges,
 	presentationNumber,
 	problem,
 	selectionPane,
@@ -323,6 +333,32 @@ export function restoreMoment({ pack, place }: Moment): void {
 		setObjectSelection(isSameView ? place.objects : NO_OBJECTS);
 		setNotesSelection(isSameView ? place.notes : null);
 		setSelectionPane(isSameView ? place.pane : "slides");
+	});
+}
+
+/** The presentation as this person and others made it together. */
+export interface SharedPresentation {
+	readonly name: string;
+	readonly pack: OfficePackage;
+	readonly hasFile: boolean;
+	readonly hasUnsavedChanges: boolean;
+}
+
+/** Shows the open presentation with what others changed in it, which is no step of the undo history, and `place` selected. */
+export function showShared(shared: SharedPresentation, place: Place): void {
+	const before = documentPackage();
+	batch(() => {
+		if (before !== null) noteOthersChange(before);
+		setDocumentName(shared.name);
+		setDocumentPackage(shared.pack);
+		setSavedPackage(shared.hasUnsavedChanges ? null : shared.pack);
+		setHasFile(shared.hasFile);
+		setSlideSelection(place.slides);
+		setObjectSelection(place.objects);
+		setNotesSelection(place.notes);
+		setSelectionPane(place.pane);
+		if (place.objects.names.size === 0) endModes();
+		setOthersChanges((count) => count + 1);
 	});
 }
 

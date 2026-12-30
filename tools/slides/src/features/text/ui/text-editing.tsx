@@ -1,6 +1,6 @@
 import { createEffect, on } from "solid-js";
 import { isDraggingCells } from "../../../model/cell-drag.ts";
-import { currentSlide, type TextSelection } from "../../../model/document.ts";
+import { currentSlide, othersChanges, type TextSelection } from "../../../model/document.ts";
 import { listen } from "../../../model/listen.ts";
 import { editedText } from "../../../model/object-selection.ts";
 import { isInOutline } from "../../../model/outline-cursor.ts";
@@ -54,6 +54,38 @@ function moveByKey(session: Session, event: KeyboardEvent): void {
 	runCommand(session, "text.move", { ...move });
 }
 
+/** Shows the selection in the text. What others change leaves the focus on a control or in the notes. */
+function showSelection(
+	element: HTMLElement | undefined,
+	range: TextSelection,
+	isOthersChange: boolean,
+): void {
+	const isBeside = document.activeElement !== element && isFocusElsewhere();
+	if (isOthersChange && isBeside) markBeside("slide-text", element, range);
+	else showCursor(element, range);
+}
+
+/** Keeps the selection on screen. It follows the slide too, as each change draws its text again, which loses the browser's selection. */
+function followSelection(
+	element: () => HTMLElement | undefined,
+	region: () => HTMLElement | undefined,
+): void {
+	createEffect(
+		on(
+			[editedText, currentSlide, isInOutline, othersChanges],
+			([range, , isElsewhere, count], before) => {
+				if (isElsewhere) return;
+				if (range !== null) {
+					showSelection(element(), range, before !== undefined && before[3] !== count);
+					return;
+				}
+				markBeside("slide-text", undefined, null);
+				if (before?.[0] && !isFocusElsewhere()) region()?.focus({ preventScroll: true });
+			},
+		),
+	);
+}
+
 /**
  * Lets a person type in the object whose text is edited. The browser draws the text cursor and
  * moves it by characters and lines; each change to the text runs as a command, which draws the text again.
@@ -61,18 +93,7 @@ function moveByKey(session: Session, event: KeyboardEvent): void {
 export function TextEditing(props: { session: Session; region: HTMLElement | undefined }) {
 	const editedElement = () =>
 		props.region?.querySelector<HTMLElement>("[contenteditable]") ?? undefined;
-	// Follows the slide too, as each change draws its text again, which loses the browser's selection.
-	createEffect(
-		on([editedText, currentSlide, isInOutline], ([range, , isElsewhere], before) => {
-			if (isElsewhere) return;
-			if (range !== null) {
-				showCursor(editedElement(), range);
-				return;
-			}
-			markBeside("slide-text", undefined, null);
-			if (before?.[0] && !isFocusElsewhere()) props.region?.focus({ preventScroll: true });
-		}),
-	);
+	followSelection(editedElement, () => props.region);
 	/** Shows the selection again where the focus comes back from a menu or a dialog, as the browser may have lost it. */
 	const showAgain = () => {
 		const range = editedText();

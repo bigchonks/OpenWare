@@ -1,4 +1,4 @@
-import { freeNumber, highestId, withInFront } from "../../model/add-object.ts";
+import { freeId, freeNumber, withInFront } from "../../model/add-object.ts";
 import type { Commands } from "../../model/command.ts";
 import { idOf } from "../../model/copy-objects.ts";
 import { changeSlide, currentSlide, documentPackage } from "../../model/document.ts";
@@ -111,7 +111,7 @@ function group(): void {
 	const objects = groupable();
 	const name = `Group ${freeNumber(currentSlide()?.objects ?? [])}`;
 	changeRoot((root) => {
-		const shell = element("p:grpSp", {}, groupHead({ id: highestId(root) + 1, name }));
+		const shell = element("p:grpSp", {}, groupHead({ id: freeId(root), name }));
 		return withGroup(root, objects, shell);
 	});
 	forgetGroupsOf(objects);
@@ -177,10 +177,10 @@ function holdsId(parent: XmlElement, id: string | undefined): boolean {
 }
 
 /** A group's element with an id that nothing else on the slide has: its old one, or a new one where another object took that. */
-function withFreeId(shell: XmlElement, root: XmlElement): XmlElement {
+function withOwnId(shell: XmlElement, root: XmlElement): XmlElement {
 	const identity = findChild(shell, "p:nvGrpSpPr/p:cNvPr");
 	if (identity === undefined || !holdsId(root, identity.attributes.id)) return shell;
-	const renumbered = withAttribute(identity, "id", String(highestId(root) + 1));
+	const renumbered = withAttribute(identity, "id", String(freeId(root)));
 	return replaceElement(shell, identity, renumbered);
 }
 
@@ -189,7 +189,7 @@ function regroup(): void {
 	changeRoot((root) =>
 		found.reduce<Changed>(
 			(current, { group: { shell }, members }) => {
-				const next = withGroup(current.root, members, withFreeId(shell, current.root));
+				const next = withGroup(current.root, members, withOwnId(shell, current.root));
 				return { root: next.root, selected: [...current.selected, ...next.selected] };
 			},
 			{ root, selected: [] },

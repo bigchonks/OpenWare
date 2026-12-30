@@ -12,6 +12,7 @@ import {
 	selectSlide,
 } from "../../model/document.ts";
 import { bringBack, past, type Step, startStep, takeBack, undone } from "../../model/history.ts";
+import { placeIn } from "../../model/keep-place.ts";
 import { editedObject, editedText } from "../../model/object-selection.ts";
 import type { OfficePackage } from "../../model/package.ts";
 import type { Place } from "../../model/place.ts";
@@ -286,7 +287,8 @@ function isSelectionAt({ slides, objects }: Place): boolean {
 
 /** Whether a command, about to run, goes on with the word that the last step typed or deleted, or with the description it typed. */
 function goesOnWith(last: Step | undefined, command: string): boolean {
-	if (last?.command !== command || undone().length > 0) return false;
+	// What others changed since is no part of the step.
+	if (last?.command !== command || last.end !== undefined || undone().length > 0) return false;
 	if (command === "object.alt-text") return isSelectionAt(last.after);
 	return KEYED.has(command) && isCursorAt(last.after) && !isBetweenWords();
 }
@@ -345,17 +347,21 @@ function undoSteps(count: number): void {
 	batch(() => {
 		const oldest = takeBack(count, now);
 		if (oldest === undefined) return;
-		restoreMoment(oldest.step.before);
-		showChange(oldest.pack, oldest.step.before.pack);
+		const { step, from, pack } = oldest;
+		restoreMoment({ pack, place: placeIn(step.before.place, step.before.pack, pack) });
+		showChange(from, pack);
 	});
 }
 
 function redoStep(): void {
+	const now = documentPackage();
+	if (now === null) return;
 	batch(() => {
-		const next = bringBack();
+		const next = bringBack(now);
 		if (next === undefined) return;
-		restoreMoment({ pack: next.pack, place: next.step.after });
-		showChange(next.step.before.pack, next.pack);
+		const { step, from, pack } = next;
+		restoreMoment({ pack, place: placeIn(step.after, step.end ?? pack, pack) });
+		showChange(from, pack);
 	});
 }
 

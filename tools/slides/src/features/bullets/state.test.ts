@@ -131,10 +131,9 @@ it("makes a picture the bullet, and keeps it in the file", async () => {
 	expect(tool.state().pressed).toContain("Bullets");
 	await tool.open([await tool.save()]);
 	await run("object.select", { objects: [SUBTITLE] });
-	expect(paragraphsNow().map((paragraph) => paragraph.bullet.image)).toEqual([
-		"ppt/media/image1.png",
-		"ppt/media/image1.png",
-	]);
+	const [first, second] = paragraphsNow().map((paragraph) => paragraph.bullet.image);
+	expect(first).toMatch(/^ppt\/media\/image\d+\.png$/);
+	expect(second).toBe(first);
 });
 
 it("answers bad arguments with a problem and changes nothing", async () => {

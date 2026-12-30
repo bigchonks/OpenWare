@@ -1,4 +1,4 @@
-import { freeNumber, highestId, withInFront } from "./add-object.ts";
+import { freeIds, freeNumber, withInFront } from "./add-object.ts";
 import { changeSlide, currentSlide, documentPackage } from "./document.ts";
 import { containersOf } from "./object-containers.ts";
 import { everyObject } from "./object-selection.ts";
@@ -36,11 +36,11 @@ function kindName({ name, kind, source, geometry }: DrawnObject): string {
 	return shape === undefined ? name.replace(/ \d+$/, "") : shapeObjectName(shape);
 }
 
-/** Names copies of `copied`, and of what the groups among them hold, as new objects of a slide that holds `objects`. Those `kept` keep their names. */
+/** Names copies of `copied`, and of what the groups among them hold, as new objects of the slide with the root element `root`, which holds `objects`. Those `kept` keep their names. */
 function newIdentities(
 	copied: readonly DrawnObject[],
 	objects: readonly DrawnObject[],
-	highest: number,
+	root: XmlElement,
 	kept: ReadonlySet<DrawnObject> = new Set(),
 ): Identities {
 	const identities = new Map<string, { id: string; name: string }>();
@@ -50,9 +50,11 @@ function newIdentities(
 		used.add(number);
 		return `${kindName(object)} ${number}`;
 	};
-	for (const [index, object] of everyObject(copied).entries()) {
+	const named = everyObject(copied);
+	const ids = freeIds(root, named.length);
+	for (const [index, object] of named.entries()) {
 		const name = kept.has(object) ? object.name : newName(object);
-		identities.set(idOf(object), { id: String(highest + 1 + index), name });
+		identities.set(idOf(object), { id: String(ids[index]), name });
 	}
 	return identities;
 }
@@ -90,16 +92,16 @@ export function wrapperOf(root: XmlElement, { source }: DrawnObject): XmlElement
 	return members.find((member) => chosenShape(member) === source) ?? source;
 }
 
-/** The elements of copied objects as new ones of a slide that holds `objects`, whose highest id is `highest`, and their names. They keep a name that the slide does not have. */
+/** The elements of copied objects as new ones of the slide with the root element `root`, which holds `objects`, and their names. They keep a name that the slide does not have. */
 export function newCopies(
 	copied: readonly CopiedObject[],
 	objects: readonly DrawnObject[],
-	highest: number,
+	root: XmlElement,
 ): { elements: XmlElement[]; names: string[] } {
 	const originals = copied.map(({ object }) => object);
 	const taken = new Set(everyObject(objects).map(({ name }) => name));
 	const kept = new Set(everyObject(originals).filter(({ name }) => !taken.has(name)));
-	const identities = newIdentities(originals, objects, highest, kept);
+	const identities = newIdentities(originals, objects, root, kept);
 	return {
 		elements: copied.map((each) => copyOf(each.element, identities)),
 		names: originals.map((object) => identities.get(idOf(object))?.name ?? object.name),
@@ -111,7 +113,7 @@ export function copyObjects(copied: readonly DrawnObject[]): void {
 	const [pack, slide] = [documentPackage(), currentSlide()];
 	if (pack === null || slide === undefined || copied.length === 0) return;
 	const root = readPart(pack, slide.path);
-	const identities = newIdentities(copied, slide.objects, highestId(root));
+	const identities = newIdentities(copied, slide.objects, root);
 	const sources = new Set(copied.map(({ source }) => source));
 	const withCopies = (container: XmlElement): XmlElement => {
 		const members = membersOf(container).filter((member) => sources.has(chosenShape(member)));

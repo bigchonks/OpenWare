@@ -1,5 +1,6 @@
 import { batch, createSignal } from "solid-js";
 import type { Arguments } from "./command.ts";
+import { mergePackages } from "./merge-packages.ts";
 import type { OfficePackage } from "./package.ts";
 import type { Place } from "./place.ts";
 
@@ -18,9 +19,11 @@ export interface Step {
 	readonly before: Moment;
 	/** What the command left selected, once it is done. */
 	after: Place;
+	/** The presentation as the step left it, once others have changed it since. */
+	end?: OfficePackage;
 }
 
-/** A step that was undone, with the presentation that Redo brings back. */
+/** A step that was undone, with the presentation as it left it. */
 interface UndoneStep {
 	readonly step: Step;
 	readonly pack: OfficePackage;
@@ -85,29 +88,54 @@ export function recordChange(before: Moment): void {
 	setUndone([]);
 }
 
+/** Notes that others changed the presentation from what it was `before`, which is no step of this history. The last step left it as that. */
+export function noteOthersChange(before: OfficePackage): void {
+	const last = past().at(-1);
+	if (last !== undefined) last.end ??= before;
+}
+
 /** Forgets the last step, which came to nothing. */
 export function dropLastStep(): void {
 	setPast((steps) => steps.slice(0, -1));
 }
 
-/** Moves the last `count` steps to those undone. Gives the oldest of them, or undefined when there are none. `now` is the presentation as it is. */
-export function takeBack(count: number, now: OfficePackage): UndoneStep | undefined {
-	const steps = past().slice(-count);
-	const taken = steps.map((step, index) => ({
-		step,
-		// Each step ended where the next one began.
-		pack: steps[index + 1]?.before.pack ?? now,
-	}));
-	setPast((all) => all.slice(0, all.length - steps.length));
-	setUndone((all) => [...taken, ...all]);
-	return taken[0];
+/** A step that was taken back or made again, with the presentation before that and after it. */
+interface Turn {
+	readonly step: Step;
+	readonly from: OfficePackage;
+	readonly pack: OfficePackage;
 }
 
-/** Moves the step undone last back to those made. Gives it, or undefined when there is none. */
-export function bringBack(): UndoneStep | undefined {
+/** Moves the last step to those undone. Gives undefined when there is none. */
+function takeBackLast(now: OfficePackage): Turn | undefined {
+	const step = past().at(-1);
+	if (step === undefined) return undefined;
+	const { before, end = now } = step;
+	const pack = end === now ? before.pack : mergePackages(end, before.pack, now);
+	setPast((steps) => steps.slice(0, -1));
+	setUndone((steps) => [{ step, pack: end }, ...steps]);
+	// What others changed is now after the step before.
+	if (pack !== before.pack) noteOthersChange(before.pack);
+	return { step, from: now, pack };
+}
+
+/** Moves the last `count` steps to those undone. Gives the oldest of them, or undefined when there are none. `now` is the presentation as it is, and what others changed in it stays. */
+export function takeBack(count: number, now: OfficePackage): Turn | undefined {
+	let oldest: Turn | undefined;
+	for (let left = count; left > 0; left -= 1) oldest = takeBackLast(oldest?.pack ?? now) ?? oldest;
+	return oldest;
+}
+
+/** Moves the step undone last back to those made. Gives it, or undefined when there is none. `now` is the presentation as it is, and what others changed in it stays. */
+export function bringBack(now: OfficePackage): Turn | undefined {
 	const [next, ...others] = undone();
 	if (next === undefined) return undefined;
-	setPast((steps) => [...steps, next.step]);
+	const { step, pack: end } = next;
+	const isPlain = now === step.before.pack;
+	const pack = isPlain ? end : mergePackages(step.before.pack, end, now);
+	if (isPlain) delete step.end;
+	else step.end = end;
+	setPast((steps) => [...steps, step]);
 	setUndone(others);
-	return next;
+	return { step, from: now, pack };
 }

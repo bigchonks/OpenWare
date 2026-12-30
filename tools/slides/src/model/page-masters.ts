@@ -131,11 +131,20 @@ function fittedMaster(pack: OfficePackage, master: PageMaster): XmlElement {
 	});
 }
 
-/** Adds a theme part for a master, which has one of its own: a copy of the first slide master's. Gives its path too. */
-function addTheme(start: OfficePackage): { pack: OfficePackage; path: string } {
+/** The path of a part that a presentation has one of. Two people who both add it add the same one. */
+function singlePath(pack: OfficePackage, prefix: string): string {
+	const usual = `${prefix}1.xml`;
+	return pack.parts.has(usual) ? freePartPath(pack, prefix) : usual;
+}
+
+/** Adds a theme part for a master of a kind, which has one of its own: a copy of the first slide master's. Gives its path too. */
+function addTheme(
+	start: OfficePackage,
+	kind: PageMaster["kind"],
+): { pack: OfficePackage; path: string } {
 	const [slideMaster] = readPresentation(start).masters;
 	const source = relatedPart(start, slideMaster?.path ?? "", "theme") ?? "";
-	const path = freePartPath(start, "ppt/theme/theme");
+	const path = singlePath(start, `ppt/theme/${kind}Theme`);
 	const pack = withPart(start, path, readPart(start, source));
 	return { pack: withContentType(pack, path, THEME_TYPE), path };
 }
@@ -160,8 +169,8 @@ function withPageMaster(
 	const { kind } = master;
 	const known = relatedPart(start, mainPart(start), kind);
 	if (known !== undefined) return { pack: start, path: known };
-	const theme = addTheme(start);
-	const path = freePartPath(theme.pack, `ppt/${kind}s/${kind}`);
+	const theme = addTheme(start, kind);
+	const path = singlePath(theme.pack, `ppt/${kind}s/${kind}`);
 	let pack = withPart(theme.pack, path, fittedMaster(start, master));
 	pack = withContentType(pack, path, `${PRESENTATION_TYPE}.${kind}+xml`);
 	pack = relateParts(pack, path, "theme", theme.path).pack;

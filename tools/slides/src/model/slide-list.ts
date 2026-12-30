@@ -1,5 +1,6 @@
 import { type OfficePackage, readPart, relateParts, relationshipsOf, withPart } from "./package.ts";
 import { mainPart } from "./presentation.ts";
+import { randomNumber } from "./random-number.ts";
 import { readSections, type Section, withSections } from "./sections.ts";
 import {
 	childElements,
@@ -60,8 +61,8 @@ function withSlideEntries(
 /** Lists the slide part at `path`, new to the package, as the slide at `index`, counting from 0. */
 export function listSlide(start: OfficePackage, path: string, index: number): OfficePackage {
 	const entries = slideEntries(start).map((each) => each.entry);
-	const ids = entries.map((entry) => numberAttribute(entry, "id", FIRST_SLIDE_ID));
-	const id = Math.max(FIRST_SLIDE_ID - 1, ...ids) + 1;
+	const ids = new Set(entries.map((entry) => numberAttribute(entry, "id", 0)));
+	const id = randomNumber({ least: FIRST_SLIDE_ID }, (number) => ids.has(number));
 	const related = relateParts(start, mainPart(start), "slide", path);
 	const added = element("p:sldId", { id, "r:id": related.id });
 	return withSlideEntries(related.pack, entries.toSpliced(index, 0, added));

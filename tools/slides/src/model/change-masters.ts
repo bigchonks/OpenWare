@@ -11,6 +11,7 @@ import {
 	withRelatedPart,
 } from "./package.ts";
 import { type Master, mainPart, readPresentation } from "./presentation.ts";
+import { randomNumber } from "./random-number.ts";
 import { withoutLinks, withoutUnusedParts } from "./remove-slides.ts";
 import { inVariant, themeVariant, type Variant, variantMap } from "./theme-variant.ts";
 import {
@@ -23,8 +24,8 @@ import {
 	withElements,
 } from "./xml.ts";
 
-/** The first id that a slide master or layout may have. No two of a presentation's have the same one. */
-const FIRST_ID = 2_147_483_648;
+/** The ids that slide masters and layouts may have. No two of a presentation's have the same one. */
+const IDS = { least: 2 ** 31, most: 2 ** 32 - 1 };
 
 /** How the part that lists slide masters or layouts does it: the list, its entries, and the parent's children as far as the list. */
 const LISTS = {
@@ -46,7 +47,7 @@ function targetsOf(pack: OfficePackage, path: string, kind: Relationship["kind"]
 		.map((each) => each.target);
 }
 
-/** The first id that no slide master or layout has. */
+/** An id that no slide master or layout has. */
 function freeId(pack: OfficePackage): number {
 	const main = mainPart(pack);
 	const lists = [
@@ -56,9 +57,7 @@ function freeId(pack: OfficePackage): number {
 		),
 	];
 	const used = new Set(lists.flatMap(childElements).map((each) => numberAttribute(each, "id", 0)));
-	let id = FIRST_ID;
-	while (used.has(id)) id += 1;
-	return id;
+	return randomNumber(IDS, (number) => used.has(number));
 }
 
 /** Relates the part at `owner` to a slide master or layout and lists it there, last. */

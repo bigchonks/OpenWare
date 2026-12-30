@@ -23,13 +23,13 @@ function slideXml(layout: Layout): XmlElement {
 	]);
 }
 
-/** Adds an empty slide with `layout` so that it is at `index`, counting from 0. Gives its part's path too. */
+/** Adds an empty slide with `layout` so that it is at `index`, counting from 0. Gives its part's path too, a free one unless `path` is given. */
 export function addSlide(
 	start: OfficePackage,
 	layout: Layout,
 	index: number,
+	path = freePartPath(start, "ppt/slides/slide"),
 ): { pack: OfficePackage; path: string } {
-	const path = freePartPath(start, "ppt/slides/slide");
 	let pack = withPart(start, path, slideXml(layout));
 	pack = withContentType(pack, path, SLIDE_TYPE);
 	pack = relateParts(pack, path, "slideLayout", layout.path).pack;

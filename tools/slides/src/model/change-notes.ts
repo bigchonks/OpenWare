@@ -1,3 +1,4 @@
+import { freeId } from "./add-object.ts";
 import { emptyPlaceholder } from "./empty-placeholder.ts";
 import {
 	freePartPath,
@@ -81,7 +82,7 @@ function bodyIn(root: XmlElement): XmlElement | undefined {
 function withBody(root: XmlElement): XmlElement {
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (tree === undefined || bodyIn(root) !== undefined) return root;
-	const body = bodyShape(shapesOf(root).length + 2);
+	const body = bodyShape(freeId(tree));
 	return replaceElement(root, tree, withChildren(tree, [...tree.children, body]));
 }
 

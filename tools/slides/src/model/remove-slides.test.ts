@@ -48,7 +48,8 @@ it("gives a copied slide its own notes, which lead back to the copy", () => {
 	const copied = copySlides(pack, [first], 1);
 	const [copy = ""] = copied.paths;
 	const notes = relatedPart(copied.pack, copy, "notesSlide") ?? "";
-	expect(notes).toBe("ppt/notesSlides/notesSlide2.xml");
+	expect(notes).toMatch(/^ppt\/notesSlides\/notesSlide\d+\.xml$/);
+	expect(notes).not.toBe(NOTES);
 	expect(relatedPart(copied.pack, notes, "slide")).toBe(copy);
 	expect(contentTypeOf(copied.pack, notes)).toBe("notes");
 	expect(relatedPart(copied.pack, copy, "slideLayout")).toBe(

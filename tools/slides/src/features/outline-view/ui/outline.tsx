@@ -1,7 +1,9 @@
 import { RectangleHorizontal } from "lucide-solid";
-import { createEffect, createMemo, createSignal, For, Index, on, Show } from "solid-js";
+import { createSignal, For, Index, Show } from "solid-js";
 import { collapsedSlides } from "../../../model/collapsed-slides.ts";
 import { currentPosition, currentSlide, slideName, slides } from "../../../model/document.ts";
+import { followSlide } from "../../../model/follow-slide.ts";
+import { onOwnChange } from "../../../model/on-own-change.ts";
 import { filledTexts, shownTexts, titleOf } from "../../../model/outline-cursor.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
 import { runCommand, type Session } from "../../../model/session.ts";
@@ -10,13 +12,6 @@ import { t } from "../../../text.ts";
 import { OutlineText } from "./outline-text.tsx";
 import { OutlineTyping } from "./outline-typing.tsx";
 import "./outline.css";
-
-/** The slide at `path`, or as it was last once it is deleted, until what shows it goes too. */
-function followSlide(path: string): () => DrawnSlide | undefined {
-	return createMemo<DrawnSlide | undefined>(
-		(before) => slides().find((slide) => slide.path === path) ?? before,
-	);
-}
 
 /** A slide's title and body text beside a button that makes it the current slide. A double click on that collapses or expands it. */
 function OutlineSlide(props: { session: Session; slide: DrawnSlide; position: number }) {
@@ -69,10 +64,8 @@ function OutlineSlide(props: { session: Session; slide: DrawnSlide; position: nu
 /** Every slide's title and body text, in the thumbnail pane's place, to read and type in. */
 export function Outline(props: { session: Session; ref: (element: HTMLElement) => void }) {
 	const [region, setRegion] = createSignal<HTMLElement>();
-	createEffect(
-		on(currentPosition, () =>
-			region()?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }),
-		),
+	onOwnChange([currentPosition], () =>
+		region()?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }),
 	);
 	return (
 		<section

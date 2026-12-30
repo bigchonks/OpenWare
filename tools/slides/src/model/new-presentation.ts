@@ -15,6 +15,8 @@ import type { Variant } from "./theme-variant.ts";
 import { element, type XmlElement } from "./xml.ts";
 
 const MAIN = "ppt/presentation.xml";
+/** The first slide of a new presentation, to which nobody else can add one yet. */
+const FIRST_SLIDE = "ppt/slides/slide1.xml";
 const MAIN_TYPE =
 	"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml";
 
@@ -48,7 +50,7 @@ export function titleSlidePackage(
 	if (master === undefined) return start;
 	const pack = withVariant(start, master.path, variant);
 	const layout = readPresentation(pack).masters[0]?.layouts[0];
-	return layout === undefined ? pack : addSlide(pack, layout, 0).pack;
+	return layout === undefined ? pack : addSlide(pack, layout, 0, FIRST_SLIDE).pack;
 }
 
 /** The package of a template or show as that of a presentation, which a save writes as a .pptx. */

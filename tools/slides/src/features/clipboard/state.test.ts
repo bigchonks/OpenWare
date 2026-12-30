@@ -81,7 +81,7 @@ describe("Copy and Paste", () => {
 		await tool.run("edit.paste");
 		expect(names()).toContain("Photo");
 		expect(imagePaths()).toEqual([IMAGE]);
-		expect(currentSlide()?.objects.at(-1)?.image).toBe(IMAGE);
+		expect(currentSlide()?.objects.at(-1)?.image).toMatch(/^ppt\/media\/image\d+\.png$/);
 	});
 
 	it("bring a picture along to another presentation, also once it was cut", async () => {
@@ -91,7 +91,7 @@ describe("Copy and Paste", () => {
 		await tool.run("file.new", { unsaved: "discard" });
 		expect(tool.state().slides).toHaveLength(1);
 		await tool.run("edit.paste");
-		expect(currentSlide()?.objects.at(-1)?.image).toBe(IMAGE);
+		expect(currentSlide()?.objects.at(-1)?.image).toMatch(/^ppt\/media\/image\d+\.png$/);
 	});
 
 	it("paste an object of a group where it was drawn, outside of the group", async () => {

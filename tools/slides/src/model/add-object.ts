@@ -1,8 +1,10 @@
 import { changeSlide, currentSlide, documentPackage } from "./document.ts";
 import type { DrawnObject } from "./objects.ts";
 import { readPart, withPart } from "./package.ts";
+import { randomNumber } from "./random-number.ts";
 import {
 	childElements,
+	elementsNamed,
 	findChild,
 	numberAttribute,
 	replaceElement,
@@ -16,26 +18,37 @@ export interface NewIdentity {
 	readonly name: string;
 }
 
-/** The numbers that the names of objects, and of those in groups, end in. */
-function numbersIn(objects: readonly DrawnObject[]): number[] {
-	return objects.flatMap(({ name, children }) => {
-		const number = / (\d+)$/.exec(name)?.[1];
-		return [...(number === undefined ? [] : [Number(number)]), ...numbersIn(children)];
-	});
+/** The names of objects, and of those in groups. */
+function namesIn(objects: readonly DrawnObject[]): string[] {
+	return objects.flatMap(({ name, children }) => [name, ...namesIn(children)]);
 }
 
-/** The lowest number that no object's name ends in, nor is among `used`. */
-export function freeNumber(objects: readonly DrawnObject[], used: Iterable<number> = []): number {
-	const taken = new Set([...numbersIn(objects), ...used]);
+/** The lowest number that none of the names ends in, nor is among `used`. */
+export function freeNumberAmong(names: readonly string[], used: Iterable<number> = []): number {
+	const numbers = names.map((name) => Number(/ (\d+)$/.exec(name)?.[1]));
+	const taken = new Set([...numbers, ...used]);
 	let number = 1;
 	while (taken.has(number)) number += 1;
 	return number;
 }
 
-/** The highest id of the objects anywhere inside an element. */
-export function highestId(parent: XmlElement): number {
-	const own = parent.name === "p:cNvPr" ? numberAttribute(parent, "id", 0) : 0;
-	return childElements(parent).reduce((highest, each) => Math.max(highest, highestId(each)), own);
+/** The lowest number that no object's name ends in, nor is among `used`. */
+export function freeNumber(objects: readonly DrawnObject[], used: Iterable<number> = []): number {
+	return freeNumberAmong(namesIn(objects), used);
+}
+
+/** An id for a new object, which none of the objects anywhere inside an element has, nor is among `used`. */
+export function freeId(parent: XmlElement, used: Iterable<number> = []): number {
+	const ids = elementsNamed(parent, "p:cNvPr").map((each) => numberAttribute(each, "id", 0));
+	const taken = new Set([...ids, ...used]);
+	return randomNumber({ least: 1 }, (number) => taken.has(number));
+}
+
+/** Ids for `count` new objects, which none of the objects anywhere inside an element has. */
+export function freeIds(parent: XmlElement, count: number): number[] {
+	const ids: number[] = [];
+	while (ids.length < count) ids.push(freeId(parent, ids));
+	return ids;
 }
 
 /** A shape tree or group holding `added` in front of its other members. */
@@ -65,7 +78,7 @@ export function addObject(
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (tree === undefined) return undefined;
 	const name = `${kind} ${freeNumber(slide.objects)}`;
-	const added = make({ id: highestId(tree) + 1, name });
+	const added = make({ id: freeId(tree), name });
 	const changed = replaceElement(root, tree, withInFront(tree, [added]));
 	changeSlide(withPart(pack, slide.path, changed), {
 		names: new Set([name]),

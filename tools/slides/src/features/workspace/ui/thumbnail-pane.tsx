@@ -13,6 +13,7 @@ import {
 	slideName,
 	slides,
 } from "../../../model/document.ts";
+import { followSlide } from "../../../model/follow-slide.ts";
 import { keepInView } from "../../../model/keep-in-view.ts";
 import { isUprightPhone } from "../../../model/phone-layout.ts";
 import type { DrawnSlide } from "../../../model/presentation.ts";
@@ -41,27 +42,26 @@ function slideClickMode(event: MouseEvent): SelectMode {
 	return event.shiftKey ? "range" : clickMode(event);
 }
 
-/** What the pane shows, in order: the slides, and before those of each section its id. A collapsed section's slides are left out. */
-function shownItems(): (DrawnSlide | string)[] {
-	if (sections().length === 0) return [...slides()];
+/** What the pane shows, in order: the slides by their paths, and before those of each section its id. A collapsed section's slides are left out. */
+function shownItems(): string[] {
+	const paths = slides().map(({ path }) => path);
+	if (sections().length === 0) return paths;
 	return sections().flatMap(({ id, slides: positions }) => {
 		const shown = collapsedSections().has(id) ? [] : positions;
-		return [id, ...shown.flatMap((position) => slides()[position - 1] ?? [])];
+		return [id, ...shown.flatMap((position) => paths[position - 1] ?? [])];
 	});
 }
 
-/** The slides that show, in order. */
-function shownSlides(): DrawnSlide[] {
-	return shownItems().filter((item) => typeof item !== "string");
-}
-
-function positionOf(slide: DrawnSlide): number {
-	return slides().indexOf(slide) + 1;
+/** The position of the slide at a path, from 1, or 0 where there is none, as for a section's id. */
+function positionOf(path: string): number {
+	return slides().findIndex((slide) => slide.path === path) + 1;
 }
 
 /** The position a key moves to from the current slide, or undefined for a key that moves nowhere. `columns` is how many slides Up and Down go by, or undefined where slides lie only below each other. */
 function keyTarget(key: string, columns: number | undefined): number | undefined {
-	const positions = shownSlides().map(positionOf);
+	const positions = shownItems()
+		.map(positionOf)
+		.filter((position) => position > 0);
 	const last = positions.length - 1;
 	const current = Math.max(0, positions.indexOf(currentPosition() ?? 1));
 	const row = columns ?? 1;
@@ -215,20 +215,23 @@ export function ThumbnailPane(props: {
 			onFocus={() => focusCurrent(list)}
 		>
 			<For each={shownItems()}>
-				{(item) =>
-					typeof item === "string" ? (
-						<props.sectionHeader session={props.session} id={item} />
-					) : (
-						<Thumbnail
-							slide={item}
-							position={positionOf(item)}
-							scale={scale()}
-							columns={columns}
-							onSelect={select}
-							onOpen={props.isSorter ? open : undefined}
-						/>
-					)
-				}
+				{(item) => (
+					<Show
+						when={followSlide(item)()}
+						fallback={<props.sectionHeader session={props.session} id={item} />}
+					>
+						{(slide) => (
+							<Thumbnail
+								slide={slide()}
+								position={positionOf(item)}
+								scale={scale()}
+								columns={columns}
+								onSelect={select}
+								onOpen={props.isSorter ? open : undefined}
+							/>
+						)}
+					</Show>
+				)}
 			</For>
 		</SlideList>
 	);

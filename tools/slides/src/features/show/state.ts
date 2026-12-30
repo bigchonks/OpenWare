@@ -37,8 +37,10 @@ import { t } from "../../text.ts";
 interface Running {
 	/** The number of the presentation it shows. Opening another one ends it. */
 	readonly presentation: number;
-	/** The slide's position, from 1. */
+	/** The slide's position as the show went to it, from 1. */
 	readonly slide: number;
+	/** The path of the slide, which others may have moved since. */
+	readonly path: string | undefined;
 	readonly screen: SlidesShow["screen"];
 	/** What was on screen before the slide, which its transition starts from, or null for a black screen. */
 	readonly from: Scene | null;
@@ -87,15 +89,17 @@ export function shownScreen(): SlidesShow["screen"] | null {
 	return currentShow()?.screen ?? null;
 }
 
-/** The slide the show is at, also while another screen covers it. */
-export function shownSlide(): DrawnSlide | undefined {
+/** The position of the slide the show is at, from 1, or 0 while none runs. Where others deleted the slide, it is that of the one in its place. */
+export function shownPosition(): number {
 	const show = currentShow();
-	return show === null ? undefined : slides()[show.slide - 1];
+	if (show === null) return 0;
+	const index = slides().findIndex(({ path }) => path === show.path);
+	return index === -1 ? Math.min(show.slide, slides().length) : index + 1;
 }
 
-/** The position of the slide the show is at, from 1, or 0 while none runs. */
-export function shownPosition(): number {
-	return currentShow()?.slide ?? 0;
+/** The slide the show is at, also while another screen covers it. */
+export function shownSlide(): DrawnSlide | undefined {
+	return slides()[shownPosition() - 1];
 }
 
 /** The commands that do something while a show runs. All others wait for its end. */
@@ -257,7 +261,13 @@ function showSlide(position: number, played: "none" | "all" = "none"): void {
 	const from = sceneNow();
 	const steps = Array.from({ length: count + 1 }, (_, step) => ({ step, trigger: null, elapsed }));
 	batch(() => {
-		setRunning({ presentation: presentationNumber(), slide: position, screen: "slide", from });
+		setRunning({
+			presentation: presentationNumber(),
+			slide: position,
+			path: slide?.path,
+			screen: "slide",
+			from,
+		});
 		setPlays(steps);
 		timeOnSlide = start;
 	});
@@ -463,7 +473,7 @@ export function showState(): SlidesShow | null {
 	if (show === null) return null;
 	return {
 		mode: "full",
-		slide: show.slide,
+		slide: shownPosition(),
 		screen: show.screen,
 		step: stepNow(),
 		steps: stepCount(slide),

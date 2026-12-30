@@ -6,7 +6,7 @@ import {
 	type Issue,
 	type IssueKind,
 } from "../../model/accessibility-check.ts";
-import { freeNumber, highestId, withBehind } from "../../model/add-object.ts";
+import { freeId, freeNumber, withBehind } from "../../model/add-object.ts";
 import type { Arguments, Command, Commands } from "../../model/command.ts";
 import { changeSlides, currentSlide, documentPackage, slides } from "../../model/document.ts";
 import { emptyPlaceholder } from "../../model/empty-placeholder.ts";
@@ -137,7 +137,7 @@ function addTitle(slide: DrawnSlide, place: DrawnObject): void {
 	const root = pack === null ? undefined : readPart(pack, slide.path);
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (pack === null || root === undefined || tree === undefined) return;
-	const identity = { id: highestId(tree) + 1, number: freeNumber(slide.objects) };
+	const identity = { id: freeId(tree), number: freeNumber(slide.objects) };
 	const changed = withBehind(tree, emptyPlaceholder(place.source, identity));
 	changeSlides(withPart(pack, slide.path, replaceElement(root, tree, changed)));
 }

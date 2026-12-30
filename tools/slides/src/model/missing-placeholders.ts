@@ -1,4 +1,4 @@
-import { freeNumber, highestId } from "./add-object.ts";
+import { freeId, freeNumber } from "./add-object.ts";
 import { emptyPlaceholder } from "./empty-placeholder.ts";
 import type { LayoutPlaces } from "./layout-places.ts";
 import { chosenShape, type DrawnObject } from "./objects.ts";
@@ -22,7 +22,7 @@ export function withMissingPlaceholders(
 	const held = new Map([...places].map(([object, place]) => [place, object.source]));
 	const children = childElements(tree);
 	const numbers = new Set<number>();
-	let id = highestId(tree);
+	const ids = new Set<number>();
 	let index = children.findIndex(({ name }) => name === "p:grpSpPr") + 1;
 	for (const place of slidePlaces(layout)) {
 		const holder = held.get(place);
@@ -30,7 +30,8 @@ export function withMissingPlaceholders(
 			index = children.findIndex((child) => chosenShape(child) === holder) + 1;
 			continue;
 		}
-		id += 1;
+		const id = freeId(tree, ids);
+		ids.add(id);
 		const number = freeNumber(objects, numbers);
 		numbers.add(number);
 		children.splice(index, 0, emptyPlaceholder(place.source, { id, number }));

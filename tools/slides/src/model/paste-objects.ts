@@ -1,5 +1,5 @@
 import { batch } from "solid-js";
-import { highestId, withInFront } from "./add-object.ts";
+import { withInFront } from "./add-object.ts";
 import type { PlacedCopy } from "./clipboard.ts";
 import { newCopies } from "./copy-objects.ts";
 import { copyRelated, type ElementOrigin } from "./copy-related.ts";
@@ -40,7 +40,7 @@ export function pasteObjects(copied: readonly PlacedCopy[], origin: ElementOrigi
 	const root = readPart(related.pack, slide.path);
 	const tree = findChild(root, "p:cSld/p:spTree");
 	if (tree === undefined) return;
-	const copies = newCopies(ready, slide.objects, highestId(root));
+	const copies = newCopies(ready, slide.objects, root);
 	const offset = freeOffset(copied.map(({ corner }) => corner));
 	const changed = replaceElement(root, tree, withInFront(tree, copies.elements));
 	batch(() => {
