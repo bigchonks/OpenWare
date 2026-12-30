@@ -174,6 +174,10 @@ gunzip -c <date>.sql.gz | docker compose exec -T postgres psql -U openware openw
 git clone --bare <date>.bundle <data directory>/main.git
 ```
 
+## When the server restarts
+
+Nothing has to be done. Docker starts every service again, in any order, and each waits for what it needs. Work a restart cut short is taken up: a round that was being evaluated, a direct merge that was being made and a release that was being built. The coordinator removes the lock files that a push it was making left in the repository, and a validator or the releaser makes its copy of the repository again when it was not whole. Docker itself has to start with the server (`systemctl is-enabled docker`), as does the tunnel in front of the coordinator, if there is one.
+
 ## Day to day
 
 - **Spec.** Edit `product/spec/<project>.yaml` and merge it to main. Features and bugs are tasks; each bug names its feature and severity. Write one validation test for each criterion and each bug with it, titled with the id ([validation.md](../validation.md#writing-validation-tests)): the tests are how validators decide that a task is done, so a task without a test can never be met. Changes apply from the next round.
