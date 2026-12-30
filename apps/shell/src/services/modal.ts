@@ -20,6 +20,7 @@ export type ModalRequest =
 	| { kind: "move-to"; name: string; folders: Folder[]; from: string | null; moving?: string }
 	| { kind: "name"; title: string; label: string; value: string; confirmLabel: string }
 	| { kind: "preview"; file: StoredFile }
+	| { kind: "share"; document: { id: string; title: string; tool: string } }
 	| { kind: "choose-app"; file: string; apps: (ShellTool | InstalledApp)[]; several?: boolean }
 	| { kind: "sign-in"; view: AuthView }
 	| { kind: "window-sign-in" }
@@ -53,6 +54,7 @@ interface Answers {
 	"move-to": { folder: string | null } | null;
 	name: string | null;
 	preview: null;
+	share: null;
 }
 
 export type ModalAnswer<R extends ModalRequest> = Answers[R["kind"]];

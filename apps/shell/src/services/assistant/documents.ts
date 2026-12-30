@@ -110,7 +110,7 @@ async function show(
 ): Promise<OpenDocument> {
 	if (desktopWindow() !== null) throw new Error("This window has only its own app");
 	const id = await sessions.show(tool, wanted);
-	router.navigate(sessionHref({ id, tool }));
+	router.navigate(sessionHref(sessions.find(id) ?? { id, tool }));
 	const document = openDocument(id, signal);
 	if (document === undefined) throw new Error(`${tool.name} did not open`);
 	return document;
@@ -166,7 +166,12 @@ export async function listDocuments(search: string): Promise<string> {
 			(session) =>
 				[
 					session.title(),
-					line(session.id, session.title(), [session.tool.name, "open now"]),
+					line(session.id, session.title(), [
+						session.tool.name,
+						session.viewed === undefined
+							? "open now"
+							: "open now, view only: changes are not saved",
+					]),
 				] as const,
 		);
 	const saved = sessions

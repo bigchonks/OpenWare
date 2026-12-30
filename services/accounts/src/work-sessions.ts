@@ -11,6 +11,7 @@ import { UUID } from "./database.ts";
 import { FILE_HEADERS, HttpError, json, readJson } from "./http.ts";
 import { STORAGE_LIMIT, WORK_SESSION_LIMIT } from "./limits.ts";
 import { type SessionFile, ToolChangedError, type WorkSessionRecord } from "./session-store.ts";
+import { limitLink, readable } from "./sharing.ts";
 import { fileContents, MAX_FILE_BYTES, overLimit, storageFull } from "./uploads.ts";
 import { sessionFileName, workSessionName } from "./user-files.ts";
 
@@ -50,17 +51,19 @@ async function stored(context: AccountsContext, userId: string, id: string) {
 	return contents === null ? null : new Response(contents).text();
 }
 
-/** A session with its files and its state, whose stored text goes into the answer unparsed. */
+/**
+ * A session with its files and its state, whose stored text goes into the answer unparsed. One that
+ * another person shares also has its `owner`.
+ */
 const read: Route = async (context, request, _origin, id) => {
-	const user = await signedIn(context, request);
-	const session = await context.store.sessions.one(user.id, id);
-	if (session === null) throw none();
+	await limitLink(context, request);
+	const { ownerId, session, owner } = await readable(context, request, id);
 	const [state, files] = await Promise.all([
-		stored(context, user.id, id),
+		stored(context, ownerId, id),
 		context.store.sessions.files(id),
 	]);
 	if (state === null) throw none();
-	const details = JSON.stringify({ ...session, files }).slice(0, -1);
+	const details = JSON.stringify({ ...session, owner, files }).slice(0, -1);
 	return new Response(`${details},"state":${state}}`, {
 		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
 	});
@@ -212,11 +215,21 @@ const addFile: Route = async (context, request, _origin, hash) => {
 	return json(200, { hash });
 };
 
-const readFile: Route = async (context, request, _origin, hash) => {
+/** Whose file it is, and where: any of the person's own, or one of the session `?session=<id>`. */
+async function heldFile(context: AccountsContext, request: Request, hash: string) {
+	const session = new URL(request.url).searchParams.get("session");
+	if (session !== null) {
+		const { ownerId } = await readable(context, request, session);
+		return { ownerId, file: await context.store.sessions.fileOf(session, hash) };
+	}
 	const user = await signedIn(context, request);
-	const file = await context.store.sessions.file(user.id, hash);
+	return { ownerId: user.id, file: await context.store.sessions.file(user.id, hash) };
+}
+
+const readFile: Route = async (context, request, _origin, hash) => {
+	const { ownerId, file } = await heldFile(context, request, hash);
 	const contents =
-		file === null ? null : await context.files.get(sessionFileName(user.id, file.id));
+		file === null ? null : await context.files.get(sessionFileName(ownerId, file.id));
 	if (contents === null) throw new HttpError(404, "NOT_FOUND", "No such file");
 	return new Response(contents, { headers: FILE_HEADERS });
 };

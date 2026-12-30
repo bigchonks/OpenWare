@@ -89,3 +89,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D83](0083-user-files-on-hippius.md) | User files are on Hippius, encrypted with a key Openware holds. Accounts can be downloaded and deleted |
 | [D84](0084-cloud-files-in-every-app.md) | Every app opens from the cloud and saves to it, as the shell asks where; files are in folders |
 | [D85](0085-documents-with-their-files.md) | Documents are saved with the files in them, each sent once, and of the rest only what changed |
+| [D86](0086-sharing-documents.md) | A document is shared by inviting addresses or by a link, to view; a viewer can save a copy of their own |

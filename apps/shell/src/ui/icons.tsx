@@ -110,6 +110,13 @@ export const ShareIcon = icon(() => (
 	</>
 ));
 
+export const CopyIcon = icon(() => (
+	<>
+		<rect x="7" y="7" width="9.75" height="9.75" rx="1.5" />
+		<path d="M13 7V4.75a1.5 1.5 0 0 0-1.5-1.5H4.75a1.5 1.5 0 0 0-1.5 1.5v6.75a1.5 1.5 0 0 0 1.5 1.5H7" />
+	</>
+));
+
 export const DownloadIcon = icon(() => (
 	<path d="M10 3.75v8.75M6.25 8.75 10 12.5l3.75-3.75M3.75 12.75v2.5a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-2.5" />
 ));

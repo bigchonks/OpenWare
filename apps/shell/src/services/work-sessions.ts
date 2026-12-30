@@ -10,7 +10,25 @@ export interface SavedSession {
 	size: number;
 	createdAt: number;
 	modifiedAt: number;
+	/** Whether anyone else can open it. */
+	shared?: boolean;
 }
+
+/** Whose document one is that another person shares. The address is there for invited people. */
+export interface Owner {
+	name: string;
+	email?: string;
+}
+
+/** What opens a document of another person's: the token of its link, or an invitation. */
+export const INVITED = "invite";
+
+/** The session's document as it is read, with its owner unless it is the person's own. */
+export type OpenedSession = SavedSession & {
+	state: JsonValue;
+	files: SessionFile[];
+	owner?: Owner;
+};
 
 /** A file inside a session's document: where the state has it, and what it holds. */
 export interface SessionFile {
@@ -43,7 +61,8 @@ export type SaveAnswer = SavedSession & { missing: string[] };
 /** The accounts service's saved sessions. */
 export interface WorkSessionsApi {
 	list(): Promise<SavedSession[]>;
-	read(id: string): Promise<SavedSession & { state: JsonValue; files: SessionFile[] }>;
+	/** Reads a session, one that another person shares by what they shared: a link or INVITED. */
+	read(id: string, shared?: string): Promise<OpenedSession>;
 	/** Creates or replaces a session. `keepalive` lets the request finish after the page goes. */
 	write(id: string, contents: SessionContents, keepalive?: boolean): Promise<SaveAnswer>;
 	/** Changes a session. Answers 409 when the account has another state than the changes are for. */
@@ -51,6 +70,8 @@ export interface WorkSessionsApi {
 	/** Stores a file that is at `paths` of a session's state. */
 	addFile(id: string, hash: string, paths: string[], data: ArrayBuffer): Promise<void>;
 	readFile(hash: string): Promise<ArrayBuffer>;
+	/** Reads a file of a session that another person shares. */
+	readSharedFile(hash: string, id: string, shared: string): Promise<ArrayBuffer>;
 	remove(id: string): Promise<void>;
 }
 
@@ -70,9 +91,14 @@ async function send(
 	return (await response.json()) as SaveAnswer;
 }
 
+const byLink = (shared: string | undefined): RequestInit =>
+	shared === undefined || shared === INVITED ? {} : { headers: { "X-Share-Link": shared } };
+
 export const workSessionsApi: WorkSessionsApi = {
 	list: () => apiJson<SavedSession[]>("GET", "/work-sessions"),
-	read: (id) => apiJson("GET", path(id)),
+	async read(id, shared) {
+		return (await (await api("GET", path(id), byLink(shared))).json()) as OpenedSession;
+	},
 	write: (id, contents, keepalive = false) => send("PUT", id, contents, keepalive),
 	change: (id, changes, keepalive = false) => send("PATCH", id, changes, keepalive),
 	async addFile(id, hash, paths, data) {
@@ -81,6 +107,10 @@ export const workSessionsApi: WorkSessionsApi = {
 	},
 	async readFile(hash) {
 		return (await api("GET", `/session-files/${hash}`)).arrayBuffer();
+	},
+	async readSharedFile(hash, id, shared) {
+		const from = new URLSearchParams({ session: id });
+		return (await api("GET", `/session-files/${hash}?${from}`, byLink(shared))).arrayBuffer();
 	},
 	async remove(id) {
 		await apiJson("DELETE", path(id));

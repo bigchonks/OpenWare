@@ -16,6 +16,7 @@ import {
 import { SidebarIcon } from "../icons.tsx";
 import { ReleaseGate } from "../release-gate.tsx";
 import { ToolPage } from "../tool-page.tsx";
+import { Refused, SharingButton } from "./sharing-bar.tsx";
 
 const SAVE_TEXT: Partial<Record<SaveStatus, { text: string; hint: string }>> = {
 	unsaved: {
@@ -35,6 +36,13 @@ const NOT_KEPT = {
 /** Where the session's state is, or that the app cannot keep its work in a session at all. */
 function SaveState(props: { session: OpenSession }) {
 	const shown = () => {
+		const { viewed } = props.session;
+		if (viewed !== undefined)
+			return {
+				text: "View only",
+				hint: `${viewed.owner.name} shares this document with you. What you change here is not saved`,
+				status: "view",
+			};
 		if (!keepsWork(props.session.tool)) return NOT_KEPT;
 		const status = props.session.status();
 		if (status === "failed") return { text: "Not saved", hint: props.session.problem(), status };
@@ -83,7 +91,7 @@ function SessionStage(props: { session: OpenSession; shown: boolean }) {
 		load: async () => props.session.current(),
 		save: (state, title) => props.session.save(state, title),
 		file: (path) => props.session.file(path),
-		shown: () => props.shown,
+		shown: () => props.shown && props.session.viewed === undefined,
 		connected: (ask) => props.session.connected(ask),
 	};
 	return (
@@ -136,6 +144,9 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 			<header class="workspace-bar">
 				<SidebarToggle />
 				<Show when={current()}>{(session) => <SessionTitle session={session()} />}</Show>
+				<Show when={current()} keyed>
+					{(session) => <SharingButton session={session} />}
+				</Show>
 				<AssistantToggle class="workspace-bar__assistant" />
 			</header>
 			<div class="workspace-view__body">
@@ -150,12 +161,20 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 							)}
 						</For>
 						<Show when={props.visible && current() === undefined}>
-							<div class="page">
-								<p class="loading">
-									<span class="spinner" aria-hidden="true" />
-									Opening session...
-								</p>
-							</div>
+							<Show
+								when={sessions.refused()}
+								keyed
+								fallback={
+									<div class="page">
+										<p class="loading">
+											<span class="spinner" aria-hidden="true" />
+											Opening session...
+										</p>
+									</div>
+								}
+							>
+								{(document) => <Refused document={document} />}
+							</Show>
 						</Show>
 					</ReleaseGate>
 				</main>

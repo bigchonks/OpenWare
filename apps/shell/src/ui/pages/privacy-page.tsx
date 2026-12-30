@@ -26,6 +26,10 @@ const SECTIONS: { title: string; text: () => JSX.Element }[] = [
 						your work in the apps, with the text, pictures, sound and video in your documents, so
 						you can go on anywhere
 					</li>
+					<li>
+						whom you share a document with: the email addresses you invite, also of people without
+						an account, until you remove them or delete the document
+					</li>
 					<li>the credits you used, and the computers the Openware app is signed in on</li>
 				</ul>
 				<p>One cookie keeps you signed in.</p>
@@ -39,6 +43,16 @@ const SECTIONS: { title: string; text: () => JSX.Element }[] = [
 				The website encrypts files and saved work before it stores them, so the storage holds only
 				scrambled data. We hold the key, so a new password never costs you your files. It also means
 				we could open them. We do so only to give them to you, or when the law makes us.
+			</p>
+		),
+	},
+	{
+		title: "When you share a document",
+		text: () => (
+			<p>
+				Only you can open a document until you share it. People you invite can view it and see your
+				name and email address. Anyone who has its link can view it and sees your name. You can
+				remove people and turn the link off at any time, but not take back what they saw or copied.
 			</p>
 		),
 	},

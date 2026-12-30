@@ -4,6 +4,7 @@ import { isUniqueViolation, UUID } from "./database.ts";
 import { checkFolder, FolderStore, type Locked } from "./folder-store.ts";
 import { FILE_LIMIT, QuotaError, STORAGE_LIMIT } from "./limits.ts";
 import { SessionStore } from "./session-store.ts";
+import { SharingStore } from "./sharing-store.ts";
 
 export { FILE_LIMIT, QuotaError, STORAGE_LIMIT, WORK_SESSION_LIMIT } from "./limits.ts";
 
@@ -103,6 +104,7 @@ function toFile(row: Row): FileRecord {
 export class AccountStore {
 	readonly folders: FolderStore;
 	readonly sessions: SessionStore;
+	readonly sharing: SharingStore;
 	private readonly sql: Sql;
 
 	constructor(sql: Sql) {
@@ -111,6 +113,7 @@ export class AccountStore {
 			this.sql.begin(async (tx) => work(tx, await this.lockUser(tx, userId)));
 		this.folders = new FolderStore(sql, locked);
 		this.sessions = new SessionStore(sql, locked);
+		this.sharing = new SharingStore(sql, locked);
 	}
 
 	async user(id: string): Promise<User | null> {
@@ -660,7 +663,9 @@ export class AccountStore {
 			await this.lockUser(tx, userId);
 			await remove();
 			const [row] = await tx`DELETE FROM users WHERE id = ${userId} RETURNING email`;
-			if (row !== undefined) await tx`DELETE FROM email_codes WHERE email = ${String(row.email)}`;
+			if (row === undefined) return;
+			await tx`DELETE FROM email_codes WHERE email = ${String(row.email)}`;
+			await tx`DELETE FROM session_invites WHERE email = ${String(row.email)}`;
 		});
 	}
 

@@ -143,6 +143,22 @@ export const emails = {
 			"If this was not you, sign in and change it back, then set a new password.",
 		],
 	}),
+	shared: (
+		to: string,
+		from: { name: string; email: string },
+		title: string,
+		address: string,
+	): Email => ({
+		to,
+		subject: `${from.name} shared "${title.replace(/\s+/g, " ")}" with you`,
+		lines: [
+			`${from.name} shared a document with you`,
+			`${from.name} (${from.email}) invites you to view "${title}" on Openware.`,
+			`Open it here: ${address}`,
+			`Sign in with this address, ${to}, to see it. If you have no account yet, you can make one for free.`,
+			"If you do not know this person, ignore this email.",
+		],
+	}),
 	accountDeleted: (to: string): Email => ({
 		to,
 		subject: "Your Openware account was deleted",

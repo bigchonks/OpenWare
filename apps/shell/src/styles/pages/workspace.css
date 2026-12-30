@@ -146,6 +146,14 @@
 	background: var(--openware-success);
 }
 
+.workspace-bar__save[data-status="view"]::before {
+	background: var(--openware-text-subtle);
+}
+
+.workspace-bar__share {
+	flex: none;
+}
+
 .workspace-bar__save[data-status="saving"]::before {
 	background: var(--openware-info);
 }
@@ -162,13 +170,25 @@
 	background: currentColor;
 }
 
-/* Narrow screens keep the bar to the session's name; the save state stays as accessible text. */
+/*
+ * Narrow screens keep the bar to the session's name, and to "View only" on another person's
+ * document; the save state stays as accessible text.
+ */
 @media (max-width: 719.98px) {
 	.workspace-bar__app {
 		display: none;
 	}
 
-	.workspace-bar__save {
+	.workspace-bar__share-label,
+	.workspace-bar:has([data-status="view"]) .assistant-toggle__label {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
+	.workspace-bar__save:not([data-status="view"]) {
 		position: absolute;
 		inline-size: 1px;
 		block-size: 1px;

@@ -9,6 +9,7 @@ import { sha256 } from "./session-saver.ts";
 import { createSessions, defaultTitle, SAVE_DELAY_MS, sessionHref } from "./sessions.ts";
 import { toastState } from "./toasts.ts";
 import type {
+	OpenedSession,
 	SavedSession,
 	SessionChanges,
 	SessionContents,
@@ -32,11 +33,21 @@ function account() {
 		return (named ?? []).filter(({ hash }) => !files.has(hash)).map(({ hash }) => hash);
 	};
 	const writes: (SessionContents & { id: string; keepalive: boolean })[] = [];
+	const reads: (string | undefined)[] = [];
+	/** Other people's documents, by the link that opens each. */
+	const foreign = new Map<string, { link: string; status: number; document: OpenedSession }>();
+	const foreignFiles = new Map<string, ArrayBuffer>();
 	let failing: ApiError | undefined;
 	let refusing: ApiError | undefined;
 	const remote: WorkSessionsApi = {
 		list: async () => [...stored.values()].map(({ state: _, ...listed }) => listed),
-		read: async (id) => {
+		read: async (id, shared) => {
+			reads.push(shared);
+			const theirs = foreign.get(id);
+			if (theirs !== undefined && shared !== undefined) {
+				if (theirs.link !== shared) throw new ApiError(theirs.status, "NOT_FOUND", "Not shared");
+				return theirs.document;
+			}
 			const found = stored.get(id);
 			if (found === undefined) throw new ApiError(404, "NOT_FOUND", "No such session");
 			const held = (uses.get(id) ?? []).filter(({ hash }) => files.has(hash));
@@ -64,13 +75,25 @@ function account() {
 			files.set(hash, data);
 		},
 		readFile: async (hash) => files.get(hash) as ArrayBuffer,
+		readSharedFile: async (hash) => foreignFiles.get(hash) as ArrayBuffer,
 		remove: async (id) => {
 			stored.delete(id);
 		},
 	};
 	const fail = (error?: ApiError) => (failing = error);
 	const refuseFiles = (error?: ApiError) => (refusing = error);
-	return { remote, stored, writes, changes, files, fail, refuseFiles };
+	return {
+		remote,
+		stored,
+		writes,
+		changes,
+		files,
+		fail,
+		refuseFiles,
+		foreign,
+		foreignFiles,
+		reads,
+	};
 }
 
 /** The files apps keep on the device, in memory. */
@@ -355,5 +378,125 @@ describe("documents with files in them", () => {
 		session?.save(deck("two"));
 		await settle();
 		expect(session?.files().problem).toBeUndefined();
+	});
+});
+
+describe("another person's document", () => {
+	const THEIRS = "1c6f2c1e-8d2a-4c7e-9f00-3a1b2c3d4e5f";
+	const PATH = "files/beach.png";
+
+	async function shared() {
+		const cloud = account();
+		const data = buffer("a beach");
+		const hash = await sha256(data);
+		cloud.foreignFiles.set(hash, data);
+		cloud.foreign.set(THEIRS, {
+			link: "token",
+			status: 401,
+			document: {
+				id: THEIRS,
+				tool: PDF.id,
+				title: "Trip",
+				size: 1,
+				createdAt: 1,
+				modifiedAt: 1,
+				state: { page: 1, picture: { name: "beach.png", scratch: PATH } },
+				files: [{ path: PATH, hash, size: data.byteLength }],
+				owner: { name: "Ada" },
+			},
+		});
+		return { cloud, hash };
+	}
+
+	it("opens with its files and never saves what changes, nor keeps its files here", async () => {
+		const { cloud } = await shared();
+		const { store, here } = setup(true, cloud);
+		expect(await store.view(PDF, THEIRS, "token")).toBe(THEIRS);
+		const session = store.find(THEIRS);
+		expect([session?.title(), session?.status()]).toEqual(["Trip", "view"]);
+		expect(sessionHref(session as NonNullable<typeof session>)).toBe(
+			`/t/pdf-toolkit?session=${THEIRS}&shared=token`,
+		);
+		expect(new TextDecoder().decode((await session?.file(PATH)) ?? undefined)).toBe("a beach");
+		expect(here.size).toBe(0);
+
+		session?.save({ page: 2 }, "Mine now");
+		store.flush(true);
+		store.accountChanged(false);
+		await settle();
+		expect([session?.title(), session?.status()]).toEqual(["Trip", "view"]);
+		expect([cloud.writes, cloud.changes]).toEqual([[], []]);
+		// Files handed to the app go to a document the person can keep.
+		expect(store.latest(PDF.id)).toBeUndefined();
+		expect(store.latest()?.id).toBe(THEIRS);
+	});
+
+	it("is copied as it is on screen, with the files, into the account", async () => {
+		const { cloud, hash } = await shared();
+		const { store } = setup(true, cloud);
+		await store.view(PDF, THEIRS, "token");
+		const changed = { page: 7, picture: { name: "beach.png", scratch: PATH } };
+		store.find(THEIRS)?.save(changed);
+		const id = store.copy(THEIRS) as string;
+		const copied = store.find(id);
+		// The app may ask for the picture before the account has it.
+		expect(await copied?.file(PATH)).toBe(cloud.foreignFiles.get(hash));
+		await settle();
+		expect(copied?.status()).toBe("saved");
+		expect(copied?.viewed).toBeUndefined();
+		expect(cloud.stored.get(id)).toMatchObject({ title: "Trip", state: changed });
+		expect(cloud.files.get(hash)).toBeDefined();
+	});
+
+	it("does not give a file that is not what the document says", async () => {
+		const { cloud, hash } = await shared();
+		cloud.foreignFiles.set(hash, buffer("something else"));
+		const { store } = setup(true, cloud);
+		await store.view(PDF, THEIRS, "token");
+		expect(await store.find(THEIRS)?.file(PATH)).toBeNull();
+	});
+
+	it("says why it does not open, and opens once somebody signs in", async () => {
+		const { cloud } = await shared();
+		const { store, signIn } = setup(false, cloud);
+		expect(await store.view(PDF, THEIRS, "invite")).toBeNull();
+		expect(store.refused()).toMatchObject({ id: THEIRS, reason: "sign-in" });
+		expect(store.copy(THEIRS)).toBeUndefined();
+		const theirs = cloud.foreign.get(THEIRS);
+		if (theirs !== undefined) theirs.link = "invite";
+		signIn(true);
+		store.accountChanged(true);
+		await settle();
+		expect(store.refused()).toBeUndefined();
+		expect(store.active()).toBe(THEIRS);
+
+		expect(await store.view(EDITOR, THEIRS, "invite")).toBeNull();
+		expect(store.refused()?.reason).toBe("not-shared");
+		await store.show(EDITOR, null);
+		expect(store.refused()).toBeUndefined();
+	});
+
+	it("is the person's own when it is theirs, whatever its address says", async () => {
+		const { store, cloud } = setup();
+		await cloud.remote.write(SAVED_ID, { tool: PDF.id, title: "Mine", state: 1 });
+		expect(await store.view(PDF, SAVED_ID, "token")).toBe(SAVED_ID);
+		expect(store.find(SAVED_ID)).toMatchObject({ viewed: undefined });
+		expect(store.find(SAVED_ID)?.status()).toBe("saved");
+	});
+});
+
+describe("saveNow", () => {
+	it("answers whether the account has the session", async () => {
+		const { store, cloud } = setup();
+		const id = await store.show(PDF, null);
+		expect(await store.saveNow(id)).toBe(false);
+		store.find(id)?.save({ page: 1 });
+		vi.useRealTimers();
+		expect(await store.saveNow(id)).toBe(true);
+		expect(cloud.writes).toHaveLength(1);
+		store.find(id)?.save({ page: 2 });
+		cloud.fail(new ApiError(500, "INTERNAL", "down"));
+		expect(await store.saveNow(id)).toBe(false);
+		expect(await store.saveNow("elsewhere")).toBe(false);
 	});
 });

@@ -12,6 +12,7 @@ import { SaveToBody } from "./files/save-to.tsx";
 import { restoreFocus } from "./focus.ts";
 import { ChevronRightIcon } from "./icons.tsx";
 import { CancelButton, CloseButton, Frame, initialFocus, type Of } from "./modal-parts.tsx";
+import { ShareBody } from "./share-dialog.tsx";
 import { WindowAbout, WindowAboutActions } from "./window-about.tsx";
 
 function ConfirmBody(props: { request: Of<"confirm"> }) {
@@ -216,6 +217,7 @@ function Body(props: { request: ModalRequest }) {
 	if (request.kind === "move-to") return <MoveToBody request={request} />;
 	if (request.kind === "name") return <NameBody request={request} />;
 	if (request.kind === "preview") return <PreviewBody request={request} />;
+	if (request.kind === "share") return <ShareBody request={request} />;
 	return <OpenFilesBody request={request} />;
 }
 

@@ -54,6 +54,10 @@ async function details(context: AccountsContext, user: User) {
 		created: user.createdAt.toISOString(),
 		credits: await creditsOf(context, user),
 		signedInApps: await context.store.appSessions(user.id),
+		sharedByYou: await context.store.sharing.byUser(user.id),
+		sharedWithYou: (await context.store.sharing.withAddress(user.email)).map(
+			({ title, tool, owner }) => ({ title, tool, owner }),
+		),
 	};
 }
 

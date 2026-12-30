@@ -24,7 +24,7 @@ test("the app bar has the session and the assistant; the sidebar has the rest", 
 	const bar = page.getByRole("banner");
 	await expect(bar.getByRole("heading", { level: 1, name: "Example", exact: true })).toBeVisible();
 	await expect(bar.getByRole("link")).toHaveCount(0);
-	await expect(bar.getByRole("button")).toHaveText(["Assistant"]);
+	await expect(bar.getByRole("button")).toHaveText(["Share", "Assistant"]);
 
 	const sidebar = sidebarOf(page);
 	await expect(sidebar.getByRole("navigation").getByRole("link")).toHaveText([

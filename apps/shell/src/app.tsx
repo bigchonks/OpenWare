@@ -22,7 +22,7 @@ import {
 	programWindow,
 } from "./services/desktop-window.ts";
 import { openApp } from "./services/open-app.ts";
-import { sessions } from "./services/sessions.ts";
+import { sessionHref, sessions } from "./services/sessions.ts";
 import { watchWaitingFiles } from "./services/window-handoff.ts";
 import { windowSession } from "./services/window-session.ts";
 import { watchConnection } from "./services/window-sign-in.ts";
@@ -157,9 +157,18 @@ export function App() {
 			if (tool === undefined || isDesktop(tool)) return;
 			const wanted = router.param("session");
 			const path = router.path();
-			void sessions.show(tool, wanted).then((shown) => {
+			const shared = router.param("shared");
+			const opened =
+				shared === null || wanted === null
+					? sessions.show(tool, wanted)
+					: sessions.view(tool, wanted, shared);
+			void opened.then((shown) => {
 				const still = router.path() === path && router.param("session") === wanted;
-				if (shown !== wanted && still) router.replace(`/t/${id}?session=${shown}`);
+				const session = shown === null ? undefined : sessions.find(shown);
+				if (session === undefined || !still) return;
+				// One's own document needs no more than its id, also when its link led here.
+				const own = shared !== null && session.viewed === undefined;
+				if (shown !== wanted || own) router.replace(sessionHref(session));
 			});
 		}),
 	);

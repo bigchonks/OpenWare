@@ -21,6 +21,20 @@ const FULL_MS = 60_000;
 
 const NONE: FilesState = { sending: undefined, problem: undefined };
 
+/** A document of another person's that a session shows or was copied from: its files, to be read. */
+export interface Origin {
+	files: readonly SessionFile[];
+	read(hash: string): Promise<ArrayBuffer>;
+}
+
+/** A file of another person's document, or null when it is not what the document says it is. */
+async function readFrom(origin: Origin, path: string): Promise<ArrayBuffer | null> {
+	const file = origin.files.find((held) => held.path === path);
+	if (file === undefined) return null;
+	const data = await origin.read(file.hash);
+	return (await sha256(data)) === file.hash ? data : null;
+}
+
 interface Contents {
 	state: JsonValue;
 	title: string;
@@ -52,6 +66,7 @@ export class SessionSaver {
 	private readonly device: DeviceFiles;
 	private readonly session: { id: string; tool: string };
 	private readonly show: (files: FilesState) => void;
+	private readonly origin: Origin | undefined;
 	/** The state the account has, and its SHA-256. */
 	private base: { state: Json; hash: string } | undefined;
 	/** The files the account has. */
@@ -66,11 +81,13 @@ export class SessionSaver {
 		service: { remote: WorkSessionsApi; device: DeviceFiles },
 		session: { id: string; tool: string },
 		show: (files: FilesState) => void,
+		origin?: Origin,
 	) {
 		this.remote = service.remote;
 		this.device = service.device;
 		this.session = session;
 		this.show = show;
+		this.origin = origin;
 	}
 
 	/** Goes on from a session as it was opened from the account. */
@@ -90,9 +107,10 @@ export class SessionSaver {
 	 * nothing is read first and the files stay as they are.
 	 */
 	async save(contents: Contents, leaving = false): Promise<SavedSession> {
+		const elsewhere = [...(this.origin?.files ?? []), ...this.known];
 		const files = leaving
 			? undefined
-			: await filesOf(this.device, this.session.tool, contents.state, this.known);
+			: await filesOf(this.device, this.session.tool, contents.state, elsewhere);
 		const text = JSON.stringify(contents.state);
 		const { missing, ...saved } = await this.send(contents, text, files, leaving);
 		this.base = { state: contents.state as Json, hash: await sha256(text) };
@@ -164,7 +182,9 @@ export class SessionSaver {
 		const full = this.full.get(hash);
 		if (full !== undefined && Date.now() - full.at < FULL_MS) return full.reason;
 		try {
-			const data = await this.device.read(this.session.tool, files[0].path);
+			const { path } = files[0];
+			const here = await this.device.read(this.session.tool, path);
+			const data = here ?? (this.origin && (await readFrom(this.origin, path))) ?? null;
 			// The app deleted it since: it is no longer part of the work.
 			if (data === null) return undefined;
 			await this.remote.addFile(
@@ -183,10 +203,13 @@ export class SessionSaver {
 		}
 	}
 
-	/** A file of the session that only the account has. It is kept on this device from then on. */
+	/**
+	 * A file of the session that only the account has. It is kept on this device from then on, unless
+	 * it is another person's.
+	 */
 	async file(path: string): Promise<ArrayBuffer | null> {
 		const known = this.known.find((file) => file.path === path);
-		if (known === undefined) return null;
+		if (known === undefined) return this.origin === undefined ? null : readFrom(this.origin, path);
 		const data = await this.remote.readFile(known.hash);
 		// Without room here it is read from the account again the next time.
 		await this.device.write(this.session.tool, path, data).catch(() => {});

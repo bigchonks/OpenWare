@@ -7,6 +7,7 @@ import { openSignIn } from "../../services/sign-in.ts";
 import type { Page } from "../files/cloud-actions.ts";
 import { CLOUD_PANEL, CloudFiles, fileKind } from "../files/cloud-files.tsx";
 import { Documents, documents } from "../files/documents.tsx";
+import { createShared, SharedWithMe } from "../files/shared-with-me.tsx";
 import { focusAfterRemoval } from "../focus.ts";
 import { FileIcon, SearchIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
@@ -95,6 +96,10 @@ export function FilesPage() {
 	const { query, setQuery, searching, matches } = createSearch();
 	onMount(() => void sessions.refresh());
 	const all = createMemo(documents);
+	const shared = createShared();
+	const foundShared = createMemo(() =>
+		shared.documents().filter(({ title, tool, owner }) => matches(title, tool.name, owner.name)),
+	);
 	const found = createMemo(() => all().filter(({ name, tool }) => matches(name, tool.name)));
 	/** The folder the address names, or the top when there is no such folder. */
 	const at = createMemo(() => {
@@ -154,6 +159,7 @@ export function FilesPage() {
 			</Show>
 			<Show when={at() === null || searching()}>
 				<Documents shown={found()} searching={searching()} />
+				<SharedWithMe shown={foundShared()} onChange={shared.load} />
 			</Show>
 			<Show when={failure()}>
 				{(message) => (

@@ -503,3 +503,79 @@
 	margin: 0;
 	font-size: var(--openware-font-size-md);
 }
+
+/* The Share dialog: a field with its button on one row, the people, then the link. */
+.share-invite > label {
+	display: block;
+	margin-block-end: var(--openware-space-1);
+}
+
+.share-row {
+	display: flex;
+	gap: var(--openware-space-2);
+}
+
+.share-row > input {
+	flex: 1;
+	min-inline-size: 0;
+	max-inline-size: none;
+}
+
+.share-row > .button {
+	flex: none;
+}
+
+.share-said:not(:empty) {
+	margin-block-start: var(--openware-space-2);
+}
+
+.share-people {
+	margin: var(--openware-space-3) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.share-person {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	margin: 0;
+	min-block-size: 40px;
+}
+
+.share-person__icon,
+.share-person__role {
+	flex: none;
+	color: var(--openware-text-muted);
+}
+
+.share-person__role {
+	font-size: var(--openware-font-size-sm);
+}
+
+.share-person__email {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.share-link {
+	margin-block-start: var(--openware-space-4);
+	padding-block-start: var(--openware-space-4);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.share-link > h3 {
+	margin: 0;
+	font-size: var(--openware-font-size-md);
+}
+
+.share-link > .hint {
+	margin-block: var(--openware-space-1) var(--openware-space-3);
+}
+
+.share-link__off {
+	margin-block-start: var(--openware-space-2);
+}

@@ -3,9 +3,10 @@ import { formatBytes, formatEdited } from "../../format.ts";
 import { releases, type ShellTool } from "../../releases.ts";
 import { modalState } from "../../services/modal.ts";
 import { sessionHref, sessions } from "../../services/sessions.ts";
+import { openShare } from "../../services/sharing.ts";
 import { SHELL } from "../../services/source.ts";
 import { AppTile } from "../app-tile.tsx";
-import { TrashIcon } from "../icons.tsx";
+import { ShareIcon, TrashIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { attempt, focusAfterDelete } from "./file-parts.tsx";
 
@@ -21,12 +22,16 @@ export interface Document {
 	saved: boolean;
 	modifiedAt: number;
 	size: number | undefined;
+	/** Whether anyone else can open it. */
+	shared: boolean;
 }
 
 /** Every document, those open and not saved first, then the last changed. */
 export function documents(): Document[] {
 	const saved = sessions.saved();
-	const unsaved = sessions.open().filter((session) => !saved.some(({ id }) => id === session.id));
+	const unsaved = sessions
+		.open()
+		.filter(({ id, viewed }) => viewed === undefined && !saved.some((other) => other.id === id));
 	return [
 		...unsaved.map((session) => ({
 			id: session.id,
@@ -35,20 +40,24 @@ export function documents(): Document[] {
 			saved: false,
 			modifiedAt: Number.POSITIVE_INFINITY,
 			size: undefined,
+			shared: false,
 		})),
 		...saved
 			.flatMap((session) => {
 				const tool = releases.find(session.tool);
 				if (tool === undefined) return [];
-				const { id, title: name, modifiedAt, size } = session;
-				return [{ id, name, tool, saved: true, modifiedAt, size }];
+				const { id, title: name, modifiedAt, size, shared = false } = session;
+				return [{ id, name, tool, saved: true, modifiedAt, size, shared }];
 			})
 			.sort((a, b) => b.modifiedAt - a.modifiedAt),
 	];
 }
 
-const changed = (document: Document) =>
-	document.saved ? formatEdited(document.modifiedAt) : "Open, not saved";
+function changed(document: Document): string {
+	if (!document.saved) return "Open, not saved";
+	const edited = formatEdited(document.modifiedAt);
+	return document.shared ? `${edited} · Shared` : edited;
+}
 
 function Row(props: { document: Document; onDelete: () => void }) {
 	const { id, name, tool, saved, size } = props.document;
@@ -71,6 +80,16 @@ function Row(props: { document: Document; onDelete: () => void }) {
 			<td class="file-table__actions">
 				<Show when={saved}>
 					<div class="file-actions">
+						<button
+							type="button"
+							class="button button--small button--secondary"
+							title="Share"
+							onClick={() => void openShare({ id, title: name, tool: tool.id })}
+						>
+							<ShareIcon />
+							<span class="file-actions__label">Share</span>
+							<span class="visually-hidden"> {name}</span>
+						</button>
 						<button
 							type="button"
 							class="button button--small button--quiet file-actions__delete"

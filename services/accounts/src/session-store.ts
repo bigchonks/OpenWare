@@ -12,6 +12,8 @@ export interface WorkSessionRecord {
 	size: number;
 	createdAt: number;
 	modifiedAt: number;
+	/** Whether anyone else can open it. */
+	shared: boolean;
 }
 
 /** A file inside a document: where the state has it, and what it holds. */
@@ -49,6 +51,7 @@ const toWorkSession = (row: Row): WorkSessionRecord => ({
 	size: Number(row.size) + Number(row.files_size ?? 0),
 	createdAt: (row.created_at as Date).getTime(),
 	modifiedAt: (row.modified_at as Date).getTime(),
+	shared: row.shared === true,
 });
 
 /** Changes the storage the user has in use by `bytes`. */
@@ -82,7 +85,10 @@ export class SessionStore {
 			SELECT work_sessions.*, (
 				SELECT sum(session_files.size) FROM session_files WHERE id IN (
 					SELECT file_id FROM session_file_uses WHERE session_id = work_sessions.id)
-			) AS files_size
+			) AS files_size, (
+				EXISTS (SELECT 1 FROM session_links WHERE session_id = work_sessions.id)
+				OR EXISTS (SELECT 1 FROM session_invites WHERE session_id = work_sessions.id)
+			) AS shared
 			FROM work_sessions WHERE user_id = ${userId} ${id === null ? sql`` : sql`AND id = ${id}`}
 			ORDER BY modified_at DESC`;
 	}
@@ -129,6 +135,14 @@ export class SessionStore {
 	async file(userId: string, hash: string): Promise<HeldFile | null> {
 		const [row] = await this.sql`
 			SELECT id, size FROM session_files WHERE user_id = ${userId} AND hash = ${hash}`;
+		return row === undefined ? null : { id: String(row.id), size: Number(row.size) };
+	}
+
+	/** The file of one session that holds what `hash` stands for. */
+	async fileOf(sessionId: string, hash: string): Promise<HeldFile | null> {
+		const [row] = await this.sql`
+			SELECT id, size FROM session_files WHERE hash = ${hash} AND id IN (
+				SELECT file_id FROM session_file_uses WHERE session_id = ${sessionId})`;
 		return row === undefined ? null : { id: String(row.id), size: Number(row.size) };
 	}
 

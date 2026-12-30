@@ -27,6 +27,7 @@ import {
 	sessionCookie,
 	stringField,
 } from "./http.ts";
+import { SHARING_ROUTES } from "./sharing.ts";
 import { FILE_LIMIT, type FileRecord, STORAGE_LIMIT } from "./store.ts";
 import { fileContents, overLimit, storageFull } from "./uploads.ts";
 import { fileName } from "./user-files.ts";
@@ -301,6 +302,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /api/assistant": assistant,
 	...FOLDER_ROUTES,
 	...WORK_SESSION_ROUTES,
+	...SHARING_ROUTES,
 	...DATA_ROUTES,
 	...EMAIL_ROUTES,
 	...GOOGLE_ROUTES,
@@ -309,7 +311,7 @@ const ROUTES: Record<string, Route> = {
 
 /**
  * Every route as "METHOD /path", where `:id` stands for the id of a file, folder, app session or
- * work session.
+ * work session. For a document's sharing it is the document's.
  */
 export const ROUTE_NAMES = Object.keys(ROUTES);
 
@@ -319,7 +321,9 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
 	const match =
-		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files))\/([^/]+)$/.exec(path);
+		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files|sharing|shared))\/([^/]+)$/.exec(
+			path,
+		);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
 	if (handler === undefined) return null;

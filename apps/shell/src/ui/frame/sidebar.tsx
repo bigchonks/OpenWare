@@ -54,6 +54,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 	saving: "Saving...",
 	saved: "Saved",
 	failed: "Not saved",
+	view: "View only",
 };
 
 const signedIn = () => account.state().status === "signed-in";
@@ -65,7 +66,7 @@ function leave(): void {
 }
 
 async function closeSession(session: OpenSession): Promise<void> {
-	const kept = session.status() === "saved" || session.status() === "saving";
+	const kept = ["saved", "saving", "view"].includes(session.status());
 	if (!kept) {
 		const confirmed = await modalState.open({
 			kind: "confirm",
