@@ -41,6 +41,7 @@ describe("work sessions", () => {
 		expect(session).toEqual({
 			id,
 			tool: "image-editor",
+			shared: false,
 			title: "Poster",
 			size: size(state),
 			createdAt: expect.any(Number),
@@ -50,7 +51,7 @@ describe("work sessions", () => {
 		expect(await used(browser)).toBe(size(state));
 		expect(api.files.objects.has(key(userId, id))).toBe(true);
 		const { missing: _, ...listed } = session;
-		expect(await opened(browser, id)).toEqual({ ...listed, files: [], state });
+		expect(await opened(browser, id)).toEqual({ ...listed, role: "edit", files: [], state });
 
 		const smaller = { zoom: 1 };
 		const replaced = await save(browser, id, entry("Poster v2", smaller, "image-editor"));
@@ -86,7 +87,7 @@ describe("work sessions", () => {
 			"B",
 		]);
 		expect(Object.keys(listed[0]).sort()).toEqual(
-			["createdAt", "id", "modifiedAt", "size", "title", "tool"].sort(),
+			["createdAt", "id", "modifiedAt", "shared", "size", "title", "tool"].sort(),
 		);
 		expect((await new Browser(api).request("GET", "/api/work-sessions")).status).toBe(401);
 	});

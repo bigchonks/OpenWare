@@ -11,6 +11,17 @@ export const END_SESSION = "openware.end-session";
 /** The command that gives what the request's session in headless-child.ts has handed its platform: a PlatformRecord. */
 export const PLATFORM = "openware.platform";
 
+/**
+ * The command that gives the request's session the document as somebody else changed it: its args are
+ * an OthersChange. It answers once the session has taken it in.
+ */
+export const OTHERS = "openware.others";
+
+/** A document other people share with the session: its state and scratch files, and the state both were made from. */
+export interface OthersChange extends PlatformStart {
+	base: unknown;
+}
+
 /** What a browser tool's session finds on its platform as it starts (HeadlessPlatform in the SDK's headless module). */
 export interface PlatformStart {
 	/** What session.state.load answers: the state the session was last saved with, or null for a new session. */

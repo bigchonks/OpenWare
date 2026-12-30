@@ -19,6 +19,7 @@
 		"cloud.list",
 		"cloud.open",
 		"cloud.save",
-		"session.state"
+		"session.state",
+		"session.live"
 	]
 }

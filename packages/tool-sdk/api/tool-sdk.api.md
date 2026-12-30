@@ -52,7 +52,7 @@ export function applyTheme(theme: Theme, root: HTMLElement): void;
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -132,6 +132,12 @@ export interface FileOffer {
     type: string;
 }
 
+// @public
+export interface FollowedDocument {
+    apply(state: JsonValue, current: JsonValue): boolean | Promise<boolean>;
+    current(): JsonValue | Promise<JsonValue>;
+}
+
 // @public (undocumented)
 export function isOpenwareError(value: unknown): value is OpenwareError;
 
@@ -208,6 +214,7 @@ export interface Openware {
         save(state: JsonValue, options?: {
             title?: string;
         }): Promise<void>;
+        follow(document: FollowedDocument): () => void;
     };
     // (undocumented)
     telemetry: {
@@ -295,10 +302,20 @@ export interface SendResult {
 }
 
 // @public
+export interface SessionChange {
+    base?: JsonValue;
+    own: boolean;
+    state: JsonValue;
+    version: number;
+    viewing?: true;
+}
+
+// @public
 export interface SessionSave {
     // (undocumented)
     state: JsonValue;
     title?: string;
+    version?: number;
 }
 
 // @public (undocumented)

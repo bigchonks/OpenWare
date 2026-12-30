@@ -11,6 +11,7 @@
 		"./headless": "./src/headless/index.ts",
 		"./theme": "./src/theme.ts",
 		"./text": "./src/text.ts",
+		"./merge": "./src/merge/index.ts",
 		"./languages.json": "./src/languages.json",
 		"./styles.css": "./styles/openware.css",
 		"./theme.json": "./styles/theme.json"

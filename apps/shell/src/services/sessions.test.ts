@@ -70,12 +70,15 @@ function account() {
 			const { state: _, ...listed } = found;
 			return { ...listed, missing: lacking(id, change.files) };
 		},
-		addFile: async (_, hash, __, data) => {
+		addFile: async (_, hash, data) => {
 			if (refusing !== undefined) throw refusing;
 			files.set(hash, data);
 		},
 		readFile: async (hash) => files.get(hash) as ArrayBuffer,
 		readSharedFile: async (hash) => foreignFiles.get(hash) as ArrayBuffer,
+		connect: () => {
+			throw new Error("There are no rooms here");
+		},
 		remove: async (id) => {
 			stored.delete(id);
 		},
@@ -123,8 +126,7 @@ function setup(signedIn = true, cloud = account()) {
 		},
 		store: createSessions(
 			cloud.remote,
-			() => user,
-			async () => {},
+			{ signedIn: () => user, known: async () => {}, liveOn: () => false },
 			here.files,
 		),
 	}));

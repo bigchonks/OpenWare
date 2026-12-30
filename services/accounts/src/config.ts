@@ -44,18 +44,21 @@ export function googleSettings(vars: {
 }
 
 /** Email is on once the Cloudflare account, its API token and the sender are all set. */
-export function mailSettings(vars: {
-	EMAIL_ACCOUNT_ID?: unknown;
-	EMAIL_API_TOKEN?: unknown;
-	EMAIL_FROM?: unknown;
-	EMAIL_API?: unknown;
-}): MailSettings | undefined {
+export function mailSettings(
+	vars: {
+		EMAIL_ACCOUNT_ID?: unknown;
+		EMAIL_API_TOKEN?: unknown;
+		EMAIL_FROM?: unknown;
+		EMAIL_API?: unknown;
+	},
+	site: string,
+): MailSettings | undefined {
 	const accountId = text(vars.EMAIL_ACCOUNT_ID);
 	const apiToken = text(vars.EMAIL_API_TOKEN);
 	const from = text(vars.EMAIL_FROM);
 	if (accountId === undefined || apiToken === undefined || from === undefined) return undefined;
 	const api = text(vars.EMAIL_API);
-	return { accountId, apiToken, from, ...(api === undefined ? {} : { api }) };
+	return { accountId, apiToken, from, site, ...(api === undefined ? {} : { api }) };
 }
 
 /**

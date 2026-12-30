@@ -50,7 +50,11 @@ function invite(address: string) {
 it("invites, says when the email did not go out, and keeps an address that was refused", async () => {
 	const done = open(
 		Response.json({ people: [], link: null }),
-		Response.json({ people: ["grace@example.com"], link: null, emailed: false }),
+		Response.json({
+			people: [{ email: "grace@example.com", role: "view" }],
+			link: null,
+			emailed: false,
+		}),
 		error(429, "You can invite 50 people a day. Share the link instead"),
 	);
 	await vi.waitFor(() => expect(button("Create link")).toBeDefined());
@@ -59,6 +63,7 @@ it("invites, says when the email did not go out, and keeps an address that was r
 	await vi.waitFor(() => expect(text()).toContain("the email could not be sent"));
 	expect(JSON.parse(String(asked.mock.calls[1]?.[1]?.body))).toEqual({
 		email: "grace@example.com",
+		role: "view",
 	});
 	expect(field().value).toBe("");
 	expect(button("Remove grace@example.com")).toBeDefined();
@@ -73,7 +78,10 @@ it("invites, says when the email did not go out, and keeps an address that was r
 });
 
 it("offers to try again when it cannot load who the document is shared with", async () => {
-	void open(error(503, "Accounts are not available"), Response.json({ people: [], link: "token" }));
+	void open(
+		error(503, "Accounts are not available"),
+		Response.json({ people: [], link: { token: "token", role: "view" } }),
+	);
 	await vi.waitFor(() => expect(button("Try again")).toBeDefined());
 	button("Try again").click();
 	await vi.waitFor(() => expect(button("Copy link")).toBeDefined());

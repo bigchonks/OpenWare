@@ -13,12 +13,15 @@ import {
 	createFakePlatform,
 	type FakePlatform,
 } from "../../packages/tool-sdk/src/testing/platform.ts";
+import type { JsonValue } from "../../packages/tool-sdk/src/types.ts";
 import {
 	decode,
 	END_SESSION,
 	encode,
 	isPlainObject,
 	NEW_SESSION,
+	OTHERS,
+	type OthersChange,
 	PLATFORM,
 	type PlatformRecord,
 	type PlatformStart,
@@ -78,7 +81,7 @@ function declared(usable: readonly Capability[]): Capability[] {
 }
 
 /** What a session's platform answers: the capabilities of HeadlessPlatform the tool declares. */
-const GRANTED = declared(["session.state", "storage.scratch"]);
+const GRANTED = declared(["session.state", "session.live", "storage.scratch"]);
 const NEW_DEVICE: PlatformStart = { state: null, scratch: {} };
 
 const entry = join(ROOT, "tools", TOOL, "src/headless.ts");
@@ -115,6 +118,27 @@ function record({ sessionState, sessionSaves, scratch }: FakePlatform): Platform
 	return { state: sessionState, saves: sessionSaves, scratch: Object.fromEntries(files) };
 }
 
+/** Quiet moments in a row after which a session has taken a change in, and the most it gets. */
+const QUIET = 5;
+const MOMENT_MS = 10;
+const LONGEST_MS = 10_000;
+
+/** Tells the session of another person's change and waits until it has nothing more to say to it. */
+async function takeOthers(platform: FakePlatform, change: OthersChange): Promise<void> {
+	if (!GRANTED.includes("session.live"))
+		throw new Error(`tools/${TOOL}/tool.yaml does not declare session.live`);
+	for (const [path, bytes] of Object.entries(change.scratch))
+		platform.scratch.set(path, bytes.slice().buffer);
+	platform.othersChange(() => change.state as JsonValue, change.base as JsonValue);
+	let quiet = 0;
+	let calls = platform.calls.length;
+	for (let waited = 0; quiet < QUIET && waited < LONGEST_MS; waited += MOMENT_MS) {
+		await new Promise((resolve) => setTimeout(resolve, MOMENT_MS));
+		quiet = platform.calls.length === calls ? quiet + 1 : 0;
+		calls = platform.calls.length;
+	}
+}
+
 async function answer(request: Request): Promise<unknown> {
 	const number = request.session ?? 0;
 	if (request.op === "run" && request.command === NEW_SESSION) {
@@ -127,6 +151,8 @@ async function answer(request: Request): Promise<unknown> {
 	}
 	const { session: current, platform } = sessions.get(number) ?? (await started(number));
 	if (request.op === "run" && request.command === PLATFORM) return record(platform);
+	if (request.op === "run" && request.command === OTHERS)
+		return await takeOthers(platform, request.args as unknown as OthersChange);
 	if (request.op === "open") {
 		await current.open(files(request.files) as { name: string; bytes: Uint8Array }[]);
 		return undefined;

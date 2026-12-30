@@ -3,6 +3,8 @@ import { fileSettings, googleSettings, mailSettings, parseConfig } from "./confi
 import type { Analytics } from "./context.ts";
 import { masterKey } from "./file-cipher.ts";
 import { handleAccounts } from "./handler.ts";
+import { LiveDocument, type ObjectState } from "./live/live-document.ts";
+import { durableRooms, type RoomNamespace } from "./live/rooms.ts";
 import { cloudflareMailer } from "./mail.ts";
 import { type Bucket, BucketStore, S3Store } from "./object-store.ts";
 import {
@@ -31,6 +33,8 @@ interface Env {
 	FILES_KEY?: string;
 	SITE: { fetch(request: Request): Promise<Response> };
 	ANALYTICS?: Analytics;
+	/** The live rooms of documents that several people have open. */
+	ROOMS: RoomNamespace;
 	/** A Workers rate limiter. The local stack has none: all its requests come from one address. */
 	RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 	ENVIRONMENTS: unknown;
@@ -62,6 +66,18 @@ async function userFiles(env: Env): Promise<UserFiles> {
 	return new UserFiles(store, await masterKey(key));
 }
 
+const openFiles = (env: Env) => {
+	files ??= userFiles(env);
+	return files;
+};
+
+/** The class that wrangler.jsonc binds to ROOMS. */
+export class LiveRoom extends LiveDocument {
+	constructor(state: ObjectState, env: Env) {
+		super(state, env.HYPERDRIVE.connectionString, () => openFiles(env));
+	}
+}
+
 export default {
 	async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
 		const { pathname } = new URL(request.url);
@@ -69,12 +85,11 @@ export default {
 		owner ??= ownerConfig(env.SETTINGS);
 		if (isConfigPath(pathname)) return handleConfig(owner, request);
 		const config = parseConfig(env);
-		files ??= userFiles(env);
-		const kept = await files;
+		const kept = await openFiles(env);
 		const sql = postgres(env.HYPERDRIVE.connectionString, { max: 5, fetch_types: false });
 		const limiter = env.RATE_LIMIT;
 		const google = googleSettings(env);
-		const mail = mailSettings(env);
+		const mail = mailSettings(env, config.environments[0]?.shell_origin ?? "");
 		const breachApi = env.PASSWORD_BREACH_API;
 		const work: Promise<unknown>[] = [];
 		try {
@@ -84,6 +99,7 @@ export default {
 				files: kept,
 				analytics: env.ANALYTICS ?? noAnalytics,
 				owner,
+				rooms: durableRooms(env.ROOMS),
 				waitUntil: (started) => work.push(started),
 				currentRelease: remembered(
 					siteRelease((site) => env.SITE.fetch(site), config),

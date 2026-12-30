@@ -1,4 +1,5 @@
-import { Show } from "solid-js";
+import type { LivePerson } from "@openware/platform/live-messages";
+import { For, Show } from "solid-js";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
 import {
@@ -10,6 +11,7 @@ import {
 } from "../../services/sessions.ts";
 import { openShare } from "../../services/sharing.ts";
 import { openSignIn } from "../../services/sign-in.ts";
+import { Avatar } from "../account/avatar.tsx";
 import { CopyIcon, ShareIcon } from "../icons.tsx";
 import { LoadError } from "../load-error.tsx";
 
@@ -22,15 +24,15 @@ async function saveCopy(session: OpenSession): Promise<void> {
 
 /** Shares the person's own document, or copies the one of another person that is on screen. */
 export function SharingButton(props: { session: OpenSession }) {
-	const { id, tool } = props.session;
+	const { id, tool, viewed } = props.session;
 	const untouched = () => props.session.status() === "none";
 	return (
 		<Show
-			when={props.session.viewed === undefined}
+			when={viewed === undefined}
 			fallback={
 				<button
 					type="button"
-					class="button button--small button--primary workspace-bar__share"
+					class={`button button--small workspace-bar__share ${props.session.canEdit() ? "button--secondary" : "button--primary"}`}
 					title="Save a copy of your own to change"
 					onClick={() => void saveCopy(props.session)}
 				>
@@ -51,6 +53,37 @@ export function SharingButton(props: { session: OpenSession }) {
 					<span class="workspace-bar__share-label">Share</span>
 				</button>
 			</Show>
+		</Show>
+	);
+}
+
+/** People shown before the rest are counted. */
+const SHOWN = 4;
+const COLOURS = 6;
+
+/** The same colour for the same person on everyone's screen. */
+const colourOf = (person: string) =>
+	[...person].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % COLOURS;
+
+/** Who else has the document open now. */
+export function People(props: { people: LivePerson[] }) {
+	const names = () =>
+		props.people.map(({ name, role }) => (role === "view" ? `${name} (viewing)` : name)).join(", ");
+	const more = () => props.people.length - SHOWN;
+	return (
+		<Show when={props.people.length > 0}>
+			<ul class="bar-people" aria-label={`Also here: ${names()}`} title={names()}>
+				<For each={props.people.slice(0, SHOWN)}>
+					{({ name, person }) => (
+						<li class="bar-people__one" data-colour={colourOf(person)}>
+							<Avatar name={name} size="small" />
+						</li>
+					)}
+				</For>
+				<Show when={more() > 0}>
+					<li class="bar-people__more">+{more()}</li>
+				</Show>
+			</ul>
 		</Show>
 	);
 }

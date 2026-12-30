@@ -145,6 +145,7 @@ Declare each capability in `tool.yaml`. The project must allow it in `product/pr
 | `cloud.save` | `openware.cloud.save({ name, data, type, id })` | Returns the file id. Pass `id` to overwrite. Each account has 1 GB and at most 10,000 files, and a file can be at most 100 MB. |
 | `render.submit` | `openware.render.submit(kind, input, options)` | Queues a server render job. Returns the job id. |
 | `session.state` | `openware.session.load()`, `openware.session.save(state, { title })` | The state of the session the app runs in: a small JSON document that describes the work, which the shell keeps so that its sessions sidebar can reopen the session, for a signed-in person on any computer. `load` gives the state the session was last saved with, or `null` for a new session: call it once, at start. Call `save` whenever the work changes; the shell keeps the latest and uploads it after changes settle, so calling often is fine. Keep the state small and reference assets instead of embedding their bytes: a cloud file id from `cloud.save`, a scratch path or a file name. Openware saves the scratch files the state names by their path with the session, each once, and `scratch.read` gives them on any computer; it calls such a file by the `name` beside its path, as in `{"name": "beach.png", "scratch": "files/1f3a.png"}`. One of more than 100 MB, or more than the account has room for, stays on the device, which Openware says. `title`, 1 to 120 characters, names the session in the sidebar, such as the document's name. |
+| `session.live` | `openware.session.follow({ current, apply })` | Lets people work on one document at the same time. When somebody changes it, the SDK asks `current` for the app's state, merges the change into it and hands the result to `apply`. The rest is in [platform.md](../../docs/platform.md#working-together). `mergeStates` of `@openware/tool-sdk/merge` undoes a person's own step and leaves other people's work. |
 
 Binary data can be an `ArrayBuffer`, a `Uint8Array` or a `Blob`. The shell copies it, so later changes in the tool do not affect what was sent.
 
@@ -202,6 +203,8 @@ expect(platform.toasts).toEqual([{ message: "Opened" }]);
 `files.print` keeps each PDF in `platform.printed` with its `name`, and refuses anything else as the shell does.
 
 `session.state.load` answers `sessionState` (default: `null`, a new session), and each `session.state.save` is kept in `platform.sessionSaves` with its `state` and `title` and becomes what `load` answers next.
+
+`platform.othersChange((state) => next)` is a change of another person to the document: the tool hears it through `session.follow`, and what it saves then is taken when it was made from the latest version, as in the shell.
 
 Options set the starting state: `capabilities` (default: all), `telemetryEvents` (default: any name), `user`, `entitlements`, `cloud`, `theme`, `scratchQuota`, `answerDialog`, `sendsTo` and `sessionState`. The platform records `saved`, `sent`, `printed`, `toasts`, `dialogs`, `events`, `renderJobs`, `sessionSaves` and every call in `calls`, and holds `scratch` and `cloud` as maps you can inspect or fill.
 

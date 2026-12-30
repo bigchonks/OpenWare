@@ -36,7 +36,7 @@ projects:
     paths: [tools/slides/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, files.send, files.print, storage.scratch, session.state, user.current,
+      [files.open, files.save, files.send, files.print, storage.scratch, session.state, session.live, user.current,
        ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: ["@openware/typesetting", "@pdf-lib/fontkit", fflate, pdf-lib, lucide-solid]
 
@@ -45,7 +45,7 @@ projects:
     paths: [tools/press/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, files.send, files.print, storage.scratch, session.state, user.current,
+      [files.open, files.save, files.send, files.print, storage.scratch, session.state, session.live, user.current,
        ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: ["@openware/typesetting", "@pdf-lib/fontkit", fflate, pdf-lib, lucide-solid]
 
@@ -57,5 +57,5 @@ projects:
     allowed_capabilities:
       [files.open, files.save, files.send, files.print, storage.scratch, render.submit, ui.theme, ui.toast,
        ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
-       cloud.save, session.state]
+       cloud.save, session.state, session.live]
     allowed_packages: [lucide-solid]

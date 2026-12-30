@@ -1,4 +1,5 @@
 import { OpenwareError } from "./errors.ts";
+import { createFollowing } from "./following.ts";
 import type { Capability, ReadyMessage } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 import type {
@@ -8,6 +9,7 @@ import type {
 	CloudSaveRequest,
 	DialogRequest,
 	FileOffer,
+	FollowedDocument,
 	JsonValue,
 	OpenedCloudFile,
 	OpenedFile,
@@ -101,6 +103,12 @@ export interface Openware {
 		 * document's name.
 		 */
 		save(state: JsonValue, options?: { title?: string }): Promise<void>;
+		/**
+		 * Works on the document together with other people (session.live). When somebody changes it,
+		 * the app is asked for its state, and gets back that state with the change in it to show.
+		 * Call it once, after `load`. Go on calling `save` as before. Returns what ends it.
+		 */
+		follow(document: FollowedDocument): () => void;
 	};
 }
 
@@ -189,16 +197,8 @@ function renderApi(transport: Transport): Openware["render"] {
 }
 
 function sessionApi(transport: Transport): Openware["session"] {
-	return {
-		load: () => transport.request("session.state.load", null),
-		save: (state, options = {}) =>
-			transport
-				.request(
-					"session.state.save",
-					options.title === undefined ? { state } : { state, title: options.title },
-				)
-				.then(nothing),
-	};
+	const { save, follow } = createFollowing(transport);
+	return { load: () => transport.request("session.state.load", null), save, follow };
 }
 
 export function createOpenware(transport: Transport, ready: ReadyMessage): Openware {

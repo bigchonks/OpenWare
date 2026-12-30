@@ -72,7 +72,7 @@ export async function testApi(): Promise<TestApi> {
 			limits.asked.push(key);
 			return !limits.refused.has(key);
 		},
-		mail: cloudflareMailer(mailSettings(fixtures.vars) as MailSettings),
+		mail: cloudflareMailer(mailSettings(fixtures.vars, ORIGIN) as MailSettings),
 		google: googleSettings(fixtures.vars) as GoogleSettings,
 		breached: (password) => breached(fixtures.vars.PASSWORD_BREACH_API, password),
 		owner: ownerConfig(settings),

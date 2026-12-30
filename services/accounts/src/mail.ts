@@ -1,8 +1,19 @@
+import { emailHtml, emailText } from "./email-layout.ts";
+
 export interface Email {
 	to: string;
 	subject: string;
-	/** The lines of the message. The first one is its heading. */
+	heading: string;
+	/** A code to enter, shown large. */
+	code?: string;
+	/** What it says, a paragraph each. */
 	lines: string[];
+	/** What it is about, with the path of a picture on the site. */
+	card?: { icon: string; title: string; detail: string };
+	/** The button. */
+	action?: { label: string; address: string };
+	/** What to do when the email is not for them, or other small print. */
+	note?: string;
 }
 
 /** Sends one email, or throws when the email service does not take it. */
@@ -14,6 +25,8 @@ export interface MailSettings {
 	apiToken: string;
 	/** The sender, as `Name <address>` or an address alone, on a domain set up for sending. */
 	from: string;
+	/** The website, where the pictures in emails are. */
+	site: string;
 	/** The API to call instead of Cloudflare's, for tests. */
 	api?: string;
 }
@@ -35,21 +48,6 @@ function sender(from: string): string | { address: string; name: string } {
 	return name === "" ? match[2] : { address: match[2], name };
 }
 
-const escapeHtml = (text: string) =>
-	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
-function html(lines: string[]): string {
-	const [heading = "", ...rest] = lines;
-	const paragraphs = rest.map((line) => `<p style="margin:0 0 12px">${escapeHtml(line)}</p>`);
-	return [
-		'<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:16px;',
-		'line-height:1.5;color:#1a1d21;max-width:480px">',
-		`<p style="margin:0 0 16px;font-size:20px;font-weight:600">${escapeHtml(heading)}</p>`,
-		...paragraphs,
-		"</div>",
-	].join("");
-}
-
 /** Sends through Cloudflare Email Sending's REST API. */
 export function cloudflareMailer(settings: MailSettings): Mailer {
 	const url = `${settings.api ?? CLOUDFLARE_API}/accounts/${settings.accountId}/email/sending/send`;
@@ -64,8 +62,8 @@ export function cloudflareMailer(settings: MailSettings): Mailer {
 				to: email.to,
 				from: sender(settings.from),
 				subject: email.subject,
-				text: email.lines.join("\n\n"),
-				html: html(email.lines),
+				text: emailText(email),
+				html: emailHtml(email, settings.site),
 			}),
 			signal: AbortSignal.timeout(10_000),
 		});
@@ -74,6 +72,7 @@ export function cloudflareMailer(settings: MailSettings): Mailer {
 	};
 }
 
+const EXPIRES = "It works for 10 minutes.";
 const IGNORE =
 	"If this was not you, ignore this email. Nobody can use the address without the code.";
 
@@ -81,90 +80,90 @@ export const emails = {
 	signUp: (to: string, code: string): Email => ({
 		to,
 		subject: `${code} is your Openware code`,
-		lines: [
-			`Your Openware code is ${code}`,
-			"Enter it to finish creating your account. It works for 10 minutes.",
-			IGNORE,
-		],
+		heading: "Finish creating your account",
+		code,
+		lines: [`Enter this code on Openware. ${EXPIRES}`],
+		note: IGNORE,
 	}),
 	reset: (to: string, code: string): Email => ({
 		to,
 		subject: `${code} is your Openware password reset code`,
-		lines: [
-			`Your Openware code is ${code}`,
-			"Enter it to set a new password. It works for 10 minutes.",
-			"If this was not you, ignore this email. Your password stays as it is.",
-		],
+		heading: "Set a new password",
+		code,
+		lines: [`Enter this code on Openware. ${EXPIRES}`],
+		note: "If this was not you, ignore this email. Your password stays as it is.",
 	}),
 	newAddress: (to: string, code: string): Email => ({
 		to,
 		subject: `${code} is your Openware code`,
-		lines: [
-			`Your Openware code is ${code}`,
-			"Enter it to confirm this address for your account. It works for 10 minutes.",
-			IGNORE,
-		],
+		heading: "Confirm your new address",
+		code,
+		lines: [`Enter this code on Openware to use this address for your account. ${EXPIRES}`],
+		note: IGNORE,
 	}),
 	alreadyRegistered: (to: string, shell: string): Email => ({
 		to,
 		subject: "You already have an Openware account",
+		heading: "You already have an account",
 		lines: [
-			"You already have an Openware account",
 			"Someone, probably you, tried to use this address for a new Openware account. It already belongs to one.",
-			`Sign in at ${shell}/account. If you forgot the password, choose "Forgot password?" there.`,
-			"If this was not you, ignore this email. Nothing changed.",
+			'If you forgot the password, choose "Forgot password?" when you sign in.',
 		],
+		action: { label: "Sign in", address: `${shell}/account` },
+		note: "If this was not you, ignore this email. Nothing changed.",
 	}),
 	noAccount: (to: string, shell: string): Email => ({
 		to,
 		subject: "Openware password reset",
+		heading: "No account uses this address",
 		lines: [
-			"No Openware account uses this address",
 			"Someone, probably you, asked to reset an Openware password for this address, but no account uses it.",
-			`You may have signed up with another address. Sign in or create an account at ${shell}/account.`,
-			"If this was not you, ignore this email.",
+			"You may have signed up with another address.",
 		],
+		action: { label: "Sign in or create an account", address: `${shell}/account` },
+		note: "If this was not you, ignore this email.",
 	}),
 	passwordChanged: (to: string): Email => ({
 		to,
 		subject: "Your Openware password was changed",
-		lines: [
-			"Your Openware password was changed",
-			"Other devices were signed out.",
-			'If this was not you, choose "Forgot password?" on the sign-in page to set a new one.',
-		],
+		heading: "Your password was changed",
+		lines: ["Other devices were signed out."],
+		note: 'If this was not you, choose "Forgot password?" on the sign-in page to set a new one.',
 	}),
 	addressChanged: (to: string, next: string): Email => ({
 		to,
 		subject: "Your Openware email address was changed",
-		lines: [
-			"Your Openware email address was changed",
-			`Your account now uses ${next}. This address no longer signs in.`,
-			"If this was not you, sign in and change it back, then set a new password.",
-		],
+		heading: "Your email address was changed",
+		lines: [`Your account now uses ${next}. This address no longer signs in.`],
+		note: "If this was not you, sign in and change it back, then set a new password.",
 	}),
 	shared: (
 		to: string,
 		from: { name: string; email: string },
-		title: string,
+		document: { title: string; tool: string; app: string; role: "view" | "edit" },
 		address: string,
 	): Email => ({
 		to,
-		subject: `${from.name} shared "${title.replace(/\s+/g, " ")}" with you`,
+		subject: `${from.name} shared "${document.title.replace(/\s+/g, " ")}" with you`,
+		heading: `${from.name} shared a document with you`,
 		lines: [
-			`${from.name} shared a document with you`,
-			`${from.name} (${from.email}) invites you to view "${title}" on Openware.`,
-			`Open it here: ${address}`,
-			`Sign in with this address, ${to}, to see it. If you have no account yet, you can make one for free.`,
-			"If you do not know this person, ignore this email.",
+			`${from.name} (${from.email}) invites you to ${document.role === "edit" ? "work on it together" : "view it"} on Openware.`,
 		],
+		card: {
+			icon: `/app-icons/${document.tool}.png`,
+			title: document.title,
+			detail: document.app,
+		},
+		action: { label: "Open document", address },
+		note: `Sign in as ${to} to see it. If you have no account yet, you can make one for free. If you do not know ${from.name}, ignore this email.`,
 	}),
 	accountDeleted: (to: string): Email => ({
 		to,
 		subject: "Your Openware account was deleted",
+		heading: "Your account was deleted",
 		lines: [
-			"Your Openware account was deleted",
-			"Its cloud files, sessions and sign-in details are gone and cannot be brought back. Your account details in our backups are removed within 30 days.",
+			"Its cloud files, sessions and sign-in details are gone and cannot be brought back.",
+			"Your account details in our backups are removed within 30 days.",
 		],
 	}),
 };

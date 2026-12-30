@@ -70,6 +70,13 @@ def test_unknown_dependencies_and_loops_are_rejected(
         load_spec(write(tmp_path, features), "demo")
 
 
+@pytest.mark.parametrize(
+    "path", sorted((ROOT / "product/spec").glob("*.yaml")), ids=lambda p: p.stem
+)
+def test_the_spec_of_every_app_is_valid(path: Path) -> None:
+    assert load_spec(ROOT, path.stem).features
+
+
 def test_the_pdf_toolkit_spec_loads_with_its_dependencies() -> None:
     spec = load_spec(ROOT, "pdf-toolkit")
     history, watermark = spec.feature("pdf.history"), spec.feature("pdf.watermark")

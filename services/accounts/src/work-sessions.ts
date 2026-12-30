@@ -26,6 +26,8 @@ const TOO_MANY = `An account can keep ${WORK_SESSION_LIMIT.toLocaleString("en-US
 const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "A session can be at most 100 MB");
 const none = () => new HttpError(404, "NOT_FOUND", "No such session");
 const refused = (message: string) => new HttpError(400, "INVALID_REQUEST", message);
+const ownerFull = () =>
+	new HttpError(413, "QUOTA_EXCEEDED", "The cloud storage of the document's owner is full");
 /** The shell answers this by sending the whole state. */
 const outOfDate = () =>
 	new HttpError(409, "CONFLICT", "The session is not as it was before these changes");
@@ -57,13 +59,13 @@ async function stored(context: AccountsContext, userId: string, id: string) {
  */
 const read: Route = async (context, request, _origin, id) => {
 	await limitLink(context, request);
-	const { ownerId, session, owner } = await readable(context, request, id);
+	const { ownerId, session, owner, role } = await readable(context, request, id);
 	const [state, files] = await Promise.all([
 		stored(context, ownerId, id),
 		context.store.sessions.files(id),
 	]);
 	if (state === null) throw none();
-	const details = JSON.stringify({ ...session, owner, files }).slice(0, -1);
+	const details = JSON.stringify({ ...session, owner, role, files }).slice(0, -1);
 	return new Response(`${details},"state":${state}}`, {
 		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
 	});
@@ -116,8 +118,13 @@ async function record(
 	context: AccountsContext,
 	userId: string,
 	session: { id: string; tool: string; title: string; files: SessionFile[] | undefined },
-	state: (exists: boolean) => Promise<Uint8Array<ArrayBuffer>>,
+	state: (modifiedAt: number | null) => Promise<Uint8Array<ArrayBuffer>>,
 ): Promise<Response> {
+	if (context.rooms !== undefined && (await context.store.sharing.isShared(session.id))) {
+		// Those in it have a newer document than this save knows of.
+		if (await context.rooms.busy(session.id))
+			throw new HttpError(409, "LIVE", "People are working on this document together");
+	}
 	const saved = await context.store.sessions
 		.save(userId, session, state, (bytes) =>
 			context.files.put(workSessionName(userId, session.id), bytes, bytes.byteLength),
@@ -170,8 +177,8 @@ const change: Route = async (context, request, _origin, id) => {
 	const { base, edits } = body;
 	if (typeof base !== "string" || !areEdits(edits))
 		throw refused("Give the changes and their base");
-	return record(context, user.id, { id, ...session }, async (exists) => {
-		const text = exists ? await stored(context, user.id, id) : null;
+	return record(context, user.id, { id, ...session }, async (modifiedAt) => {
+		const text = modifiedAt !== null ? await stored(context, user.id, id) : null;
 		if (text === null || (await sha256Hex(text)) !== base) throw outOfDate();
 		return edited(text, edits);
 	});
@@ -179,37 +186,50 @@ const change: Route = async (context, request, _origin, id) => {
 
 const remove: Route = async (context, request, _origin, id) => {
 	const user = await signedIn(context, request);
+	const shared = context.rooms !== undefined && (await context.store.sharing.isShared(id));
 	const unused = await context.store.sessions.delete(user.id, id, () =>
 		context.files.delete(workSessionName(user.id, id)),
 	);
 	if (unused === null) throw none();
+	if (shared) await context.rooms?.gone(id);
 	await discard(context, user.id, unused);
 	return json(204, null);
 };
 
-/** Stores a file a session's state names: `?session=<id>&path=<path>`, with a path for each place. */
-const addFile: Route = async (context, request, _origin, hash) => {
-	const user = await signedIn(context, request);
-	await limited(context, `work-sessions:${user.id}`);
-	const query = new URL(request.url).searchParams;
-	const [session, paths] = [query.get("session") ?? "", query.getAll("path")];
+/** Where a file is in its session's state. */
+function pathsOf(request: Request, hash: string): string[] {
+	const paths = new URL(request.url).searchParams.getAll("path");
 	if (!HASH.test(hash) || paths.length === 0 || paths.length > FILES || !paths.every(goodPath))
 		throw refused("Name the file by its hash, with its session and paths");
-	if ((await context.store.sessions.one(user.id, session)) === null) throw none();
+	return paths;
+}
+
+/**
+ * Stores a file a session's state names: `?session=<id>&path=<path>`, with a path for each place. It
+ * goes to the account of the session's owner, whoever of those who can edit it sends it.
+ */
+const addFile: Route = async (context, request, _origin, hash) => {
+	const session = new URL(request.url).searchParams.get("session") ?? "";
+	const { ownerId, role, user } = await readable(context, request, session);
+	if (user === null || role !== "edit") throw none();
+	const paths = pathsOf(request, hash);
+	await limited(context, `work-sessions:${user.id}`);
 	const { contents, size } = await fileContents(request);
-	const known = await context.store.sessions.file(user.id, hash);
-	if (known === null && user.storageUsed + size > STORAGE_LIMIT) throw storageFull();
+	const known = await context.store.sessions.file(ownerId, hash);
+	const owner = ownerId === user.id ? user : await context.store.user(ownerId);
+	const full = (owner?.storageUsed ?? 0) + size > STORAGE_LIMIT;
+	if (known === null && full) throw ownerId === user.id ? storageFull() : ownerFull();
 
 	// As for a cloud file, the contents are stored before the transaction that records them.
 	const id = crypto.randomUUID();
-	if (known === null) await context.files.put(sessionFileName(user.id, id), contents, size);
+	if (known === null) await context.files.put(sessionFileName(ownerId, id), contents, size);
 	let kept: string | null = null;
 	try {
-		kept = await context.store.sessions.addFile(user.id, session, { id, hash, size }, paths);
+		kept = await context.store.sessions.addFile(ownerId, session, { id, hash, size }, paths);
 	} catch (error) {
 		overLimit(error, TOO_MANY);
 	} finally {
-		if (known === null && kept !== id) await discard(context, user.id, [id]);
+		if (known === null && kept !== id) await discard(context, ownerId, [id]);
 	}
 	if (kept === null) throw none();
 	return json(200, { hash });

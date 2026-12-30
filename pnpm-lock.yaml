@@ -676,6 +676,9 @@ importers:
       '@openware/platform':
         specifier: 'catalog:'
         version: link:../platform
+      '@openware/tool-sdk':
+        specifier: 'catalog:'
+        version: link:../../packages/tool-sdk
       aws4fetch:
         specifier: 'catalog:'
         version: 1.0.20

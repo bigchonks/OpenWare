@@ -1,26 +1,72 @@
+import type { ShareRole } from "@openware/platform/live-messages";
 import { createSignal, For, onMount, Show } from "solid-js";
 import { modalState } from "../services/modal.ts";
-import { sessionHref } from "../services/sessions.ts";
-import { type Sharing, sharingApi } from "../services/sharing.ts";
+import { sessionHref, sessions } from "../services/sessions.ts";
+import { canWorkTogether, type Sharing, sharingApi } from "../services/sharing.ts";
 import { messageOf, Problem } from "./files/folders.tsx";
-import { CloseIcon, UserIcon } from "./icons.tsx";
+import { ChevronDownIcon, CloseIcon, UserIcon } from "./icons.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Loading } from "./loading.tsx";
 import { Frame, type Of } from "./modal-parts.tsx";
 
-/** The people invited, each with the way to take them off. */
-function People(props: { people: string[]; busy: boolean; onRemove: (email: string) => void }) {
+const ROLES: Record<ShareRole, string> = { view: "Can view", edit: "Can edit" };
+
+/** What somebody may do: a choice where the app lets people work together, and words elsewhere. */
+function Role(props: {
+	label: string;
+	role: ShareRole;
+	together: boolean;
+	busy: boolean;
+	onChange: (role: ShareRole) => void;
+}) {
+	return (
+		<Show when={props.together} fallback={<span class="share-role">{ROLES[props.role]}</span>}>
+			<span class="share-role share-role--choice">
+				<select
+					aria-label={props.label}
+					value={props.role}
+					disabled={props.busy}
+					onChange={(event) => props.onChange(event.currentTarget.value as ShareRole)}
+				>
+					<For each={Object.entries(ROLES)}>
+						{([role, text]) => (
+							<option value={role} selected={role === props.role}>
+								{text}
+							</option>
+						)}
+					</For>
+				</select>
+				<ChevronDownIcon size={14} />
+			</span>
+		</Show>
+	);
+}
+
+/** The people invited, each with what they may do and the way to take them off. */
+function People(props: {
+	people: Sharing["people"];
+	together: boolean;
+	busy: boolean;
+	onRole: (email: string, role: ShareRole) => void;
+	onRemove: (email: string) => void;
+}) {
 	return (
 		<Show when={props.people.length > 0}>
 			<ul class="share-people" aria-label="People invited">
 				<For each={props.people}>
-					{(email) => (
+					{({ email, role }) => (
 						<li class="share-person">
 							<UserIcon size={18} class="share-person__icon" />
 							<span class="share-person__email" title={email}>
 								{email}
 							</span>
-							<span class="share-person__role">Can view</span>
+							<Role
+								label={`What ${email} can do`}
+								role={role}
+								together={props.together}
+								busy={props.busy}
+								onChange={(next) => props.onRole(email, next)}
+							/>
 							<button
 								type="button"
 								class="button button--quiet button--icon button--small"
@@ -42,8 +88,10 @@ function People(props: { people: string[]; busy: boolean; onRemove: (email: stri
 /** The document's link: the way to make one, or the link with the ways to copy it and turn it off. */
 function LinkPart(props: {
 	address: string | undefined;
+	role: ShareRole;
+	together: boolean;
 	busy: boolean;
-	onChange: (on: boolean) => void;
+	onChange: (role: ShareRole | null) => void;
 }) {
 	const [copied, setCopied] = createSignal(false);
 	let field: HTMLInputElement | undefined;
@@ -70,7 +118,7 @@ function LinkPart(props: {
 							disabled={props.busy}
 							onClick={() => {
 								setCopied(false);
-								props.onChange(true);
+								props.onChange("view");
 							}}
 						>
 							Create link
@@ -80,7 +128,11 @@ function LinkPart(props: {
 			>
 				{(address) => (
 					<>
-						<p class="hint">Anyone with this link can view it, without an account.</p>
+						<p class="hint">
+							{props.role === "edit"
+								? "Anyone with this link can view it, and change it once signed in."
+								: "Anyone with this link can view it, without an account."}
+						</p>
 						<div class="share-row">
 							<input
 								ref={field}
@@ -94,14 +146,25 @@ function LinkPart(props: {
 								{copied() ? "Copied" : "Copy link"}
 							</button>
 						</div>
-						<button
-							type="button"
-							class="button button--quiet button--small share-link__off"
-							disabled={props.busy}
-							onClick={() => props.onChange(false)}
-						>
-							Turn off link
-						</button>
+						<div class="share-link__more">
+							<Show when={props.together}>
+								<Role
+									label="What people with the link can do"
+									role={props.role}
+									together
+									busy={props.busy}
+									onChange={props.onChange}
+								/>
+							</Show>
+							<button
+								type="button"
+								class="button button--quiet button--small"
+								disabled={props.busy}
+								onClick={() => props.onChange(null)}
+							>
+								Turn off link
+							</button>
+						</div>
 					</>
 				)}
 			</Show>
@@ -136,6 +199,8 @@ function createSharing(id: string) {
 		try {
 			const answer = await work();
 			setNow({ people: answer.people, link: answer.link });
+			// The document on screen joins its live room as soon as somebody else can open it.
+			void sessions.refresh();
 			setSaid(done(answer));
 			return true;
 		} catch (error) {
@@ -148,19 +213,24 @@ function createSharing(id: string) {
 	return { now, failure, problem, said, busy, load, change };
 }
 
-const invited = (address: string, emailed: boolean) =>
+const invited = (address: string, role: ShareRole, emailed: boolean) =>
 	emailed
-		? `${address} can view it now, and has an email with the way there.`
-		: `${address} can view it now, but the email could not be sent. Once they sign in, it is on their Files page.`;
+		? `${address} can ${role} it now, and has an email with the way there.`
+		: `${address} can ${role} it now, but the email could not be sent. Once they sign in, it is on their Files page.`;
 
 const FIELD = "share-email";
 const toField = () => document.getElementById(FIELD)?.focus();
 
-function InviteForm(props: { busy: boolean; onInvite: (address: string) => Promise<boolean> }) {
+function InviteForm(props: {
+	busy: boolean;
+	together: boolean;
+	onInvite: (address: string, role: ShareRole) => Promise<boolean>;
+}) {
 	const [email, setEmail] = createSignal("");
+	const [role, setRole] = createSignal<ShareRole>(props.together ? "edit" : "view");
 	const invite = async () => {
 		const address = email().trim();
-		if (address !== "" && (await props.onInvite(address))) setEmail("");
+		if (address !== "" && (await props.onInvite(address, role()))) setEmail("");
 		toField();
 	};
 	return (
@@ -183,6 +253,15 @@ function InviteForm(props: { busy: boolean; onInvite: (address: string) => Promi
 					value={email()}
 					onInput={(event) => setEmail(event.currentTarget.value)}
 				/>
+				<Show when={props.together}>
+					<Role
+						label="What they can do"
+						role={role()}
+						together
+						busy={props.busy}
+						onChange={setRole}
+					/>
+				</Show>
 				<button
 					type="submit"
 					class="button button--primary"
@@ -195,16 +274,17 @@ function InviteForm(props: { busy: boolean; onInvite: (address: string) => Promi
 	);
 }
 
-/** Who can open a document besides its owner: people invited by address, and anyone with its link. */
-export function ShareBody(props: { request: Of<"share"> }) {
-	const { id, title, tool } = props.request.document;
-	const sharing = createSharing(id);
-	onMount(() => void sharing.load());
-
-	const invite = (address: string) =>
+/** What the dialog's controls do. */
+function createActions(id: string, sharing: ReturnType<typeof createSharing>) {
+	const invite = (address: string, role: ShareRole) =>
 		sharing.change(
-			() => sharingApi.invite(id, address),
-			({ emailed }) => invited(address, emailed),
+			() => sharingApi.invite(id, address, role),
+			({ emailed }) => invited(address, role, emailed),
+		);
+	const setRole = (address: string, role: ShareRole) =>
+		sharing.change(
+			() => sharingApi.invite(id, address, role),
+			() => `${address} can ${role} it now.`,
 		);
 	const remove = async (address: string) => {
 		await sharing.change(
@@ -213,24 +293,43 @@ export function ShareBody(props: { request: Of<"share"> }) {
 		);
 		toField();
 	};
-	const setLink = async (on: boolean) => {
+	const setLink = async (role: ShareRole | null) => {
+		const had = sharing.now()?.link != null;
 		await sharing.change(
-			() => sharingApi.setLink(id, on),
-			() => (on ? "The link is ready." : "The link no longer works."),
+			() => sharingApi.setLink(id, role),
+			() => {
+				if (role === null) return "The link no longer works.";
+				return had ? `People with the link can ${role} it now.` : "The link is ready.";
+			},
 		);
 		// The button that was pressed has gone.
-		document.querySelector<HTMLElement>(".share-link button")?.focus();
+		if (role === null || !had) document.querySelector<HTMLElement>(".share-link button")?.focus();
 	};
-	const address = (link: string | null) =>
+	return { invite, setRole, remove, setLink };
+}
+
+/** Who can open a document besides its owner: people invited by address, and anyone with its link. */
+export function ShareBody(props: { request: Of<"share"> }) {
+	const { id, title, tool } = props.request.document;
+	const sharing = createSharing(id);
+	onMount(() => void sharing.load());
+
+	const together = canWorkTogether(tool);
+	const { invite, setRole, remove, setLink } = createActions(id, sharing);
+	const address = (link: Sharing["link"]) =>
 		link === null
 			? undefined
-			: `${location.origin}${sessionHref({ id, tool, viewed: { shared: link } })}`;
+			: `${location.origin}${sessionHref({ id, tool, viewed: { shared: link.token } })}`;
 
 	return (
 		<Frame
 			request={props.request}
 			title={`Share ${title}`}
-			description="People you share it with can view it, but not change it."
+			description={
+				together
+					? "People who can edit work on it with you, at the same time."
+					: "People you share it with can view it, but not change it."
+			}
 			actions={
 				<button
 					type="button"
@@ -241,7 +340,7 @@ export function ShareBody(props: { request: Of<"share"> }) {
 				</button>
 			}
 		>
-			<InviteForm busy={sharing.busy()} onInvite={invite} />
+			<InviteForm busy={sharing.busy()} together={together} onInvite={invite} />
 			<p class="share-said hint" role="status">
 				{sharing.said()}
 			</p>
@@ -258,13 +357,17 @@ export function ShareBody(props: { request: Of<"share"> }) {
 					<>
 						<People
 							people={now().people}
+							together={together}
 							busy={sharing.busy()}
+							onRole={(who, role) => void setRole(who, role)}
 							onRemove={(who) => void remove(who)}
 						/>
 						<LinkPart
 							address={address(now().link)}
+							role={now().link?.role ?? "view"}
+							together={together}
 							busy={sharing.busy()}
-							onChange={(on) => void setLink(on)}
+							onChange={(role) => void setLink(role)}
 						/>
 					</>
 				)}

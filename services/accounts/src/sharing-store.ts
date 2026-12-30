@@ -1,3 +1,4 @@
+import type { ShareRole } from "@openware/platform/live-messages";
 import type { Sql } from "postgres";
 import { newToken } from "./crypto.ts";
 import { UUID } from "./database.ts";
@@ -12,10 +13,17 @@ const LISTED = 500;
 
 /** Who a document is shared with. */
 export interface Sharing {
-	/** Addresses of the people invited, in the order they were. */
-	people: string[];
-	/** The token in the document's link, or null while it has none. */
-	link: string | null;
+	/** The people invited, in the order they were. */
+	people: { email: string; role: ShareRole }[];
+	/** The document's link, or null while it has none. */
+	link: { token: string; role: ShareRole } | null;
+}
+
+/** What someone other than the owner may do with a document. */
+export interface Access {
+	ownerId: string;
+	owner: Owner;
+	role: ShareRole;
 }
 
 /** The person a shared document belongs to, as the people it is shared with see them. */
@@ -32,6 +40,14 @@ export interface SharedDocument {
 	modifiedAt: number;
 	owner: Owner;
 }
+
+const toRole = (role: unknown): ShareRole => (role === "edit" ? "edit" : "view");
+
+const toPeople = (row: Record<string, unknown>): Sharing["people"] =>
+	(row.people as string[]).map((email, index) => ({
+		email: String(email),
+		role: toRole((row.roles as string[])[index]),
+	}));
 
 /** A document that is already shared with as many people as it can be. */
 export class PeopleLimitError extends Error {}
@@ -50,30 +66,46 @@ export class SharingStore {
 	async of(userId: string, id: string): Promise<Sharing | null> {
 		if (!UUID.test(id)) return null;
 		const [row] = await this.sql`
-			SELECT token, ARRAY(SELECT email FROM session_invites
-				WHERE session_id = work_sessions.id ORDER BY created_at, email) AS people
+			SELECT token, session_links.role, ${this.invited()}
 			FROM work_sessions LEFT JOIN session_links ON session_id = work_sessions.id
 			WHERE work_sessions.id = ${id} AND user_id = ${userId}`;
 		if (row === undefined) return null;
 		return {
-			people: (row.people as string[]).map(String),
-			link: row.token === null ? null : String(row.token),
+			people: toPeople(row),
+			link: row.token === null ? null : { token: String(row.token), role: toRole(row.role) },
 		};
 	}
 
+	/** The addresses invited to a work session and their roles, in the same order. */
+	private invited() {
+		return this.sql`
+			ARRAY(SELECT email FROM session_invites
+				WHERE session_id = work_sessions.id ORDER BY created_at, email) AS people,
+			ARRAY(SELECT role FROM session_invites
+				WHERE session_id = work_sessions.id ORDER BY created_at, email) AS roles`;
+	}
+
+	/** Whether anyone but the owner can open a work session. */
+	async isShared(id: string): Promise<boolean> {
+		const [row] = await this.sql`
+			SELECT EXISTS (SELECT 1 FROM session_links WHERE session_id = ${id})
+				OR EXISTS (SELECT 1 FROM session_invites WHERE session_id = ${id}) AS shared`;
+		return row?.shared === true;
+	}
+
 	/** Lets an address open the user's document. Answers whether it could not before. */
-	invite(userId: string, id: string, email: string): Promise<boolean> {
+	invite(userId: string, id: string, email: string, role: ShareRole): Promise<boolean> {
 		return this.locked(userId, async (tx) => {
 			const people = await tx`
 				SELECT email FROM session_invites JOIN work_sessions ON work_sessions.id = session_id
 				WHERE session_id = ${id} AND user_id = ${userId}`;
-			if (people.some((person) => person.email === email)) return false;
-			if (people.length >= PEOPLE_LIMIT) throw new PeopleLimitError();
-			const added = await tx`
-				INSERT INTO session_invites (session_id, email)
-				SELECT id, ${email} FROM work_sessions WHERE id = ${id} AND user_id = ${userId}
-				RETURNING 1`;
-			return added.length > 0;
+			const known = people.some((person) => person.email === email);
+			if (!known && people.length >= PEOPLE_LIMIT) throw new PeopleLimitError();
+			await tx`
+				INSERT INTO session_invites (session_id, email, role)
+				SELECT id, ${email}, ${role} FROM work_sessions WHERE id = ${id} AND user_id = ${userId}
+				ON CONFLICT (session_id, email) DO UPDATE SET role = excluded.role`;
+			return !known;
 		});
 	}
 
@@ -84,13 +116,17 @@ export class SharingStore {
 				AND session_invites.email = ${email}`;
 	}
 
-	/** Makes the document's link, unless it has one, or ends it. A later link is another one. */
-	async setLink(userId: string, id: string, on: boolean): Promise<void> {
-		if (on)
+	/**
+	 * Says what the document's link lets people do, making it when there is none, or ends it with
+	 * null. A later link is another one.
+	 */
+	async setLink(userId: string, id: string, role: ShareRole | null): Promise<void> {
+		if (role !== null)
 			await this.sql`
-				INSERT INTO session_links (session_id, token)
-				SELECT id, ${newToken()} FROM work_sessions WHERE id = ${id} AND user_id = ${userId}
-				ON CONFLICT (session_id) DO NOTHING`;
+				INSERT INTO session_links (session_id, token, role)
+				SELECT id, ${newToken()}, ${role} FROM work_sessions
+				WHERE id = ${id} AND user_id = ${userId}
+				ON CONFLICT (session_id) DO UPDATE SET role = excluded.role`;
 		else
 			await this.sql`
 				DELETE FROM session_links USING work_sessions
@@ -108,25 +144,31 @@ export class SharingStore {
 		return counted.length > 0;
 	}
 
-	/** Whose document it is, when its link or an invitation to `email` opens it. */
+	/**
+	 * What the person may do with a document of somebody else's: what their invitation or its link
+	 * gives, whichever is more. Only somebody signed in can change it.
+	 */
 	async access(
 		id: string,
 		by: { email: string | undefined; link: string | null },
-	): Promise<{ ownerId: string; owner: Owner } | null> {
+	): Promise<Access | null> {
 		if (!UUID.test(id)) return null;
 		const [row] = await this.sql`
-			SELECT users.id, display_name, users.email, EXISTS (SELECT 1 FROM session_invites
-				WHERE session_id = work_sessions.id AND session_invites.email = ${by.email ?? null}) AS invited
+			SELECT users.id, display_name, users.email, session_invites.role AS invited,
+				session_links.role AS linked
 			FROM work_sessions JOIN users ON users.id = user_id
-				LEFT JOIN session_links ON session_id = work_sessions.id
-			WHERE work_sessions.id = ${id} AND (token = ${by.link}
-				OR EXISTS (SELECT 1 FROM session_invites
-					WHERE session_id = work_sessions.id AND session_invites.email = ${by.email ?? null}))`;
-		if (row === undefined) return null;
+				LEFT JOIN session_invites ON session_invites.session_id = work_sessions.id
+					AND session_invites.email = ${by.email ?? null}
+				LEFT JOIN session_links ON session_links.session_id = work_sessions.id
+					AND token = ${by.link}
+			WHERE work_sessions.id = ${id}`;
+		if (row === undefined || (row.invited === null && row.linked === null)) return null;
 		const name = String(row.display_name);
+		const edits = by.email !== undefined && [row.invited, row.linked].includes("edit");
 		return {
 			ownerId: String(row.id),
-			owner: row.invited === true ? { name, email: String(row.email) } : { name },
+			owner: row.invited === null ? { name } : { name, email: String(row.email) },
+			role: edits ? "edit" : "view",
 		};
 	}
 
@@ -148,16 +190,17 @@ export class SharingStore {
 	}
 
 	/** Everything the user shares, for the download of their data. */
-	async byUser(userId: string): Promise<{ title: string; people: string[]; link: boolean }[]> {
+	async byUser(
+		userId: string,
+	): Promise<{ title: string; people: Sharing["people"]; link: ShareRole | null }[]> {
 		const rows = await this.sql`
-			SELECT title, session_links.token IS NOT NULL AS link, ARRAY(SELECT email FROM session_invites
-				WHERE session_id = work_sessions.id ORDER BY created_at, email) AS people
+			SELECT title, session_links.role, ${this.invited()}
 			FROM work_sessions LEFT JOIN session_links ON session_id = work_sessions.id
 			WHERE user_id = ${userId} ORDER BY title`;
 		return rows.flatMap((row) => {
-			const people = (row.people as string[]).map(String);
-			const link = row.link === true;
-			return link || people.length > 0 ? [{ title: String(row.title), people, link }] : [];
+			const people = toPeople(row);
+			const link = row.role === null ? null : toRole(row.role);
+			return link !== null || people.length > 0 ? [{ title: String(row.title), people, link }] : [];
 		});
 	}
 

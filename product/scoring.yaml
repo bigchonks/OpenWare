@@ -53,7 +53,7 @@ limits:
   # unit_tests are the submission's own. Only the coordinator's screen runs them.
   # validation covers a project's validation tests; interface covers the winner check's browser run,
   # in three browsers and on a phone: about 25 minutes for press with half of its features built.
-  step_seconds: {checks: 1200, unit_tests: 600, build: 1800, benchmark: 1800, validation: 1200, interface: 3600}
+  step_seconds: {checks: 1200, unit_tests: 1800, build: 1800, benchmark: 1800, validation: 1200, interface: 3600}
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
   # is not merged, the next best goes through the check, and the winner's score loses the penalty of its

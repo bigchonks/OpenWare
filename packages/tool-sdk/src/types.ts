@@ -132,6 +132,35 @@ export interface SessionSave {
 	state: JsonValue;
 	/** 1 to 120 characters, not counting spaces at either end, such as the document's name. */
 	title?: string;
+	/** The version of the shared document that the state was made from. The SDK gives it. */
+	version?: number;
+}
+
+/** What session.state.changed tells an app of the document it shares with other people. */
+export interface SessionChange {
+	/** Rises with every change anyone makes. */
+	version: number;
+	/** The document as it is for everyone. */
+	state: JsonValue;
+	/** Whether this is the app's own save, taken in as it was. */
+	own: boolean;
+	/** What the state was made from, where the app does not know it, as when sharing begins. */
+	base?: JsonValue;
+	/** The person can only view the document, so the state takes the place of what they changed. */
+	viewing?: true;
+}
+
+/** How an app takes in what other people change in its document (session.follow). */
+export interface FollowedDocument {
+	/** The document's state as it is now, as the app would save it. */
+	current(): JsonValue | Promise<JsonValue>;
+	/**
+	 * Shows `state` in place of the document and leaves the person where they are: the selection,
+	 * the scroll position and what they are typing. It is one change that Undo does not count.
+	 * `state` has everything that `current` had. Answers true, or false when the document
+	 * changed since `current` was read, and is then asked again with what is new in it too.
+	 */
+	apply(state: JsonValue, current: JsonValue): boolean | Promise<boolean>;
 }
 
 /** One thing the shell's assistant asks of an app, as its MCP server is asked (docs/agents.md). */

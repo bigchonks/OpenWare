@@ -17,6 +17,8 @@ import {
 	encode,
 	isPlainObject,
 	NEW_SESSION,
+	OTHERS,
+	type OthersChange,
 	PLATFORM,
 	type PlatformRecord,
 	type PlatformStart,
@@ -49,12 +51,16 @@ export function fixture(name: string): HeadlessFile {
 
 /** The process that hosts the browser tool's sessions of this test file, started by the first. */
 let shared: HeadlessProcess | undefined;
+/** The same for the other person of the tests that share a document. */
+let elsewhere: HeadlessProcess | undefined;
 let sessionCount = 0;
 
 // Each test file loads this module afresh, so this ends the file's process after its tests.
 afterAll(() => {
 	shared?.close();
+	elsewhere?.close();
 	shared = undefined;
+	elsewhere = undefined;
 });
 
 const NO_BRIDGE = "A native tool's session has no bridge: no session state and no scratch storage";
@@ -117,6 +123,45 @@ export async function reopen<State>(
 ): Promise<HeadlessSession<State>> {
 	const { state, scratch } = await platformOf(tool);
 	return await session<State>({}, { state, scratch, ...changes });
+}
+
+/** Two people with one document open, each in a session of their own. */
+export interface Pair<State> {
+	readonly one: HeadlessSession<State>;
+	readonly other: HeadlessSession<State>;
+	/**
+	 * Has both take in what the other did since they last met, as when both worked at the same moment
+	 * and Openware brought their changes together: afterwards both have the same document.
+	 */
+	meet(): Promise<void>;
+}
+
+/**
+ * Shares the document of the session `one` with another person, who opens it in a new session. That
+ * has a process of its own, as the other person has a computer of their own.
+ */
+export async function share<State>(one: HeadlessSession<State>): Promise<Pair<State>> {
+	const start = await platformOf(one);
+	let base = start.state;
+	if (elsewhere === undefined || elsewhere.exited !== undefined) elsewhere = browserProcess();
+	const other = new NativeSession<State>(elsewhere);
+	await other.restart({ state: base, scratch: start.scratch });
+	return {
+		one,
+		other,
+		async meet() {
+			const mine = await platformOf(one);
+			await takeOthers(other, { state: mine.state, scratch: mine.scratch, base });
+			const both = await platformOf(other);
+			await takeOthers(one, { state: both.state, scratch: both.scratch, base: mine.state });
+			base = (await platformOf(one)).state;
+		},
+	};
+}
+
+async function takeOthers(tool: HeadlessSession<unknown>, change: OthersChange): Promise<void> {
+	if (!(tool instanceof NativeSession)) throw new Error("share takes a session of this test's");
+	await tool.others(change);
 }
 
 /** The strings in `record`'s session state that name one of its scratch files holding exactly `file`'s bytes. */
@@ -490,6 +535,13 @@ class NativeSession<State> implements HeadlessSession<State> {
 	async restart(platform?: PlatformStart): Promise<void> {
 		const args = platform === undefined ? {} : { platform };
 		await this.request({ op: "run", command: NEW_SESSION, args });
+		await this.load();
+	}
+
+	/** Gives the session the document as another person changed it. */
+	async others(change: OthersChange): Promise<void> {
+		if (!this.host.bridge) throw new Error(NO_BRIDGE);
+		await this.request({ op: "run", command: OTHERS, args: change });
 		await this.load();
 	}
 

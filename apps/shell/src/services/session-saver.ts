@@ -67,6 +67,8 @@ export class SessionSaver {
 	private readonly session: { id: string; tool: string };
 	private readonly show: (files: FilesState) => void;
 	private readonly origin: Origin | undefined;
+	/** What opens the session, when it is another person's. */
+	private readonly shared: string | undefined;
 	/** The state the account has, and its SHA-256. */
 	private base: { state: Json; hash: string } | undefined;
 	/** The files the account has. */
@@ -81,19 +83,25 @@ export class SessionSaver {
 		service: { remote: WorkSessionsApi; device: DeviceFiles },
 		session: { id: string; tool: string },
 		show: (files: FilesState) => void,
-		origin?: Origin,
+		from: { origin?: Origin | undefined; shared?: string | undefined } = {},
 	) {
 		this.remote = service.remote;
 		this.device = service.device;
 		this.session = session;
 		this.show = show;
-		this.origin = origin;
+		this.origin = from.origin;
+		this.shared = from.shared;
 	}
 
 	/** Goes on from a session as it was opened from the account. */
 	async opened(state: JsonValue, files: readonly SessionFile[]): Promise<void> {
 		this.known = [...files];
 		this.base = { state: state as Json, hash: await sha256(JSON.stringify(state)) };
+	}
+
+	/** Goes on from a state that reached the account another way, through the document's live room. */
+	async wentOn(state: JsonValue): Promise<void> {
+		await this.opened(state, this.known);
 	}
 
 	/** Whether this device has files of the state that the account lacks. */
@@ -155,6 +163,50 @@ export class SessionSaver {
 		else void this.sendFiles();
 	}
 
+	/** The state the account has, as far as this tab knows. */
+	saved(): JsonValue | undefined {
+		return this.base?.state as JsonValue | undefined;
+	}
+
+	/** Notes files that somebody else put into the document. */
+	learn(files: readonly SessionFile[]): void {
+		const at = new Map([...this.known, ...files].map((file) => [file.path, file]));
+		this.known = [...at.values()];
+	}
+
+	/** The document's files, for a copy of it to be made. */
+	asOrigin(): Origin {
+		const { known, shared, session, remote } = this;
+		return {
+			files: [...known],
+			read: (hash) =>
+				shared === undefined
+					? remote.readFile(hash)
+					: remote.readSharedFile(hash, session.id, shared),
+		};
+	}
+
+	/** Sends the state's files that the document lacks, one by one, and answers those that arrived. */
+	async sendAll(state: JsonValue): Promise<SessionFile[]> {
+		const { tool } = this.session;
+		const elsewhere = [...(this.origin?.files ?? []), ...this.known];
+		const files = await filesOf(this.device, tool, state, elsewhere);
+		const has = ({ path, hash }: SessionFile) =>
+			this.known.some((file) => file.path === path && file.hash === hash);
+		const sent: SessionFile[] = [];
+		this.left = new Map();
+		for (const file of files.filter((named) => !has(named))) {
+			this.show({ sending: file.name, problem: undefined });
+			const reason = await this.sendFile(file.hash, [file]);
+			const { path, hash, size } = file;
+			if (reason === undefined) sent.push({ path, hash, size });
+			else this.left.set(hash, { name: file.name, reason });
+		}
+		this.learn(sent);
+		this.show({ sending: undefined, problem: problemText(this.left) });
+		return sent;
+	}
+
 	private async sendFiles(): Promise<void> {
 		if (this.sending) return;
 		this.sending = true;
@@ -187,12 +239,8 @@ export class SessionSaver {
 			const data = here ?? (this.origin && (await readFrom(this.origin, path))) ?? null;
 			// The app deleted it since: it is no longer part of the work.
 			if (data === null) return undefined;
-			await this.remote.addFile(
-				this.session.id,
-				hash,
-				files.map(({ path }) => path),
-				data,
-			);
+			const paths = files.map((file) => file.path);
+			await this.remote.addFile({ id: this.session.id, paths, shared: this.shared }, hash, data);
 			return undefined;
 		} catch (error) {
 			if (!(error instanceof ApiError) || error.code !== "QUOTA_EXCEEDED")
@@ -210,6 +258,7 @@ export class SessionSaver {
 	async file(path: string): Promise<ArrayBuffer | null> {
 		const known = this.known.find((file) => file.path === path);
 		if (known === undefined) return this.origin === undefined ? null : readFrom(this.origin, path);
+		if (this.shared !== undefined) return readFrom(this.asOrigin(), path);
 		const data = await this.remote.readFile(known.hash);
 		// Without room here it is read from the account again the next time.
 		await this.device.write(this.session.tool, path, data).catch(() => {});

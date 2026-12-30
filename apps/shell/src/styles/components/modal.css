@@ -544,13 +544,38 @@
 }
 
 .share-person__icon,
-.share-person__role {
+.share-role {
 	flex: none;
 	color: var(--openware-text-muted);
 }
 
-.share-person__role {
+.share-role {
 	font-size: var(--openware-font-size-sm);
+}
+
+/* A choice that reads as words until it is used. */
+.share-role--choice {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+
+.share-role--choice > select {
+	padding-inline: var(--openware-space-2) var(--openware-space-6);
+	border-color: transparent;
+	background-color: transparent;
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-sm);
+}
+
+.share-role--choice > select:hover:not(:disabled) {
+	background-color: var(--openware-surface-hover);
+}
+
+.share-role--choice > .icon {
+	position: absolute;
+	inset-inline-end: var(--openware-space-2);
+	pointer-events: none;
 }
 
 .share-person__email {
@@ -576,6 +601,9 @@
 	margin-block: var(--openware-space-1) var(--openware-space-3);
 }
 
-.share-link__off {
+.share-link__more {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
 	margin-block-start: var(--openware-space-2);
 }

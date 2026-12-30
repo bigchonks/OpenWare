@@ -44,7 +44,8 @@
 # tolerance to 1 pt, 1 degree, 2 % and 0.05 s. An exported PDF is measured by its page count, page size in points and
 # the text each page holds, and so is the PDF that file.print resolves with; an exported PNG by its pixel size and the colour of named points; an exported JPEG or GIF
 # only by what its headers say, such as its pixel size, its frames and their lengths, looping and a transparent colour.
-# Left out on purpose: cloud and account features (sharing, co-authoring, version history, presence), online pictures,
+# Left out on purpose: cloud and account features (the Share button and who is there, which Openware has, and version
+# history), online pictures,
 # stock images, video and icons, 3D models, Designer, Copilot, Translate, Thesaurus, dictation, captions, recording of
 # audio, video, screen or narration, Cameo, Rehearse with Coach, presenting online, Forms, add-ins, macros, VBA, ActiveX,
 # OLE objects, Excel workbooks (a chart keeps its data in the presentation), the ribbon, keytips and its customisation,
@@ -70,6 +71,10 @@ interface:
   - Every change to the presentation is one step in the undo history, named after its command. Changes stay in the open presentation until Save writes it; File > Open and File > New with unsaved changes first ask whether to save them.
   - "Presentations are saved as Office Open XML (.pptx) that PowerPoint and other presentation editors open: everything a user makes with this tool is stored in the elements PowerPoint reads, and a .pptx made elsewhere opens with every part this tool supports. Parts it cannot show, such as an embedded object, keep their place on the slide and are written back unchanged."
   - "Slides keeps its work in the Openware session it runs in, through session.state: whenever the presentation changes it saves the presentation's state, titled with the file's name, and at start it restores the state the session was last saved with. The state refers to each picture, audio and video file by its path in the tool's scratch storage, and holds none of their bytes."
+  - "Several people can work on one presentation at the same time (session.live; docs/platform.md, Working together). After session.load, Slides calls session.follow: `current` gives the presentation's state as it would be saved, and `apply` shows the state that Openware made of it and what the others changed."
+  - "When Slides shows what others changed, the person stays where they are: the current slide, the selected slides and objects, the text cursor and the selected text beside the same characters, and what is in view."
+  - "What others change is no step in the undo history. Undo and Redo change only what this person did, which mergeStates of @openware/tool-sdk/merge works out."
+  - "Whatever Slides adds to the presentation gets a name or number that is drawn at random, never the next free one, so that two people who add something at the same moment do not take the same: the file of a slide, its notes, a picture, a sound, a video or a chart, a relationship, a slide's id and an object's id."
   - "Slides takes part in Openware's files between apps (docs/platform.md, Files between apps). File > Open, Insert > Pictures, Insert > Audio and Insert > Video ask Openware for the files with files.open and the right accept list, and files.onOffered opens an offered presentation, after asking to save changes, or inserts an offered picture on the current slide."
   - "Slides prints through Openware: File > Print lays the pages out as a PDF, as Export to PDF does, and hands it to files.print, which opens the browser's print dialog on it. The printer, copies, collation and printing on both sides are chosen there. Slides asks for nothing of the browser's itself, since an app's frame may not print."
   - "It lists the fonts of @openware/typesetting alone: Inter, Lato, Merriweather, Montserrat, Noto Sans, Noto Serif, Open Sans, Playfair Display, Roboto, Roboto Mono, Source Sans 3, Source Serif 4, Carlito, Caladea, Liberation Sans, Liberation Serif and Liberation Mono. A font a file names that is not among them keeps its name in the file and the Font box and is drawn with a substitute."
@@ -295,6 +300,36 @@ features:
         given: deck.pptx is open, photo.png has been inserted on slide 1, and the session saved its state
         when: the user reopens the session on the same device, then on another device whose scratch storage does not hold photo.png
         then: the state refers to photo.png by its path in the tool's scratch storage and holds none of its bytes; on the same device the picture is back at 330,157.5 pt, 300 x 225 pt, and on the other an alert names photo.png
+  - id: slides.together
+    priority: 2
+    depends_on: [slides.session, slides.text, slides.slides, slides.pictures, slides.format-pane, slides.undo]
+    directory: together
+    summary: Work on one presentation with other people at the same time, each staying where they are
+    criteria:
+      - id: slides.together.both
+        given: two people have deck.pptx open together
+        when: "at the same moment one types First and a space at the start of slide 1's title, and the other adds a slide after slide 3 with Ctrl+M and types Next into its title"
+        then: "both have four slides, First Quarterly review, Agenda, Numbers and Next, and the files both save hold the same slides"
+      - id: slides.together.place
+        given: two people have deck.pptx open together, and one has slide 3 current with Box selected
+        when: the other deletes slide 1
+        then: the first has Agenda and Numbers, with Numbers current and Box still its only selected object
+      - id: slides.together.typing
+        given: "two people have deck.pptx open together, and one has put the text cursor at the end of Agenda in slide 2's title"
+        when: "the other types My and a space at the start of that title; then the first types an exclamation mark"
+        then: both have My Agenda! in the title
+      - id: slides.together.undo
+        given: "two people have deck.pptx open together, and one has moved Box to 300,200 pt with Position in Format Shape"
+        when: "the other types First and a space at the start of slide 1's title; then the one who moved Box presses Ctrl+Z, and then Ctrl+Y"
+        then: "the undo history holds the move alone; Ctrl+Z puts Box back at 240,135 pt and Ctrl+Y at 300,200 pt, for both of them, and slide 1 is First Quarterly review all the while"
+      - id: slides.together.new
+        given: "two people have deck.pptx open together, both with slide 3 current"
+        when: "at the same moment one adds a slide with Ctrl+M, types One into its title and inserts photo.png on it, and the other adds a slide with Ctrl+M, types Two into its title and inserts another picture on it"
+        then: "both have five slides, the last two One and Two in either order, each with its own picture, and so has the file either of them saves"
+      - id: slides.together.gone
+        given: "two people have deck.pptx open together, and one has typed into Box on slide 3, where the text cursor still is"
+        when: the other deletes slide 3
+        then: "the first has Quarterly review and Agenda without a problem, one of them current, and no text cursor; what they then add to it reaches the other"
   - id: slides.send-to
     priority: 2
     depends_on: [slides.save, slides.slides, slides.export-pdf]

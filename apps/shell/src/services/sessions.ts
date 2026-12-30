@@ -1,38 +1,16 @@
 import type { JsonValue } from "@openware/tool-sdk";
 import { type Accessor, createEffect, createRoot, createSignal, on, type Setter } from "solid-js";
-import type { AskApp } from "../bridge/app-calls.ts";
 import type { ShellTool } from "../releases.ts";
 import { account } from "./account.ts";
 import { ApiError } from "./api.ts";
+import { createEntry, type Entry, type EntryStart, type OpenSession } from "./session-entry.ts";
 import { type DeviceFiles, deviceFiles } from "./session-files.ts";
-import { type FilesState, type Origin, SessionSaver } from "./session-saver.ts";
-import { SHELL } from "./source.ts";
-import { toastState } from "./toasts.ts";
-import {
-	type Owner,
-	type SavedSession,
-	type WorkSessionsApi,
-	workSessionsApi,
-} from "./work-sessions.ts";
+import { goLive, LEAVE_MS, leaveSignedOut, stopLive } from "./session-live.ts";
+import { type SavedSession, type WorkSessionsApi, workSessionsApi } from "./work-sessions.ts";
 
-/** How long a session's state settles after a change before it is uploaded. */
-export const SAVE_DELAY_MS = 1500;
+export { type OpenSession, SAVE_DELAY_MS, type SaveStatus, type Viewed } from "./session-entry.ts";
 
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Where a session's state is: nothing to keep yet, kept only in this tab because nobody is
- * signed in, on its way to the account, in the account, or refused by the account. Nothing is kept
- * of another person's document, which can only be viewed.
- */
-export type SaveStatus = "none" | "unsaved" | "saving" | "saved" | "failed" | "view";
-
-/** How another person's document came to be open. */
-export interface Viewed {
-	owner: Owner;
-	/** What opens it again: the token of its link, or INVITED. */
-	shared: string;
-}
 
 /** Why a shared document does not open. */
 export type Refusal = "sign-in" | "not-shared" | "unavailable";
@@ -43,43 +21,6 @@ export interface RefusedDocument {
 	id: string;
 	shared: string;
 	reason: Refusal;
-}
-
-/** A session running in this tab: one copy of a browser app and the state it hands over. */
-export interface OpenSession {
-	readonly id: string;
-	/** The app as released when the session opened. */
-	readonly tool: ShellTool;
-	/** Whose document it is, when another person shares it. */
-	readonly viewed: Viewed | undefined;
-	/** The latest state the app handed over, or the one the session opened with. */
-	current(): JsonValue | null;
-	title: Accessor<string>;
-	status: Accessor<SaveStatus>;
-	/** Why the last upload failed, while the status is "failed". */
-	problem: Accessor<string>;
-	/** The files inside the document that are on their way to the account, or cannot go there. */
-	files: Accessor<FilesState>;
-	/** A file of the state that this device lacks and the account has, or null. */
-	file(path: string): Promise<ArrayBuffer | null>;
-	/** Keeps the app's latest state; `title` is the name the app gives the session. */
-	save(state: JsonValue, title?: string): void;
-	/** The way to ask the running app things for the assistant, or null for an app that takes no calls. */
-	ask: Accessor<AskApp | null | undefined>;
-	/** Set by the app's frame as its page connects and goes. */
-	connected(ask: AskApp | null | undefined): void;
-}
-
-interface Entry extends OpenSession {
-	setTitle: Setter<string>;
-	setStatus: Setter<SaveStatus>;
-	setProblem: Setter<string>;
-	/** State the account does not have yet. */
-	pending: { state: JsonValue; title: string } | undefined;
-	timer: ReturnType<typeof setTimeout> | undefined;
-	uploading: Promise<void>;
-	saver: SessionSaver;
-	origin: Origin | undefined;
 }
 
 /** The address of a session, which opens it again from the account after a reload. */
@@ -113,11 +54,19 @@ function failureText(error: unknown): string {
 	return "The session could not be saved to your account. It is saved again after the next change.";
 }
 
+/** What the sessions ask of the account. */
+export interface PersonState {
+	signedIn: () => boolean;
+	/** Resolves once it is known who is signed in. */
+	known: () => Promise<unknown>;
+	/** Whether people can work on a document together here. */
+	liveOn: () => boolean;
+}
+
 interface Store {
 	remote: WorkSessionsApi;
 	device: DeviceFiles;
-	signedIn: () => boolean;
-	accountKnown: () => Promise<unknown>;
+	person: PersonState;
 	open: Accessor<Entry[]>;
 	setOpen: Setter<Entry[]>;
 	saved: Accessor<SavedSession[]>;
@@ -130,16 +79,6 @@ interface Store {
 	shownAt: Map<string, number>;
 	/** Addresses being opened, so a second look at one waits for the first. */
 	showing: Map<string, Promise<string>>;
-}
-
-interface EntryStart {
-	tool: ShellTool;
-	id: string;
-	initial: JsonValue | null;
-	title: string;
-	status: SaveStatus;
-	viewed?: Viewed;
-	origin?: Origin | undefined;
 }
 
 const find = (store: Store, id: string) => store.open().find((entry) => entry.id === id);
@@ -158,73 +97,33 @@ function upload(store: Store, entry: Entry, keepalive = false): void {
 	entry.timer = undefined;
 	entry.uploading = entry.uploading.then(async () => {
 		const contents = entry.pending;
-		if (contents === undefined || !store.signedIn()) return;
+		if (contents === undefined || !store.person.signedIn() || entry.live !== undefined) return;
 		entry.pending = undefined;
 		entry.setStatus("saving");
 		try {
 			keep(store, await entry.saver.save(contents, keepalive));
 			if (entry.pending === undefined) entry.setStatus("saved");
+			reconcile(store);
 		} catch (error) {
 			entry.pending ??= contents;
+			if (error instanceof ApiError && error.code === "LIVE") {
+				goLive(store.remote, entry);
+				return;
+			}
 			entry.setProblem(failureText(error));
 			entry.setStatus("failed");
 		}
 	});
 }
 
-function createEntry(store: Store, start: EntryStart): Entry {
-	const [title, setTitle] = createSignal(start.title);
-	const [status, setStatus] = createSignal<SaveStatus>(start.status);
-	const [problem, setProblem] = createSignal("");
-	const [ask, setAsk] = createSignal<AskApp | null | undefined>();
-	const [files, setFiles] = createSignal<FilesState>({ sending: undefined, problem: undefined });
-	/** Shows how the files are doing, and says once that some are only on this device. */
-	const showFiles = (next: FilesState) => {
-		if (next.problem !== undefined && next.problem !== files().problem)
-			toastState.show(SHELL, `${title()}: ${next.problem}`, "error");
-		setFiles((now) => (next.sending === undefined ? next : { ...now, sending: next.sending }));
-	};
-	const about = { id: start.id, tool: start.tool.id };
-	const saver = new SessionSaver(store, about, showFiles, start.origin);
-	let latest = start.initial;
-	const entry: Entry = {
-		id: start.id,
-		tool: start.tool,
-		viewed: start.viewed,
-		origin: start.origin,
-		current: () => latest,
-		title,
-		status,
-		problem,
-		files,
-		file: (path) => saver.file(path).catch(() => null),
-		ask,
-		connected: (next) => setAsk(() => next),
-		setTitle,
-		setStatus,
-		setProblem,
-		pending: undefined,
-		timer: undefined,
-		uploading: Promise.resolve(),
-		saver,
-		save(state, named) {
-			if (start.viewed !== undefined) {
-				latest = state;
-				return;
-			}
-			const given = named?.trim() ?? "";
-			if (given !== "") setTitle(given);
-			latest = state;
-			entry.pending = { state, title: title() };
-			if (!store.signedIn()) {
-				setStatus("unsaved");
-				return;
-			}
-			setStatus("saving");
-			clearTimeout(entry.timer);
-			entry.timer = setTimeout(() => upload(store, entry), SAVE_DELAY_MS);
-		},
-	};
+/** Adds a session to this tab. */
+function addEntry(store: Store, start: EntryStart): Entry {
+	const { remote, device } = store;
+	const { signedIn } = store.person;
+	const entry = createEntry(
+		{ remote, device, signedIn, upload: (one) => upload(store, one) },
+		start,
+	);
 	store.setOpen((list) => [...list, entry]);
 	return entry;
 }
@@ -241,8 +140,24 @@ function start(store: Store, tool: ShellTool): string {
 			.map((session) => session.title),
 	]);
 	const title = defaultTitle(tool.name, taken);
-	return createEntry(store, { tool, id: crypto.randomUUID(), initial: null, title, status: "none" })
+	return addEntry(store, { tool, id: crypto.randomUUID(), initial: null, title, status: "none" })
 		.id;
+}
+
+/** Whether a session's document is one to work on together: its app can, and others can open it. */
+const isTogether = (store: Store, entry: Entry) =>
+	entry.tool.capabilities?.includes("session.live") === true &&
+	store.person.liveOn() &&
+	(entry.viewed !== undefined ||
+		store.saved().find((session) => session.id === entry.id)?.shared === true);
+
+/** Starts and ends working together as the account's list says which documents are shared. */
+function reconcile(store: Store): void {
+	for (const entry of store.open()) {
+		if (isTogether(store, entry)) goLive(store.remote, entry);
+		else if (entry.live !== undefined && entry.viewed === undefined)
+			void entry.live.settled(LEAVE_MS).then(() => stopLive(entry));
+	}
 }
 
 /** Saves an opened session again when this device has files of it that the account lacks. */
@@ -254,8 +169,8 @@ async function sendLacking(store: Store, entry: Entry, state: JsonValue): Promis
 
 /** Opens a session saved in the account, or answers null when the account has no such one. */
 async function resume(store: Store, tool: ShellTool, id: string): Promise<string | null> {
-	await store.accountKnown();
-	if (!store.signedIn()) return null;
+	await store.person.known();
+	if (!store.person.signedIn()) return null;
 	try {
 		const found = await store.remote.read(id);
 		if (found.tool !== tool.id) return null;
@@ -264,9 +179,10 @@ async function resume(store: Store, tool: ShellTool, id: string): Promise<string
 		const running = find(store, id);
 		if (running !== undefined) return running.id;
 		const opened = { tool, id, initial: state, title: found.title, status: "saved" as const };
-		const entry = createEntry(store, opened);
+		const entry = addEntry(store, opened);
 		await entry.saver.opened(state, files);
-		void sendLacking(store, entry, state);
+		reconcile(store);
+		if (entry.live === undefined) void sendLacking(store, entry, state);
 		return id;
 	} catch {
 		return null;
@@ -286,10 +202,11 @@ async function openShared(store: Store, tool: ShellTool, id: string, shared: str
 	if (owner === undefined) return resume(store, tool, id);
 	const running = find(store, id);
 	if (running !== undefined) return running.id;
-	const read = (hash: string) => store.remote.readSharedFile(hash, id, shared);
-	const origin: Origin = { files, read };
 	const viewed = { owner, shared };
-	return createEntry(store, { tool, id, initial: state, title, status: "view", viewed, origin }).id;
+	const entry = addEntry(store, { tool, id, initial: state, title, status: "view", viewed });
+	await entry.saver.opened(state, files);
+	if (isTogether(store, entry)) goLive(store.remote, entry);
+	return id;
 }
 
 /**
@@ -302,7 +219,7 @@ async function view(
 	id: string,
 	shared: string,
 ): Promise<string | null> {
-	await store.accountKnown();
+	await store.person.known();
 	try {
 		const running = find(store, id);
 		const shown =
@@ -323,12 +240,13 @@ async function view(
  */
 function copy(store: Store, id: string): string | undefined {
 	const from = find(store, id);
-	const state = from?.current();
-	if (from === undefined || state === undefined || !store.signedIn()) return undefined;
+	const state = from?.onScreen();
+	if (from === undefined || state === undefined || !store.person.signedIn()) return undefined;
 	const title = from.title();
-	const { tool, origin } = from;
+	const { tool } = from;
+	const origin = from.saver.asOrigin();
 	const start = { tool, id: crypto.randomUUID(), initial: state, title, origin };
-	const entry = createEntry(store, { ...start, status: "saving" });
+	const entry = addEntry(store, { ...start, status: "saving" });
 	entry.pending = { state, title };
 	upload(store, entry);
 	return entry.id;
@@ -338,6 +256,10 @@ function copy(store: Store, id: string): string | undefined {
 async function saveNow(store: Store, id: string): Promise<boolean> {
 	const entry = find(store, id);
 	if (entry === undefined) return store.saved().some((session) => session.id === id);
+	if (entry.live !== undefined) {
+		await entry.live.settled(LEAVE_MS);
+		return true;
+	}
 	upload(store, entry);
 	await entry.uploading;
 	return entry.status() === "saved";
@@ -377,6 +299,7 @@ function close(store: Store, id: string): void {
 	const entry = find(store, id);
 	if (entry === undefined) return;
 	upload(store, entry);
+	void entry.live?.settled(LEAVE_MS).then(() => stopLive(entry));
 	store.setOpen((list) => list.filter((other) => other !== entry));
 	store.shownAt.delete(id);
 	if (store.active() === id) store.setActive(undefined);
@@ -396,12 +319,13 @@ async function remove(store: Store, id: string): Promise<void> {
 
 /** Reads the account's sessions again. Without an account the list is empty. */
 async function refresh(store: Store): Promise<void> {
-	if (!store.signedIn()) {
+	if (!store.person.signedIn()) {
 		store.setSaved([]);
 		return;
 	}
 	try {
 		store.setSaved(await store.remote.list());
+		reconcile(store);
 	} catch {
 		// The list keeps what it had; the next refresh tries again.
 	}
@@ -412,13 +336,18 @@ function accountChanged(store: Store, nowSignedIn: boolean): void {
 	const refused = store.refused();
 	if (refused !== undefined) void view(store, refused.tool, refused.id, refused.shared);
 	if (nowSignedIn) {
+		// Somebody signed in may be able to change what a guest could only view.
+		for (const entry of store.open()) entry.live?.again();
 		void refresh(store);
 		for (const entry of store.open()) if (entry.pending !== undefined) upload(store, entry);
 		return;
 	}
 	store.setSaved([]);
-	for (const entry of store.open())
+	for (const entry of store.open()) {
+		// The room knew who was signed in, so another person's document stays as it is on screen.
+		if (entry.live !== undefined) leaveSignedOut(entry);
 		if (!["none", "view"].includes(entry.status())) entry.setStatus("unsaved");
+	}
 }
 
 /**
@@ -440,8 +369,7 @@ function latest(store: Store, tool?: string): OpenSession | undefined {
  */
 export function createSessions(
 	remote: WorkSessionsApi,
-	signedIn: () => boolean,
-	accountKnown: () => Promise<unknown>,
+	person: PersonState,
 	device: DeviceFiles = deviceFiles,
 ) {
 	const [open, setOpen] = createSignal<Entry[]>([]);
@@ -452,8 +380,7 @@ export function createSessions(
 		...{
 			remote,
 			device,
-			signedIn,
-			accountKnown,
+			person,
 			open,
 			setOpen,
 			saved,
@@ -486,7 +413,10 @@ export function createSessions(
 		refresh: () => refresh(store),
 		/** Sends every session's waiting state now, as the page is hidden or closed. */
 		flush(keepalive: boolean): void {
-			for (const entry of open()) if (entry.pending !== undefined) upload(store, entry, keepalive);
+			for (const entry of open()) {
+				if (entry.pending !== undefined) upload(store, entry, keepalive);
+				entry.live?.flush();
+			}
 		},
 		accountChanged: (nowSignedIn: boolean) => accountChanged(store, nowSignedIn),
 		latest: (tool?: string) => latest(store, tool),
@@ -501,8 +431,11 @@ export function createSessions(
 export type Sessions = ReturnType<typeof createSessions>;
 
 export const sessions = createRoot(() => {
-	const signedIn = () => account.state().status === "signed-in";
-	const store = createSessions(workSessionsApi, signedIn, () => account.currentUser());
+	const store = createSessions(workSessionsApi, {
+		signedIn: () => account.state().status === "signed-in",
+		known: () => account.currentUser(),
+		liveOn: account.liveOn,
+	});
 	createEffect(
 		on(account.who, ({ status }, previous) => {
 			if (status === "loading" || status === "unavailable") return;

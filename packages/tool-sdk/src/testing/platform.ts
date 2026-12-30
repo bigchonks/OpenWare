@@ -14,10 +14,12 @@ import { themeFor } from "../theme.ts";
 import type { Transport } from "../transport.ts";
 import type {
 	DialogRequest,
+	FileOffer,
 	JsonValue,
 	OpenedFile,
 	SaveRequest,
 	ScratchEntry,
+	SessionChange,
 	SessionSave,
 	TelemetryEvent,
 	Theme,
@@ -87,6 +89,12 @@ export interface FakePlatform extends ServiceState {
 	scratch: Map<string, ArrayBuffer>;
 	/** What session.state.load answers: the state last saved, or the one the options gave. */
 	sessionState: JsonValue | null;
+	/**
+	 * Another person changes the document: the tool hears session.state.changed with the state that
+	 * `change` makes of the present one. From the first call on the tool's saves are answered too.
+	 * `base` is what the other person's document was made from, when that is not the present state.
+	 */
+	othersChange(change: (state: JsonValue | null) => JsonValue, base?: JsonValue): void;
 	/** Every session.state.save call so far, in order, each with its state and title. */
 	sessionSaves: SessionSave[];
 	calls: { method: string; params: unknown }[];
@@ -139,6 +147,49 @@ interface Offered {
 	sendsTo: string | null;
 }
 
+/** The document other people change too, once `othersChange` was called. */
+interface Live {
+	save(save: SessionSave): void;
+	change(change: (state: JsonValue | null) => JsonValue, from?: JsonValue): void;
+}
+
+/** Stands in for the shell and everyone else: it takes a save made from the latest change of theirs. */
+function createLive(platform: FakePlatform, tell: (change: SessionChange) => void): Live {
+	let version = 0;
+	let theirs = 0;
+	const next = (state: JsonValue, own: boolean, from?: JsonValue) => {
+		const before = from ?? (version === 0 ? platform.sessionState : null);
+		const base = before === null ? {} : { base: before };
+		version += 1;
+		platform.sessionState = state;
+		tell({ version, state, own, ...base });
+	};
+	return {
+		save({ state, version: from = -1 }) {
+			if (version === 0) platform.sessionState = state;
+			// Any other is out of date, and the tool saves again with the change in it.
+			else if (from >= theirs) next(state, true);
+		},
+		change(change, from) {
+			theirs = version + 1;
+			next(change(structuredClone(platform.sessionState)), false, from);
+		},
+	};
+}
+
+function createOffered(sendsTo: string | null, tell: (offer: FileOffer) => void): Offered {
+	const offered: Offered = {
+		files: [],
+		tell() {
+			const [first] = offered.files;
+			if (first === undefined) return;
+			tell({ name: first.name, type: first.type, count: offered.files.length });
+		},
+		sendsTo,
+	};
+	return offered;
+}
+
 /** Takes the waiting files the call accepts, as the shell does: all with `multiple`, else the first. */
 function takeOffered(offered: Offered, accept?: string[], multiple?: boolean): OpenedFile[] {
 	const taken = offered.files.filter((file) => accepts(file, accept));
@@ -164,7 +215,7 @@ function platformHandlers(
 	platform: FakePlatform,
 	options: FakePlatformOptions,
 	queue: OpenedFile[][],
-	offered: Offered,
+	{ offered, live }: { offered: Offered; live: Live },
 ): Handlers {
 	return {
 		"files.open": ({ multiple, accept }) => {
@@ -204,7 +255,7 @@ function platformHandlers(
 		"session.state.load": () => platform.sessionState,
 		"session.state.save": (save) => {
 			platform.sessionSaves.push(save);
-			platform.sessionState = save.state;
+			live.save(save);
 			return null;
 		},
 		...createServiceHandlers(platform),
@@ -226,16 +277,10 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		for (const listener of listeners.get(name) ?? []) listener(structuredClone(data) as never);
 	};
 	const queue: OpenedFile[][] = [];
-	const offered: Offered = {
-		files: [],
-		tell() {
-			const [first] = offered.files;
-			if (first === undefined || !capabilities.includes("files.open")) return;
-			const count = offered.files.length;
-			tell("files.offered", { name: first.name, type: first.type, count });
-		},
-		sendsTo: options.sendsTo === undefined ? "Other app" : options.sendsTo,
-	};
+	const offered = createOffered(
+		options.sendsTo === undefined ? "Other app" : options.sendsTo,
+		(offer) => capabilities.includes("files.open") && tell("files.offered", offer),
+	);
 	const offerFiles = (...files: OpenedFile[]) => {
 		offered.files = files;
 		offered.tell();
@@ -259,13 +304,15 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		scratch: new Map(),
 		sessionState: options.sessionState ?? null,
 		sessionSaves: [],
+		othersChange: (...given: Parameters<Live["change"]>) => live.change(...given),
 		calls: [],
 	} as unknown as FakePlatform;
+	const live = createLive(platform, (change) => tell("session.state.changed", change));
 
 	const dispatch = createDispatcher({
 		capabilities,
 		telemetryEvents: options.telemetryEvents ?? "any",
-		handlers: platformHandlers(platform, options, queue, offered),
+		handlers: platformHandlers(platform, options, queue, { offered, live }),
 	});
 	const transport: Transport = {
 		async request(method, params) {

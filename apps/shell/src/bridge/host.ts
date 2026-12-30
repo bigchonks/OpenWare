@@ -1,4 +1,4 @@
-import type { Theme } from "@openware/tool-sdk";
+import type { SessionChange, Theme } from "@openware/tool-sdk";
 import {
 	createDispatcher,
 	type Dispatcher,
@@ -128,13 +128,11 @@ export function hostTool(
 		const [first] = waiting.files;
 		if (first === undefined) return;
 		offered = waiting;
-		const message: EventMessage = {
-			type: "event",
-			name: "files.offered",
-			data: { name: first.name, type: first.type, count: waiting.files.length },
-		};
-		port.postMessage(message);
+		send("files.offered", { name: first.name, type: first.type, count: waiting.files.length });
 	}
+	const send = (name: EventMessage["name"], data: unknown) =>
+		port?.postMessage({ type: "event", name, data } satisfies EventMessage);
+	const tellChange = (change: SessionChange) => void send("session.state.changed", change);
 	const stopOffering = createRoot((stop) => {
 		createEffect(() => {
 			const waiting = handoffState.pending();
@@ -158,6 +156,7 @@ export function hostTool(
 		port.postMessage(readyMessage(tool, shown));
 		if (link.shown()) offer(handoffState.pending());
 		link.connected(event.data.calls === true ? calls.ask : null);
+		if (tool.capabilities.includes("session.live")) link.follows?.(tellChange);
 		events.connected?.();
 	}
 
@@ -165,7 +164,10 @@ export function hostTool(
 	function dispose(): void {
 		window.removeEventListener("message", onMessage);
 		stopOffering();
-		if (port !== undefined) link.connected(undefined);
+		if (port !== undefined) {
+			link.connected(undefined);
+			link.follows?.(undefined);
+		}
 		calls.end();
 		port?.close();
 		modalState.cancelFor(session);
@@ -175,8 +177,7 @@ export function hostTool(
 	window.addEventListener("message", onMessage);
 	return {
 		setLanguage(next) {
-			const message: EventMessage = { type: "event", name: "ui.language.changed", data: next };
-			port?.postMessage(message);
+			send("ui.language.changed", next);
 		},
 		dispose,
 	};

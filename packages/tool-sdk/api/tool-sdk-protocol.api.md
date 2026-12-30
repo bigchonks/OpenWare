@@ -84,7 +84,7 @@ export interface CallMessage {
 }
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -183,6 +183,7 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 // @public (undocumented)
 export interface EventMap {
     "files.offered": FileOffer;
+    "session.state.changed": SessionChange;
     // (undocumented)
     "ui.language.changed": string;
     // (undocumented)
@@ -210,6 +211,12 @@ export interface FileOffer {
     name: string;
     // (undocumented)
     type: string;
+}
+
+// @public
+export interface FollowedDocument {
+    apply(state: JsonValue, current: JsonValue): boolean | Promise<boolean>;
+    current(): JsonValue | Promise<JsonValue>;
 }
 
 // @public (undocumented)
@@ -522,10 +529,20 @@ export interface SendResult {
 }
 
 // @public
+export interface SessionChange {
+    base?: JsonValue;
+    own: boolean;
+    state: JsonValue;
+    version: number;
+    viewing?: true;
+}
+
+// @public
 export interface SessionSave {
     // (undocumented)
     state: JsonValue;
     title?: string;
+    version?: number;
 }
 
 // @public (undocumented)

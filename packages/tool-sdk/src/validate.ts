@@ -56,6 +56,11 @@ function oneOf(values: readonly string[]): Check {
 const optionalBoolean: Check = (value) =>
 	value === undefined || typeof value === "boolean" ? null : "must be a boolean";
 
+const optionalCount: Check = (value) =>
+	value === undefined || (Number.isSafeInteger(value) && Number(value) >= 0)
+		? null
+		: "must be a whole number, 0 or more";
+
 const mimeType: Check = (value) =>
 	value === undefined || (typeof value === "string" && MIME_TYPE.test(value))
 		? null
@@ -208,7 +213,11 @@ const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 	},
 	"render.submit": { kind: text(80), input: binary, options: renderOptions },
 	"session.state.load": null,
-	"session.state.save": { state: jsonValue, title: trimmedText(LIMITS.titleLength, true) },
+	"session.state.save": {
+		state: jsonValue,
+		title: trimmedText(LIMITS.titleLength, true),
+		version: optionalCount,
+	},
 };
 
 /** Returns a description of the first problem with `params`, or null when they are valid. */

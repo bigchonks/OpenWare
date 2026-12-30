@@ -85,10 +85,12 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 	// What the service is set up for, so the shell offers only the ways to sign in that work.
 	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
 	const on = ((await context.owner?.assistant.current()) ?? null) !== null;
+	const live = context.rooms !== undefined;
 	if (token === undefined || user === null)
-		return json(200, { user: null, methods, assistant: on });
+		return json(200, { user: null, methods, assistant: on, live });
 	const body = {
 		user: publicUser(user),
+		live,
 		methods,
 		assistant: on,
 		storage: { used: user.storageUsed, limit: STORAGE_LIMIT },
@@ -321,7 +323,7 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
 	const match =
-		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files|sharing|shared))\/([^/]+)$/.exec(
+		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files|sharing|shared|live))\/([^/]+)$/.exec(
 			path,
 		);
 	if (match === null) return null;

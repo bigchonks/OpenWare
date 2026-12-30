@@ -103,6 +103,16 @@ export class SessionStore {
 		return row === undefined ? null : toWorkSession(row);
 	}
 
+	/** A session and the id of the user it belongs to. */
+	async withOwner(id: string): Promise<{ ownerId: string; session: WorkSessionRecord } | null> {
+		if (!UUID.test(id)) return null;
+		const [row] = await this.sql`SELECT user_id FROM work_sessions WHERE id = ${id}`;
+		if (row === undefined) return null;
+		const ownerId = String(row.user_id);
+		const session = await this.one(ownerId, id);
+		return session === null ? null : { ownerId, session };
+	}
+
 	/** The files of a session that the account has. */
 	async files(id: string): Promise<SessionFile[]> {
 		const rows = await this.sql`
@@ -148,27 +158,27 @@ export class SessionStore {
 
 	/**
 	 * Creates the work session `id` or replaces it, within the user's storage and work session
-	 * limits. While the user's row is locked `state` gives the state's bytes, told whether there is a
-	 * session to change, and `write` stores them. `files` are the state's files, or undefined to
+	 * limits. While the user's row is locked `state` gives the state's bytes, told when the
+	 * session was last saved, or null for a new one, and `write` stores them. `files` are the state's files, or undefined to
 	 * leave them as they are. Null when another user's session has the id. Throws ToolChangedError
 	 * when the session was made in another tool.
 	 */
 	async save(
 		userId: string,
 		session: { id: string; tool: string; title: string; files: SessionFile[] | undefined },
-		state: (exists: boolean) => Promise<Uint8Array<ArrayBuffer>>,
+		state: (modifiedAt: number | null) => Promise<Uint8Array<ArrayBuffer>>,
 		write: (state: Uint8Array<ArrayBuffer>) => Promise<void>,
 	): Promise<SavedWorkSession | null> {
 		if (!UUID.test(session.id)) return null;
 		try {
 			return await this.locked(userId, async (tx, stored) => {
 				const [existing] = await tx`
-					SELECT user_id, tool, size FROM work_sessions WHERE id = ${session.id}`;
+					SELECT user_id, tool, size, modified_at FROM work_sessions WHERE id = ${session.id}`;
 				if (existing === undefined) await this.checkCount(tx, userId);
 				else if (String(existing.user_id) !== userId) return null;
 				else if (existing.tool !== session.tool)
 					throw new ToolChangedError("The session belongs to another tool");
-				const bytes = await state(existing !== undefined);
+				const bytes = await state((existing?.modified_at as Date | undefined)?.getTime() ?? null);
 				const more = bytes.byteLength - Number(existing?.size ?? 0);
 				if (stored + more > STORAGE_LIMIT) throw new QuotaError("storage");
 				await tx`

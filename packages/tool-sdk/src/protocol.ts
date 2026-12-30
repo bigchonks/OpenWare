@@ -16,6 +16,7 @@ import type {
 	ScratchEntry,
 	ScratchUsage,
 	SendResult,
+	SessionChange,
 	SessionSave,
 	TelemetryEvent,
 	Theme,
@@ -43,6 +44,7 @@ export const CAPABILITIES = [
 	"cloud.open",
 	"cloud.save",
 	"session.state",
+	"session.live",
 ] as const;
 
 export type Capability = (typeof CAPABILITIES)[number];
@@ -158,6 +160,8 @@ export interface EventMap {
 	"ui.language.changed": string;
 	/** Another app, or the Files page, handed the app a file. Sent to apps that declare files.open. */
 	"files.offered": FileOffer;
+	/** The document shared with other people changed. Sent to apps that declare session.live. */
+	"session.state.changed": SessionChange;
 }
 
 export type EventName = keyof EventMap;

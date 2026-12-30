@@ -65,6 +65,7 @@ const CAPABILITY_ICON: Record<Capability, Component<IconProps>> = {
 	"cloud.open": CloudIcon,
 	"cloud.save": CloudIcon,
 	"session.state": SidebarIcon,
+	"session.live": ShareIcon,
 };
 
 /** Capabilities in one fixed order, so every details page lists them the same way. */

@@ -50,9 +50,10 @@ const SECTIONS: { title: string; text: () => JSX.Element }[] = [
 		title: "When you share a document",
 		text: () => (
 			<p>
-				Only you can open a document until you share it. People you invite can view it and see your
-				name and email address. Anyone who has its link can view it and sees your name. You can
-				remove people and turn the link off at any time, but not take back what they saw or copied.
+				Only you can open a document until you share it. People you invite can view it, or change it
+				if you let them, and see your name and email address. Anyone who has its link sees your
+				name. People who have it open at the same time see each other's names. You can remove people
+				and turn the link off at any time, but not take back what they saw or copied.
 			</p>
 		),
 	},

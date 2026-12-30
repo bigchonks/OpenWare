@@ -3,6 +3,7 @@ import { MemoryBucket } from "@openware/platform/testing";
 import postgres from "postgres";
 import { parseConfig } from "../config.ts";
 import type { AccountsContext } from "../context.ts";
+import { emailText } from "../email-layout.ts";
 import { MASTER_KEY_BYTES, masterKey } from "../file-cipher.ts";
 import { handleAccounts } from "../handler.ts";
 import { BucketStore } from "../object-store.ts";
@@ -43,8 +44,8 @@ export async function nodeAccountsApi(
 		),
 		analytics: { writeDataPoint: () => {} },
 		currentRelease: siteRelease(site, config),
-		mail: async ({ to, subject, lines }) => {
-			sent.push({ to, subject, text: lines.join("\n\n") });
+		mail: async (email) => {
+			sent.push({ to: email.to, subject: email.subject, text: emailText(email) });
 		},
 		passwordCost: QUICK,
 	};

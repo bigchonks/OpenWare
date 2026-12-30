@@ -18,4 +18,5 @@ capabilities:
   - cloud.open
   - cloud.save
   - session.state
+  - session.live
 telemetry_events: [file_inspected, report_saved]

@@ -28,6 +28,7 @@
 		"./environments": "./src/environments.ts",
 		"./progress": "./src/progress.ts",
 		"./release": "./src/release.ts",
+		"./live-messages": "./src/live-messages.ts",
 		"./state-edits": "./src/state-edits.ts",
 		"./store": "./src/store.ts",
 		"./testing": "./src/testing.ts",

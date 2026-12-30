@@ -16,7 +16,7 @@ import {
 import { SidebarIcon } from "../icons.tsx";
 import { ReleaseGate } from "../release-gate.tsx";
 import { ToolPage } from "../tool-page.tsx";
-import { Refused, SharingButton } from "./sharing-bar.tsx";
+import { People, Refused, SharingButton } from "./sharing-bar.tsx";
 
 const SAVE_TEXT: Partial<Record<SaveStatus, { text: string; hint: string }>> = {
 	unsaved: {
@@ -37,7 +37,7 @@ const NOT_KEPT = {
 function SaveState(props: { session: OpenSession }) {
 	const shown = () => {
 		const { viewed } = props.session;
-		if (viewed !== undefined)
+		if (viewed !== undefined && !props.session.canEdit())
 			return {
 				text: "View only",
 				hint: `${viewed.owner.name} shares this document with you. What you change here is not saved`,
@@ -88,8 +88,13 @@ function SessionTitle(props: { session: OpenSession }) {
 /** One session's app. Sessions not on screen keep running out of sight. */
 function SessionStage(props: { session: OpenSession; shown: boolean }) {
 	const link: SessionLink = {
-		load: async () => props.session.current(),
-		save: (state, title) => props.session.save(state, title),
+		load: async () => {
+			const state = props.session.current();
+			props.session.loaded();
+			return state;
+		},
+		save: (state, title, version) => props.session.save(state, title, version),
+		follows: (tell) => props.session.follows(tell),
 		file: (path) => props.session.file(path),
 		shown: () => props.shown && props.session.viewed === undefined,
 		connected: (ask) => props.session.connected(ask),
@@ -145,7 +150,12 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 				<SidebarToggle />
 				<Show when={current()}>{(session) => <SessionTitle session={session()} />}</Show>
 				<Show when={current()} keyed>
-					{(session) => <SharingButton session={session} />}
+					{(session) => (
+						<>
+							<SharingButton session={session} />
+							<People people={session.people()} />
+						</>
+					)}
 				</Show>
 				<AssistantToggle class="workspace-bar__assistant" />
 			</header>

@@ -82,8 +82,8 @@ export function createHandlers(
 			return saveCloudFile(request);
 		},
 		"session.state.load": () => link.load(),
-		"session.state.save": ({ state, title }) => {
-			link.save(state, title);
+		"session.state.save": ({ state, title, version }) => {
+			link.save(state, title, version);
 			return null;
 		},
 		"cloud.open": async ({ id }) => {

@@ -1,3 +1,4 @@
+import type { ShareRole } from "@openware/platform/live-messages";
 import type { Edit } from "@openware/platform/state-edits";
 import type { JsonValue } from "@openware/tool-sdk";
 import { api, apiJson } from "./api.ts";
@@ -28,6 +29,8 @@ export type OpenedSession = SavedSession & {
 	state: JsonValue;
 	files: SessionFile[];
 	owner?: Owner;
+	/** What the person may do with it. */
+	role?: ShareRole;
 };
 
 /** A file inside a session's document: where the state has it, and what it holds. */
@@ -58,6 +61,13 @@ export interface SessionChanges extends About {
 /** A saved session, with the hashes of its files that the account does not have. */
 export type SaveAnswer = SavedSession & { missing: string[] };
 
+/** Where a file goes: the session, the paths its state has it at, and what opens it when shared. */
+export interface FilePlace {
+	id: string;
+	paths: string[];
+	shared?: string | undefined;
+}
+
 /** The accounts service's saved sessions. */
 export interface WorkSessionsApi {
 	list(): Promise<SavedSession[]>;
@@ -67,11 +77,13 @@ export interface WorkSessionsApi {
 	write(id: string, contents: SessionContents, keepalive?: boolean): Promise<SaveAnswer>;
 	/** Changes a session. Answers 409 when the account has another state than the changes are for. */
 	change(id: string, changes: SessionChanges, keepalive?: boolean): Promise<SaveAnswer>;
-	/** Stores a file that is at `paths` of a session's state. */
-	addFile(id: string, hash: string, paths: string[], data: ArrayBuffer): Promise<void>;
+	/** Stores a file of a session's state, in the account of the session's owner. */
+	addFile(place: FilePlace, hash: string, data: ArrayBuffer): Promise<void>;
 	readFile(hash: string): Promise<ArrayBuffer>;
 	/** Reads a file of a session that another person shares. */
 	readSharedFile(hash: string, id: string, shared: string): Promise<ArrayBuffer>;
+	/** Joins those who have the session's document open. */
+	connect(id: string, shared?: string): WebSocket;
 	remove(id: string): Promise<void>;
 }
 
@@ -101,9 +113,12 @@ export const workSessionsApi: WorkSessionsApi = {
 	},
 	write: (id, contents, keepalive = false) => send("PUT", id, contents, keepalive),
 	change: (id, changes, keepalive = false) => send("PATCH", id, changes, keepalive),
-	async addFile(id, hash, paths, data) {
+	async addFile({ id, paths, shared }, hash, data) {
 		const query = new URLSearchParams([["session", id], ...paths.map((at) => ["path", at])]);
-		await api("PUT", `/session-files/${hash}?${query}`, { body: new Blob([data]) });
+		await api("PUT", `/session-files/${hash}?${query}`, {
+			body: new Blob([data]),
+			...byLink(shared),
+		});
 	},
 	async readFile(hash) {
 		return (await api("GET", `/session-files/${hash}`)).arrayBuffer();
@@ -111,6 +126,12 @@ export const workSessionsApi: WorkSessionsApi = {
 	async readSharedFile(hash, id, shared) {
 		const from = new URLSearchParams({ session: id });
 		return (await api("GET", `/session-files/${hash}?${from}`, byLink(shared))).arrayBuffer();
+	},
+	connect(id, shared) {
+		const query = shared === undefined ? "" : `?${new URLSearchParams({ shared })}`;
+		const address = new URL(`/api/live/${encodeURIComponent(id)}${query}`, location.href);
+		address.protocol = address.protocol === "https:" ? "wss:" : "ws:";
+		return new WebSocket(address);
 	},
 	async remove(id) {
 		await apiJson("DELETE", path(id));

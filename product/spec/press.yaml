@@ -67,7 +67,8 @@
 # within 0.1 pt. "About" widens a tolerance to 1 pt, 1 degree and 2 %. An exported PDF is measured by its page count,
 # its page size in points and the text each page holds. A date is written as English (United Kingdom) writes it, from
 # the clock the session runs on.
-# Left out on purpose: cloud and account features (sharing, co-authoring, version history, presence, block authors),
+# Left out on purpose: cloud and account features (the Share button and who is there, which Openware has, version
+# history and block authors),
 # online pictures and video, stock images, icons, 3D models, screenshots, Copilot, Translate, grammar and style
 # suggestions, Thesaurus, look up and research, dictation and transcription, text predictions, add-ins, macros, VBA,
 # ActiveX, legacy form fields, XML mapping, embedded and linked objects, Excel workbooks (a chart keeps its data in
@@ -99,6 +100,10 @@ interface:
   - "Documents are saved as Office Open XML (.docx) that Word and other word processors open: everything a user makes with this tool is stored in the elements Word reads, and a .docx made elsewhere opens with every part this tool supports. Parts it cannot show, such as an embedded object or a macro, keep their place and are written back unchanged, and never run."
   - "Press keeps its work in the Openware session it runs in, through session.state: whenever the document changes it saves the document's state, titled with the file's name, and at start it restores the state the session was last saved with. The state refers to each picture by its path in the tool's scratch storage, and holds none of its bytes."
   - "Press prints through Openware: File > Print lays the pages out as a PDF, as Export to PDF does, and hands it to files.print, which opens the browser's print dialog on it. The printer, copies, collation and printing on both sides are chosen there. Press asks for nothing of the browser's itself, since an app's frame may not print."
+  - "Several people can work on one document at the same time (session.live; docs/platform.md, Working together). After session.load, Press calls session.follow: `current` gives the document's state as it would be saved, and `apply` shows the state that Openware made of it and what the others changed."
+  - "When Press shows what others changed, the person stays where they are: the cursor and the selected text beside the same characters, the selected objects and cells, and the page in view."
+  - "What others change is no step in the undo history. Undo and Redo change only what this person did, which mergeStates of @openware/tool-sdk/merge works out."
+  - "Whatever Press adds to the document gets a name or number that is drawn at random, never the next free one, so that two people who add something at the same moment do not take the same: the file of a picture or a chart, a relationship, an object's id, a bookmark's id, and the ids of a comment, a note and a list."
   - "Press takes part in Openware's files between apps (docs/platform.md, Files between apps). File > Open, Insert > Pictures, Insert > Text from File and Select Recipients ask Openware for the files with files.open and the right accept list, and files.onOffered opens an offered document, after asking to save changes, or inserts an offered picture at the cursor."
   - "It lists the fonts of @openware/typesetting alone: Inter, Lato, Merriweather, Montserrat, Noto Sans, Noto Serif, Open Sans, Playfair Display, Roboto, Roboto Mono, Source Sans 3, Source Serif 4, Carlito, Caladea, Liberation Sans, Liberation Serif, Liberation Mono and STIX Two Math, which draws equations. Any other font keeps its name in the file and the Font box and is drawn with a substitute."
   - "The substitutes: Calibri and Aptos are drawn with Carlito, Cambria with Caladea, Arial and Helvetica with Liberation Sans, Times New Roman with Liberation Serif, Courier New and Consolas with Liberation Mono, Cambria Math with STIX Two Math, and any other font with Inter."
@@ -488,6 +493,36 @@ features:
         given: fox.docx is open, photo.png has been inserted at its end, and the session saved its state
         when: the user reopens the session on the same device, then on another device whose scratch storage does not hold photo.png
         then: "the state refers to photo.png by its path in scratch storage and holds none of its bytes; on the same device Picture 1 is back at 300 x 225 pt; on the other it keeps its place and size, with the problem: photo.png is not on this device."
+  - id: press.together
+    priority: 2
+    depends_on: [press.session, press.text, press.pictures, press.undo]
+    directory: together
+    summary: Work on one document with other people at the same time, each staying where they are
+    criteria:
+      - id: press.together.both
+        given: two people have report.docx open together
+        when: "at the same moment one types New and a space at the start of paragraph 1, and the other types an exclamation mark at the end of the last paragraph"
+        then: "both have New Quarterly report in paragraph 1 and Thank you for reading.! in the last, and the files both save hold the same text"
+      - id: press.together.paragraph
+        given: two people have report.docx open together
+        when: "at the same moment one types New and a space at the start of paragraph 1, and the other types and a space and more at the end of the same paragraph"
+        then: both have New Quarterly report and more in paragraph 1
+      - id: press.together.cursor
+        given: "two people have report.docx open together, and one has the cursor at the end of paragraph 1"
+        when: "the other types Before and Enter at the start of paragraph 1; then the first types an exclamation mark"
+        then: "both have Before in paragraph 1 and Quarterly report! in paragraph 2, and the first one's cursor is behind the exclamation mark"
+      - id: press.together.undo
+        given: "two people have report.docx open together, and one has typed New and a space at the start of paragraph 1"
+        when: "the other types an exclamation mark at the end of the last paragraph; then the first presses Ctrl+Z, and then Ctrl+Y"
+        then: "the undo history holds the typing of the first alone; Ctrl+Z gives Quarterly report back and Ctrl+Y New Quarterly report, for both of them, and the exclamation mark stays all the while"
+      - id: press.together.pictures
+        given: two people have report.docx open together
+        when: "at the same moment one inserts photo.png at the end of paragraph 1, and the other another picture at the end of the last paragraph"
+        then: "both have two pictures, each in the paragraph it was put in and at its own size, and the file either of them saves holds both files"
+      - id: press.together.gone
+        given: "two people have report.docx open together, and one has the cursor in the last paragraph"
+        when: "the other selects the last paragraph's text and deletes it; then the first types After"
+        then: "the first has no problem, and both have After in the last paragraph"
   - id: press.send-to
     priority: 2
     depends_on: [press.save, press.export-pdf]
