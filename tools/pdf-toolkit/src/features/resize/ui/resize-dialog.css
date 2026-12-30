@@ -1,9 +1,0 @@
-.resize-dialog form {
-	display: grid;
-	gap: var(--openware-space-2);
-}
-
-.resize-dialog label {
-	display: grid;
-	gap: var(--openware-space-1);
-}

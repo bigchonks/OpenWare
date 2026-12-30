@@ -1,9 +1,0 @@
-.menu__list [role="menuitem"] {
-	padding-inline: var(--openware-space-4);
-	border-radius: var(--openware-radius);
-	font-weight: var(--openware-font-weight-medium);
-}
-
-.menu__list [role="menuitem"]:focus-visible {
-	background: var(--openware-surface-hover);
-}

@@ -1,3 +1,0 @@
-id: pdf-toolkit
-name: PDF toolkit
-capabilities: [files.save, ui.theme]

@@ -1,7 +1,0 @@
-.clip-change {
-	min-block-size: 0;
-	block-size: var(--clip-title-height);
-	padding-block: 0;
-	padding-inline: var(--openware-space-1);
-	font-size: var(--openware-font-size-xs);
-}

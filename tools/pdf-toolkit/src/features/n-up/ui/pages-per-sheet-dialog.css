@@ -1,5 +1,0 @@
-.pages-per-sheet-dialog form,
-.pages-per-sheet-dialog label {
-	display: grid;
-	gap: var(--openware-space-2);
-}
