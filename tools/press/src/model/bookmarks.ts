@@ -7,6 +7,7 @@ import { markedRanges } from "./mark-ranges.ts";
 import { isBlank, type OpenDocument, openDocument } from "./open-document.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { sameWhere } from "./places.ts";
+import { randomId } from "./random-id.ts";
 import { compareSpots } from "./selection.ts";
 import type { Story } from "./stories.ts";
 import { childElements, element, type XmlElement } from "./xml.ts";
@@ -87,14 +88,12 @@ function takenIds({ pack, stories }: OpenDocument): ReadonlySet<string> {
 	return new Set([...parts].flatMap((part) => marksWithin(readPart(pack, part)).map(markId)));
 }
 
-/** The first `count` ids that no bookmark of the document has yet. */
+/** `count` ids that no bookmark of the document has yet. */
 export function freeIds(document: OpenDocument, count: number): number[] {
 	const taken = takenIds(document);
-	const ids: number[] = [];
-	for (let id = 0; ids.length < count; id += 1) {
-		if (!taken.has(String(id))) ids.push(id);
-	}
-	return ids;
+	const ids = new Set<number>();
+	while (ids.size < count) ids.add(randomId((id) => ids.has(id) || taken.has(String(id))));
+	return [...ids];
 }
 
 /** A hidden name for a new bookmark that is not taken: `prefix`, such as _Toc, and nine digits. */

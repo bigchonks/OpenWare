@@ -18,7 +18,7 @@ export function addPictureBullet(
 	const { pack: holder, path } = ensurePart(pack, main, "numbering");
 	const { pack: shown, id: relation } = withPicture(holder, path, picture);
 	const root = readPart(shown, path);
-	const kind = { name: "w:numPicBullet", attribute: "w:numPicBulletId", from: 0 };
+	const kind = { name: "w:numPicBullet", attribute: "w:numPicBulletId" };
 	const id = String(freeListId(root, kind));
 	const ratio = Math.max(1 / MOST_RATIO, Math.min(MOST_RATIO, picture.width / picture.height));
 	const width = ratio * WRITTEN_HEIGHT;

@@ -94,8 +94,10 @@ test("A picture goes into a header that the file has none of, related to that pa
 	await session.run("header.edit");
 	await insert(png(40, 40));
 	expect(drawn()).toMatchObject({ kind: "picture", anchor: { in: { header: "primary" } } });
-	const relationships = (await savedFiles())["word/_rels/header1.xml.rels"];
-	expect(strFromU8(relationships ?? new Uint8Array())).toContain("word/media/image1.png");
+	const files = await savedFiles();
+	const path = Object.keys(files).find((each) => /^word\/_rels\/header\d+\.xml\.rels$/.test(each));
+	const relationships = files[path ?? ""] ?? new Uint8Array();
+	expect(strFromU8(relationships)).toMatch(/word\/media\/image\d+\.png/);
 });
 
 test("A tracked picture is an insertion", async () => {

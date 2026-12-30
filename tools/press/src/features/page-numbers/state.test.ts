@@ -145,10 +145,12 @@ test("A watermark stays as page numbers come and go", async () => {
 	await type("x");
 	const mark =
 		'<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="WaterMark1" style="position:absolute"/></w:pict></w:r>';
-	await reopenWith("word/header1.xml", (xml) => xml.replace(/<w:r>.*<\/w:r>/, mark));
+	const files = unzipSync((await session.save({ name: "changed", format: "docx" })).bytes);
+	const header = Object.keys(files).find((path) => /^word\/header\d+\.xml$/.test(path)) ?? "";
+	await reopenWith(header, (xml) => xml.replace(/<w:r>.*<\/w:r>/, mark));
 	const saved = async () => {
 		const { bytes } = await session.save();
-		return strFromU8(unzipSync(bytes)["word/header1.xml"] ?? new Uint8Array());
+		return strFromU8(unzipSync(bytes)[header] ?? new Uint8Array());
 	};
 	await insert("top", "Number Right");
 	expect(headers()).toEqual(["1"]);

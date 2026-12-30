@@ -1,3 +1,4 @@
+import type { PressPlace } from "@openware/tool-sdk/headless";
 import {
 	createComputed,
 	createEffect,
@@ -9,7 +10,11 @@ import {
 	onMount,
 	Show,
 } from "solid-js";
+import { carryPlace } from "../../../model/carry-selection.ts";
 import { openings } from "../../../model/document.ts";
+import { placeAtPoint } from "../../../model/hit-test.ts";
+import type { Layout } from "../../../model/layout.ts";
+import { lineAt } from "../../../model/movement.ts";
 import { hidesMargins } from "../../../model/page-crop.ts";
 import { pageGrid, pagesAcross } from "../../../model/page-scale.ts";
 import { RULER_WIDTH, verticalRulerShown } from "../../../model/rulers.ts";
@@ -20,6 +25,7 @@ import {
 	setWindowRoom,
 	shownZoom,
 } from "../../../model/shown-zoom.ts";
+import { changesTaken } from "../../../model/taking-in.ts";
 import { view } from "../../../model/view.ts";
 import { showFonts } from "../state.ts";
 import type { EditedHeader } from "./edited-region.tsx";
@@ -133,6 +139,64 @@ function keepPlace(area: () => HTMLElement | undefined): void {
 	);
 }
 
+/** A line of the text, and how far below the top of the window it is, in the browser's pixels. */
+interface LineInView {
+	readonly place: PressPlace;
+	readonly below: number;
+}
+
+/** Where a line of a layout is in the browser's window, or undefined where its page is not drawn. */
+function lineTop(area: HTMLElement, layout: Layout, place: PressPlace): number | undefined {
+	const line = lineAt(layout, place);
+	const laid = layout.pages[line?.page ?? -1];
+	const sheet = area.querySelector(`[data-page="${line?.page}"]`)?.getBoundingClientRect();
+	if (line === undefined || laid === undefined || sheet === undefined) return undefined;
+	return sheet.top + (line.top / laid.height) * sheet.height;
+}
+
+/** The line of the text nearest to the top of the window. */
+function lineInView(area: HTMLElement, layout: Layout): LineInView | undefined {
+	const top = topPoint(area);
+	const page = Number(top?.page);
+	const laid = layout.pages[page];
+	if (top === undefined || laid === undefined) return undefined;
+	const point = { page, x: top.across * laid.width, y: top.down * laid.height };
+	const place = placeAtPoint(layout, point, "body");
+	const drawn = place && lineTop(area, layout, place);
+	if (place === undefined || drawn === undefined) return undefined;
+	return { place, below: drawn - fixedPoint(scrollerOf(area)).y };
+}
+
+/** Keeps the text in the window there as other people change what is before it. */
+function keepText(area: () => HTMLElement | undefined, layout: () => Layout): void {
+	let drawn = layout();
+	let before: { readonly layout: Layout; readonly line: LineInView | undefined } | undefined;
+	// This runs before the pages are drawn anew, and the effect after that.
+	createComputed(
+		on(
+			changesTaken,
+			() => {
+				const element = area();
+				const line = element && lineInView(element, drawn);
+				before = { layout: drawn, line };
+			},
+			{ defer: true },
+		),
+	);
+	createEffect(() => {
+		drawn = layout();
+		const element = area();
+		const last = before;
+		before = undefined;
+		if (element === undefined || last?.line === undefined) return;
+		const { place, below } = last.line;
+		const now = carryPlace(last.layout.document, drawn.document, place);
+		const scroller = scrollerOf(element);
+		const top = lineTop(element, drawn, now);
+		if (top !== undefined) scroller.scrollBy(0, top - fixedPoint(scroller).y - below);
+	});
+}
+
 /**
  * The document as the view that is shown lays it out: its pages at the zoom, under one another or
  * as many beside each other as that asks for, or one that fills the window. `layer` draws on top of each, and
@@ -157,6 +221,7 @@ export function DocumentPages(props: {
 	let area: HTMLDivElement | undefined;
 	createEffect(showFonts);
 	keepPlace(() => area);
+	keepText(() => area, layout);
 	onMount(() => area !== undefined && followWindow(area, () => props.beside !== undefined));
 	return (
 		<div

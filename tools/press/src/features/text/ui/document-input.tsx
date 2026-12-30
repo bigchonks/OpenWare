@@ -5,6 +5,7 @@ import { isReadOnly, openings, selection } from "../../../model/document.ts";
 import type { MenuAction } from "../../../model/menu-action.ts";
 import { removingBackground } from "../../../model/removing-background.ts";
 import { cursorCell } from "../../../model/table-cells.ts";
+import { isTakingIn } from "../../../model/taking-in.ts";
 import { textMenuCalls } from "../../../model/text-menu.ts";
 import { isPhone } from "../../../model/touch.ts";
 import { view } from "../../../model/view.ts";
@@ -38,10 +39,10 @@ function placeSink(host: HTMLElement, sink: HTMLElement): void {
 	sink.style.top = `${cursor.top - corner.top + host.scrollTop}px`;
 }
 
-/** Takes the sink along with the cursor. A phone's keyboard covers part of the window, which only the browser knows and scrolls the sink clear of. */
-function showSink(host: HTMLElement, sink: HTMLElement): void {
+/** Takes the sink along with the cursor. A phone's keyboard covers part of the window, which only the browser knows and scrolls the sink clear of, where it may scroll. */
+function showSink(host: HTMLElement, sink: HTMLElement, mayScroll: boolean): void {
 	placeSink(host, sink);
-	if (isPhone() && document.hasFocus()) {
+	if (mayScroll && isPhone() && document.hasFocus()) {
 		sink.scrollIntoView({ block: "nearest", inline: "nearest" });
 	}
 }
@@ -127,8 +128,8 @@ export function DocumentInput(props: {
 	const catchInput = () => {
 		if (sink !== undefined) document.getSelection()?.collapse(sink, 0);
 	};
-	const followCursor = () => {
-		if (host !== undefined && sink !== undefined) showSink(host, sink);
+	const followCursor = (mayScroll: boolean) => {
+		if (host !== undefined && sink !== undefined) showSink(host, sink, mayScroll);
 	};
 	const onCompositionEnd = (event: CompositionEvent) => {
 		if (sink !== undefined) sink.textContent = "";
@@ -152,7 +153,12 @@ export function DocumentInput(props: {
 	const onDrop = (event: DragEvent) => event.preventDefault();
 	const ownHandlers = { onFocus: catchInput, onCompositionEnd, onContextMenu, onDrop };
 	// The cursor is drawn by the time a microtask runs, which the effects of its page have not yet done.
-	createEffect(on(selection, () => queueMicrotask(followCursor)));
+	createEffect(
+		on(selection, () => {
+			const mayScroll = !isTakingIn();
+			queueMicrotask(() => followCursor(mayScroll));
+		}),
+	);
 	const showStart = () => {
 		host?.scrollTo(0, 0);
 		focusDocument();

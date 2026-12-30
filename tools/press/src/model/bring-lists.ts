@@ -11,9 +11,9 @@ import { childrenNamed, findChild, type XmlElement } from "./xml.ts";
 /** What tells a list from others and what ties it to a style, which a copy of it has not. */
 const OWN = ["w:nsid", "w:tmpl", "w:styleLink"];
 
-const ABSTRACT = { name: "w:abstractNum", attribute: "w:abstractNumId", from: 0 };
-const LIST = { name: "w:num", attribute: "w:numId", from: 1 };
-const BULLET = { name: "w:numPicBullet", attribute: "w:numPicBulletId", from: 0 };
+const ABSTRACT = { name: "w:abstractNum", attribute: "w:abstractNumId" };
+const LIST = { name: "w:num", attribute: "w:numId" };
+const BULLET = { name: "w:numPicBullet", attribute: "w:numPicBulletId" };
 
 type Kind = typeof ABSTRACT;
 

@@ -3,28 +3,24 @@ import { COMMENT_MARKS, type CommentThread, type Remark, readRemarks } from "./c
 import { joinRuns, runContent, textRuns } from "./edit-inline.ts";
 import { withMarks } from "./edit-marks.ts";
 import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
-import { ensurePart, ensurePartWith } from "./ensure-part.ts";
+import { ensurePart } from "./ensure-part.ts";
 import { initialsOf } from "./initials.ts";
 import { type AnchoredDrawing, isBlank, type OpenDocument } from "./open-document.ts";
 import { initials, userName } from "./options.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
+import { randomId } from "./random-id.ts";
 import type { Stamp } from "./tracking.ts";
-import { WORD_2010, WORD_2012, withIgnorable } from "./with-ignorable.ts";
+import { WORD_2010, withIgnorable } from "./with-ignorable.ts";
 import { withNodes } from "./with-nodes.ts";
 import {
 	childElements,
 	childrenNamed,
 	element,
 	findChild,
-	numberAttribute,
 	withChildren,
 	type XmlElement,
 	type XmlNode,
 } from "./xml.ts";
-
-/** The namespaces that comments need beside those of the text. */
-
-const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
 /** The numbers below which the ids of paragraphs stay. */
 const MOST_PARAGRAPH_IDS = 2 ** 31;
@@ -41,12 +37,8 @@ export type CommentTarget = Pick<CommentThread, "start" | "end"> | AnchoredDrawi
 
 /** An id for a paragraph, eight hexadecimal digits, that none of `taken` is. */
 function freeParagraphId(taken: ReadonlySet<string>): string {
-	let id: string;
-	do {
-		const number = 1 + Math.floor(Math.random() * (MOST_PARAGRAPH_IDS - 1));
-		id = number.toString(16).toUpperCase().padStart(8, "0");
-	} while (taken.has(id));
-	return id;
+	const written = (id: number) => id.toString(16).toUpperCase().padStart(8, "0");
+	return written(randomId((id) => taken.has(written(id)), MOST_PARAGRAPH_IDS - 1));
 }
 
 function styledRun(style: string, content: XmlElement): XmlElement {
@@ -102,9 +94,7 @@ function changeExtensions(
 	main: string,
 	change: (entries: readonly XmlElement[]) => readonly XmlElement[],
 ): OfficePackage {
-	const names = { "xmlns:w15": WORD_2012, "xmlns:mc": COMPATIBILITY, "mc:Ignorable": "w15" };
-	const empty = element("w15:commentsEx", names);
-	const { pack: holder, path } = ensurePartWith(pack, main, "commentsExtended", empty);
+	const { pack: holder, path } = ensurePart(pack, main, "commentsExtended");
 	const root = readPart(holder, path);
 	return withPart(holder, path, withChildren(root, change(childElements(root))));
 }
@@ -129,8 +119,8 @@ function addRemark(
 	const body = ensureBuiltInStyle(document, "Comment Text");
 	const mark = ensureBuiltInStyle({ ...document, pack: body.pack }, "Comment Reference");
 	const { pack, path, root } = ensureComments(mark.pack, main);
-	const taken = childElements(root).map((each) => numberAttribute(each, "w:id", 0));
-	const id = String(Math.max(-1, ...taken) + 1);
+	const taken = new Set(childElements(root).map((each) => each.attributes["w:id"]));
+	const id = String(randomId((number) => taken.has(String(number))));
 	const paragraphId = freeParagraphId(paragraphIdsIn(root));
 	const properties = element("w:pPr", {}, [element("w:pStyle", { "w:val": body.id })]);
 	const names = {

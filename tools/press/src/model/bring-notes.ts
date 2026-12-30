@@ -1,6 +1,5 @@
 import { type Brought, bringRelations } from "./bring-relations.ts";
-import { ensureNotes } from "./edit-notes.ts";
-import { freeListId } from "./new-list.ts";
+import { ensureNotes, freeNoteId } from "./edit-notes.ts";
 import type { NoteKind } from "./note-place.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
@@ -56,7 +55,7 @@ function addNote(
 		[element],
 	);
 	const root = readPart(pack, path);
-	const id = String(freeListId(root, { name: `w:${kind}`, attribute: "w:id", from: 1 }));
+	const id = String(freeNoteId(root));
 	const added = elements.map((note) => ({
 		...note,
 		attributes: { ...note.attributes, "w:id": id },

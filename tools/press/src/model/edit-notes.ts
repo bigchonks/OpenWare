@@ -11,16 +11,19 @@ import { type OpenDocument, openDocument } from "./open-document.ts";
 import { findPart, type OfficePackage, readPart, relatedPart, withPart } from "./package.ts";
 import { paragraphAt } from "./places.ts";
 import { withProperty } from "./properties.ts";
+import { randomId } from "./random-id.ts";
 import { cursorAt } from "./selection.ts";
 import {
 	childElements,
 	childrenNamed,
 	element,
 	findChild,
-	numberAttribute,
 	withChildren,
 	type XmlElement,
 } from "./xml.ts";
+
+/** The highest id that Word takes for a note. */
+const HIGHEST_ID = 2 ** 15 - 1;
 
 /** The lines that part notes from the text, by their w:type, each with the id that Word gives it. */
 const SEPARATORS = [
@@ -76,6 +79,12 @@ function markRun(style: string, mark: XmlElement): XmlElement {
 	]);
 }
 
+/** An id for a note that none of a part's notes has. */
+export function freeNoteId(root: XmlElement): number {
+	const taken = new Set(childElements(root).map((note) => note.attributes["w:id"]));
+	return randomId((id) => taken.has(String(id)), HIGHEST_ID);
+}
+
 /** The document with an empty note that no mark in the text names yet, and the run of that mark. */
 function addNote(document: OpenDocument, kind: NoteKind) {
 	const { main } = document;
@@ -83,8 +92,7 @@ function addNote(document: OpenDocument, kind: NoteKind) {
 	const mark = ensureBuiltInStyle({ ...document, pack: text.pack }, STYLES[kind].mark);
 	const { pack, path } = ensureNotes({ pack: mark.pack, main }, kind);
 	const root = readPart(pack, path);
-	const taken = childElements(root).map((note) => numberAttribute(note, "w:id", 0));
-	const id = Math.max(0, ...taken) + 1;
+	const id = freeNoteId(root);
 	const paragraph = element("w:p", {}, [
 		element("w:pPr", {}, [element("w:pStyle", { "w:val": text.id })]),
 		markRun(mark.id, element(`w:${kind}Ref`)),

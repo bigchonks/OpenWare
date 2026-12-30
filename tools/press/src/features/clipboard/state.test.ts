@@ -164,7 +164,8 @@ describe("text", () => {
 		const header = { header: "primary", section: 1 };
 		await run("text.place", { in: header, paragraph: 1, offset: 0 });
 		await run("edit.paste");
-		expect(await savedPart("word/header1.xml")).toContain("Name");
+		const part = Object.keys(await savedFiles()).find((path) => /^word\/header\d+/.test(path));
+		expect(await savedPart(part ?? "")).toContain("Name");
 	});
 });
 

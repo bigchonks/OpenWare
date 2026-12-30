@@ -1,6 +1,6 @@
 import { childElements, type XmlElement } from "./xml.ts";
 
-const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+export const COMPATIBILITY = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 /** The namespace of what Word 2010 added to the text, whose usual prefix is w14. */
 export const WORD_2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
 /** The namespace of what Word 2013 added to the text, whose usual prefix is w15. */

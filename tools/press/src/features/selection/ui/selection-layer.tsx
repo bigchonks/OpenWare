@@ -1,5 +1,6 @@
 import { createEffect, createMemo, Index, type JSX, Show } from "solid-js";
 import type { PageArea } from "../../../model/hit-test.ts";
+import { isTakingIn } from "../../../model/taking-in.ts";
 import { points } from "../../../shared/points.ts";
 import { turnStyle } from "../../../shared/turn-style.ts";
 import { turnedPlace } from "../../../shared/turned-place.ts";
@@ -28,13 +29,14 @@ function isInView(line: HTMLElement): boolean {
 
 /**
  * The cursor, which scrolls into view as it moves and starts blinking anew. One in view already
- * scrolls nothing, or the text would move away under a pointer that is about to press again.
+ * scrolls nothing, or the text would move away under a pointer that is about to press again. Nor
+ * does one that other people's changes move, as what is in view stays there.
  */
 function Cursor(props: { area: PageArea }) {
 	let line: HTMLSpanElement | undefined;
 	createEffect(() => {
 		const { left, top, height, turn } = props.area;
-		if (line !== undefined && !isInView(line)) {
+		if (line !== undefined && !isTakingIn() && !isInView(line)) {
 			line.scrollIntoView({ block: "nearest", inline: "nearest" });
 		}
 		for (const blinking of line?.getAnimations() ?? []) blinking.currentTime = 0;

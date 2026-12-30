@@ -75,7 +75,7 @@ import {
 	startSelectionPane,
 } from "./features/selection-pane/state.ts";
 import { commands as sending } from "./features/send-to/state.ts";
-import { keepSession, restoreSession } from "./features/session/state.ts";
+import { followSession, keepSession, restoreSession } from "./features/session/state.ts";
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
 import { commands as sorting } from "./features/sort/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
@@ -110,6 +110,7 @@ import { commands as changingCase } from "./features/text-case/state.ts";
 import { isTextFile, openTextFile } from "./features/text-files/state.ts";
 import { commands as choosingSchemes } from "./features/theme-schemes/state.ts";
 import { commands as theming } from "./features/themes/state.ts";
+import { takeInDocument } from "./features/together/state.ts";
 import { startTracking, commands as tracking } from "./features/track-changes/state.ts";
 import { commands as undoing } from "./features/undo/state.ts";
 import { readingState, startViews, view, commands as viewing } from "./features/views/state.ts";
@@ -385,6 +386,14 @@ async function settleSpelling(): Promise<void> {
 	await loadWantedDictionaries();
 }
 
+/** Does what follows a change of another person's, as after a call. */
+async function settleChanges(): Promise<void> {
+	endCropElsewhere();
+	endRemovingElsewhere();
+	await settleLayout();
+	await settleSpelling();
+}
+
 /** Does what a call asks. A problem it meets shows until the next call; a question is the interface's to ask. */
 async function answer<Result>(action: () => Result | Promise<Result>): Promise<Result> {
 	setProblem(null);
@@ -466,6 +475,7 @@ export async function createSession(
 	startCrop();
 	startRemoveBackground();
 	await restoreSession(platform);
+	followSession({ take: takeInDocument, settle: settleChanges });
 	await settleLayout();
 	await settleSpelling();
 	return {

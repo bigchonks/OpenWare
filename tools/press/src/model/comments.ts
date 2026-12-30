@@ -4,7 +4,7 @@ import { readInline, spansWithin } from "./inline.ts";
 import { type MarkedRange, markedRanges } from "./mark-ranges.ts";
 import { findPart, type OfficePackage, relatedPart } from "./package.ts";
 import { type ParagraphBlock, paragraphsWithin, readStory, type Story } from "./stories.ts";
-import { booleanAttribute, childrenNamed, numberAttribute, type XmlElement } from "./xml.ts";
+import { booleanAttribute, childrenNamed, type XmlElement } from "./xml.ts";
 
 /** The elements that mark the text a comment is on. */
 export const COMMENT_MARKS = {
@@ -143,9 +143,9 @@ function objectOn({ mark, start, end }: MarkedRange, drawings: readonly Anchored
 	return end.offset - start.offset === length ? name : null;
 }
 
-/** The ranges of comments in a text, those that start at one place in the order they were posted. */
-function rangesIn(story: Story): MarkedRange[] {
-	const postedAt = ({ mark }: MarkedRange) => numberAttribute(mark, "w:id", 0);
+/** The ranges of comments in a text, those that start at one place in the order they were posted, which `posted` gives by their ids. */
+function rangesIn(story: Story, posted: ReadonlyMap<string, number>): MarkedRange[] {
+	const postedAt = ({ mark }: MarkedRange) => posted.get(mark.attributes["w:id"] ?? "") ?? 0;
 	const byStart = Map.groupBy(
 		markedRanges(story, COMMENT_MARKS),
 		({ start }) => `${JSON.stringify(start.in)} ${start.paragraph} ${start.offset}`,
@@ -166,8 +166,9 @@ export function readComments(
 	const { part, root, all, firstOf, isDone } = remarks;
 	const inThread = Map.groupBy(all, firstOf);
 	const firsts = new Map([...inThread.keys()].map((remark) => [remark.id, remark]));
+	const posted = new Map(all.map(({ id }, at) => [id, at]));
 	const ranges = texts.flatMap((story) =>
-		rangesIn(story).map((range) => ({ range, on: story.part })),
+		rangesIn(story, posted).map((range) => ({ range, on: story.part })),
 	);
 	const threads: CommentThread[] = [];
 	for (const { range, on } of ranges) {

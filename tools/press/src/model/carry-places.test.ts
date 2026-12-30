@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { carryPlaces, type TextParagraph } from "./carry-places.ts";
+import { carryCursor, carryPlaces, type TextParagraph } from "./carry-places.ts";
 
 const paragraphs = (...texts: string[]): TextParagraph[] =>
 	texts.map((text) => ({ element: {}, text }));
@@ -34,4 +34,26 @@ test("Changes in several paragraphs leave the places between them", () => {
 	const place = { at: 1, start: 0, end: 3 };
 	const before = paragraphs("One", "teh cat", "Two");
 	expect(carryPlaces([place], before, paragraphs("Won", "teh cats", "Too"))).toEqual([place]);
+});
+
+test("Paragraphs added in several places move only what is after them", () => {
+	const [one, two, three] = paragraphs("One", "Two", "Three");
+	const [new1, new2] = paragraphs("New", "Newer");
+	if (!(one && two && three && new1 && new2)) throw new Error("There are five");
+	const place = { at: 1, start: 0, end: 3 };
+	const after = [new1, one, two, new2, three];
+	expect(carryPlaces([place], [one, two, three], after)).toEqual([{ ...place, at: 2 }]);
+});
+
+test("A cursor whose text is gone stands where that was", () => {
+	const [one, two, three] = paragraphs("One", "Two", "Three");
+	if (!(one && two && three)) throw new Error("There are three");
+	const before = [one, two, three];
+	const cursor = { at: 1, offset: 2 };
+	expect(carryCursor(cursor, before, [one, ...paragraphs(""), three])).toEqual({
+		at: 1,
+		offset: 0,
+	});
+	expect(carryCursor(cursor, before, [one, three])).toEqual({ at: 1, offset: 0 });
+	expect(carryCursor({ at: 2, offset: 4 }, before, [one, two])).toEqual({ at: 1, offset: 3 });
 });

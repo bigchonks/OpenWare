@@ -1,6 +1,7 @@
 import { unzipSync, type Zippable, zipSync } from "fflate";
 import { parseXml } from "./parse-xml.ts";
 import type { PictureInfo } from "./picture-file.ts";
+import { randomId } from "./random-id.ts";
 import { withWord2010 } from "./with-ignorable.ts";
 import {
 	childElements,
@@ -37,6 +38,15 @@ const OTHER_RELATIONSHIPS: Readonly<Record<string, string>> = {
 	commentsExtended: "http://schemas.microsoft.com/office/2011/relationships",
 	chartEx: "http://schemas.microsoft.com/office/2014/relationships",
 };
+
+/**
+ * The kinds of part that a document has one of at the most. Two people who add one at the same
+ * moment add the same, which is there once when what they did comes together.
+ */
+const ONLY_ONE: ReadonlySet<string> = new Set([
+	...["officeDocument", "core-properties", "theme", "settings", "styles", "numbering"],
+	...["footnotes", "endnotes", "comments", "commentsExtended"],
+]);
 
 /** The most bytes a package may unpack to, so that a small file cannot fill the memory. */
 const MAX_UNPACKED = 1024 ** 3;
@@ -99,10 +109,10 @@ export function withPart(pack: OfficePackage, path: string, root: XmlElement): O
 	return { parts: new Map(pack.parts).set(path, root) };
 }
 
-/** The first path that starts with `prefix` and a number, and that no part has with any extension. */
-function freePath({ parts }: OfficePackage, prefix: string, extension: string): string {
+/** A path that starts with `prefix` and a number, and that no part has with any extension. */
+export function freePath({ parts }: OfficePackage, prefix: string, extension: string): string {
 	const taken = new Set([...parts.keys()].map((path) => path.replace(/\.[^./]*$/, "")));
-	return `${firstFree(prefix, taken)}${extension}`;
+	return `${freeName(prefix, taken)}${extension}`;
 }
 
 /** The package with a picture at a path of its own, related to the part at `source`, and that relationship's id. */
@@ -154,11 +164,15 @@ export function relatedPart(pack: OfficePackage, path: string, kind: string): st
 	return relationshipsOf(pack, path).find((each) => each.kind === kind)?.target;
 }
 
-/** The first of `prefix`1, `prefix`2 and so on that is not among `taken`. */
-function firstFree(prefix: string, taken: ReadonlySet<string>): string {
-	let number = 1;
-	while (taken.has(`${prefix}${number}`)) number += 1;
-	return `${prefix}${number}`;
+/** `prefix` and a number, together not among `taken`. */
+function freeName(prefix: string, taken: ReadonlySet<string>): string {
+	return `${prefix}${randomId((number) => taken.has(`${prefix}${number}`))}`;
+}
+
+/** The id of a new relationship, which a part that there is one of has the same whoever adds it. */
+function relationshipId(kind: string, taken: ReadonlySet<string>): string {
+	const usual = `rId-${kind}`;
+	return ONLY_ONE.has(kind) && !taken.has(usual) ? usual : freeName("rId", taken);
 }
 
 /** The package with a relationship of the part at `source`, and its id. */
@@ -171,7 +185,7 @@ function withRelationship(
 	const path = relationshipsPath(source);
 	const root = findPart(pack, path) ?? element("Relationships", { xmlns: RELATIONSHIPS_NAMESPACE });
 	const taken = new Set(childElements(root).map((each) => each.attributes.Id ?? ""));
-	const id = firstFree("rId", taken);
+	const id = relationshipId(kind, taken);
 	const added = element("Relationship", {
 		Id: id,
 		Type: `${OTHER_RELATIONSHIPS[kind] ?? OFFICE_RELATIONSHIPS}/${kind}`,
@@ -279,19 +293,21 @@ interface BroughtParts {
 	readonly paths: Map<string, string>;
 }
 
-/** Brings a part and those it leads to. It gets another path where the package has another part at its own. */
+/** Brings a part and those it leads to. One that the package has already serves again. */
 function bringInto(brought: BroughtParts, origin: OfficePackage, path: string): string | undefined {
 	const part = origin.parts.get(path);
 	const known = brought.paths.get(path);
 	if (part === undefined || known !== undefined) return known;
-	const isThere = brought.pack.parts.get(path) === part;
-	const isTaken = brought.pack.parts.has(path) && !isThere;
+	const held = [...brought.pack.parts].find(([, each]) => each === part);
+	if (held !== undefined) {
+		brought.paths.set(path, held[0]);
+		return held[0];
+	}
 	const [, prefix = path, extension = ""] = /^(.*?)\d*(\.[^./]*)$/.exec(path) ?? [];
-	const to = isTaken ? freePath(brought.pack, prefix, extension) : path;
+	const to = freePath(brought.pack, prefix, extension);
 	brought.paths.set(path, to);
-	if (isThere) return to;
-	const held = { parts: new Map(brought.pack.parts).set(to, part) };
-	brought.pack = withContentType(held, to, contentTypeOf(origin, path));
+	const added = { parts: new Map(brought.pack.parts).set(to, part) };
+	brought.pack = withContentType(added, to, contentTypeOf(origin, path));
 	bringRelationships(brought, origin, path);
 	return to;
 }

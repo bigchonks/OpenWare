@@ -3,16 +3,16 @@ import { ensureBuiltInStyle } from "./ensure-built-in-style.ts";
 import { type HeaderPlace, headerPlace, headerStyle, writtenKind } from "./header-place.ts";
 import { WORD_TYPE } from "./new-document.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
-import { type OfficePackage, readPart, relateParts, withContentType, withPart } from "./package.ts";
+import {
+	freePath,
+	type OfficePackage,
+	readPart,
+	relateParts,
+	withContentType,
+	withPart,
+} from "./package.ts";
 import type { Where } from "./places.ts";
 import { element, withChildren, type XmlElement } from "./xml.ts";
-
-/** The first path for a header or footer that the package has no part at. */
-function freePath({ pack }: OpenDocument, side: HeaderPlace["side"]): string {
-	let number = 1;
-	while (pack.parts.has(`word/${side}${number}.xml`)) number += 1;
-	return `word/${side}${number}.xml`;
-}
 
 /** A header or footer that holds one empty paragraph, with the namespaces of the document's main part. */
 function emptyPart(document: OpenDocument, side: HeaderPlace["side"], style: string): XmlElement {
@@ -29,7 +29,7 @@ export function withOwnHeader(
 	root: XmlElement,
 ): { pack: OfficePackage; path: string } {
 	const { main, sections } = document;
-	const path = freePath(document, side);
+	const path = freePath(document.pack, `word/${side}`, ".xml");
 	const added = withPart(document.pack, path, root);
 	const typed = withContentType(added, path, `${WORD_TYPE}.${side}+xml`);
 	const { pack, id } = relateParts(typed, main, side, path);

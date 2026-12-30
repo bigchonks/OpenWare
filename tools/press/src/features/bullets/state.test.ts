@@ -145,7 +145,7 @@ test("A picture is a bullet as high as the text", async () => {
 	const [first] = body.paragraphs;
 	const list = first && looks.paragraph(first).list;
 	expect(list && looks.lists.levelAt(list)?.picture).toMatchObject({
-		image: "word/media/image1.png",
+		image: expect.stringMatching(/^word\/media\/image\d+\.png$/),
 		ratio: 2,
 	});
 	await place(2);

@@ -1,9 +1,11 @@
 import { batch, createSignal } from "solid-js";
 import { withHeaderAt } from "./blank-headers.ts";
 import { withoutEmptied } from "./bookmarks.ts";
+import { carrySelection } from "./carry-selection.ts";
 import { withDropCapsJoined } from "./drop-cap.ts";
 import { carryFolds, openFolds } from "./folding.ts";
 import { savedHiddenSpelling, setIsSpellingHidden } from "./hidden-spelling.ts";
+import { mergePackages } from "./merge-packages.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
 import type { OfficePackage } from "./package.ts";
 import { isInBody } from "./places.ts";
@@ -28,6 +30,11 @@ interface Step {
 	readonly selection: Selection;
 	/** Makes the same change again on what is selected now. */
 	repeat(): void;
+	/**
+	 * The document that the step goes from, where other people have changed that since. Left out, it
+	 * goes from the open one, or from the one that the step after it goes to.
+	 */
+	readonly from?: OfficePackage;
 }
 
 /** A change to the document and what is selected after it. */
@@ -116,6 +123,14 @@ export function hasSelection(): boolean {
 	return selected.kind !== "text" || !isEmpty(selected);
 }
 
+/** The change made last, or undefined before the first. */
+let lastEdit: Edit | undefined;
+
+/** Whether a change is the last one, with the cursor still where it left it. */
+export function isJustAfter(edit: Edit): boolean {
+	return lastEdit === edit && isJustChanged();
+}
+
 /** Whether the cursor is still where the last change left it. */
 export function isJustChanged(): boolean {
 	return selection() === changedAt();
@@ -194,13 +209,31 @@ function stepBack({ name, repeat }: Pick<Step, "name" | "repeat">): Step | undef
 	return open === null ? undefined : { name, repeat, pack: open, selection: selection() };
 }
 
+/** Steps the last of which goes from `from`, whatever the document is changed to from now on. */
+function goingFrom(steps: readonly Step[], from: OfficePackage): readonly Step[] {
+	const last = steps.at(-1);
+	if (last === undefined || last.from !== undefined) return steps;
+	return [...steps.slice(0, -1), { ...last, from }];
+}
+
+/** A step as it goes from the document that is open, leaving in what other people changed since it was made. */
+function rebasedStep(step: Step): Step {
+	const { from, ...own } = step;
+	const open = pack();
+	if (from === undefined || open === null) return step;
+	const merged = mergePackages(from, step.pack, open);
+	const [before, after] = [openDocument(step.pack), openDocument(merged)];
+	return { ...own, pack: merged, selection: carrySelection(before, after, step.selection) };
+}
+
 /** Changes the document. A bookmark goes with the last of its text. */
 export function applyEdit(edit: Edit): void {
 	const step = stepBack(edit);
 	if (step === undefined) return;
 	const changed = withoutEmptied(openDocument(step.pack), edit.pack);
+	lastEdit = edit;
 	const last = undoSteps().at(-1);
-	const joined = edit.joins === true && last?.name === edit.name ? last : undefined;
+	const joined = edit.joins === true && last?.name === edit.name ? rebasedStep(last) : undefined;
 	const steps =
 		joined === undefined
 			? [...undoSteps(), step].slice(-MOST_STEPS)
@@ -248,7 +281,7 @@ function joinSince({ undo }: Changes): void {
 }
 
 /** Makes several changes as one step of Undo, or none of them where one meets a problem. */
-export async function asOneStep(change: () => Promise<void>): Promise<void> {
+async function joinChanges(change: () => Promise<void>): Promise<void> {
 	const before = changesNow();
 	try {
 		await change();
@@ -257,6 +290,58 @@ export async function asOneStep(change: () => Promise<void>): Promise<void> {
 		throw error;
 	}
 	joinSince(before);
+}
+
+/** The changes under way that are each to be one step. */
+const changing = new Set<Promise<void>>();
+
+/** Makes several changes as one step of Undo, or none of them where one meets a problem. */
+export async function asOneStep(change: () => Promise<void>): Promise<void> {
+	const own = joinChanges(change);
+	changing.add(own);
+	try {
+		await own;
+	} finally {
+		changing.delete(own);
+	}
+}
+
+/** Whether changes that are to be one step are under way, which nobody else's may come between. */
+export function isChanging(): boolean {
+	return changing.size > 0;
+}
+
+/** Waits for the changes under way that are to be one step, whether they are made or not. */
+export async function changesMade(): Promise<void> {
+	await Promise.allSettled(changing);
+}
+
+/** The document as it is once other people changed it, in the file and under the name it has then. */
+export interface SharedDocument {
+	readonly name: string;
+	readonly format: DocumentFormat | null;
+	readonly hasUnsavedChanges: boolean;
+	readonly pack: OfficePackage;
+}
+
+/** Shows the document as other people changed it. What is selected stays so, and Undo goes on taking back the user's own changes alone. */
+export function takeInChanges(shared: SharedDocument): void {
+	const open = pack();
+	if (open === null) return;
+	const [before, after] = [currentDocument(), openDocument(shared.pack)];
+	const carry = (selected: Selection) => carrySelection(before, after, selected);
+	const [selected, inBody] = [carry(selection()), carry(bodySelection())];
+	batch(() => {
+		if (isJustChanged()) setChangedAt(selected);
+		setUndoSteps(goingFrom(undoSteps(), open));
+		setRedoSteps(goingFrom(redoSteps(), open));
+		setName(shared.name);
+		setFormat(shared.format);
+		showPackage(shared.pack);
+		setSavedPack(shared.hasUnsavedChanges ? null : shared.pack);
+		setSelection(selected);
+		setBodySelection(inBody);
+	});
 }
 
 /** Puts a package in place of the document's in which only what its fields read is new. That is no change of the user's: there is nothing to undo or to save. */
@@ -291,11 +376,13 @@ function travel(
 	const step = from.steps.at(-1);
 	const back = step && stepBack(step);
 	if (step === undefined || back === undefined) return;
+	const rest = from.steps.slice(0, -1);
+	const next = rebasedStep(step);
 	batch(() => {
-		from.set(from.steps.slice(0, -1));
+		from.set(next === step ? rest : goingFrom(rest, step.pack));
 		to.set([...to.steps, back]);
-		showPackage(step.pack);
-		select(step.selection);
+		showPackage(next.pack);
+		select(next.selection);
 	});
 }
 

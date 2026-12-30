@@ -2,6 +2,7 @@ import { ensurePart } from "./ensure-part.ts";
 import type { ListLevel, ListPlace } from "./numbering.ts";
 import { type OfficePackage, readPart, withPart } from "./package.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
+import { randomId } from "./random-id.ts";
 import { twipsOf } from "./units.ts";
 import { childElements, childrenNamed, element, withChildren, type XmlElement } from "./xml.ts";
 
@@ -16,7 +17,7 @@ export interface ListFormat {
 }
 
 /** What tells the lists of a numbering part, its w:num elements, apart. */
-const LIST_IDS = { name: "w:num", attribute: "w:numId", from: 1 };
+const LIST_IDS = { name: "w:num", attribute: "w:numId" };
 
 /** How many levels a list has. */
 const LEVELS = 9;
@@ -82,15 +83,13 @@ export function withListElement(root: XmlElement, added: XmlElement): XmlElement
 	return withChildren(root, [...children.slice(0, at), added, ...children.slice(at)]);
 }
 
-/** The smallest number from `from` that none of a numbering part's elements named `name` has as its id. */
+/** A number that none of a numbering part's elements named `name` has as its id. */
 export function freeListId(
 	root: XmlElement,
-	{ name, attribute, from }: { name: string; attribute: string; from: number },
+	{ name, attribute }: { readonly name: string; readonly attribute: string },
 ): number {
 	const taken = new Set(childrenNamed(root, name).map((each) => each.attributes[attribute]));
-	let id = from;
-	while (taken.has(String(id))) id += 1;
-	return id;
+	return randomId((id) => taken.has(String(id)));
 }
 
 /** A package with a list added to it, and the list's w:numId. */
@@ -107,11 +106,7 @@ export function addList(
 ): AddedList {
 	const { pack: holder, path } = ensurePart(pack, main, "numbering");
 	const root = readPart(holder, path);
-	const abstract = freeListId(root, {
-		name: "w:abstractNum",
-		attribute: "w:abstractNumId",
-		from: 0,
-	});
+	const abstract = freeListId(root, { name: "w:abstractNum", attribute: "w:abstractNumId" });
 	const list = freeListId(root, LIST_IDS);
 	const described = element("w:abstractNum", { "w:abstractNumId": abstract }, [
 		element("w:multiLevelType", { "w:val": "hybridMultilevel" }),
