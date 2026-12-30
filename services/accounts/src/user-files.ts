@@ -7,6 +7,10 @@ export const fileName = (userId: string, fileId: string) => `${folder(userId)}${
 export const workSessionName = (userId: string, id: string) =>
 	`${folder(userId)}work-sessions/${id}`;
 
+/** A file inside a work session, under the id the account has it by. */
+export const sessionFileName = (userId: string, id: string) =>
+	`${folder(userId)}session-files/${id}`;
+
 /** The contents of users' files and work sessions, sealed before they go to the storage. */
 export class UserFiles {
 	private readonly store: ObjectStore;

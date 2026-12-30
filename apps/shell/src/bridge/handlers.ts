@@ -46,7 +46,7 @@ export function createHandlers(
 			await printFor(request, session);
 			return null;
 		},
-		"storage.scratch.read": ({ path }) => scratch.read(path),
+		"storage.scratch.read": async ({ path }) => (await scratch.read(path)) ?? link.file(path),
 		"storage.scratch.write": async ({ path, data }) => {
 			await scratch.write(path, data);
 			return null;

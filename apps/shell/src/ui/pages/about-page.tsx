@@ -41,7 +41,7 @@ const QUESTIONS: { question: string; answer: () => JSX.Element }[] = [
 	{
 		question: "Do I need an account?",
 		answer: () =>
-			"No. Open an app and start. With an account, apps save your work as you go, and you can go on with it on another computer. Pictures and sound you add stay on the device you added them on, unless you save them to the cloud.",
+			"No. Open an app and start. With an account, apps save your work as you go, and you can go on with it on another computer. The pictures, sound and video in your documents come along, up to 100 MB each. The audio editor keeps its work on your device until you save it to the cloud.",
 	},
 	{
 		question: "Where do my files go?",

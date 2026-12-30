@@ -3,7 +3,7 @@ the development sim."""
 
 from pathlib import Path
 
-from openware_harness.git import changed_files, run_git
+from openware_harness.git import changed_files, clear_stale_locks, run_git
 from openware_harness.patch import SAFE_PATH
 
 MINER_PATHS = "tools/"
@@ -44,5 +44,6 @@ def push_merge(
         message,
     )
     commit = run_git(candidate, "rev-parse", "HEAD").strip()
+    clear_stale_locks(bare)
     run_git(candidate, "push", "--quiet", str(bare), f"{commit}:refs/heads/{branch}")
     return commit

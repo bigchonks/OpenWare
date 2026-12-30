@@ -188,7 +188,7 @@ function platformHandlers(
 			platform.printed.push(file);
 			return null;
 		},
-		...scratchHandlers(platform, options.scratchQuota ?? 50 * 1024 * 1024),
+		...scratchHandlers(platform, options.scratchQuota ?? 1024 * 1024 * 1024),
 		"ui.toast": (request) => {
 			platform.toasts.push(request);
 			return null;

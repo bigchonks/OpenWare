@@ -92,7 +92,8 @@ async function deleteSession(session: SavedSession): Promise<void> {
 		source: SHELL,
 		request: {
 			title: `Delete ${session.title}?`,
-			message: "The session is removed from your account. The files it used are kept.",
+			message:
+				"It is removed from your account with the pictures, sound and video in it. Your cloud files are kept.",
 			confirmLabel: "Delete",
 			tone: "danger",
 		},

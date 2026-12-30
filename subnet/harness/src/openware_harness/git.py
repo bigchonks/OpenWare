@@ -1,6 +1,9 @@
 import os
 import re
+import shutil
 import subprocess
+import time
+from contextlib import suppress
 from pathlib import Path
 
 from openware_shared.errors import ErrorCode, HarnessError
@@ -49,6 +52,37 @@ def run_git(cwd: Path, *args: str, check: bool = True, stdin: str | None = None)
     if check and result.returncode != 0:
         raise GitError(args, result.stderr.decode(errors="replace").strip() or stdout.strip())
     return stdout
+
+
+STALE_LOCK_SECONDS = 60.0
+"""Git holds a lock in a bare repository for an instant, so one this old has lost its git."""
+
+
+def clear_stale_locks(bare: Path, older_than: float = STALE_LOCK_SECONDS) -> list[str]:
+    """Removes the lock files a git that was killed left in a bare repository, as when the server
+    restarts during a push. Git never removes them itself and refuses every later push. Returns
+    their names."""
+    removed = []
+    cutoff = time.time() - older_than
+    for lock in [*bare.glob("*.lock"), *bare.glob("refs/**/*.lock")]:
+        with suppress(FileNotFoundError):
+            if lock.stat().st_mtime <= cutoff:
+                lock.unlink()
+                removed.append(lock.relative_to(bare).as_posix())
+    return removed
+
+
+def fetch_mirror(mirror: Path, url: str) -> None:
+    """Brings the bare copy of the repository at `url` up to date, and makes it first when there is
+    none. The copy takes its place once it is whole, so one a restart cut short is made again."""
+    if not mirror.exists():
+        mirror.parent.mkdir(parents=True, exist_ok=True)
+        partial = mirror.with_name(f"{mirror.name}.partial")
+        shutil.rmtree(partial, ignore_errors=True)
+        run_git(mirror.parent, "clone", "--quiet", "--mirror", url, partial.name)
+        partial.rename(mirror)
+    clear_stale_locks(mirror)
+    run_git(mirror, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/heads/*")
 
 
 # Up to the last "@" before the path: git and curl read a password that holds an unencoded "@".

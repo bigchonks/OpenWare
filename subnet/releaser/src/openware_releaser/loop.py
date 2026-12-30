@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from openware_harness.git import GitError, run_git
+from openware_harness.git import GitError, fetch_mirror, run_git
 from openware_harness.local.base import PackageSettings
 from openware_releaser.build_id import build_id, digest_tree
 from openware_releaser.builder import BuiltMain, build_main
@@ -142,17 +142,7 @@ class Releaser:
         return saved
 
     def fetch_main(self) -> str:
-        if not self.mirror.exists():
-            self.mirror.parent.mkdir(parents=True, exist_ok=True)
-            run_git(
-                self.mirror.parent,
-                "clone",
-                "--quiet",
-                "--mirror",
-                self.settings.repo_url,
-                self.mirror.name,
-            )
-        run_git(self.mirror, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/heads/*")
+        fetch_mirror(self.mirror, self.settings.repo_url)
         return run_git(self.mirror, "rev-parse", "refs/heads/main").strip()
 
     def _on_main(self, commit: object, main: str) -> bool:

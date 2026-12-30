@@ -33,8 +33,14 @@ const toFolder = (row: Row): FolderRecord => ({
 	parent: row.parent === null ? null : String(row.parent),
 });
 
-/** Runs `work` with the user's row locked, so the account's changes wait for each other. */
-export type Locked = <T>(userId: string, work: (tx: TransactionSql) => Promise<T>) => Promise<T>;
+/**
+ * Runs `work` with the user's row locked, so the account's changes wait for each other, and tells it
+ * the storage in use.
+ */
+export type Locked = <T>(
+	userId: string,
+	work: (tx: TransactionSql, used: number) => Promise<T>,
+) => Promise<T>;
 
 /** Throws when `id` is neither null, for the top, nor one of the user's folders. */
 export async function checkFolder(

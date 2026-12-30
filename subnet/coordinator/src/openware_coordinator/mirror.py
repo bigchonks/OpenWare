@@ -7,10 +7,11 @@ that moved on its own is reported instead of overwritten.
 
 import logging
 import threading
+from pathlib import Path
 
 from openware_coordinator.repo import main_commit
 from openware_coordinator.service import Coordinator
-from openware_harness.git import GitError, run_git
+from openware_harness.git import GitError, clear_stale_locks, run_git
 
 log = logging.getLogger("openware_coordinator.mirror")
 
@@ -27,6 +28,9 @@ class MirrorWorker:
         main = main_commit(self.coordinator.settings.repo)
         if main == self.pushed:
             return False
+        # The public repository may be a folder of this server, where a restart can leave a lock.
+        if Path(self.remote).is_dir():
+            clear_stale_locks(Path(self.remote))
         run_git(
             self.coordinator.settings.repo,
             "push",

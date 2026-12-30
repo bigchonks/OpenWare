@@ -22,7 +22,10 @@ const SECTIONS: { title: string; text: () => JSX.Element }[] = [
 					<li>your name and email address, and the address of your Google account if you use it</li>
 					<li>a scrambled form of your password, which cannot be turned back into it</li>
 					<li>the files you save to the cloud</li>
-					<li>your work in the apps, with the text of your documents, so you can go on anywhere</li>
+					<li>
+						your work in the apps, with the text, pictures, sound and video in your documents, so
+						you can go on anywhere
+					</li>
 					<li>the credits you used, and the computers the Openware app is signed in on</li>
 				</ul>
 				<p>One cookie keeps you signed in.</p>

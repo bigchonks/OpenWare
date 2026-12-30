@@ -5,6 +5,8 @@ import type { AskApp } from "./app-calls.ts";
 export interface SessionLink {
 	load(): Promise<JsonValue | null>;
 	save(state: JsonValue, title: string | undefined): void;
+	/** A file of the session's state that this device lacks and the account has, or null. */
+	file(path: string): Promise<ArrayBuffer | null>;
 	/** Whether the session is the one on screen. Only that one is offered handed-over files. */
 	shown(): boolean;
 	/**
@@ -18,6 +20,7 @@ export interface SessionLink {
 export const NO_SESSION: SessionLink = {
 	load: async () => null,
 	save: () => {},
+	file: async () => null,
 	shown: () => true,
 	connected: () => {},
 };

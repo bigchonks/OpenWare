@@ -88,3 +88,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D82](0082-automatic-updates.md) | The Openware app and the desktop versions of browser apps install newer versions in the background, for the next start, unless the person turns it off |
 | [D83](0083-user-files-on-hippius.md) | User files are on Hippius, encrypted with a key Openware holds. Accounts can be downloaded and deleted |
 | [D84](0084-cloud-files-in-every-app.md) | Every app opens from the cloud and saves to it, as the shell asks where; files are in folders |
+| [D85](0085-documents-with-their-files.md) | Documents are saved with the files in them, each sent once, and of the rest only what changed |

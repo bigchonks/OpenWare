@@ -1,13 +1,12 @@
 import type { Sql, TransactionSql } from "postgres";
 import { newToken, sha256Hex } from "./crypto.ts";
 import { isUniqueViolation, UUID } from "./database.ts";
-import { checkFolder, FolderStore } from "./folder-store.ts";
+import { checkFolder, FolderStore, type Locked } from "./folder-store.ts";
+import { FILE_LIMIT, QuotaError, STORAGE_LIMIT } from "./limits.ts";
+import { SessionStore } from "./session-store.ts";
 
-export const STORAGE_LIMIT = 1024 ** 3;
-/** Files of any size count here, so empty files cannot fill an account without end. */
-export const FILE_LIMIT = 10_000;
-/** Work sessions one account keeps, whatever their size. */
-export const WORK_SESSION_LIMIT = 1_000;
+export { FILE_LIMIT, QuotaError, STORAGE_LIMIT, WORK_SESSION_LIMIT } from "./limits.ts";
+
 export const SESSION_SECONDS = 30 * 24 * 3600;
 /** A session in use gets its full length back once this much of it has passed. */
 const SESSION_RENEW_SECONDS = 24 * 3600;
@@ -69,37 +68,6 @@ export interface FileRecord {
 	folder: string | null;
 }
 
-/** A browser app's state the shell saved for the user; the state itself is kept with the files. */
-export interface WorkSessionRecord {
-	id: string;
-	tool: string;
-	title: string;
-	size: number;
-	createdAt: number;
-	modifiedAt: number;
-}
-
-type Limit = "storage" | "files" | "work-sessions";
-
-const QUOTA_MESSAGES: Record<Limit, string> = {
-	storage: "Cloud storage is full",
-	files: "The account holds too many files",
-	"work-sessions": "The account holds too many work sessions",
-};
-
-/** A save that would pass the account's storage limit, its file limit or its work session limit. */
-export class QuotaError extends Error {
-	readonly limit: Limit;
-
-	constructor(limit: Limit) {
-		super(QUOTA_MESSAGES[limit]);
-		this.limit = limit;
-	}
-}
-
-/** A save of a work session under another tool than the one it was made in. */
-export class ToolChangedError extends Error {}
-
 /** An email address some account already holds. */
 export class EmailTakenError extends Error {}
 
@@ -132,29 +100,17 @@ function toFile(row: Row): FileRecord {
 	};
 }
 
-function toWorkSession(row: Row): WorkSessionRecord {
-	return {
-		id: String(row.id),
-		tool: String(row.tool),
-		title: String(row.title),
-		size: Number(row.size),
-		createdAt: (row.created_at as Date).getTime(),
-		modifiedAt: (row.modified_at as Date).getTime(),
-	};
-}
-
 export class AccountStore {
 	readonly folders: FolderStore;
+	readonly sessions: SessionStore;
 	private readonly sql: Sql;
 
 	constructor(sql: Sql) {
 		this.sql = sql;
-		this.folders = new FolderStore(sql, (userId, work) =>
-			this.sql.begin(async (tx) => {
-				await this.lockUser(tx, userId);
-				return work(tx);
-			}),
-		);
+		const locked: Locked = (userId, work) =>
+			this.sql.begin(async (tx) => work(tx, await this.lockUser(tx, userId)));
+		this.folders = new FolderStore(sql, locked);
+		this.sessions = new SessionStore(sql, locked);
 	}
 
 	async user(id: string): Promise<User | null> {
@@ -754,84 +710,5 @@ export class AccountStore {
 		await this.sql`
 			UPDATE credit_use SET used = used + ${used - held}
 			WHERE user_id = ${userId} AND period = ${period} AND feature = ${feature}`;
-	}
-
-	async workSessions(userId: string): Promise<WorkSessionRecord[]> {
-		const rows = await this.sql`
-			SELECT * FROM work_sessions WHERE user_id = ${userId} ORDER BY modified_at DESC`;
-		return rows.map(toWorkSession);
-	}
-
-	async workSession(userId: string, id: string): Promise<WorkSessionRecord | null> {
-		if (!UUID.test(id)) return null;
-		const [row] = await this.sql`
-			SELECT * FROM work_sessions WHERE id = ${id} AND user_id = ${userId}`;
-		return row === undefined ? null : toWorkSession(row);
-	}
-
-	/**
-	 * Creates the work session `id` or replaces it, within the user's storage and work session
-	 * limits, as `saveFile` does, with `write` storing the state while the user row is locked. Null
-	 * when another user's session has the id. Throws ToolChangedError when the session was made in
-	 * another tool.
-	 */
-	async saveWorkSession(
-		userId: string,
-		session: { id: string; tool: string; title: string; size: number },
-		write: (id: string) => Promise<void>,
-	): Promise<{ session: WorkSessionRecord; created: boolean } | null> {
-		if (!UUID.test(session.id)) return null;
-		try {
-			return await this.sql.begin(async (tx) => {
-				const stored = await this.lockUser(tx, userId);
-				const [existing] = await tx`
-					SELECT user_id, tool, size FROM work_sessions WHERE id = ${session.id}`;
-				if (existing === undefined) {
-					const [held] = await tx`
-						SELECT count(*) AS held FROM work_sessions WHERE user_id = ${userId}`;
-					if (Number(held?.held ?? 0) >= WORK_SESSION_LIMIT) throw new QuotaError("work-sessions");
-				} else if (String(existing.user_id) !== userId) return null;
-				else if (existing.tool !== session.tool)
-					throw new ToolChangedError("The session belongs to another tool");
-				const used = stored - Number(existing?.size ?? 0) + session.size;
-				if (used > STORAGE_LIMIT) throw new QuotaError("storage");
-				const [row] =
-					existing === undefined
-						? await tx`
-							INSERT INTO work_sessions (id, user_id, tool, title, size)
-							VALUES (${session.id}, ${userId}, ${session.tool}, ${session.title}, ${session.size})
-							RETURNING *`
-						: await tx`
-							UPDATE work_sessions SET title = ${session.title}, size = ${session.size},
-								modified_at = now()
-							WHERE id = ${session.id} RETURNING *`;
-				await tx`UPDATE users SET storage_used = ${used} WHERE id = ${userId}`;
-				await write(session.id);
-				return { session: toWorkSession(row as Row), created: existing === undefined };
-			});
-		} catch (error) {
-			// Another user created a session with this id at the same moment.
-			if (isUniqueViolation(error)) return null;
-			throw error;
-		}
-	}
-
-	/** Deletes a work session and gives its storage back, as `deleteFile` does for a file. */
-	async deleteWorkSession(
-		userId: string,
-		id: string,
-		remove: (id: string) => Promise<void>,
-	): Promise<boolean> {
-		if (!UUID.test(id)) return false;
-		return this.sql.begin(async (tx) => {
-			await this.lockUser(tx, userId);
-			const [row] = await tx`
-				DELETE FROM work_sessions WHERE id = ${id} AND user_id = ${userId} RETURNING size`;
-			if (row === undefined) return false;
-			await tx`
-				UPDATE users SET storage_used = storage_used - ${Number(row.size)} WHERE id = ${userId}`;
-			await remove(id);
-			return true;
-		});
 	}
 }

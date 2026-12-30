@@ -60,6 +60,7 @@ export function windowSession(tool: string): SessionLink {
 		save(state) {
 			run("readwrite", (store) => store.put(state, tool)).catch(() => {});
 		},
+		file: async () => null,
 		shown: () => true,
 		connected: (ask) => setWindowAsk(() => ask),
 	};

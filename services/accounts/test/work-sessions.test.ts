@@ -45,10 +45,12 @@ describe("work sessions", () => {
 			size: size(state),
 			createdAt: expect.any(Number),
 			modifiedAt: expect.any(Number),
+			missing: [],
 		});
 		expect(await used(browser)).toBe(size(state));
 		expect(api.files.objects.has(key(userId, id))).toBe(true);
-		expect(await opened(browser, id)).toEqual({ ...session, state });
+		const { missing: _, ...listed } = session;
+		expect(await opened(browser, id)).toEqual({ ...listed, files: [], state });
 
 		const smaller = { zoom: 1 };
 		const replaced = await save(browser, id, entry("Poster v2", smaller, "image-editor"));

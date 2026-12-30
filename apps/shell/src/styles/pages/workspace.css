@@ -150,11 +150,15 @@
 	background: var(--openware-info);
 }
 
-.workspace-bar__save:is([data-status="unsaved"], [data-status="failed"]) {
+.workspace-bar__save:is([data-status="unsaved"], [data-status="failed"], [data-status="partly"]) {
 	color: var(--openware-warning);
 }
 
-.workspace-bar__save:is([data-status="unsaved"], [data-status="failed"])::before {
+.workspace-bar__save:is(
+	[data-status="unsaved"],
+	[data-status="failed"],
+	[data-status="partly"]
+)::before {
 	background: currentColor;
 }
 

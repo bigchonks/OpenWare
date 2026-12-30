@@ -101,7 +101,8 @@ export function Documents(props: { shown: Document[]; searching: boolean }) {
 			source: SHELL,
 			request: {
 				title: `Delete ${document.name}?`,
-				message: "The document is removed from your account. This cannot be undone.",
+				message:
+					"It is removed from your account with the pictures, sound and video in it. This cannot be undone.",
 				confirmLabel: "Delete",
 				tone: "danger",
 			},

@@ -15,44 +15,26 @@ import {
 	signedIn,
 } from "./context.ts";
 import { creditsOf } from "./credits.ts";
-import { UUID } from "./database.ts";
 import { EMAIL_ROUTES } from "./email-auth.ts";
 import { FOLDER_ROUTES, folderField, withFolders } from "./folders.ts";
 import { GOOGLE_ROUTES } from "./google-auth.ts";
 import {
-	contentLength,
 	errorResponse,
+	FILE_HEADERS,
 	HttpError,
 	json,
 	readJson,
-	readLimited,
 	sessionCookie,
 	stringField,
 } from "./http.ts";
-import {
-	FILE_LIMIT,
-	type FileRecord,
-	QuotaError,
-	STORAGE_LIMIT,
-	ToolChangedError,
-	WORK_SESSION_LIMIT,
-	type WorkSessionRecord,
-} from "./store.ts";
-import { fileName, workSessionName } from "./user-files.ts";
+import { FILE_LIMIT, type FileRecord, STORAGE_LIMIT } from "./store.ts";
+import { fileContents, overLimit, storageFull } from "./uploads.ts";
+import { fileName } from "./user-files.ts";
+import { WORK_SESSION_ROUTES } from "./work-sessions.ts";
 
-export const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const TOO_MANY = `An account can hold ${FILE_LIMIT.toLocaleString("en-US")} cloud files`;
 const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
-const WORK_SESSION_TOOL = /^[a-z][a-z0-9-]{0,63}$/;
-const WORK_SESSION_TITLE = 120;
-
-const tooLarge = () => new HttpError(413, "QUOTA_EXCEEDED", "Files can be at most 100 MB");
-const storageFull = () =>
-	new HttpError(413, "QUOTA_EXCEEDED", "Your 1 GB of cloud storage is full");
-const workSessionTooLarge = () =>
-	new HttpError(413, "QUOTA_EXCEEDED", "A session can be at most 100 MB");
-const noWorkSession = () => new HttpError(404, "NOT_FOUND", "No such session");
-
 /** The kind of request a path is, for those limited by address. */
 function addressLimited(path: string): "auth" | "telemetry" | null {
 	if (path.startsWith("/api/auth/")) return "auth";
@@ -141,7 +123,6 @@ async function listFiles(context: AccountsContext, request: Request): Promise<Re
 	return json(200, files.filter((file) => matches(file, accept)).map(cloudFile));
 }
 
-/** File contents, served so a browser never renders them on the shell's origin. */
 async function readFile(context: AccountsContext, request: Request, id: string) {
 	const user = await signedIn(context, request);
 	const file = await context.store.file(user.id, id);
@@ -149,11 +130,7 @@ async function readFile(context: AccountsContext, request: Request, id: string) 
 	if (file === null || contents === null) throw new HttpError(404, "NOT_FOUND", "No such file");
 	return new Response(contents, {
 		headers: {
-			"Content-Type": "application/octet-stream",
-			"Content-Disposition": "attachment",
-			"Content-Security-Policy": "sandbox",
-			"X-Content-Type-Options": "nosniff",
-			"Cache-Control": "private, no-store",
+			...FILE_HEADERS,
 			"X-File-Name": encodeURIComponent(file.name),
 			"X-File-Type": file.type,
 			"X-File-Modified": String(file.modifiedAt),
@@ -177,23 +154,6 @@ function fileDetails(request: Request): { name: string; type: string } {
 	const type = (request.headers.get("Content-Type") ?? "application/octet-stream").toLowerCase();
 	if (!MIME_TYPE.test(type)) throw new HttpError(400, "INVALID_REQUEST", "Unknown file type");
 	return { name, type };
-}
-
-/**
- * The contents of a save and their size. A body of known length is passed on as it
- * arrives, never held whole here. The storage takes no stream of unknown length, so any other body
- * is read first, within the size limit.
- */
-async function fileContents(
-	request: Request,
-): Promise<{ contents: Uint8Array<ArrayBuffer> | ReadableStream; size: number }> {
-	const declared = contentLength(request);
-	if (declared === null || request.body === null) {
-		const contents = await readLimited(request, MAX_FILE_BYTES, tooLarge);
-		return { contents, size: contents.byteLength };
-	}
-	if (declared > MAX_FILE_BYTES) throw tooLarge();
-	return { contents: request.body, size: declared };
 }
 
 /**
@@ -224,10 +184,7 @@ async function recordUpload(
 			await context.files.put(fileName(userId, id), stored, file.size);
 		});
 	} catch (error) {
-		if (!(error instanceof QuotaError)) throw error;
-		if (error.limit === "storage") throw storageFull();
-		const limit = FILE_LIMIT.toLocaleString("en-US");
-		throw new HttpError(413, "QUOTA_EXCEEDED", `An account can hold ${limit} cloud files`);
+		return overLimit(error, TOO_MANY);
 	}
 }
 
@@ -290,100 +247,6 @@ async function deleteFile(context: AccountsContext, request: Request, id: string
 	return json(204, null);
 }
 
-function workSession(session: WorkSessionRecord) {
-	return {
-		id: session.id,
-		tool: session.tool,
-		title: session.title,
-		size: session.size,
-		createdAt: session.createdAt,
-		modifiedAt: session.modifiedAt,
-	};
-}
-
-async function listWorkSessions(context: AccountsContext, request: Request): Promise<Response> {
-	const user = await signedIn(context, request);
-	return json(200, (await context.store.workSessions(user.id)).map(workSession));
-}
-
-/** A session with its state, whose stored JSON text goes into the answer as it is, unparsed. */
-async function readWorkSession(context: AccountsContext, request: Request, id: string) {
-	const user = await signedIn(context, request);
-	const session = await context.store.workSession(user.id, id);
-	const contents =
-		session === null ? null : await context.files.get(workSessionName(user.id, session.id));
-	if (session === null || contents === null) throw noWorkSession();
-	const state = await new Response(contents).text();
-	const details = JSON.stringify(workSession(session)).slice(0, -1);
-	return new Response(`${details},"state":${state}}`, {
-		headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-	});
-}
-
-/** The tool, title and state of a session save, with the state as the JSON text to store. */
-async function workSessionDetails(request: Request) {
-	const body = await readJson(request, MAX_FILE_BYTES, workSessionTooLarge);
-	const { tool } = body;
-	if (typeof tool !== "string" || !WORK_SESSION_TOOL.test(tool))
-		throw new HttpError(400, "INVALID_REQUEST", "That is not an app");
-	const title = typeof body.title === "string" ? body.title.trim() : "";
-	// Postgres counts code points, of which each takes at most two UTF-16 units.
-	const titled =
-		title !== "" &&
-		title.length <= 2 * WORK_SESSION_TITLE &&
-		[...title].length <= WORK_SESSION_TITLE &&
-		!title.includes("\u0000");
-	if (!titled)
-		throw new HttpError(400, "INVALID_REQUEST", "Give the session a title of 1 to 120 characters");
-	if (!Object.hasOwn(body, "state"))
-		throw new HttpError(400, "INVALID_REQUEST", "Give the session's state");
-	return { tool, title, state: new TextEncoder().encode(JSON.stringify(body.state)) };
-}
-
-/** Records a session and stores its state, within the account's limits. */
-async function recordWorkSession(
-	context: AccountsContext,
-	userId: string,
-	session: { id: string; tool: string; title: string; state: Uint8Array<ArrayBuffer> },
-) {
-	const { state, ...details } = session;
-	try {
-		return await context.store.saveWorkSession(
-			userId,
-			{ ...details, size: state.byteLength },
-			async (id) => {
-				await context.files.put(workSessionName(userId, id), state, state.byteLength);
-			},
-		);
-	} catch (error) {
-		if (error instanceof ToolChangedError)
-			throw new HttpError(400, "INVALID_REQUEST", "A session stays with the app it was made in");
-		if (!(error instanceof QuotaError)) throw error;
-		if (error.limit === "storage") throw storageFull();
-		const limit = WORK_SESSION_LIMIT.toLocaleString("en-US");
-		throw new HttpError(413, "QUOTA_EXCEEDED", `An account can keep ${limit} sessions`);
-	}
-}
-
-async function saveWorkSession(context: AccountsContext, request: Request, id: string) {
-	const user = await signedIn(context, request);
-	await limited(context, `work-sessions:${user.id}`);
-	if (!UUID.test(id)) throw noWorkSession();
-	const details = await workSessionDetails(request);
-	const saved = await recordWorkSession(context, user.id, { id, ...details });
-	if (saved === null) throw noWorkSession();
-	return json(saved.created ? 201 : 200, workSession(saved.session));
-}
-
-async function deleteWorkSession(context: AccountsContext, request: Request, id: string) {
-	const user = await signedIn(context, request);
-	const deleted = await context.store.deleteWorkSession(user.id, id, async (sessionId) => {
-		await context.files.delete(workSessionName(user.id, sessionId));
-	});
-	if (!deleted) throw noWorkSession();
-	return json(204, null);
-}
-
 function telemetryProps(value: unknown): Record<string, string | number | boolean> {
 	if (value === undefined) return {};
 	const entries = typeof value === "object" && value !== null ? Object.entries(value) : null;
@@ -434,13 +297,10 @@ const ROUTES: Record<string, Route> = {
 	"PUT /api/files/:id": (c, r, _o, id) => saveFile(c, r, id),
 	"PATCH /api/files/:id": (c, r, _o, id) => changeFile(c, r, id),
 	"DELETE /api/files/:id": (c, r, _o, id) => deleteFile(c, r, id),
-	"GET /api/work-sessions": (c, r) => listWorkSessions(c, r),
-	"GET /api/work-sessions/:id": (c, r, _o, id) => readWorkSession(c, r, id),
-	"PUT /api/work-sessions/:id": (c, r, _o, id) => saveWorkSession(c, r, id),
-	"DELETE /api/work-sessions/:id": (c, r, _o, id) => deleteWorkSession(c, r, id),
 	"POST /api/telemetry": telemetry,
 	"POST /api/assistant": assistant,
 	...FOLDER_ROUTES,
+	...WORK_SESSION_ROUTES,
 	...DATA_ROUTES,
 	...EMAIL_ROUTES,
 	...GOOGLE_ROUTES,
@@ -458,7 +318,8 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const path = new URL(request.url).pathname;
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
-	const match = /^(\/api\/(?:files|folders|app-sessions|work-sessions))\/([^/]+)$/.exec(path);
+	const match =
+		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files))\/([^/]+)$/.exec(path);
 	if (match === null) return null;
 	const handler = ROUTES[`${request.method} ${match[1]}/:id`];
 	if (handler === undefined) return null;

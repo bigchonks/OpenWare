@@ -16,7 +16,7 @@ from openware_chain.chain import Neuron
 from openware_chain.coordinator_client import CoordinatorClient, CoordinatorError
 from openware_chain.keys import Keys, verify
 from openware_harness.config import HarnessConfig
-from openware_harness.git import GitError, run_git
+from openware_harness.git import GitError, fetch_mirror, run_git
 from openware_harness.pipeline import Submission, evaluate
 from openware_harness.sandbox.base import ensure_clone
 from openware_harness.sandbox.lanes import Lane, Lanes, clear_lanes, stop_lanes
@@ -247,17 +247,7 @@ class Validator:
             self.evaluate_round(summary["number"])
 
     def _fetch_main(self, commit: str) -> None:
-        if not self.mirror.exists():
-            self.mirror.parent.mkdir(parents=True, exist_ok=True)
-            run_git(
-                self.mirror.parent,
-                "clone",
-                "--quiet",
-                "--mirror",
-                self.settings.repo_url,
-                self.mirror.name,
-            )
-        run_git(self.mirror, "fetch", "--quiet", "--prune", "origin", "+refs/heads/*:refs/heads/*")
+        fetch_mirror(self.mirror, self.settings.repo_url)
         try:
             run_git(self.mirror, "cat-file", "-e", f"{commit}^{{commit}}")
         except GitError:

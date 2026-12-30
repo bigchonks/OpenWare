@@ -7,7 +7,7 @@ import type { FolderRecord } from "./folder-store.ts";
 import { HttpError, json, readJson, sessionCookie, stringField } from "./http.ts";
 import { emails, normalizeEmail } from "./mail.ts";
 import type { User } from "./store.ts";
-import { fileName, workSessionName } from "./user-files.ts";
+import { fileName, sessionFileName, workSessionName } from "./user-files.ts";
 
 /** Files asked for ahead of the one being sent, as a Worker keeps few connections open at once. */
 const AHEAD = 4;
@@ -87,20 +87,36 @@ function folderPaths(folders: FolderRecord[]): (id: string | null) => Place {
 	return placeOf;
 }
 
+/** Each document's state, and the files in it in a folder beside it. */
+async function sessionEntries(context: AccountsContext, user: User): Promise<Entry[]> {
+	const names = new Names();
+	const entries: Entry[] = [];
+	const files = await context.store.sessions.allFiles(user.id);
+	for (const { id, title, tool, modifiedAt } of await context.store.sessions.all(user.id)) {
+		const path = `Sessions/${names.add(`${title} (${tool})`, ".json")}`;
+		entries.push({ path, modifiedAt, stored: workSessionName(user.id, id) });
+		const place = new Place(`${path.slice(0, -".json".length)} files`);
+		for (const file of files.get(id) ?? []) {
+			const name = file.path.slice(file.path.lastIndexOf("/") + 1);
+			entries.push({
+				path: place.add(name),
+				modifiedAt,
+				stored: sessionFileName(user.id, file.id),
+			});
+		}
+	}
+	return entries;
+}
+
 async function entriesOf(context: AccountsContext, user: User): Promise<Entry[]> {
 	const folders = folderPaths(await context.store.folders.all(user.id));
-	const sessions = new Names();
 	return [
 		...(await context.store.files(user.id)).map((file) => ({
 			path: folders(file.folder).add(file.name),
 			modifiedAt: file.modifiedAt,
 			stored: fileName(user.id, file.id),
 		})),
-		...(await context.store.workSessions(user.id)).map((session) => ({
-			path: `Sessions/${sessions.add(`${session.title} (${session.tool})`, ".json")}`,
-			modifiedAt: session.modifiedAt,
-			stored: workSessionName(user.id, session.id),
-		})),
+		...(await sessionEntries(context, user)),
 	];
 }
 

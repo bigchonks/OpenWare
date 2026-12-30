@@ -98,6 +98,11 @@
 	transform: rotateZ(calc(-1 * var(--spin))) rotateX(calc(-1 * var(--tilt)));
 }
 
+/* Letters on a tile have to stay readable, wherever the tile is. */
+.orbit__face:has(.app-tile__letters) {
+	opacity: 1;
+}
+
 .app-tile.orbit__tile {
 	--tile-size: var(--tile);
 	display: grid;

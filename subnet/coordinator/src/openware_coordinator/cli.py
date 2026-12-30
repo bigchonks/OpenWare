@@ -23,6 +23,7 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.settings import Settings
 from openware_coordinator.staging_review import StagingReviewWorker
 from openware_coordinator.worker import RoundWorker
+from openware_harness.git import clear_stale_locks
 
 log = logging.getLogger("openware.coordinator")
 
@@ -142,6 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "migrate":
         return 0
     coordinator = build(settings)
+    # Whatever git an earlier run started has ended with it, so its locks are nobody's.
+    for repo in (settings.repo, Path(settings.public_remote or settings.repo)):
+        if removed := clear_stale_locks(repo, older_than=0):
+            log.warning("Removed locks an earlier run left in %s: %s", repo, ", ".join(removed))
     worker = RoundWorker(coordinator)
     threading.Thread(target=worker.run, name="rounds", daemon=True).start()
     threading.Thread(

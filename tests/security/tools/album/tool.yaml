@@ -1,0 +1,4 @@
+id: album
+name: Album
+description: Document test fixture. Keeps files inside a document. Loaded only in test builds.
+capabilities: [storage.scratch, session.state]

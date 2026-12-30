@@ -4,6 +4,10 @@ import type { AskApp } from "../bridge/app-calls.ts";
 import type { ShellTool } from "../releases.ts";
 import { account } from "./account.ts";
 import { ApiError } from "./api.ts";
+import { type DeviceFiles, deviceFiles } from "./session-files.ts";
+import { type FilesState, SessionSaver } from "./session-saver.ts";
+import { SHELL } from "./source.ts";
+import { toastState } from "./toasts.ts";
 import { type SavedSession, type WorkSessionsApi, workSessionsApi } from "./work-sessions.ts";
 
 /** How long a session's state settles after a change before it is uploaded. */
@@ -28,6 +32,10 @@ export interface OpenSession {
 	status: Accessor<SaveStatus>;
 	/** Why the last upload failed, while the status is "failed". */
 	problem: Accessor<string>;
+	/** The files inside the document that are on their way to the account, or cannot go there. */
+	files: Accessor<FilesState>;
+	/** A file of the state that this device lacks and the account has, or null. */
+	file(path: string): Promise<ArrayBuffer | null>;
 	/** Keeps the app's latest state; `title` is the name the app gives the session. */
 	save(state: JsonValue, title?: string): void;
 	/** The way to ask the running app things for the assistant, or null for an app that takes no calls. */
@@ -44,6 +52,7 @@ interface Entry extends OpenSession {
 	pending: { state: JsonValue; title: string } | undefined;
 	timer: ReturnType<typeof setTimeout> | undefined;
 	uploading: Promise<void>;
+	saver: SessionSaver;
 }
 
 /** The address of a session, which opens it again from the account after a reload. */
@@ -72,6 +81,7 @@ function failureText(error: unknown): string {
 
 interface Store {
 	remote: WorkSessionsApi;
+	device: DeviceFiles;
 	signedIn: () => boolean;
 	accountKnown: () => Promise<unknown>;
 	open: Accessor<Entry[]>;
@@ -114,8 +124,7 @@ function upload(store: Store, entry: Entry, keepalive = false): void {
 		entry.pending = undefined;
 		entry.setStatus("saving");
 		try {
-			const tool = entry.tool.id;
-			keep(store, await store.remote.write(entry.id, { tool, ...contents }, keepalive));
+			keep(store, await entry.saver.save(contents, keepalive));
 			if (entry.pending === undefined) entry.setStatus("saved");
 		} catch (error) {
 			entry.pending ??= contents;
@@ -130,6 +139,14 @@ function createEntry(store: Store, start: EntryStart): Entry {
 	const [status, setStatus] = createSignal<SaveStatus>(start.status);
 	const [problem, setProblem] = createSignal("");
 	const [ask, setAsk] = createSignal<AskApp | null | undefined>();
+	const [files, setFiles] = createSignal<FilesState>({ sending: undefined, problem: undefined });
+	/** Shows how the files are doing, and says once that some are only on this device. */
+	const showFiles = (next: FilesState) => {
+		if (next.problem !== undefined && next.problem !== files().problem)
+			toastState.show(SHELL, `${title()}: ${next.problem}`, "error");
+		setFiles((now) => (next.sending === undefined ? next : { ...now, sending: next.sending }));
+	};
+	const saver = new SessionSaver(store, { id: start.id, tool: start.tool.id }, showFiles);
 	let latest = start.initial;
 	const entry: Entry = {
 		id: start.id,
@@ -138,6 +155,8 @@ function createEntry(store: Store, start: EntryStart): Entry {
 		title,
 		status,
 		problem,
+		files,
+		file: (path) => saver.file(path).catch(() => null),
 		ask,
 		connected: (next) => setAsk(() => next),
 		setTitle,
@@ -146,6 +165,7 @@ function createEntry(store: Store, start: EntryStart): Entry {
 		pending: undefined,
 		timer: undefined,
 		uploading: Promise.resolve(),
+		saver,
 		save(state, named) {
 			const given = named?.trim() ?? "";
 			if (given !== "") setTitle(given);
@@ -180,6 +200,13 @@ function start(store: Store, tool: ShellTool): string {
 		.id;
 }
 
+/** Saves an opened session again when this device has files of it that the account lacks. */
+async function sendLacking(store: Store, entry: Entry, state: JsonValue): Promise<void> {
+	if (!(await entry.saver.lacksFiles(state)) || entry.pending !== undefined) return;
+	entry.pending = { state, title: entry.title() };
+	upload(store, entry);
+}
+
 /** Opens a session saved in the account, or answers null when the account has no such one. */
 async function resume(store: Store, tool: ShellTool, id: string): Promise<string | null> {
 	await store.accountKnown();
@@ -187,10 +214,15 @@ async function resume(store: Store, tool: ShellTool, id: string): Promise<string
 	try {
 		const found = await store.remote.read(id);
 		if (found.tool !== tool.id) return null;
-		const { state, ...listed } = found;
+		const { state, files, ...listed } = found;
 		keep(store, listed);
+		const running = find(store, id);
+		if (running !== undefined) return running.id;
 		const opened = { tool, id, initial: state, title: found.title, status: "saved" as const };
-		return (find(store, id) ?? createEntry(store, opened)).id;
+		const entry = createEntry(store, opened);
+		await entry.saver.opened(state, files);
+		void sendLacking(store, entry, state);
+		return id;
 	} catch {
 		return null;
 	}
@@ -288,12 +320,24 @@ export function createSessions(
 	remote: WorkSessionsApi,
 	signedIn: () => boolean,
 	accountKnown: () => Promise<unknown>,
+	device: DeviceFiles = deviceFiles,
 ) {
 	const [open, setOpen] = createSignal<Entry[]>([]);
 	const [saved, setSaved] = createSignal<SavedSession[]>([]);
 	const [active, setActive] = createSignal<string | undefined>();
 	const store: Store = {
-		...{ remote, signedIn, accountKnown, open, setOpen, saved, setSaved, active, setActive },
+		...{
+			remote,
+			device,
+			signedIn,
+			accountKnown,
+			open,
+			setOpen,
+			saved,
+			setSaved,
+			active,
+			setActive,
+		},
 		shownAt: new Map(),
 		showing: new Map(),
 	};

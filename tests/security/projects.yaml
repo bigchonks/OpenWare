@@ -5,6 +5,11 @@ projects:
     emission_share: 0
     allowed_capabilities: [ui.toast]
     allowed_packages: []
+  - id: album
+    paths: [tools/album/**]
+    emission_share: 0
+    allowed_capabilities: [session.state, storage.scratch]
+    allowed_packages: []
   - id: receiver
     paths: [tools/receiver/**]
     emission_share: 0

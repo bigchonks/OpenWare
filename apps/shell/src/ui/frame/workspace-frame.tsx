@@ -38,6 +38,15 @@ function SaveState(props: { session: OpenSession }) {
 		if (!keepsWork(props.session.tool)) return NOT_KEPT;
 		const status = props.session.status();
 		if (status === "failed") return { text: "Not saved", hint: props.session.problem(), status };
+		const { sending, problem } = props.session.files();
+		if (status === "saved" && sending !== undefined)
+			return {
+				text: `Saving ${sending}...`,
+				hint: `Saving ${sending} to your account`,
+				status: "saving",
+			};
+		if (status === "saved" && problem !== undefined)
+			return { text: "Partly saved", hint: problem, status: "partly" };
 		const known = SAVE_TEXT[status];
 		return known === undefined ? undefined : { ...known, status };
 	};
@@ -73,6 +82,7 @@ function SessionStage(props: { session: OpenSession; shown: boolean }) {
 	const link: SessionLink = {
 		load: async () => props.session.current(),
 		save: (state, title) => props.session.save(state, title),
+		file: (path) => props.session.file(path),
 		shown: () => props.shown,
 		connected: (ask) => props.session.connected(ask),
 	};

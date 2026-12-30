@@ -6,7 +6,7 @@ import {
 } from "@openware/tool-sdk";
 import { byteLength, SCRATCH_MAX_FILES, toArrayBuffer } from "@openware/tool-sdk/protocol";
 
-export const SCRATCH_QUOTA_BYTES = 50 * 1024 * 1024;
+export const SCRATCH_QUOTA_BYTES = 1024 * 1024 * 1024;
 
 const DB_NAME = "openware-scratch";
 const FILES = "files";
@@ -110,6 +110,34 @@ const sum = (entries: EntryRecord[]): number =>
 
 const overQuota = () => new OpenwareError("QUOTA_EXCEEDED", "Scratch storage quota exceeded");
 
+/** What files hold, as far as it was asked for since they were last written in this tab. */
+const fingerprints = new Map<string, Promise<{ hash: string; size: number } | null>>();
+const fileKey = (tool: string, path: string) => `${tool} ${path}`;
+
+/** The SHA-256 and the size of what a tool's file holds, or null when there is no such file. */
+export function fingerprint(
+	tool: string,
+	path: string,
+): Promise<{ hash: string; size: number } | null> {
+	const key = fileKey(tool, path);
+	const known = fingerprints.get(key);
+	if (known !== undefined) return known;
+	const made = createScratch(tool)
+		.read(path)
+		.then(async (data) => {
+			if (data === null) return null;
+			const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+			const hash = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+			return { hash, size: data.byteLength };
+		});
+	fingerprints.set(key, made);
+	made.then(
+		(found) => found === null && fingerprints.delete(key),
+		() => fingerprints.delete(key),
+	);
+	return made;
+}
+
 /**
  * Per-tool scratch storage in the shell's IndexedDB. Paths are validated by the dispatcher. A tool
  * may keep `quota` bytes in at most `maxFiles` files: empty files cost no bytes, so the bytes alone
@@ -130,6 +158,7 @@ export function createScratch(
 			// Refused before the bytes are read, so a Blob this large is not copied into memory first.
 			if (byteLength(data) > quota) throw overQuota();
 			const bytes = await toArrayBuffer(data);
+			fingerprints.delete(fileKey(tool, path));
 			await transaction("readwrite", async (tx) => {
 				const entries = await entriesOf(tx, tool);
 				const previous = entries.find((entry) => entry.path === path);
@@ -152,11 +181,13 @@ export function createScratch(
 					: new OpenwareError("UNAVAILABLE", "Scratch storage is unavailable");
 			});
 		},
-		delete: (path: string): Promise<void> =>
-			transaction("readwrite", async (tx) => {
+		delete(path: string): Promise<void> {
+			fingerprints.delete(fileKey(tool, path));
+			return transaction("readwrite", async (tx) => {
 				tx.objectStore(FILES).delete([tool, path]);
 				tx.objectStore(ENTRIES).delete([tool, path]);
-			}),
+			});
+		},
 		list: (): Promise<ScratchEntry[]> =>
 			transaction("readonly", async (tx) =>
 				(await entriesOf(tx, tool)).map(({ path, size }) => ({ path, size })),
@@ -181,6 +212,7 @@ export function listAllScratch(): Promise<StoredFile[]> {
 }
 
 export function clearScratch(tool: string): Promise<void> {
+	fingerprints.clear();
 	return transaction("readwrite", async (tx) => {
 		for (const { path } of await entriesOf(tx, tool)) {
 			tx.objectStore(FILES).delete([tool, path]);

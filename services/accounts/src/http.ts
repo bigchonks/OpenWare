@@ -19,6 +19,15 @@ export function json(status: number, body: unknown, headers: HeadersInit = {}): 
 	return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: merged });
 }
 
+/** Headers for a file's contents, so a browser never renders them on the shell's origin. */
+export const FILE_HEADERS = {
+	"Content-Type": "application/octet-stream",
+	"Content-Disposition": "attachment",
+	"Content-Security-Policy": "sandbox",
+	"X-Content-Type-Options": "nosniff",
+	"Cache-Control": "private, no-store",
+};
+
 export function errorResponse(error: HttpError): Response {
 	return json(error.status, { error: { code: error.code, message: error.message } });
 }
