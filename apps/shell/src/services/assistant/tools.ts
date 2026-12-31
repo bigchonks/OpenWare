@@ -24,6 +24,8 @@ export interface Work {
 	files: ReadonlyMap<string, AppFile>;
 	/** Asks the person, once for each kind and document in a request. */
 	allowed(consent: Consent, document: OpenDocument): Promise<boolean>;
+	/** Keeps a file for whoever asked to fetch it, and gives its address. Left out, nobody can. */
+	keep?(file: AppFile): Promise<string>;
 	/** Asks the person something that is about no document. */
 	agreed(question: string): Promise<boolean>;
 }
@@ -140,12 +142,16 @@ async function run(args: Args, work: Work): Promise<string> {
 async function save(args: Args, work: Work): Promise<string> {
 	const document = documentFor(args, work);
 	const to = required(args, "to");
-	if (to !== "computer" && to !== "cloud") throw new Error("to is computer or cloud");
+	const { keep } = work;
+	const wanted = ["computer", "cloud", ...(keep === undefined ? [] : ["link"])];
+	if (!wanted.includes(to)) throw new Error(`to is ${wanted.join(" or ")}`);
 	if (to === "cloud" && account.state().status !== "signed-in")
 		throw new Error("The person has to sign in to save cloud files");
 	const options = (args.options ?? {}) as Record<string, unknown>;
 	const file = await (await document.ask())({ op: "save", options });
 	if (typeof file === "string") throw new Error("The app saved no file");
+	if (to === "link" && keep !== undefined)
+		return `Saved ${JSON.stringify(file.name)}. For ten minutes it can be fetched from ${await keep(file)}`;
 	const type = typeFromName(file.name);
 	if (to === "computer") downloadFile(file.name, file.bytes as Uint8Array<ArrayBuffer>, type);
 	else await saveCloudFile({ name: file.name, data: file.bytes, type });

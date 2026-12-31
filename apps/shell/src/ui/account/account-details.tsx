@@ -2,6 +2,7 @@ import { createSignal, type JSX, Show } from "solid-js";
 import { formatCount, formatRenewal } from "../../format.ts";
 import { account } from "../../services/account.ts";
 import { programWindow } from "../../services/desktop-window.ts";
+import { AgentsCard } from "../agents/agents-card.tsx";
 import { ArrowRightIcon, AssistantIcon, CloudIcon } from "../icons.tsx";
 import { Link } from "../link.tsx";
 import { meterTone, StorageMeter } from "../storage-meter.tsx";
@@ -144,6 +145,9 @@ export function AccountDetails() {
 			<CloudStorageCard />
 			<SignInMethodsCard busy={busy()} run={run} />
 			<OpenwareAppCard busy={busy()} run={run} />
+			<Show when={account.agentsOn()}>
+				<AgentsCard />
+			</Show>
 			{/* A desktop window downloads through its program, so there the website's page has this. */}
 			<Show when={programWindow() === null}>
 				<YourDataCard />

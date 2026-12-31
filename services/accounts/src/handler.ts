@@ -1,5 +1,6 @@
 import { type EnvironmentConfig, environmentForShell } from "@openware/platform/environments";
 import { DATA_ROUTES } from "./account-data.ts";
+import { AGENT_ROUTES, agentRequest } from "./agents/routes.ts";
 import { APP_ROUTES, FROM_THE_APP } from "./app-auth.ts";
 import { assistant } from "./assistant.ts";
 import { requestOrigin } from "./config.ts";
@@ -38,7 +39,8 @@ const EVENT_NAME = /^[a-z][a-z0-9_]*$/;
 const MIME_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,127}$/;
 /** The kind of request a path is, for those limited by address. */
 function addressLimited(path: string): "auth" | "telemetry" | null {
-	if (path.startsWith("/api/auth/")) return "auth";
+	const signsIn = path.startsWith("/api/auth/") || /^\/api\/agents\/(token|register)$/.test(path);
+	if (signsIn) return "auth";
 	return path === "/api/telemetry" ? "telemetry" : null;
 }
 
@@ -86,11 +88,13 @@ async function me(context: AccountsContext, request: Request): Promise<Response>
 	const methods = { email: context.mail !== undefined, google: context.google !== undefined };
 	const on = ((await context.owner?.assistant.current()) ?? null) !== null;
 	const live = context.rooms !== undefined;
+	const agents = context.hubs !== undefined;
 	if (token === undefined || user === null)
-		return json(200, { user: null, methods, assistant: on, live });
+		return json(200, { user: null, methods, assistant: on, live, agents });
 	const body = {
 		user: publicUser(user),
 		live,
+		agents,
 		methods,
 		assistant: on,
 		storage: { used: user.storageUsed, limit: STORAGE_LIMIT },
@@ -309,6 +313,7 @@ const ROUTES: Record<string, Route> = {
 	...EMAIL_ROUTES,
 	...GOOGLE_ROUTES,
 	...APP_ROUTES,
+	...AGENT_ROUTES,
 };
 
 /**
@@ -323,7 +328,7 @@ function route(request: Request): { handler: Route; id: string } | null {
 	const exact = ROUTES[`${request.method} ${path}`];
 	if (exact !== undefined) return { handler: exact, id: "" };
 	const match =
-		/^(\/api\/(?:files|folders|app-sessions|work-sessions|session-files|sharing|shared|live))\/([^/]+)$/.exec(
+		/^(\/api\/(?:files|folders|agents|agent-files|app-sessions|work-sessions|session-files|sharing|shared|live))\/([^/]+)$/.exec(
 			path,
 		);
 	if (match === null) return null;
@@ -339,15 +344,18 @@ function route(request: Request): { handler: Route; id: string } | null {
 
 export async function handleAccounts(request: Request, context: AccountsContext) {
 	try {
-		const found = route(request);
-		if (found === null) throw new HttpError(404, "NOT_FOUND", "No such endpoint");
 		const { environments } = context.config;
 		const url = new URL(request.url);
+		await limitedByAddress(context, request);
+		const site = environmentForShell(environments, url) ?? (environments[0] as EnvironmentConfig);
+		const forAgent = await agentRequest(context, request, site);
+		if (forAgent !== null) return forAgent;
+		const found = route(request);
+		if (found === null) throw new HttpError(404, "NOT_FOUND", "No such endpoint");
 		const origin =
 			request.method === "GET" || FROM_THE_APP.has(`${request.method} ${url.pathname}`)
-				? (environmentForShell(environments, url) ?? (environments[0] as EnvironmentConfig))
+				? site
 				: requestOrigin(context.config, request);
-		await limitedByAddress(context, request);
 		return await found.handler(context, request, origin, found.id);
 	} catch (error) {
 		if (error instanceof HttpError) return errorResponse(error);

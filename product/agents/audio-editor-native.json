@@ -395,7 +395,7 @@
 					"about": "the track's index"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to collapse, false to expand; left out, it flips"
 				}
 			]
@@ -761,7 +761,7 @@
 					"about": "the track's index; left out, the focused track"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			],
@@ -779,7 +779,7 @@
 					"about": "the track's index; left out, the focused track"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			],
@@ -1292,7 +1292,7 @@
 			"summary": "Turns looping on or off; while on, playback repeats the loop region",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			],
@@ -3539,7 +3539,7 @@
 					"about": "the track's index; left out, the focused track"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -3752,7 +3752,7 @@
 			"summary": "Turns View > Show Clipping in Waveform on or off; while on, track.waveform marks the columns drawn as clipped",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -3763,7 +3763,7 @@
 			"summary": "Turns View > Show RMS in Waveform on or off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -3921,7 +3921,7 @@
 					"about": "the effect's index in the stack, from the top"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -3970,7 +3970,7 @@
 					"about": "the track's index; left out, the track the side panel shows"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -3981,7 +3981,7 @@
 			"summary": "Turns snapping on or off, as the Snapping toolbar's Snap does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4070,7 +4070,7 @@
 			"summary": "Turns sync-lock on or off. While on, a change of length in a selected track makes the same time change in the other tracks of its group, a run of audio tracks with the label tracks right below them",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4124,7 +4124,7 @@
 			"summary": "Turns Move Selection with Tracks on or off; while on, aligning moves the selection with the tracks",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4150,7 +4150,7 @@
 			"summary": "Starts or stops monitoring the recording device, as a click on the Recording Meter does; while monitoring, the Recording meter reads the input, and transport.wait moves it on",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4182,7 +4182,7 @@
 			"summary": "Shows or hides the Scrub ruler below the Timeline, as Transport > Scrubbing > Scrub Ruler does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4262,7 +4262,7 @@
 			"summary": "Turns Continuous scrolling on or off. While on, the play head stays in the middle of the track area and the audio scrolls past it; while off, the view moves on a page when the play head reaches its right edge",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4535,7 +4535,7 @@
 					"about": "the toolbar's name, as its item reads without Toolbar, such as Edit or Cut/Copy/Paste"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to show it, false to hide it; left out, it flips"
 				}
 			]
@@ -4551,7 +4551,7 @@
 			"summary": "Shows or hides the Extra menu, as View > Extra Menus and Show extra menus in Preferences do; the choice is kept between sessions",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to show it, false to hide it; left out, it flips"
 				}
 			]
@@ -4562,7 +4562,7 @@
 			"summary": "Turns Transport Options > Hear other tracks during recording on or off, the same switch as the Recording page's Hear other tracks while recording; while on, recording sends the other tracks to the playback device",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true to switch it on, false to switch it off; left out, it flips"
 				}
 			]
@@ -4843,7 +4843,7 @@
 					"about": "the plug-in's name"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true checks it, false unchecks it; left out, it flips"
 				}
 			]

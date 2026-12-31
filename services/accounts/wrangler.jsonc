@@ -29,9 +29,18 @@
 	"limits": { "subrequests": 50000, "cpu_ms": 300000 },
 	"services": [{ "binding": "SITE", "service": "openware-site" }],
 	"analytics_engine_datasets": [{ "binding": "ANALYTICS", "dataset": "openware_usage" }],
-	// A document's live room, while several people have it open.
-	"durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "LiveRoom" }] },
-	"exports": { "LiveRoom": { "type": "durable-object", "storage": "sqlite" } },
+	// A document's live room, while several people have it open, and an account's hub, where the
+	// person's AI apps meet the pages they have open.
+	"durable_objects": {
+		"bindings": [
+			{ "name": "ROOMS", "class_name": "LiveRoom" },
+			{ "name": "HUBS", "class_name": "AgentHub" }
+		]
+	},
+	"exports": {
+		"LiveRoom": { "type": "durable-object", "storage": "sqlite" },
+		"AgentHub": { "type": "durable-object", "storage": "sqlite" }
+	},
 	"vars": {
 		"SECURE_COOKIES": "false",
 		// Seals the local stack's user files. Hosted, FILES_KEY is a secret.

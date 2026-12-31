@@ -27,6 +27,7 @@ interface MeResponse {
 	methods?: SignInMethods;
 	assistant?: boolean;
 	live?: boolean;
+	agents?: boolean;
 	storage?: { used: number; limit: number };
 	credits?: Credits;
 	email?: string | null;
@@ -60,6 +61,8 @@ const [methods, setMethods] = createRoot(() =>
 const [assistantOn, setAssistantOn] = createRoot(() => createSignal<boolean | undefined>());
 /** Whether people can work on a document together here. */
 const [liveOn, setLiveOn] = createRoot(() => createSignal(false));
+/** Whether people can let their own AI apps in here. */
+const [agentsOn, setAgentsOn] = createRoot(() => createSignal(false));
 /** Why the last sign-in with Google ended without one, for the page that started it. */
 const [googleFailure, setGoogleFailure] = createRoot(() =>
 	createSignal<{ message: string } | null>(null),
@@ -98,6 +101,7 @@ function answerOf(me: MeResponse): AccountState {
 	if (me.methods !== undefined) setMethods(me.methods);
 	setAssistantOn(me.assistant ?? false);
 	setLiveOn(me.live ?? false);
+	setAgentsOn(me.agents ?? false);
 	if (me.user === null) return SIGNED_OUT;
 	return {
 		status: "signed-in",
@@ -308,6 +312,7 @@ export const account = {
 	methods,
 	assistantOn,
 	liveOn,
+	agentsOn,
 	googleFailure,
 	refresh,
 	sync,

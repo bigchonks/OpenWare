@@ -217,13 +217,16 @@ function withShellHeaders(
 	return new Response(response.body, { status: response.status, headers });
 }
 
+/** What the accounts service answers: its own paths, and those where AI apps come in. */
+const ACCOUNTS = /^\/(api\/|mcp(\/|$)|\.well-known\/oauth-)/;
+
 /** The shell site: static files and the runtime release manifest. */
 export async function serveSite(request: Request, context: SiteContext): Promise<Response> {
 	const url = new URL(request.url);
 	if (url.pathname === "/health") return new Response("ok");
 	const config = environmentForShell(context.configs, url);
 	if (config === undefined) return new Response("Unknown site", { status: 404 });
-	if (url.pathname.startsWith("/api/"))
+	if (ACCOUNTS.test(url.pathname))
 		return context.api === undefined
 			? json(404, { error: { code: "UNAVAILABLE", message: "Accounts are not available" } })
 			: context.api(request);

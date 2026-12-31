@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 from openware_agent_miner.repo import GitError, git
+from openware_shared.repo import parse_yaml
 from openware_shared.scoring import Scoring, load_scoring, parse_scoring
 from openware_shared.spec import Spec, load_spec, parse_spec
 
@@ -40,7 +41,7 @@ def owner_files(repo: Path, commit: str | None, project: str) -> tuple[Spec, Sco
         try:
             spec = git(repo, "show", f"{commit}:product/spec/{project}.yaml")
             scoring = git(repo, "show", f"{commit}:product/scoring.yaml")
-            return parse_spec(yaml.safe_load(spec)), parse_scoring(yaml.safe_load(scoring))
+            return parse_spec(parse_yaml(spec)), parse_scoring(parse_yaml(scoring))
         except (GitError, yaml.YAMLError, KeyError, TypeError, ValueError):
             pass
     return load_spec(repo, project), load_scoring(repo)

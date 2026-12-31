@@ -1,5 +1,6 @@
 import type { EnvironmentConfig } from "@openware/platform/environments";
 import type { Release } from "@openware/platform/release";
+import type { Hubs } from "./agents/hubs.ts";
 import type { AccountsConfig } from "./config.ts";
 import type { GoogleSettings } from "./google.ts";
 import { HttpError, json, sessionCookie, sessionToken } from "./http.ts";
@@ -34,6 +35,8 @@ export interface AccountsContext {
 	breached?: (password: string) => Promise<boolean>;
 	/** Where people work on one document together. Left out, nobody can. */
 	rooms?: Rooms;
+	/** Where a person's AI apps meet the pages they have open. Left out, none can connect. */
+	hubs?: Hubs;
 	/** What the owner sets. Left out, there is no assistant, and credits are the usual ones. */
 	owner?: OwnerConfig;
 	/** Keeps the Worker running until work that outlives the answer is done. */

@@ -1,6 +1,37 @@
 # Tools for AI agents and scripts
 
-Every tool is usable without its window: a script or an AI agent lists its commands, runs them on files and saves the result. The decision is [D54](decisions/0054-tools-for-agents.md).
+A person's own AI app, such as Claude Code, works in the documents they have open ([D90](decisions/0090-ai-apps-in-open-documents.md)). Every tool is also usable without its window: a script or an AI agent lists its commands, runs them on files and saves the result ([D54](decisions/0054-tools-for-agents.md)).
+
+## In the documents that are open
+
+The person connects their AI app once, as `/connect` on the site says:
+
+```sh
+claude mcp add --scope user --transport http openware https://openware.app/mcp
+claude mcp login openware
+```
+
+The browser asks them whether the app may work in their documents. From then on it does, in every browser and desktop window where they are signed in, for every app of Openware. Any AI app that takes a remote MCP server connects the same way.
+
+**The tools** are those of Openware's assistant: `list_documents`, `open_document`, `open_app`, `commands`, `describe`, `run`, `state`, `open_files` and `save`, with `send_file` for a file on the AI app's computer. `send_file` answers with an address and a `curl` line that sends the file there, and `save` with `to: "link"` with an address to fetch the result from. A file is at most 25 MB and is kept for ten minutes.
+
+**How a call runs:**
+
+1. The AI app sends it to `POST /mcp` with its token. The accounts service (`services/accounts/src/agents`) speaks the Model Context Protocol, of both kinds: with `initialize`, and since 2026-07-28 without.
+2. The account's hub, the Durable Object `AgentHub`, asks the person's open pages what they have open. It picks the one with the document, or the one used last.
+3. That page carries the call out (`apps/shell/src/services/agents`), one after another, with the code Openware's assistant uses. The person sees each change, and Undo takes it back.
+
+A page listens over a WebSocket. A desktop window, whose program passes none on, asks with `POST /api/agents/poll`. Without a connected AI app the hub ends both, so nobody else's pages wait for anything.
+
+**What the person decides:**
+
+- **Who comes in.** The token is good for `/mcp` alone. The hub keeps its hash, and forgets an app that was not used for 90 days. The Account page and `/connect` list the apps, with a button to disconnect each.
+- **When they work.** The bar says which app is working, with **Stop**, which pauses them all until the person lets them go on.
+- **What leaves.** Before an AI app prints, sends or closes a document, the page asks. What Undo takes back is not asked about.
+
+`tests/accounts/connect-ai.spec.ts` does all of this in a browser.
+
+## Without a window
 
 This builds on what validation already requires ([validation.md](validation.md)): every action of a tool is a command of its spec, and every tool has a headless session that opens files, runs commands, gives its state and saves.
 
@@ -68,7 +99,7 @@ A native tool's preferences have a switch, Let AI agents use this window, which 
 
 A program that can read the person's files can read the token, and then does whatever the person can do in the tool. The switch is the person's consent to that.
 
-A program on the machine cannot reach a page, so a browser tool's open window has no connection for agents. Openware's own assistant works in it ([below](#openwares-assistant)).
+A browser tool's open window is reached through the person's account ([above](#in-the-documents-that-are-open)).
 
 ## Openware's assistant
 

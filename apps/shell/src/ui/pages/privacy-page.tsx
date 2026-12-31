@@ -62,7 +62,9 @@ const SECTIONS: { title: string; text: () => JSX.Element }[] = [
 		text: () => (
 			<p>
 				When you ask the assistant something, your question and what it reads in your documents to
-				answer it are sent to an AI provider. Without the assistant, nothing you make goes there.
+				answer it are sent to an AI provider. Without the assistant, nothing you make goes there. An
+				AI app of your own that you connect reads what it needs in the documents you have open, and
+				what it reads goes to the company that runs it.
 			</p>
 		),
 	},

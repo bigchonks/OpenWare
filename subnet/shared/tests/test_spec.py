@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -6,7 +7,7 @@ import yaml
 
 from e2e.practice import practice_root
 from openware_shared.errors import HarnessError
-from openware_shared.repo import find_root
+from openware_shared.repo import find_root, parse_yaml
 from openware_shared.spec import load_spec
 
 ROOT = find_root(Path(__file__))
@@ -175,3 +176,15 @@ def test_the_native_editors_play_button_is_listened_to() -> None:
     assert play.sounds == "audio.playback.sound" and spec.criterion(play.sounds) is not None
     formats = spec.feature("audio.import-formats")
     assert formats is not None and formats.priority == 1
+
+
+def test_an_argument_named_on_keeps_its_name() -> None:
+    """PyYAML reads on, off, yes and no as true and false, which gave AI apps a wrong name."""
+    text = "{on: x, off: y, yes: z, no: off, bold: true, light: false}"
+    assert parse_yaml(text) == {
+        "on": "x", "off": "y", "yes": "z", "no": "off", "bold": True, "light": False,
+    }  # fmt: skip
+    for path in sorted((ROOT / "product/agents").glob("*.json")):
+        commands = json.loads(path.read_text(encoding="utf-8"))["commands"]
+        names = {arg["name"] for command in commands for arg in command.get("args", [])}
+        assert not names & {"True", "False"}, path.name

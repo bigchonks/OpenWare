@@ -8,7 +8,7 @@ export interface Step {
 /** What a person is asked before a command runs. */
 export interface Consent {
 	/** Commands of one kind in one document are asked about once in a request. */
-	kind: "leave" | "discard" | "remove";
+	kind: "leave" | "discard" | "replace" | "remove";
 	question: (title: string) => string;
 }
 
@@ -21,6 +21,14 @@ const REMOVE: Consent = {
 	kind: "remove",
 	question: (title) => `Remove or replace content in “${title}”?`,
 };
+
+const REPLACE: Consent = {
+	kind: "replace",
+	question: (title) => `Close “${title}” here for another file?`,
+};
+
+/** The kind of what Undo takes back. */
+export const UNDOABLE = "remove";
 
 /** Words of a command's id, such as `print` in `file.print`. */
 const LEAVES = new Set(["print", "send", "share", "upload", "email"]);
@@ -52,5 +60,6 @@ export function consentFor(step: Step, own: boolean): Consent | null {
 	const removes = rest.some(
 		(word) => REMOVES.has(word) && ((word !== "new" && word !== "open") || area === "file"),
 	);
-	return removes ? REMOVE : null;
+	if (!removes) return null;
+	return area === "file" ? REPLACE : REMOVE;
 }

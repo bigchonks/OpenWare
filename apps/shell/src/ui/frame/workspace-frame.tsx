@@ -8,6 +8,7 @@ import { sidebar } from "../../services/sidebar.ts";
 import { SHELL } from "../../services/source.ts";
 import { toastState } from "../../services/toasts.ts";
 import { program } from "../../services/window-program.ts";
+import { AgentSign } from "../agents/agent-sign.tsx";
 import { AppTile } from "../app-tile.tsx";
 import {
 	AssistantPanel,
@@ -177,6 +178,7 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 					)}
 				</Show>
 				<RecordingSign />
+				<AgentSign />
 				<AssistantToggle class="workspace-bar__assistant" />
 			</header>
 			<div class="workspace-view__body">
@@ -249,6 +251,7 @@ export function WindowFrame(props: { name: string | undefined; children: JSX.Ele
 		<div class="workspace" data-window="">
 			<h1 class="visually-hidden">{props.name}</h1>
 			<UpdateNotice />
+			<AgentSign />
 			<div class="workspace-view__body">
 				<main id="content" class="workspace__main">
 					{props.children}

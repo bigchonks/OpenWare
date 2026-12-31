@@ -15,6 +15,8 @@ export type Route =
 	| { name: "account" }
 	| { name: "auth-complete" }
 	| { name: "app-sign-in" }
+	| { name: "connect" }
+	| { name: "connect-consent" }
 	| { name: "app-sign-in-end"; outcome: AppSignInOutcome }
 	| { name: "not-found" };
 
@@ -27,6 +29,8 @@ const FIXED = new Map<string, Route>([
 	["/settings", { name: "settings" }],
 	["/account", { name: "account" }],
 	["/auth/complete", { name: "auth-complete" }],
+	["/connect", { name: "connect" }],
+	["/account/connect", { name: "connect-consent" }],
 	["/account/app", { name: "app-sign-in" }],
 	["/account/app/done", { name: "app-sign-in-end", outcome: "done" }],
 	["/account/app/cancelled", { name: "app-sign-in-end", outcome: "cancelled" }],
@@ -76,6 +80,9 @@ export function titleFor(route: Route, appName?: string): string {
 			return page("Settings");
 		case "account":
 			return page("Account");
+		case "connect":
+		case "connect-consent":
+			return page("Connect your AI");
 		case "auth-complete":
 			return page("Signing in");
 		case "app-sign-in":

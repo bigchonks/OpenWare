@@ -163,6 +163,14 @@ export const MicrophoneIcon = icon(() => (
 	</>
 ));
 
+/** An outlet's plug: something of the person's own that connects here. */
+export const ConnectIcon = icon(() => (
+	<>
+		<path d="M7.25 2.75v3.5M12.75 2.75v3.5M5 6.25h10v3a5 5 0 0 1-10 0z" />
+		<path d="M10 14.25v3" />
+	</>
+));
+
 export const PrinterIcon = icon(() => (
 	<>
 		<path d="M6 7V3.25h8V7M6 14H4.25a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h11.5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H14" />

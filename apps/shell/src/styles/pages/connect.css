@@ -1,0 +1,75 @@
+/* Letting one's own AI app in: how to at /connect, and the sign that it is at work. */
+.connect-page__cards {
+	display: grid;
+	gap: var(--openware-space-4);
+	max-inline-size: 760px;
+}
+
+.connect-card {
+	display: grid;
+	gap: var(--openware-space-3);
+	padding: var(--openware-space-6);
+}
+
+.connect-card > * {
+	margin: 0;
+}
+
+.connect-steps,
+.connect-list {
+	display: grid;
+	gap: var(--openware-space-3);
+	padding-inline-start: var(--openware-space-5);
+}
+
+.connect-line {
+	display: flex;
+	align-items: center;
+	gap: var(--openware-space-2);
+	margin-block-start: var(--openware-space-2);
+	padding: var(--openware-space-2) var(--openware-space-3);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.connect-line > code {
+	flex: 1;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--openware-font-size-sm);
+	user-select: all;
+}
+
+.connect-line > .button {
+	flex: none;
+}
+
+.agent-sign {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--openware-space-2);
+}
+
+.agent-sign__text {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--openware-accent);
+	font-size: var(--openware-font-size-sm);
+	white-space: nowrap;
+}
+
+/* A desktop window has no bar of its own. */
+.workspace[data-window] > .agent-sign {
+	position: absolute;
+	inset-block-end: var(--openware-space-4);
+	inset-inline-start: 50%;
+	z-index: var(--openware-z-modal);
+	padding: var(--openware-space-2) var(--openware-space-3);
+	border: 1px solid var(--openware-border-strong);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+	translate: -50% 0;
+}

@@ -8,9 +8,8 @@ from collections import defaultdict
 from collections.abc import Iterator
 from pathlib import Path
 
-import yaml
-
 from openware_shared.projects import Project
+from openware_shared.repo import parse_yaml
 from openware_shared.schemas import problems
 from openware_shared.spec import Control, Spec, check_spec, parse_spec
 
@@ -130,7 +129,7 @@ def spec_problems(text: str, schemas: Path) -> list[str]:
         for number, line in enumerate(text.splitlines(), 1)
         if LOST_TEXT.match(line)
     ]
-    data = yaml.safe_load(text)
+    data = parse_yaml(text)
     if found := problems(schemas, "spec.schema.json", data):
         return [*lost, *found]
     spec = parse_spec(data)

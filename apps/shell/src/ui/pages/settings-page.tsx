@@ -1,6 +1,7 @@
 import { For, type JSX, Show } from "solid-js";
 import { formatBytes, formatDate } from "../../format.ts";
 import { releases } from "../../releases.ts";
+import { account } from "../../services/account.ts";
 import { modalState } from "../../services/modal.ts";
 import { clearScratch, SCRATCH_QUOTA_BYTES } from "../../services/scratch.ts";
 import { SHELL } from "../../services/source.ts";
@@ -9,8 +10,9 @@ import { AppTile } from "../app-tile.tsx";
 import { DeviceFiles } from "../files/device-files.tsx";
 import { attempt, fileCount } from "../files/file-parts.tsx";
 import { focusAfterRemoval } from "../focus.ts";
-import { DeviceIcon, InfoIcon, LanguageIcon } from "../icons.tsx";
+import { ArrowRightIcon, ConnectIcon, DeviceIcon, InfoIcon, LanguageIcon } from "../icons.tsx";
 import { LanguageSwitch } from "../language-switch.tsx";
+import { Link } from "../link.tsx";
 import { LoadError } from "../load-error.tsx";
 import { Loading } from "../loading.tsx";
 import { meterTone } from "../storage-meter.tsx";
@@ -198,6 +200,19 @@ export function SettingsPage() {
 					>
 						<LanguageSwitch />
 					</SettingsCard>
+					<Show when={account.agentsOn()}>
+						<SettingsCard
+							id="connect-ai-heading"
+							title="Connect your AI"
+							icon={<ConnectIcon />}
+							description="Let an AI app you already use, such as Claude Code, work in the documents you have open."
+						>
+							<Link href="/connect" class="arrow-link">
+								How to connect
+								<ArrowRightIcon />
+							</Link>
+						</SettingsCard>
+					</Show>
 					<StorageSettings />
 				</div>
 				<ReleaseInfo />

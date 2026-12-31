@@ -101,8 +101,8 @@ def test_raising_parallel_mid_round_runs_the_next_project_alongside() -> None:
     miner.seen, miner.together = {}, threading.Barrier(2, timeout=10)
     outcomes = miner.mine(lambda: data, once=True)
     assert sorted((o.project, o.note) for o in outcomes) == [
-        ("slides", "Done here"),
         ("pdf-toolkit", "Done here"),
+        ("slides", "Done here"),
     ]
     # The second slot serves on the next ports, and its agent leaves room for the first's check.
     assert miner.seen == {
@@ -207,8 +207,8 @@ def test_a_paused_miner_starts_nothing_until_resumed_and_a_skipped_project_sits_
     outcomes = miner.mine(lambda: data, once=True)
     assert resumed == [True], "nothing ran while paused"
     assert sorted((o.project, o.note) for o in outcomes) == [
-        ("slides", "Skipped for this round"),
         ("pdf-toolkit", "Done here"),
+        ("slides", "Skipped for this round"),
     ]
     assert not miner.control.is_skipped("slides"), "a skip lasts one round"
 

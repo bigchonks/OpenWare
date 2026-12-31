@@ -12,10 +12,11 @@ it("always asks before work leaves the app", () => {
 });
 
 it("asks before content of the person's own document goes, and not in one the assistant made", () => {
-	for (const command of ["text.delete", "slide.delete", "edit.cut", "file.new", "file.open"]) {
+	for (const command of ["text.delete", "slide.delete", "edit.cut"]) {
 		expect(kind(command, false), command).toBe("remove");
 		expect(kind(command, true), command).toBeUndefined();
 	}
+	for (const command of ["file.new", "file.open"]) expect(kind(command, false)).toBe("replace");
 	expect(kind("file.new", false, { unsaved: "discard" })).toBe("discard");
 });
 

@@ -13,6 +13,7 @@ import { isDesktop } from "./downloads.ts";
 import { releases } from "./releases.ts";
 import { type Route, router, titleFor } from "./router.ts";
 import { account } from "./services/account.ts";
+import { agents } from "./services/agents/agents.ts";
 import { watchCalls } from "./services/app-link.ts";
 import { signInTarget } from "./services/app-sign-in.ts";
 import {
@@ -36,6 +37,8 @@ import { AppDetailsPage } from "./ui/pages/app-details-page.tsx";
 import { AppSignInEndPage, AppSignInPage } from "./ui/pages/app-sign-in-page.tsx";
 import { AuthCompletePage } from "./ui/pages/auth-complete-page.tsx";
 import { CatalogPage } from "./ui/pages/catalog-page.tsx";
+import { ConnectConsentPage } from "./ui/pages/connect-consent-page.tsx";
+import { ConnectPage } from "./ui/pages/connect-page.tsx";
 import { FilesPage } from "./ui/pages/files-page.tsx";
 import { HomePage } from "./ui/pages/home-page.tsx";
 import { NotFoundPage } from "./ui/pages/not-found-page.tsx";
@@ -92,6 +95,12 @@ function SitePages() {
 			</Match>
 			<Match when={route().name === "auth-complete"}>
 				<AuthCompletePage />
+			</Match>
+			<Match when={route().name === "connect"}>
+				<ConnectPage />
+			</Match>
+			<Match when={route().name === "connect-consent"}>
+				<ConnectConsentPage />
 			</Match>
 			<Match when={route().name === "app-sign-in"}>
 				<AppSignInPage />
@@ -192,6 +201,7 @@ export function App() {
 		onCleanup(watchConnection());
 		onCleanup(watchWaitingFiles());
 		onCleanup(watchCalls());
+		onCleanup(agents.watch());
 	});
 
 	return (

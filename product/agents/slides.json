@@ -288,7 +288,7 @@
 			"summary": "Hides the selected slides from the slide show, or shows them again, as Hide Slide does; a hidden slide's number is struck through in the thumbnail pane, and it is still edited and saved",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true hides, false shows; left out, it hides the selected slides unless the current slide is hidden, and then shows them"
 				}
 			]
@@ -441,7 +441,7 @@
 					"about": "the section's position, from 1; left out, the section of the current slide"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true collapses, false expands; left out, it flips"
 				}
 			]
@@ -786,7 +786,7 @@
 			"summary": "Marks the presentation as final, or clears the mark, as Mark as Final and Edit Anyway do. While it is marked, every command that changes the presentation is disabled apart from this one, and Save writes the mark into the file's custom properties",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true marks it, false clears the mark; left out, it flips"
 				}
 			]
@@ -936,7 +936,7 @@
 			"summary": "Makes the text bold or not bold, as Bold does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: bold unless all the text is already bold"
 				}
 			],
@@ -950,7 +950,7 @@
 			"summary": "Makes the text italic or not, as Italic does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: italic unless all the text is already italic"
 				}
 			],
@@ -964,7 +964,7 @@
 			"summary": "Underlines the text with a single line, or takes its underline away, as Underline does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: underlined unless all the text already is"
 				}
 			],
@@ -978,7 +978,7 @@
 			"summary": "Strikes the text through with a single line, or takes it away, as Strikethrough does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -1079,7 +1079,7 @@
 			"summary": "Raises the text 30 % above the line in a smaller size, or brings it back, as Superscript does; switching it on switches Subscript off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1093,7 +1093,7 @@
 			"summary": "Lowers the text 25 % below the line in a smaller size, or brings it back, as Subscript does; switching it on switches Superscript off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1156,7 +1156,7 @@
 			"summary": "Gives the text a shadow, or takes it away, as Text Shadow does: an outer shadow of black at 57 % transparency, 3 pt away at 45 degrees with a 3 pt blur",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -1431,7 +1431,7 @@
 			"summary": "Wraps the text at the object's width, or lets each line run on, as Wrap text in shape does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -2067,7 +2067,7 @@
 			"summary": "Turns Edit Points on or off for the selected shape, as Format > Edit Points does: its outline shows a square at each point. Moving, adding or deleting a point turns a preset into a custom geometry. Escape (select.none) ends it. Disabled for lines, connectors and several objects",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts editing points, false ends it; left out, it flips"
 				}
 			]
@@ -3146,7 +3146,7 @@
 			"summary": "Shows or hides the Selection pane in the side panel, as Arrange > Selection Pane does: it lists the current slide's objects from front, at the top, to back, each group with its objects indented below it, each with its name and an eye button",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			],
@@ -3180,7 +3180,7 @@
 					"about": "the object's name"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -3264,7 +3264,7 @@
 			"summary": "Starts or ends crop mode on the selected picture, as Crop does: the whole picture shows dimmed outside its crop frame, with crop handles on the frame. Escape, Enter, a click outside the picture or Crop again ends it, keeping the crop",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts crop mode, false ends it; left out, it flips"
 				}
 			]
@@ -3369,7 +3369,7 @@
 			"summary": "Opens the Format Picture pane in the side panel for the selected pictures, or closes it, as Format Picture does. It shows the values of the picture selected first, and each change applies at once to every selected picture as one undo step",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true opens the pane, false closes it; left out, it flips"
 				},
 				{
@@ -3731,7 +3731,7 @@
 			"summary": "Keeps the selected audio playing when the show moves on to later slides, up to 999 slides, as Play Across Slides does; off, it stops when the show leaves its slide",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3742,7 +3742,7 @@
 			"summary": "Plays the selected media again from its start each time it ends, until the show stops it, as Loop until Stopped does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3753,7 +3753,7 @@
 			"summary": "Hides the selected media in the show while it is not playing, as Hide During Show does for audio and Hide While Not Playing for video",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3764,7 +3764,7 @@
 			"summary": "Puts the play position back to the start when the selected media ends, so a video shows its poster frame again, as Rewind after Playing does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3865,7 +3865,7 @@
 			"summary": "Plays the selected video full screen in the show, as Play Full Screen does, going back to the slide when it ends",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3952,7 +3952,7 @@
 			"summary": "While on, each stroke drawn that looks like a line, arrow, rectangle, triangle, oval or other basic shape becomes that preset shape, outlined in the pen's colour and thickness with no fill, as Ink to Shape does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3963,7 +3963,7 @@
 			"summary": "Hides all ink on every slide in the slide editor and the show, or shows it again, as Review > Hide Ink does; the ink stays in the presentation and its file",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4030,7 +4030,7 @@
 			"summary": "Makes the text typed next, or the selected text, in the equation normal text instead of maths, upright and not built up, as Normal Text does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4311,7 +4311,7 @@
 			"summary": "Turns the header row on or off, as Table > Style Options > Header Row does; while on, as for a new table, the style draws the first row apart. Saved as firstRow on a:tblPr",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4322,7 +4322,7 @@
 			"summary": "Turns the total row on or off, as Style Options > Total Row does; while on, the style draws the last row apart. Off for a new table; saved as lastRow",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4333,7 +4333,7 @@
 			"summary": "Turns banded rows on or off, as Style Options > Banded Rows does; while on, as for a new table, the style shades every other row. Saved as bandRow",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4344,7 +4344,7 @@
 			"summary": "Turns the first column on or off, as Style Options > First Column does; while on, the style draws the first column apart. Off for a new table; saved as firstCol",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4355,7 +4355,7 @@
 			"summary": "Turns the last column on or off, as Style Options > Last Column does; while on, the style draws the last column apart. Off for a new table; saved as lastCol",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4366,7 +4366,7 @@
 			"summary": "Turns banded columns on or off, as Style Options > Banded Columns does; while on, the style shades every other column. Off for a new table; saved as bandCol",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4494,7 +4494,7 @@
 			"summary": "Shows or hides dashed gridlines where cells have no border, as Table > View Gridlines does; on at the start, it changes the view only and is not saved in the file",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4505,7 +4505,7 @@
 			"summary": "Turns Draw Table on or off, as Insert > Table > Draw Table and Table > Draw Table do; turning it on turns Eraser off. While it is on, dragging on the slide draws with the pen (table.draw-line), and Escape turns it off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4539,7 +4539,7 @@
 			"summary": "Turns Eraser on or off, as Table > Eraser does; turning it on turns Draw Table off. While it is on, a click on a border erases it (table.erase), and Escape turns it off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4701,7 +4701,7 @@
 					"about": "the item as the element's submenu names it, such as Right for Legend, None for Chart Title, Outside End for Data Labels, Standard Error for Error Bars, Linear for Trendline or Primary Major Horizontal for Gridlines"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "for the items of Axes, Axis Titles and Gridlines, which switch on and off, true or false; left out, it flips"
 				},
 				{
@@ -4891,7 +4891,7 @@
 			"summary": "Shows or hides the Text Pane beside the selected graphic, as SmartArt > Text Pane does; in it Enter adds a line at the same level, Tab demotes a line and Shift+Tab promotes it",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4971,7 +4971,7 @@
 			"summary": "Lays the selected graphic out from right to left, or back, as SmartArt > Right to Left does; its first shape moves to the right and arrows turn round",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -5260,7 +5260,7 @@
 			"summary": "Hides or shows the slide master's and layout's graphics, their objects other than placeholders, on the selected slides, as Hide background graphics in the Format Background pane does; saved as the slide's showMasterSp",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true hides them, false shows them; left out, it flips"
 				}
 			]
@@ -5322,7 +5322,7 @@
 			"summary": "Preserves the selected slide master, or stops preserving it, as Preserve does: a preserved master stays while no slide uses it, and an unpreserved one that no slide uses is removed when a theme is applied to every slide",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true preserves it, false stops; left out, it flips"
 				}
 			]
@@ -5397,7 +5397,7 @@
 			"summary": "Adds or deletes the selected layout's title placeholder, as the Title checkbox in the Slide Master menu does; disabled while the slide master is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds it where the master has it, false deletes it; left out, it flips"
 				}
 			]
@@ -5408,7 +5408,7 @@
 			"summary": "Adds or deletes the selected layout's date, footer and slide number placeholders, as Footers in the Slide Master menu does; disabled while the slide master is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds them where the master has them, false deletes them; left out, it flips"
 				}
 			]
@@ -5419,7 +5419,7 @@
 			"summary": "Hides or shows the slide master's graphics on the selected layout and the slides using it, as Hide Background Graphics in the Slide Master menu does; saved as the layout's showMasterSp; disabled while the master is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true hides them, false shows them; left out, it flips"
 				}
 			]
@@ -5477,7 +5477,7 @@
 					"about": "header, date, footer or page-number on either master; slide-image or body on the notes master"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds it back where it was, false deletes it; left out, it flips"
 				}
 			]
@@ -5508,7 +5508,7 @@
 			"summary": "Shows the presentation in Reading View from the current slide, as View > Reading View and its status bar button do: the slide alone fills the workspace and plays as the show does, show.next and show.previous moving on and back. Escape runs it with on false",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true, or left out, starts Reading View; false ends it"
 				}
 			]
@@ -5519,7 +5519,7 @@
 			"summary": "Shows or hides the thumbnail pane in Normal view, as View > Thumbnails does; the slide editor takes its width",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			],
@@ -5571,7 +5571,7 @@
 			"summary": "Shows or hides the notes pane below the slide editor, as View > Notes and the status bar's Notes button do; the notes stay either way. Disabled outside Normal view",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			],
@@ -5687,7 +5687,7 @@
 			"summary": "Shows or hides the horizontal and vertical rulers beside the slide editor, as View > Ruler does; while text is edited the horizontal ruler shows its indents and tab stops. Disabled in Outline View and Slide Sorter",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows them, false hides them; left out, it flips"
 				}
 			]
@@ -5698,7 +5698,7 @@
 			"summary": "Shows or hides the grid over the slide editor at the grid spacing, as View > Gridlines and Display grid on screen do; the grid never shows in the slide show or exports. Disabled in Outline View and Slide Sorter",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			],
@@ -5712,7 +5712,7 @@
 			"summary": "Shows or hides the drawing guides, as View > Guides and Display drawing guides on screen do; a presentation without guides gets a vertical one at the slide's horizontal centre and a horizontal one at its vertical centre",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows them, false hides them; left out, it flips"
 				}
 			],
@@ -6000,7 +6000,7 @@
 			"summary": "Locks or unlocks the selected motion path, as Effect Options > Locked and Unlocked do: a locked path stays where it is on the slide when the object moves; an unlocked one, the default, moves with it",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true locks the path, false unlocks it; left out, it flips"
 				}
 			]
@@ -6022,7 +6022,7 @@
 			"summary": "Shows or hides the Animation Pane in the side panel, as Animations > Animation Pane does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -6276,7 +6276,7 @@
 			"summary": "Shows a black screen in place of the slide, or the slide again, as B and the full stop do in the show; the slide and its step stay",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true for the black screen, false for the slide; left out, it flips"
 				}
 			]
@@ -6287,7 +6287,7 @@
 			"summary": "Shows a white screen in place of the slide, or the slide again, as W and the comma do in the show; the slide and its step stay",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true for the white screen, false for the slide; left out, it flips"
 				}
 			]
@@ -6392,7 +6392,7 @@
 			"summary": "Shows or hides the ink on the slides, as Ctrl+M and Show/Hide Ink Markup do; hidden ink is kept",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -6403,7 +6403,7 @@
 			"summary": "Starts the show from the current slide in Presenter View, as Slide Show > Presenter View does; while the show runs, switches between Presenter View and the slide alone, as Show and Hide Presenter View in the show's menu do",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "while the show runs, true shows Presenter View and false the slide alone; left out, it starts the show or flips"
 				}
 			],
@@ -6575,7 +6575,7 @@
 			"summary": "Pauses or resumes the rehearsal clocks, as the Recording toolbar's Pause does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true pauses, false resumes; left out, it flips"
 				}
 			]
@@ -6591,7 +6591,7 @@
 			"summary": "Turns Slide Show > Use Timings on or off: while off the show ignores After times. It is Set Up Show's Advance slides (on is Using timings, if present) and starts on",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6635,7 +6635,7 @@
 			"summary": "Turns Return to Zoom on or off for the selected zoom, as its right-click menu does: while on, the show comes back to the zoom's slide after the zoomed slide or section",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6967,7 +6967,7 @@
 					"about": "the thread, as for comment.reply"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true resolves, false reopens; left out, it flips"
 				}
 			]
@@ -7004,7 +7004,7 @@
 			"summary": "Shows or hides the Comments pane, as Review > Show Comments does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			],
@@ -7040,7 +7040,7 @@
 			"summary": "Shows or hides the Reading Order pane, which lists the current slide's objects in the order a screen reader reads them, first to last: the stacking order from the back",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			]
@@ -7061,7 +7061,7 @@
 			"summary": "Shows or hides the Alt Text pane for the selected object, as Review > Alt Text and Alt Text in an object's right-click menu do",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			]
@@ -7083,7 +7083,7 @@
 			"summary": "Marks the selected object as decorative, as ticking Mark as decorative does: screen readers, tagged PDFs and the accessibility check skip it, and the Alt Text box is disabled, keeping its text. Disabled unless exactly one object is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true marks it, false unmarks it; left out, it flips"
 				}
 			]

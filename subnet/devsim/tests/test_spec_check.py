@@ -3,12 +3,12 @@
 from pathlib import Path
 
 import pytest
-import yaml
 
 from devsim.tests.sim_fixture import ROOT
 from openware_devsim import cli
 from openware_devsim.spec_check import spec_problems, together_problems
 from openware_shared.projects import Project, load_projects
+from openware_shared.repo import parse_yaml
 from openware_shared.spec import load_spec, parse_spec
 
 HEAD = """# Product spec for Notes. Input files are in product/fixtures/notes/:
@@ -89,7 +89,7 @@ def test_a_value_cut_short_by_a_comment_is_named_with_its_line() -> None:
 
 def test_a_browser_app_is_for_several_people_at_once() -> None:
     def lacks(*features: str) -> list[str]:
-        return together_problems(parse_spec(yaml.safe_load(HEAD + "".join(features))), None)
+        return together_problems(parse_spec(parse_yaml(HEAD + "".join(features))), None)
 
     assert lacks(TOGETHER) == []
     assert lacks(feature("together"), feature("others")) == [

@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-import yaml
 
 from openware_devsim import agents, gitrepo, theme, updatekey
 from openware_devsim.auth import issue_miner_token, read_owner_token, write_owner_token
@@ -26,6 +25,7 @@ from openware_harness.local.base import prepare_base
 from openware_harness.local.validation import coverage_problems, list_titles
 from openware_shared.devsim import load_devsim
 from openware_shared.projects import load_projects
+from openware_shared.repo import parse_yaml
 from openware_shared.spec import load_spec, parse_spec
 
 
@@ -275,7 +275,7 @@ def spec_command(settings: Settings, args: argparse.Namespace) -> int:
     if not problems:
         listed = (settings.source / "product/projects.yaml").is_file()
         project = load_projects(settings.source).get(args.project) if listed else None
-        problems = together_problems(parse_spec(yaml.safe_load(text)), project)
+        problems = together_problems(parse_spec(parse_yaml(text)), project)
     print("\n".join(problems) or f"The {args.project} spec fits together")
     if problems:
         return 1

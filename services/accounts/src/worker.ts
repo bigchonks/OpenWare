@@ -1,4 +1,6 @@
 import postgres from "postgres";
+import { HubObject } from "./agents/hub-object.ts";
+import { durableHubs, type HubNamespace } from "./agents/hubs.ts";
 import { fileSettings, googleSettings, mailSettings, parseConfig } from "./config.ts";
 import type { Analytics } from "./context.ts";
 import { masterKey } from "./file-cipher.ts";
@@ -35,6 +37,8 @@ interface Env {
 	ANALYTICS?: Analytics;
 	/** The live rooms of documents that several people have open. */
 	ROOMS: RoomNamespace;
+	/** The hubs where people's AI apps meet their open pages. */
+	HUBS: HubNamespace;
 	/** A Workers rate limiter. The local stack has none: all its requests come from one address. */
 	RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 	ENVIRONMENTS: unknown;
@@ -78,6 +82,9 @@ export class LiveRoom extends LiveDocument {
 	}
 }
 
+/** The class that wrangler.jsonc binds to HUBS. */
+export class AgentHub extends HubObject {}
+
 export default {
 	async fetch(request: Request, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
 		const { pathname } = new URL(request.url);
@@ -100,6 +107,7 @@ export default {
 				analytics: env.ANALYTICS ?? noAnalytics,
 				owner,
 				rooms: durableRooms(env.ROOMS),
+				hubs: durableHubs(env.HUBS),
 				waitUntil: (started) => work.push(started),
 				currentRelease: remembered(
 					siteRelease((site) => env.SITE.fetch(site), config),

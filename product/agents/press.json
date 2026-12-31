@@ -241,7 +241,7 @@
 			"summary": "Turns Column Selection on or off, as Ctrl+Shift+F8 does. While it is on, moving the cursor or clicking selects a block between where it started and there: in each line the characters that lie between the two, one range per line. Dragging with Alt held does the same once. Escape turns it off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true turns it on, false off; left out, it flips"
 				}
 			],
@@ -287,7 +287,7 @@
 			"summary": "Turns the Select Objects pointer on or off: while it is on, a click selects only objects and dragging selects those inside the rectangle drawn, as select.area does. Escape turns it off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true turns it on, false off; left out, it flips"
 				}
 			]
@@ -552,7 +552,7 @@
 			"summary": "Marks the document as final, or clears the mark, as Mark as Final does. While it is marked, every command that changes the document is disabled, and Save writes the mark into the file's custom properties",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true marks it, false clears the mark; left out, it flips"
 				}
 			]
@@ -563,7 +563,7 @@
 			"summary": "Makes the document open read-only from then on, or not any more, as Always Open Read-only does. Save writes it as w:writeProtection with w:recommended. The document open now stays editable; one opened with the mark is read-only until Edit Anyway",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true sets it, false clears it; left out, it flips"
 				}
 			]
@@ -1221,7 +1221,7 @@
 			"summary": "Opens or closes the Clipboard task pane, as Edit > Clipboard does. The clipboard collects each thing cut or copied in Press, open pane or not, newest first, up to 24; the oldest then goes. The state lists each item's kind and its text",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -1543,7 +1543,7 @@
 					"about": "as for edit.find"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, true"
 				}
 			],
@@ -1641,7 +1641,7 @@
 			"summary": "Makes the text bold or not bold, as Bold does. Disabled while the selected objects hold no text",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: bold unless all the text is already bold"
 				}
 			],
@@ -1656,7 +1656,7 @@
 			"summary": "Makes the text italic or not, as Italic does. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: italic unless all the text is already italic"
 				}
 			],
@@ -1671,7 +1671,7 @@
 			"summary": "Underlines the text with a single line, or takes any underline away, as Underline does. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips: underlined unless all the text already is"
 				}
 			],
@@ -1686,7 +1686,7 @@
 			"summary": "Strikes the text through with a single line, or takes it away, as Strikethrough does; it replaces a double one. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -1697,7 +1697,7 @@
 			"summary": "Raises the text above the line in a smaller size, or brings it back, as Superscript does; switching it on switches Subscript off. Disabled as text.bold is, and in an equation",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1711,7 +1711,7 @@
 			"summary": "Lowers the text below the line in a smaller size, or brings it back, as Subscript does; switching it on switches Superscript off. Disabled as text.superscript is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1887,7 +1887,7 @@
 			"summary": "Underlines the text with a double line, or takes it away, as Ctrl+Shift+D does. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1901,7 +1901,7 @@
 			"summary": "Underlines the words and not the spaces between them, or takes it away, as Ctrl+Shift+W does. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1915,7 +1915,7 @@
 			"summary": "Strikes the text through with two lines, or takes them away; it replaces a single one. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -1926,7 +1926,7 @@
 			"summary": "Shows the text in capitals without changing its letters, or stops it, as Ctrl+Shift+A does; it replaces small caps. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1940,7 +1940,7 @@
 			"summary": "Shows small letters as small capitals, or stops it, as Ctrl+Shift+K does; it replaces all caps. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -1954,7 +1954,7 @@
 			"summary": "Hides the text, or shows it again, as Ctrl+Shift+H does. Disabled as text.bold is",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -2457,7 +2457,7 @@
 			"summary": "Sets the space before the paragraphs to 12 pt, whatever they had, or takes all their space before away, as Add Space Before Paragraph and Remove Space Before Paragraph do. The space after stays",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds it, false removes it; left out, as the item: it adds the space unless every paragraph already has some before it"
 				}
 			]
@@ -2468,7 +2468,7 @@
 			"summary": "Sets the space after the paragraphs to 10 pt, whatever they had, or takes all their space after away, as Add Space After Paragraph and Remove Space After Paragraph do. The space before stays",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds it, false removes it; left out, as the item: it adds the space unless every paragraph already has some after it, as Normal has"
 				}
 			]
@@ -2992,7 +2992,7 @@
 			"summary": "Shows or hides every formatting mark: paragraph marks, spaces, tabs, line, page and section breaks, optional hyphens, object anchors and hidden text. Off at the start; the marks Options always shows stay on then. It changes the view only: not the document, the undo history or the saved file",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -3500,7 +3500,7 @@
 			"summary": "Opens the Styles pane in the side panel or closes it, as Styles Pane does. A click on a style in it runs style.apply. The state gives the styles it lists, in order; it changes nothing in the document",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			],
@@ -3734,7 +3734,7 @@
 					"about": "the style"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -3964,7 +3964,7 @@
 			"summary": "Opens or closes the Reveal Formatting pane, as Shift+F1 does. The state gives its entries for the selection: under Font, Paragraph and Section, each {label, value}, such as {label: Alignment, value: Centred}. It changes nothing in the document",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				},
 				{
@@ -3988,7 +3988,7 @@
 			"summary": "Opens or closes the Style Inspector pane. The state gives its four boxes for the cursor: the paragraph style, what is set on the paragraph beyond it, the character style, and what is set on the text beyond it, such as Heading 1, Plus: Centred, Default Paragraph Font and Plus: <none>",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -4929,7 +4929,7 @@
 			"summary": "Leaves the selected paragraphs out of the numbering, or takes them back in, as Suppress for Current Paragraph does; their lines show no number and are not counted. It is the Paragraph dialog's Suppress line numbers",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips, true when the paragraphs differ"
 				}
 			]
@@ -5125,7 +5125,7 @@
 			"summary": "Gives the first page of the section a header and footer of its own, as Different First Page does, for each section the selection touches or whose header is being edited. They start empty and are kept, hidden, when it is turned off, so turning it on again brings them back",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -5136,7 +5136,7 @@
 			"summary": "Gives even pages headers and footers of their own, as Different Odd & Even Pages does, in every section of the document; the primary ones then show on odd pages. Odd and even go by the page number shown. The even ones start empty and are kept, hidden, when it is turned off",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -5147,7 +5147,7 @@
 			"summary": "Links the header or footer being edited to the one of the same kind in the section before, as Link to Previous does, or ends the link, which leaves a copy of its content to change. Headers and footers, first, primary and even, link one by one. Disabled in section 1 and outside headers and footers",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				},
 				{
@@ -5162,7 +5162,7 @@
 			"summary": "Shows or hides the body text while a header or footer is edited, as Show Document Text does. The document does not change, and the text shows again once the header is closed. Disabled outside headers and footers",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips; true when editing starts"
 				}
 			]
@@ -6020,7 +6020,7 @@
 			"summary": "Turns the header row on or off for the cursor's table, as Table > Style Options > Header Row does; while on, as for a new table, the style draws row 1 apart. Saved as w:firstRow of w:tblLook. Disabled outside a table, as every command here",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6031,7 +6031,7 @@
 			"summary": "Turns the total row on or off, as Style Options > Total Row does; while on, the style draws the last row apart. Off for a new table; saved as w:lastRow",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6042,7 +6042,7 @@
 			"summary": "Turns banded rows on or off, as Style Options > Banded Rows does; while on, as for a new table, the style draws every other row apart. Saved as w:noHBand, 0 while on",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6053,7 +6053,7 @@
 			"summary": "Turns the first column on or off, as Style Options > First Column does; while on, as for a new table, the style draws column 1 apart. Saved as w:firstColumn",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6064,7 +6064,7 @@
 			"summary": "Turns the last column on or off, as Style Options > Last Column does; while on, the style draws the last column apart. Off for a new table; saved as w:lastColumn",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6075,7 +6075,7 @@
 			"summary": "Turns banded columns on or off, as Style Options > Banded Columns does; while on, the style draws every other column apart. Off for a new table; saved as w:noVBand, 0 while on",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6201,7 +6201,7 @@
 					"about": "bottom, top, left, right, no-border, all, outside, inside, inside-horizontal, inside-vertical, diagonal-down or diagonal-up"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true draws them, false removes them; left out, it draws them, or removes them when all are already there in the pen's style, weight and colour"
 				}
 			]
@@ -6279,7 +6279,7 @@
 			"summary": "Turns Border Painter on or off, as Table > Border Painter does; it turns Draw Table and Eraser off. While on, a click on a cell's side paints it (table.paint-border); Escape runs this with on false. Disabled outside a table",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6317,7 +6317,7 @@
 			"summary": "Shows or hides dashed gridlines where cells have no border, in every table, as Table > View Gridlines does; off at the start. It changes the view only: an exported PDF and the saved file never hold them",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6328,7 +6328,7 @@
 			"summary": "Turns Draw Table on or off, as Insert > Table > Draw Table and Table > Draw Table do; it turns Eraser and Border Painter off. While it is on, dragging on the page draws with the pen (table.draw-line), Shift erases, and Escape runs this with on false",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6366,7 +6366,7 @@
 			"summary": "Turns Eraser on or off, as Table > Eraser does; it turns Draw Table and Border Painter off. While it is on, a click on a border erases it (table.erase), and Escape runs this with on false. Disabled outside a table",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6467,7 +6467,7 @@
 			"summary": "Repeats the selected rows, or the cursor's row, at the top of each page the table goes on to, as Table > Repeat Header Rows does. The repeats follow the row and cannot be edited. Saved as w:tblHeader. Disabled unless the rows include row 1",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6526,7 +6526,7 @@
 			"summary": "Turns Read Mode on or off, as View > Read Mode and its status bar button do: the text laid out in screens to read, without menus and toolbars but Read Mode's own. Every command that changes the document is disabled in it. Escape runs it with on false, which brings the view before back",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true, or left out, turns it on; false turns it off"
 				}
 			]
@@ -6567,7 +6567,7 @@
 			"summary": "Shows or hides the Navigation pane, as View > Navigation Pane does; it opens on the tab last used, Headings at first. It lists the body's headings, those of level 1 to 9 by style or outline level that are not empty, leaving out those in tables and text boxes",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips, or shows the pane while tab names another tab"
 				},
 				{
@@ -6608,7 +6608,7 @@
 					"about": "the heading, from 1"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows them, false hides them; left out, it flips"
 				}
 			]
@@ -6783,7 +6783,7 @@
 			"summary": "Shows or hides the rulers, as View > Ruler does; off at the start. The horizontal ruler shows the margins, indents, tab stops and column borders at the cursor, the vertical one the top and bottom margins and row borders. Disabled in Outline view and while a footnote is edited",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6794,7 +6794,7 @@
 			"summary": "Shows or hides the drawing grid over the pages, as View > Gridlines and Display gridlines on screen do; it is never exported or saved. Turning it on from Outline, Draft or Web Layout goes to Print Layout",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6912,7 +6912,7 @@
 			"summary": "Turns Focus on or off, as View > Focus and the status bar's Focus do: only the document shows, and the menu bar, toolbars and status bar return while the pointer or the keyboard is at their edge of the window. Editing goes on as before. Escape runs it with on false",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6923,7 +6923,7 @@
 			"summary": "Draws the pages dark or in their own colours, as View > Switch Modes does; off at the start. Dark, white pages are near-black, Automatic text is light, and other colours are shifted to stay readable. The document, its exports and its colours in the state are not changed. Kept for the next time",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true draws them dark, false in their own colours; left out, it flips"
 				}
 			]
@@ -6945,7 +6945,7 @@
 			"summary": "Turns the Immersive Reader on or off, as View > Immersive Reader does: Web Layout with the Immersive Reader toolbar, in which the text can still be edited. Its settings change how the text is shown, never the document. Close, or another view, ends it; Close returns to the view before",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -6989,7 +6989,7 @@
 			"summary": "Widens the space between letters, words and lines, as Text Spacing does; on each time the Immersive Reader starts",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -7000,7 +7000,7 @@
 			"summary": "Shows a raised dot between the syllables of each word, as Syllables does, from the hyphenation patterns of the text's language; text in a language without patterns shows none. Off at the start",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -7011,7 +7011,7 @@
 			"summary": "Splits the document's area into an upper and a lower pane that show the same document, as View > Split does, or takes the split away, as Remove Split, a double-click on the bar between them and Alt+Shift+C do; the active pane then stays. An edit in one shows in both. Disabled in Read Mode",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				},
 				{
@@ -7168,7 +7168,7 @@
 			"summary": "Shows the text in Outline view with its own fonts and sizes, or all in one plain font, as Show Text Formatting does; on at the start. Disabled outside Outline view",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -7179,7 +7179,7 @@
 			"summary": "Shows only the first line of each body paragraph in Outline view, followed by an ellipsis, as Show First Line Only and Alt+Shift+L there do; off at the start. Disabled outside Outline view",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -7224,7 +7224,7 @@
 			"summary": "Starts or ends crop mode on the selected picture, as Crop does: the whole picture shows dimmed outside its crop frame, with crop handles on the frame. Escape, Enter, a click outside the picture or Crop again ends it, keeping the crop. Disabled unless one picture is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts crop mode, false ends it; left out, it flips"
 				}
 			]
@@ -7538,7 +7538,7 @@
 			"summary": "Opens the Format Picture pane in the side panel, or closes it, as Format Picture does. It shows the values of the picture selected first and follows the selection; each change applies at once to every selected picture as one undo step. Disabled while no picture is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true opens the pane, false closes it; left out, it flips"
 				},
 				{
@@ -7744,7 +7744,7 @@
 					"about": "the item as the element's submenu names it, such as Right for Legend, None for Chart Title, Outside End for Data Labels, Standard Error for Error Bars, Linear for Trendline or Primary Major Horizontal for Gridlines"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "for the items of Axes, Axis Titles and Gridlines, which switch on and off, true or false; left out, it flips"
 				},
 				{
@@ -7994,7 +7994,7 @@
 			"summary": "Shows or hides the Text Pane beside the selected graphic, as SmartArt > Text Pane does; in it Enter adds a line at the same level, Tab demotes a line and Shift+Tab promotes it",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -8085,7 +8085,7 @@
 			"summary": "Lays the selected graphic out from right to left, or back, as SmartArt > Right to Left does; its first shape moves to the right and arrows turn round",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -8117,7 +8117,7 @@
 			"summary": "Shows the selected graphic flat while its shapes are edited, or turned as its style has it again, as SmartArt > Edit in 2-D does. Disabled unless its style turns it in 3-D, as Brick Scene to Bird's Eye Scene do",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -8188,7 +8188,7 @@
 			"summary": "Sets the equation holding the cursor on its own line or in line, as Change to Display and Change to Inline do. With other text in its paragraph, Display puts a line break on each side that has text, and Inline takes those away. Saved in an m:oMathPara while on its own line",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true for its own line, false for in line; left out, it flips"
 				}
 			]
@@ -8232,7 +8232,7 @@
 			"summary": "Makes the selected part of the equation, or what is typed next, ordinary upright text that is not built up, as Equation > Text does; saved as m:nor. Disabled outside an equation",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -8514,7 +8514,7 @@
 			"summary": "Turns Scale Drawing on or off for the selected canvas, as its right-click menu does: while on, resizing the canvas resizes the shapes in it in proportion; while off, only the frame changes. Disabled unless a canvas is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips. Off for a new canvas"
 				}
 			]
@@ -8740,7 +8740,7 @@
 			"summary": "Turns Edit Points on or off for the selected shape, as Shape > Edit Shape > Edit Points and Exit Edit Points do. A preset becomes a custom geometry once a point changes. Escape (select.none) ends it. Disabled for lines, connectors, several objects and anything but a shape or text box",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts editing points, false ends it; left out, it flips"
 				}
 			]
@@ -10000,7 +10000,7 @@
 			"summary": "Turns Edit Wrap Points on or off for the selected object, as Arrange > Wrap Text > Edit Wrap Points does, showing its wrap outline with a square at each point. An object wrapped otherwise becomes Tight. Escape (select.none) ends it. Disabled unless one floating object is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts editing, false ends it; left out, it flips"
 				}
 			]
@@ -10240,7 +10240,7 @@
 			"summary": "Turns alignment guides on or off, as Use Alignment Guides and Grid and Guides do. While on, an edge or the centre of a dragged object within 4 pt of a guide snaps to the nearest on each axis: the edges and centre of the page, the margins and other objects, and paragraphs' tops",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips. On at first; it is the Display alignment guides setting of Grid and Guides"
 				}
 			]
@@ -10351,7 +10351,7 @@
 			"summary": "Shows or hides the Selection pane in the side panel, as Arrange > Selection Pane does: it lists the objects on the page of the cursor or the selected object from front, at the top, to back, a group's objects below it, those in line last. The state holds the list. Disabled in Draft view",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -10381,7 +10381,7 @@
 					"about": "the object's name"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -10417,7 +10417,7 @@
 			"summary": "Shows or hides the Alt Text pane for the selected object, as Arrange > Alt Text and Alt Text in an object's right-click menu do",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			]
@@ -10439,7 +10439,7 @@
 			"summary": "Marks the selected object as decorative, as ticking Mark as decorative does: screen readers, tagged PDFs and the accessibility check skip it, and the Description box is disabled, keeping its text. Disabled unless exactly one object is selected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true marks it, false unmarks it; left out, it flips"
 				}
 			]
@@ -10534,7 +10534,7 @@
 			"summary": "Hides all ink in the document, on the page and in exports, or shows it again, as Review > Ink > Hide Ink does; the ink stays in the document and its file. Disabled while the document holds no ink, and with the cursor in a text box or a note",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -10550,7 +10550,7 @@
 			"summary": "While on, each stroke drawn that looks like a line, arrow, rectangle, triangle, oval or other basic shape becomes that preset shape, outlined in the pen's colour and thickness with no fill, as Draw > Ink to Shape does; other strokes stay ink",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips. Off at first"
 				}
 			]
@@ -10806,7 +10806,7 @@
 			"summary": "Shows the code of the fields in the selection or at the cursor in place of their result, or the result again, as Toggle Field Codes does. Offsets still count the result. Without a field it changes nothing",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows the code, false the result; left out, it flips"
 				}
 			],
@@ -10820,7 +10820,7 @@
 			"summary": "Shows the code of every field in the document in place of its result, or every result again, as Alt+F9 does",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows the codes, false the results; left out, it flips"
 				}
 			],
@@ -12103,7 +12103,7 @@
 			"summary": "Ticks or clears the check box control at the cursor, as a click on it or Space does: ☐ (U+2610) becomes ☒ (U+2612). Disabled elsewhere",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true ticks it, false clears it; left out, it flips"
 				}
 			]
@@ -12425,7 +12425,7 @@
 			"summary": "Switches Options' Hide spelling errors in this document only (file.options' hideSpellingErrors), as Hide Spelling Errors does: hidden, state().misspellings is empty, while F7 still finds the errors",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true hides them, false shows them; left out, it flips"
 				}
 			]
@@ -12491,7 +12491,7 @@
 			"summary": "Starts reading at the word at the cursor, or reads only the selected text, as Read Aloud does; again, or with on false, it stops. state().readAloud gives {playing, paragraph, start, end, word, in}, or null. Disabled in a text box, a header, a footer or a note, and in Outline and Draft view",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true starts, false stops; left out, it flips"
 				}
 			],
@@ -12505,7 +12505,7 @@
 			"summary": "Pauses the reading at its word, or goes on from there, as Pause and Play in the Read Aloud bar do. Disabled while nothing is being read",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true plays, false pauses; left out, it flips"
 				}
 			]
@@ -12674,7 +12674,7 @@
 					"about": "the thread, as for comment.reply"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true resolves, false reopens; left out, it flips"
 				}
 			]
@@ -12725,7 +12725,7 @@
 					"about": "contextual, the first choice, shows cards beside the page, and list shows the Comments pane; left out, the one shown last"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows them, false leaves only a marker beside the text; left out, true when as is given and else it flips"
 				}
 			]
@@ -12736,7 +12736,7 @@
 			"summary": "Switches Track Changes on or off for everyone, as For Everyone, the status bar's Track Changes and Ctrl+Shift+E do (w:trackRevisions in settings.xml). While on, every edit by any command is recorded and Mode reads Reviewing. Disabled while tracking is locked or the document is protected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				},
 				{
@@ -12850,7 +12850,7 @@
 			"summary": "Switches tracking on or off for this session's changes only, as Just Mine does: edits are recorded as with For Everyone, but the document's own w:trackRevisions is taken out, so others start in Editing. Disabled while tracking is locked or the document is protected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -12898,7 +12898,7 @@
 					"about": "Comments, Ink, Insertions and Deletions or Formatting"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows it, false hides it; left out, it flips"
 				}
 			]
@@ -12913,7 +12913,7 @@
 					"about": "the person's name, or All Reviewers for everyone"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			]
@@ -12939,7 +12939,7 @@
 					"about": "vertical or horizontal; left out, the one shown last, vertical at first"
 				},
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it hides the pane when it already shows that way, and else shows it"
 				}
 			],
@@ -13314,7 +13314,7 @@
 			"summary": "Shows or hides the Restrict Editing pane, as Restrict Editing does. Always available",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips"
 				}
 			]
@@ -13350,7 +13350,7 @@
 			"summary": "Lets everyone edit the selected text freely while the document is protected as read-only or for comments, as ticking Everyone under Exceptions does (w:permStart with w:edGrp everyone, and w:permEnd). Disabled while nothing is selected or the document is protected",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true adds the exception, false takes it out; left out, it flips"
 				}
 			]
@@ -13463,7 +13463,7 @@
 			"summary": "Shows or hides the Mail Merge pane, as Step-by-Step Mail Merge Wizard does, or goes to a step in it, as Next and Previous do. Steps 5 and 6 without recipients are a problem: Select recipients first.",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true shows, false hides; left out, it flips, or shows it when step is given"
 				},
 				{
@@ -13664,7 +13664,7 @@
 			"summary": "Shades every merge field, address block, greeting line and rule in the document on screen, as Highlight Merge Fields does; state().mailMerge.highlight says so. Disabled while there are no recipients",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]
@@ -13675,7 +13675,7 @@
 			"summary": "Shows the current record's data in the merge fields, or the fields' names again, as Preview Results does. A field that is empty for the record reads as nothing. The text around the fields can be edited as before. Disabled while there are no recipients",
 			"args": [
 				{
-					"name": "True",
+					"name": "on",
 					"about": "true or false; left out, it flips"
 				}
 			]

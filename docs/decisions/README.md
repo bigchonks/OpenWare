@@ -93,3 +93,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D87](0087-working-together.md) | People who can edit a shared document work on it at the same time, through a live room for each document; the SDK merges their changes in the app |
 | [D88](0088-only-real-products.md) | The browser audio editor is deleted; the Example and the PDF toolkit are practice apps in `tests/`, on no site; Slides and Press have half of the emission each |
 | [D89](0089-recording-through-openware.md) | Apps record from a microphone through the shell, which asks the person and shows it; an app's own frame gets no microphone |
+| [D90](0090-ai-apps-in-open-documents.md) | A person's own AI app, such as Claude Code, works in the documents they have open, through one MCP server and their account |

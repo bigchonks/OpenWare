@@ -222,6 +222,7 @@ async function remove(context: AccountsContext, request: Request): Promise<Respo
 	else if (normalizeEmail(stringField(body, "email", 254)) !== user.email)
 		throw new HttpError(400, "VERIFICATION_FAILED", "That is not the address of this account");
 	await context.store.deleteAccount(user.id, () => context.files.deleteAccount(user.id));
+	await context.hubs?.ask(user.id, "gone");
 	await notify(context, emails.accountDeleted(user.email));
 	return json(204, null, {
 		"Set-Cookie": sessionCookie(null, 0, context.config.secureCookies),
