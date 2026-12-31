@@ -79,7 +79,7 @@ curl http://127.0.0.1:8000/v1/info
 
 The coordinator listens on 127.0.0.1 only. Put it behind HTTPS, for example a Cloudflare Tunnel or a reverse proxy on the same host, and publish its URL to miners and validators.
 
-`main.git` is the only place main changes: the coordinator merges and reverts there, and the owner pushes spec changes there, for example `git push <server>:<OPENWARE_DATA_DIR>/main.git main`. With `OPENWARE_PUBLIC_REMOTE` set to the public repository's git URL, including credentials that may push, the coordinator pushes main there within seconds of each change. It only fast-forwards, so a public main that moved on its own is logged, never overwritten. Validators and miners read the public repository.
+`main.git` is the only place main changes: the coordinator merges and reverts there, and the owner pushes spec changes there, for example `git push <server>:<OPENWARE_DATA_DIR>/main.git main`. With `OPENWARE_PUBLIC_REMOTE` set to the public repository's git URL, including credentials that may push, or to its SSH address with a deploy key that may write mounted at `/root/.ssh` in the coordinator's container, the coordinator pushes main there within seconds of each change. It only fast-forwards, so a public main that moved on its own is logged, never overwritten. Validators and miners read the public repository.
 
 Postgres keeps its data in the `postgres` Docker volume. See [Backups](#backups) for the daily copy.
 
