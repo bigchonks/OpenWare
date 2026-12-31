@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from openware_harness.git import run_git
+from openware_harness.local.base import commands_file
 
 VERSION = re.compile(r"^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$")
 VERSION_FILE = "version.txt"
@@ -28,10 +29,11 @@ def _manifest_version(repo: Path, commit: str, tool_dir: str) -> str:
 
 def tool_version(repo: Path, commit: str, tool_dir: str, inputs: Iterable[str] = ()) -> str:
     """The version of the tool in `tool_dir` at `commit`. `inputs` are path prefixes outside the
-    tool's folder that its build also reads, so a change to them is a new version too."""
+    tool's folder that its build also reads, so a change to them is a new version too, as one to the
+    description of its commands is."""
     parts = _manifest_version(repo, commit, tool_dir).split(".")
     major, minor = (int(part) if part.isdigit() else 0 for part in (*parts, "0", "0")[:2])
-    paths = [f"{prefix}*" for prefix in (f"{tool_dir}/", *inputs)]
+    paths = [f"{prefix}*" for prefix in (f"{tool_dir}/", commands_file(tool_dir), *inputs)]
     count = run_git(repo, "rev-list", "--count", "--first-parent", commit, "--", *paths).strip()
     return f"{major}.{minor}.{count}"
 

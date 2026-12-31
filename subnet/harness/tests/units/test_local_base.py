@@ -474,8 +474,10 @@ def test_downloads_stand_until_what_they_are_built_from_changes() -> None:
         "rust-toolchain.toml",
         "scripts/native-package.sh",
         "product/devsim.yaml",
+        "product/agents/app.json",
     ):
         assert base.package_affected("tools/app", [path])
+    assert not base.package_affected("tools/app", ["product/agents/other.json"])
     for path in ("apps/shell/src/app.tsx", "apps/window/src/main.rs", "scripts/window-package.sh"):
         assert not base.package_affected("tools/app", [path]), "a native tool holds no window"
 

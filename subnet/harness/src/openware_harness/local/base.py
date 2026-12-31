@@ -241,13 +241,21 @@ def reuse_project(cache: Path, project: str, tool: str, source: str, commit: str
     return True
 
 
+def commands_file(tool_dir: str) -> str:
+    """The description of a tool's commands, which its build carries for AI apps."""
+    return f"product/agents/{tool_dir.rsplit('/', 1)[-1]}.json"
+
+
 def package_affected(
     tool_dir: str, paths: Iterable[str], inputs: tuple[str, ...] = PACKAGE_INPUTS
 ) -> bool:
-    """Whether changing `paths` can change a tool's downloads: its own files or one of `inputs`,
+    """Whether changing `paths` can change a tool's downloads: its own files, the description of its
+    commands or one of `inputs`,
     which for a native tool are the theme it takes at build time, the toolchain, the packaging
     scripts and the sim's settings."""
-    return any(path.startswith((f"{tool_dir}/", *inputs)) for path in paths)
+    return any(
+        path.startswith((f"{tool_dir}/", commands_file(tool_dir), *inputs)) for path in paths
+    )
 
 
 def _package_marker(cache: Path, commit: str, project: str) -> Path:

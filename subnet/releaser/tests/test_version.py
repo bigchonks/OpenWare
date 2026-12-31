@@ -51,6 +51,9 @@ def test_a_version_is_the_manifest_major_and_minor_then_the_commits_that_changed
     themed = commit(tmp_path, {"theme.json": "{}", "scripts/other.sh": "a"})
     assert tool_version(tmp_path, themed, "tools/desk", inputs) == "0.2.3"
     assert tool_version(tmp_path, themed, "tools/none") == "0.0.0"
+    described = commit(tmp_path, {"product/agents/desk.json": "{}"})
+    assert tool_version(tmp_path, described, "tools/desk", inputs) == "0.2.4", "it is in the build"
+    assert tool_version(tmp_path, described, "tools/web") == "1.4.2"
 
 
 def test_an_entry_names_the_files_its_tool_opens_when_the_manifest_names_any(
