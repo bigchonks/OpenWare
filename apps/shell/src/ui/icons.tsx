@@ -156,6 +156,13 @@ export const PaletteIcon = icon(() => (
 	</>
 ));
 
+export const MicrophoneIcon = icon(() => (
+	<>
+		<rect x="7.25" y="2.75" width="5.5" height="9" rx="2.75" />
+		<path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.25" />
+	</>
+));
+
 export const PrinterIcon = icon(() => (
 	<>
 		<path d="M6 7V3.25h8V7M6 14H4.25a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h11.5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H14" />

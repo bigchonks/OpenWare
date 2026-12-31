@@ -17,6 +17,7 @@ import type {
 	FileOffer,
 	JsonValue,
 	OpenedFile,
+	OtherPerson,
 	SaveRequest,
 	ScratchEntry,
 	SessionChange,
@@ -25,6 +26,11 @@ import type {
 	Theme,
 	ToastRequest,
 } from "../types.ts";
+import {
+	createFakeMicrophone,
+	type FakeMicrophone,
+	type MicrophoneControls,
+} from "./microphone.ts";
 import { createServiceHandlers, createServiceState, type ServiceState } from "./services.ts";
 
 export interface FakePlatformOptions extends Partial<ServiceState> {
@@ -46,6 +52,8 @@ export interface FakePlatformOptions extends Partial<ServiceState> {
 	sendsTo?: string | null;
 	/** The state session.state.load answers: what the session was last saved with. Defaults to null, a new session. */
 	sessionState?: JsonValue | null;
+	/** Whether there is a microphone and the person lets the tool record from it. Defaults to allowed. */
+	microphone?: FakeMicrophone;
 }
 
 export interface SavedFile {
@@ -60,7 +68,7 @@ export interface SentFiles {
 	files: SavedFile[];
 }
 
-export interface FakePlatform extends ServiceState {
+export interface FakePlatform extends ServiceState, MicrophoneControls {
 	openware: Openware;
 	/** Files returned by the next files.open call. An empty queue means the user cancelled. */
 	queueFiles(...files: OpenedFile[]): void;
@@ -95,6 +103,10 @@ export interface FakePlatform extends ServiceState {
 	 * `base` is what the other person's document was made from, when that is not the present state.
 	 */
 	othersChange(change: (state: JsonValue | null) => JsonValue, base?: JsonValue): void;
+	/** Where the tool last said the person is (session.showPlace), or null. */
+	place: JsonValue;
+	/** Sets who else is in the document, and where, as session.onPeople tells the tool. */
+	showPeople(people: OtherPerson[]): void;
 	/** Every session.state.save call so far, in order, each with its state and title. */
 	sessionSaves: SessionSave[];
 	calls: { method: string; params: unknown }[];
@@ -215,7 +227,7 @@ function platformHandlers(
 	platform: FakePlatform,
 	options: FakePlatformOptions,
 	queue: OpenedFile[][],
-	{ offered, live }: { offered: Offered; live: Live },
+	{ offered, live, microphone }: { offered: Offered; live: Live; microphone: Partial<Handlers> },
 ): Handlers {
 	return {
 		"files.open": ({ multiple, accept }) => {
@@ -258,8 +270,13 @@ function platformHandlers(
 			live.save(save);
 			return null;
 		},
+		"session.place.show": ({ place }) => {
+			platform.place = place;
+			return null;
+		},
+		...microphone,
 		...createServiceHandlers(platform),
-	};
+	} as Handlers;
 }
 
 function pickServiceState(options: FakePlatformOptions): Partial<ServiceState> {
@@ -269,10 +286,34 @@ function pickServiceState(options: FakePlatformOptions): Partial<ServiceState> {
 	);
 }
 
+type Listeners = Map<string, Set<(data: never) => void>>;
+
+function createTransport(
+	platform: FakePlatform,
+	listeners: Listeners,
+	dispatch: ReturnType<typeof createDispatcher>,
+): Transport {
+	return {
+		async request(method, params) {
+			const copy = structuredClone(params);
+			platform.calls.push({ method, params: copy });
+			const outcome = await dispatch(method, copy);
+			if (!outcome.ok) throw OpenwareError.fromWire(outcome.error);
+			return structuredClone(outcome.result) as never;
+		},
+		on(name, listener) {
+			const typed = listener as (data: never) => void;
+			const named = listeners.get(name) ?? new Set();
+			listeners.set(name, named.add(typed));
+			return () => named.delete(typed);
+		},
+	};
+}
+
 /** An in-memory shell for unit tests. Applies the same capability and parameter checks as the shell. */
 export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatform {
 	const capabilities = options.capabilities ?? [...CAPABILITIES];
-	const listeners = new Map<string, Set<(data: never) => void>>();
+	const listeners: Listeners = new Map();
 	const tell = (name: keyof EventMap, data: unknown) => {
 		for (const listener of listeners.get(name) ?? []) listener(structuredClone(data) as never);
 	};
@@ -285,7 +326,8 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		offered.files = files;
 		offered.tell();
 	};
-	const platform = {
+	const microphone = createFakeMicrophone(options.microphone ?? "allowed", tell);
+	const platform = Object.assign(microphone.controls, {
 		...createServiceState(pickServiceState(options)),
 		queueFiles: (...files: OpenedFile[]) => queue.push(files),
 		offerFile: (file: OpenedFile) => offerFiles(file),
@@ -305,30 +347,22 @@ export function createFakePlatform(options: FakePlatformOptions = {}): FakePlatf
 		sessionState: options.sessionState ?? null,
 		sessionSaves: [],
 		othersChange: (...given: Parameters<Live["change"]>) => live.change(...given),
+		place: null,
+		showPeople: (people: OtherPerson[]) => tell("session.people.changed", people),
 		calls: [],
-	} as unknown as FakePlatform;
+	}) as unknown as FakePlatform;
 	const live = createLive(platform, (change) => tell("session.state.changed", change));
 
 	const dispatch = createDispatcher({
 		capabilities,
 		telemetryEvents: options.telemetryEvents ?? "any",
-		handlers: platformHandlers(platform, options, queue, { offered, live }),
+		handlers: platformHandlers(platform, options, queue, {
+			offered,
+			live,
+			microphone: microphone.handlers,
+		}),
 	});
-	const transport: Transport = {
-		async request(method, params) {
-			const copy = structuredClone(params);
-			platform.calls.push({ method, params: copy });
-			const outcome = await dispatch(method, copy);
-			if (!outcome.ok) throw OpenwareError.fromWire(outcome.error);
-			return structuredClone(outcome.result) as never;
-		},
-		on(name, listener) {
-			const typed = listener as (data: never) => void;
-			const named = listeners.get(name) ?? new Set();
-			listeners.set(name, named.add(typed));
-			return () => named.delete(typed);
-		},
-	};
+	const transport = createTransport(platform, listeners, dispatch);
 
 	const theme = capabilities.includes("ui.theme") ? (options.theme ?? themeFor("light")) : null;
 	platform.openware = createOpenware(transport, {

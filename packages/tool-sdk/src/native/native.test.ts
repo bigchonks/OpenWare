@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from "vitest";
+import { createFakePlatform } from "../testing/index.ts";
 import { type Control, Controls } from "./controls.ts";
 import { type NativePage, nativeSession, type PageOpenware, startNative } from "./page.ts";
 
@@ -65,10 +66,15 @@ it("passes on what a screen reader presses", () => {
 });
 
 /** Openware with a scratch storage in memory, holding `files`. */
-function openware(files: Map<string, Uint8Array>): PageOpenware {
+function openware(
+	files: Map<string, Uint8Array>,
+	microphone?: PageOpenware["microphone"],
+): PageOpenware {
 	const pause = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 4));
 	return {
 		files: { open: vi.fn(async () => []), save: vi.fn(async () => true) },
+		has: () => microphone !== undefined,
+		microphone: microphone ?? { onChange: () => {} },
 		scratch: {
 			list: async () => [...files].map(([path, data]) => ({ path, size: data.length })),
 			read: async (path: string) => files.get(path)?.slice().buffer ?? null,
@@ -137,4 +143,36 @@ it("gives the assistant the program's session through the headless line protocol
 	expect(await session?.state()).toEqual({ tracks: 1 });
 	expect(await session?.save()).toEqual({ name: "a.wav", bytes: new Uint8Array([9]) });
 	expect(await nativeSession({} as NativePage)).toBeUndefined();
+});
+
+it("records for the program, and says why it does not", async () => {
+	const platform = createFakePlatform();
+	const { microphone } = platform.openware;
+	const canvas = document.createElement("canvas");
+	await startNative(openware(new Map(), microphone), canvas, root, async () => page().started());
+	expect(page().microphones.names).toEqual(["Test microphone"]);
+	const [hear, ended] = [vi.fn(), vi.fn()];
+	const stop = page().record("Test microphone", hear, ended);
+	await vi.waitFor(() => expect(platform.recordsFrom).toBe("Test microphone"));
+	platform.hears({ samples: Float32Array.of(1, -1), at: 0.5 });
+	const [samples, at] = hear.mock.calls[0] ?? [];
+	expect([...samples, at]).toEqual([1, -1, 0.5]);
+	stop();
+	await vi.waitFor(() => expect(platform.recordsFrom).toBeNull());
+
+	// Stopped before the person answered, it does not go on.
+	page().record("Test microphone", hear, ended)();
+	await vi.waitFor(() => expect(platform.calls.at(-1)?.method).toBe("audio.record.stop"));
+	expect(platform.recordsFrom).toBeNull();
+
+	page().record("Test microphone", hear, ended);
+	await vi.waitFor(() => expect(platform.recordsFrom).not.toBeNull());
+	platform.unplugMicrophone();
+	expect(ended).toHaveBeenLastCalledWith("lost");
+	expect(page().microphones.names).toEqual([]);
+	page().record("Test microphone", hear, ended);
+	await vi.waitFor(() => expect(ended).toHaveBeenLastCalledWith("missing"));
+	platform.setMicrophone("refused");
+	page().record("Test microphone", hear, ended);
+	await vi.waitFor(() => expect(ended).toHaveBeenLastCalledWith("refused"));
 });

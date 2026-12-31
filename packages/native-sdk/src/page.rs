@@ -45,6 +45,15 @@ pub(crate) fn bytes(data: &[u8]) -> JsValue {
     Uint8Array::from(data).into()
 }
 
+/// What the page's function `name` answers at once, or None when it has no such function.
+#[cfg(feature = "audio")]
+pub(crate) fn ask(name: &str, arguments: &[JsValue]) -> Option<JsValue> {
+    let page = page();
+    let function = get(&page, name).dyn_into::<Function>().ok()?;
+    let arguments: Array = arguments.iter().collect();
+    function.apply(&page, &arguments).ok()
+}
+
 /// Calls the page's function `name` and gives what its promise settles with, or why it failed.
 pub(crate) fn call(
     name: &str,

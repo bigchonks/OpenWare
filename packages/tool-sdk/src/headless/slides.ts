@@ -29,6 +29,8 @@ export interface SlidesState {
 	/** The position of the current slide, the one the slide editor shows, from 1; null when there are no slides. */
 	readonly current: number | null;
 	readonly selection: SlidesSelection;
+	/** The other people who can change the presentation and have it open now, in no particular order; empty while nobody does. */
+	readonly others: readonly SlidesOther[];
 	/** The view the View menu checks. Slide Master, Handout Master and Notes Master are the master views. */
 	readonly view: SlidesView;
 	/** The ids of the commands whose controls are disabled now, such as text.bold while nothing is selected. */
@@ -235,6 +237,21 @@ export interface SlidesSelection {
 	readonly text: SlidesTextRange | null;
 	/** Where the last selection was made: slides in the thumbnail pane, editor in the slide editor. Cut, Copy, Duplicate and Delete act there. */
 	readonly pane: "slides" | "editor";
+}
+
+/** Another person in the presentation, and what they have selected (session.onPeople). */
+export interface SlidesOther {
+	readonly name: string;
+	/** The colour that Openware gave them, as it gave it. */
+	readonly colour: string;
+	/** The position of the slide that is current for them, from 1; null while that is unknown, or a master. */
+	readonly slide: number | null;
+	/** The names of the objects they have selected on it; none while they edit an object's text. */
+	readonly objects: readonly string[];
+	/** The name of the object whose text they edit, a table for one of its cells, or null. */
+	readonly editing: string | null;
+	/** Their selected text in it, as `selection` gives this person's; start and end are equal for a cursor alone. */
+	readonly text: SlidesTextRange | null;
 }
 
 export interface SlidesTextRange {

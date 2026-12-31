@@ -1,5 +1,7 @@
 import type { Openware } from "../client.ts";
+import { isOpenwareError } from "../errors.ts";
 import type { HeadlessFile, HeadlessSession, NativeResponse } from "../headless/index.ts";
+import type { Microphones } from "../types.ts";
 import { type Act, Controls, type Shown } from "./controls.ts";
 
 /** The folder of the scratch storage that the tool's `openware_native::store` keeps files in. */
@@ -13,6 +15,18 @@ export interface NativePage {
 	kept: Record<string, Uint8Array>;
 	openFiles(accept: string[], multiple: boolean): Promise<{ name: string; data: Uint8Array }[]>;
 	saveFile(name: string, data: Uint8Array): Promise<boolean>;
+	/** The microphones there are now, for a tool that may record. */
+	microphones: Microphones;
+	/**
+	 * Records from the microphone called `name`. Answers at once with what stops it. `hear` gets each
+	 * piece of sound, the first once the person allowed it, and `ended` why there comes no more:
+	 * `refused`, `missing` or `lost`.
+	 */
+	record(
+		name: string,
+		hear: (samples: Float32Array, at: number) => void,
+		ended: (why: string) => void,
+	): () => void;
 	keep(name: string, data: Uint8Array): Promise<void>;
 	forget(name: string): Promise<void>;
 	showControls(shown: string): void;
@@ -32,7 +46,7 @@ type Ask = (
 ) => void;
 
 /** The part of Openware a native tool's page uses. */
-export type PageOpenware = Pick<Openware, "files" | "scratch"> & {
+export type PageOpenware = Pick<Openware, "files" | "scratch" | "microphone" | "has"> & {
 	ui: Pick<Openware["ui"], "language" | "theme">;
 };
 
@@ -81,6 +95,37 @@ async function readKept(scratch: Openware["scratch"]): Promise<Record<string, Ui
 	return Object.fromEntries((await Promise.all(read)).flat());
 }
 
+const NO_MICROPHONES: Microphones = { names: [], rate: 48_000 };
+
+/** Why a recording did not start, in the word the program knows. */
+function whyNot(problem: unknown): string {
+	const code = isOpenwareError(problem) ? problem.code : undefined;
+	if (code === "CANCELLED") return "refused";
+	return code === "NOT_FOUND" ? "missing" : "lost";
+}
+
+function recordWith({ microphone }: PageOpenware): NativePage["record"] {
+	return (name, hear, ended) => {
+		let stopped = false;
+		const recording = microphone.record({
+			name,
+			hear: ({ samples, at }) => {
+				if (!stopped) hear(samples, at);
+			},
+			ended: () => {
+				if (!stopped) ended("lost");
+			},
+		});
+		recording.catch((problem: unknown) => {
+			if (!stopped) ended(whyNot(problem));
+		});
+		return () => {
+			stopped = true;
+			recording.then((stop) => stop()).catch(() => {});
+		};
+	};
+}
+
 /** Writes of the same file go one after another, so the last one made is the one kept. */
 function inOrder(): (task: () => Promise<void>) => Promise<void> {
 	let last = Promise.resolve();
@@ -103,6 +148,8 @@ export async function startNative(
 ): Promise<NativePage> {
 	const ordered = inOrder();
 	const kept = await readKept(openware.scratch);
+	const records = openware.has("audio.record");
+	const microphones = records ? await openware.microphone.list() : NO_MICROPHONES;
 	return new Promise((resolve, reject) => {
 		const act: Act = (id, action, value) => page.act?.(id, action, value);
 		const mirror = new Controls(controls, act);
@@ -115,6 +162,8 @@ export async function startNative(
 				const files = await openware.files.open({ accept, multiple });
 				return files.map(({ name, data }) => ({ name, data: new Uint8Array(data) }));
 			},
+			microphones,
+			record: recordWith(openware),
 			saveFile: (name, data) => openware.files.save({ name, data }),
 			keep: (name, data) => ordered(() => openware.scratch.write(`${KEPT}${name}`, data)),
 			forget: (name) => ordered(() => openware.scratch.delete(`${KEPT}${name}`)),
@@ -122,6 +171,9 @@ export async function startNative(
 			started: () => resolve(page),
 			failed: reject,
 		};
+		openware.microphone.onChange((now) => {
+			page.microphones = now;
+		});
 		(globalThis as { openwarePage?: NativePage }).openwarePage = page;
 		program().catch(reject);
 	});

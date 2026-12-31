@@ -290,6 +290,7 @@ describe("a browser tool's session", () => {
 			state: { count: 3, file: "kept.bin" },
 			saves: [{ state: { count: 3, file: "kept.bin" }, title: "Count 3" }],
 			scratch: { "kept.bin": new Uint8Array([5]) },
+			place: null,
 		});
 		expect(scratchReferences(record, kept)).toEqual(["kept.bin"]);
 		expect(scratchReferences(record, { ...kept, bytes: new Uint8Array([6]) })).toEqual([]);
@@ -297,7 +298,10 @@ describe("a browser tool's session", () => {
 		expect((await reopen<ProbeState>(probe)).state().count).toBe(3);
 		const fresh = await session<ProbeState>();
 		expect(fresh.state().count).toBe(0);
-		expect(await platformOf(fresh)).toStrictEqual({ state: null, saves: [], scratch: {} });
+		expect(await platformOf(fresh)).toStrictEqual({
+			...{ state: null, saves: [], scratch: {} },
+			place: null,
+		});
 	});
 
 	it("keeps the tool from files outside the repository, from writing, and from programs", async () => {

@@ -20,7 +20,7 @@ from openware_harness.local.base import PACKAGE_INPUTS, WINDOW_INPUTS
 from openware_harness.local.commands import REGISTRY
 from openware_harness.local.run import command_env, run_command
 from openware_releaser.build_id import build_id, digest_tree
-from openware_releaser.loop import DOWNLOADS_FILE, has_page, release_entry
+from openware_releaser.loop import DOWNLOADS_FILE, OPENWARE_APP_ID, has_page, release_entry
 from openware_releaser.version import tool_version
 
 log = logging.getLogger("openware_devsim.publish")
@@ -165,12 +165,22 @@ class Publisher:
         builds = self.builds(commit)
         return None if builds is None else {tool: b.entry["build"] for tool, b in builds.items()}
 
+    def _gone(self, commit: str, state: dict[str, Any], environment: str) -> set[str]:
+        """The apps the environment lists that the commit no longer has. The Openware app is no
+        tool of the repository, and its own publisher looks after its entry."""
+        tree = self.built_tree(commit)
+        if tree is None:
+            return set()
+        known = {tool["id"] for tool in registry(tree)} | {OPENWARE_APP_ID}
+        return {t["id"] for t in _current(state, environment)} - known
+
     @staticmethod
     def shown(state: dict[str, Any], environment: str, tools: dict[str, str]) -> dict[str, str]:
         return {t["id"]: t["build"] for t in _current(state, environment) if t["id"] in tools}
 
     def publish_staging(self, commit: str, state: dict[str, Any]) -> dict[str, Any]:
-        """Uploads the commit's builds and makes a staging release that replaces only the sim's tools."""
+        """Uploads the commit's builds and makes a staging release that replaces only the sim's tools and
+        leaves out the apps the commit no longer has."""
         assert self.api is not None
         builds = self.builds(commit)
         if builds is None:
@@ -182,7 +192,8 @@ class Publisher:
         # publisher added meanwhile, such as the Openware app's, must stay in the release.
         state = self.api.state()
         current = {t["id"]: t for t in _current(state, "staging")}
-        others = [t for t in current.values() if t["id"] not in builds]
+        gone = self._gone(commit, state, "staging")
+        others = [t for t in current.values() if t["id"] not in builds and t["id"] not in gone]
         entries = [self._first_made(b.entry, current.get(t), commit) for t, b in builds.items()]
         outcome = self.api.publish(commit, others + entries)
         release = outcome.get("release") or {}
@@ -231,10 +242,12 @@ class Publisher:
         wanted = self.expected(staging)
         if wanted is None:
             return self._log(actions)
-        if self.shown(state, "staging", wanted) != wanted:
+        if self.shown(state, "staging", wanted) != wanted or self._gone(staging, state, "staging"):
             self.publish_staging(staging, state)
             state = self.api.state()
-        if self.shown(state, "production", wanted) != wanted:
+        if self.shown(state, "production", wanted) != wanted or self._gone(
+            staging, state, "production"
+        ):
             self.promote(staging)
             actions.append(f"published {staging[:9]}")
         return self._log(actions)

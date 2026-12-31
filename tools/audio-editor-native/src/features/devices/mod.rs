@@ -18,6 +18,7 @@ use crate::model::devices::{Devices, Found};
 use crate::model::{project::Project, session::Command, transport::State};
 use crate::shared::{decode, json::Json};
 use microphone::Microphone;
+use openware_native::audio;
 use speaker::Speaker;
 
 /// Audio Setup's commands, and the headless session's own commands of the test machine.
@@ -46,11 +47,17 @@ impl Streams {
     /// Follows the transport and the recording, as Speaker and Microphone do; what the recording
     /// device hears goes on to the playback device while audible input monitoring is on.
     pub fn follow(&mut self, project: &mut Project, devices: &Devices) {
-        self.speaker.follow(project, devices);
+        self.speaker.follow(project, devices, self.waiting(project));
         let monitored = self.microphone.follow(project, devices);
         if let Some((rate, heard)) = monitored {
             self.speaker.monitor(&heard, rate);
         }
+    }
+
+    /// Whether the recording has to wait for its device, as while a browser asks the person
+    /// whether it may listen. What plays beside the recording and its clock wait with it.
+    pub fn waiting(&self, project: &Project) -> bool {
+        audio::ASKS && self.microphone.waiting(project)
     }
 }
 

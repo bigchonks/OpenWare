@@ -617,6 +617,77 @@
 		font-weight: var(--openware-font-weight-medium);
 	}
 
+	/* Other people in the document: a frame around what one has selected, their selected text and
+	   their text cursor, each placed by the tool, with --person set to their colour. */
+	.other-frame,
+	.other-text,
+	.other-cursor {
+		position: absolute;
+		pointer-events: none;
+	}
+
+	.other-frame {
+		outline: 2px solid var(--person);
+	}
+
+	.other-text {
+		background: color-mix(in srgb, var(--person) 25%, transparent);
+	}
+
+	.other-cursor {
+		inline-size: 0;
+		border-inline-start: 2px solid var(--person);
+	}
+
+	.other-name {
+		max-inline-size: 12rem;
+		overflow: hidden;
+		padding: 1px 6px;
+		border-radius: var(--openware-radius-small) var(--openware-radius-small)
+			var(--openware-radius-small) 0;
+		background: var(--person);
+		color: #ffffff;
+		font: 600 11px / 1.4 var(--openware-font-sans);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.other-frame > .other-name,
+	.other-cursor > .other-name {
+		position: absolute;
+		inset-block-end: 100%;
+		left: -2px;
+	}
+
+	/* Someone's initial on a small picture of the page or slide they are on. */
+	.other-initial {
+		display: grid;
+		place-items: center;
+		inline-size: 18px;
+		block-size: 18px;
+		border-radius: 50%;
+		background: var(--person);
+		color: #ffffff;
+		font: 600 10px / 1 var(--openware-font-sans);
+		pointer-events: none;
+	}
+
+	/* The name would hide the line above, so it goes once the cursor rests. Setting the animation's
+	   currentTime to 0 shows it again. */
+	.other-cursor > .other-name {
+		animation: other-name 3s forwards;
+	}
+
+	@keyframes other-name {
+		90% {
+			opacity: 1;
+		}
+
+		100% {
+			opacity: 0;
+		}
+	}
+
 	/* Slow work: a thin progress bar, moving while its value is unknown. */
 	progress {
 		inline-size: 100%;

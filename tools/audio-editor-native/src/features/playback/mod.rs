@@ -101,11 +101,17 @@ fn wait(project: &mut Project, args: &Json) -> Result<Json, String> {
 
 /// Runs the interface's clock in real time: while playing or recording, the play head moves on by
 /// the time since the frame before, kept in `last`, and the window draws again.
-/// Also while a timer recording counts down.
-pub fn run_clock(ui: &Ui, project: &mut Project, last: &mut Option<f64>) {
+/// Also while a timer recording counts down. It stands still while a recording is `waiting` for its
+/// device.
+pub fn run_clock(ui: &Ui, project: &mut Project, last: &mut Option<f64>, waiting: bool) {
     let timing = project.timer.as_ref().and_then(Timer::phase).is_some();
     if !timing && !matches!(project.transport.state, State::Playing | State::Recording) {
         *last = None;
+        return;
+    }
+    if waiting {
+        *last = None;
+        ui.ctx().request_repaint();
         return;
     }
     let now = ui.input(|input| input.time);

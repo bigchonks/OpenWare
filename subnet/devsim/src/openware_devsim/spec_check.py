@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 
+from openware_shared.projects import Project
 from openware_shared.schemas import problems
 from openware_shared.spec import Control, Spec, check_spec, parse_spec
 
@@ -88,6 +89,38 @@ def _files(text: str) -> Iterator[str]:
     features = text.partition("\nfeatures:")[2]
     opened = re.findall(rf"\b(?:opens?|given:) ([\w-]+\.(?:{kinds}))\b", features)
     yield from (f"{name} is opened and not described" for name in sorted(set(opened) - listed))
+
+
+TOGETHER = {"together": ("both", "undo", "gone"), "others": ()}
+"""The features on working together that every browser app has, with the criteria they need at least."""
+TOGETHER_CAPABILITIES = ("session.state", "session.live")
+
+
+def together_problems(spec: Spec, project: Project | None) -> list[str]:
+    """What a browser app's spec lacks for people to work in one document at the same time
+    (docs/writing-specs.md, With other people). `project` is None before the project is set up."""
+    if project is not None and project.native:
+        return []
+    found: list[str] = []
+    features = {feature.directory: feature for feature in spec.features}
+    for directory, needed in TOGETHER.items():
+        feature = features.get(directory)
+        if feature is None:
+            found.append(f"no feature has the directory {directory}, which every browser app needs")
+            continue
+        criteria = {criterion.id for criterion in feature.criteria}
+        found += [
+            f"{feature.id} has no criterion {feature.id}.{name}"
+            for name in needed
+            if f"{feature.id}.{name}" not in criteria
+        ]
+    if project is not None:
+        found += [
+            f"{project.id} does not allow {capability} in product/projects.yaml"
+            for capability in TOGETHER_CAPABILITIES
+            if capability not in project.allowed_capabilities
+        ]
+    return found
 
 
 def spec_problems(text: str, schemas: Path) -> list[str]:

@@ -64,8 +64,8 @@ pub struct Speaker {
 impl Speaker {
     /// Follows the transport: opens a stream on the chosen playback device when playback starts,
     /// pauses and resumes it with the transport, and closes it when playback stops; recording
-    /// sends the tracks the Recording page of Preferences says.
-    pub fn follow(&mut self, project: &Project, devices: &Devices) {
+    /// sends the tracks the Recording page of Preferences says. It is silent while `waiting`.
+    pub fn follow(&mut self, project: &Project, devices: &Devices, waiting: bool) {
         let transport = &project.transport;
         let span = (transport.sent.0, transport.end, transport.meters.volumes[0]);
         let stopped = !sending(project);
@@ -84,7 +84,7 @@ impl Speaker {
                 monitored,
             }
         });
-        let paused = transport.state == State::Paused;
+        let paused = waiting || transport.state == State::Paused;
         if let Some(stream) = playing.stream.as_ref().filter(|_| paused != playing.paused) {
             let _ = stream.pause(paused);
             playing.paused = paused;

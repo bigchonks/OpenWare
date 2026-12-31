@@ -163,6 +163,36 @@ export interface FollowedDocument {
 	apply(state: JsonValue, current: JsonValue): boolean | Promise<boolean>;
 }
 
+/** The microphones a person can record from. */
+export interface Microphones {
+	/**
+	 * Their names, the one the browser uses first. A browser names them once the person let
+	 * Openware record. Before, there is one called Microphone when the computer has any.
+	 */
+	names: string[];
+	/** The frames a second they are heard at. */
+	rate: number;
+}
+
+/** A piece of sound a microphone heard. */
+export interface HeardSound {
+	/** Samples from -1 to 1 of two channels, one after another. A microphone with one is in both. */
+	samples: Float32Array;
+	/** When it was heard, in seconds after recording began. */
+	at: number;
+}
+
+/** Somebody else who can change the document and has it open now (session.onPeople). */
+export interface OtherPerson {
+	/** One for each page that is open, for as long as it is. */
+	id: string;
+	name: string;
+	/** A CSS colour that nobody else in the document has, the one of their initials in Openware's bar. White text reads on it. */
+	colour: string;
+	/** Where they are, as their copy of the app gave it to `session.showPlace`, or null when it is nowhere. */
+	place: JsonValue;
+}
+
 /** One thing the shell's assistant asks of an app, as its MCP server is asked (docs/agents.md). */
 export type AppCall =
 	/** What the app is for, and its save options. */

@@ -27,6 +27,8 @@ export interface LivePerson {
 	person: string;
 	name: string;
 	role: ShareRole;
+	/** The number of their colour (personColour), which nobody else in the room has. */
+	colour: number;
 }
 
 export type ToRoom =
@@ -38,7 +40,9 @@ export type ToRoom =
 	/** A change to version `base`, which makes the next one, with `mark`. The room takes it when `base` is the latest. */
 	| { type: "edit"; base: number; mark: string; edits: Edit[]; title: string; files: LiveFile[] }
 	/** The document as the page has it, when the room asked with `send`. */
-	| ({ type: "whole"; state: Json; title: string } & Version);
+	| ({ type: "whole"; state: Json; title: string } & Version)
+	/** Where in the document the person is, as their app describes it. Nothing keeps it. */
+	| { type: "place"; place: Json };
 
 export type FromRoom =
 	| ({
@@ -58,6 +62,8 @@ export type FromRoom =
 	/** The page's own change is now this version. */
 	| ({ type: "taken" } & Version)
 	| { type: "people"; people: LivePerson[] }
+	/** Where the page `id` is now. A page that comes in hears it from everyone anew. */
+	| { type: "place"; id: string; place: Json }
 	/** The room lost its last changes, and the page has them. */
 	| { type: "send" }
 	/** Why the document cannot be saved to its owner's account, or null once it can. */
@@ -78,6 +84,9 @@ export const CLOSED = {
 	/** The page sent what the room does not take. */
 	refused: 4000,
 } as const;
+
+/** The longest description of a place, as JSON. */
+export const PLACE_LIMIT = 4_000;
 
 /** People one room holds. */
 export const ROOM_SIZE = 50;

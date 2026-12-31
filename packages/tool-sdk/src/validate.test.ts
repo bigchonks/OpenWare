@@ -106,6 +106,14 @@ describe("validateParams", () => {
 		);
 	});
 
+	it("takes a short JSON value as a place", () => {
+		const show = (params: unknown) => validateParams("session.place.show", params);
+		for (const place of [null, "a", { slide: "a", objects: ["Box"] }])
+			expect(show({ place })).toBeNull();
+		expect(show({})).toMatch(/place must hold only JSON values/);
+		expect(show({ place: "x".repeat(4_000) })).toMatch(/place must be at most 4000/);
+	});
+
 	it("takes a JSON value as a session's state, with an optional title of 1 to 120 characters", () => {
 		const save = (params: unknown) => validateParams("session.state.save", params);
 		expect(validateParams("session.state.load", null)).toBeNull();

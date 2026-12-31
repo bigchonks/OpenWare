@@ -2,6 +2,7 @@ import type { Openware } from "@openware/tool-sdk";
 import { AccountPanel } from "../features/account/index.ts";
 import { InspectPanel } from "../features/inspect/index.ts";
 import { NotesPanel } from "../features/notes/index.ts";
+import { VoicePanel } from "../features/voice/index.ts";
 import { t } from "../text.ts";
 import "./frame.css";
 
@@ -17,6 +18,7 @@ export function Frame(props: { openware: Openware }) {
 			<InspectPanel openware={props.openware} />
 			<aside class="side-panel" aria-label={t("account.label")}>
 				<NotesPanel openware={props.openware} />
+				<VoicePanel openware={props.openware} />
 				<AccountPanel openware={props.openware} />
 			</aside>
 		</main>

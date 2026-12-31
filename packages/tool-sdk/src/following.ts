@@ -18,14 +18,32 @@ async function takeIn(to: FollowedDocument, change: SessionChange, base: JsonVal
 	throw new Error("The document did not stay as it was for long enough");
 }
 
+/** Keeps what is to be done until nothing is being done before it. */
+function createLater(isBusy: () => boolean) {
+	const waiting: (() => void)[] = [];
+	const run = () => {
+		while (!isBusy() && waiting.length > 0) waiting.shift()?.();
+	};
+	return {
+		run,
+		add(action: () => void) {
+			waiting.push(action);
+			run();
+		},
+	};
+}
+
+interface Following extends Pick<Openware["session"], "save" | "follow"> {
+	/** Does something once the app has taken in every change that came before it. */
+	afterChanges(action: () => void): void;
+}
+
 /**
  * Keeps an app's document up to date with the one other people change. A save says which version it
  * was made from, and the shell sends on only those made from the latest, so whatever anyone changes
  * is merged here, in one place, before it is sent.
  */
-export function createFollowing(
-	transport: Transport,
-): Pick<Openware["session"], "save" | "follow"> {
+export function createFollowing(transport: Transport): Following {
 	/** The version the app has taken in, as everyone has it. */
 	let followed: { version: number; state: JsonValue } | undefined;
 	let document: FollowedDocument | undefined;
@@ -35,11 +53,11 @@ export function createFollowing(
 	let merging = false;
 	let missed: { title?: string } | undefined;
 	let sent = 0;
+	const later = createLater(() => working);
 
 	async function send(state: JsonValue, title?: string): Promise<void> {
-		const request: SessionSave = { state };
-		if (title !== undefined) request.title = title;
-		if (followed !== undefined) request.version = followed.version;
+		const version = followed && { version: followed.version };
+		const request: SessionSave = { state, ...(title !== undefined && { title }), ...version };
 		sent += 1;
 		await transport.request("session.state.save", request);
 	}
@@ -51,8 +69,7 @@ export function createFollowing(
 
 	/** Sends what the document has beyond the shared one, unless a save just did. */
 	async function sendRest(from: FollowedDocument, title?: string): Promise<void> {
-		const before = sent;
-		const now = await from.current();
+		const [before, now] = [sent, await from.current()];
 		if (sent === before && followed !== undefined && !same(now, followed.state))
 			await send(now, title);
 	}
@@ -84,10 +101,10 @@ export function createFollowing(
 		while (document !== undefined) {
 			const change = waiting.shift();
 			if (change === undefined) break;
-			const later = waiting[0];
-			if (!change.own && later?.own === false) {
-				// The later one has this one in it.
-				if (change.base !== undefined) waiting[0] = { ...later, base: change.base };
+			const newer = waiting[0];
+			if (!change.own && newer?.own === false) {
+				// The newer one has this one in it.
+				if (change.base !== undefined) waiting[0] = { ...newer, base: change.base };
 				continue;
 			}
 			await next(document, change).catch((error: unknown) =>
@@ -95,6 +112,7 @@ export function createFollowing(
 			);
 		}
 		working = false;
+		later.run();
 	}
 
 	transport.on("session.state.changed", (change) => {
@@ -111,5 +129,6 @@ export function createFollowing(
 				if (document === followedDocument) document = undefined;
 			};
 		},
+		afterChanges: later.add,
 	};
 }

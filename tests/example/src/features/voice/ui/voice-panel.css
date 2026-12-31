@@ -1,0 +1,6 @@
+.voice-panel__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--openware-space-2);
+	margin-block-end: var(--openware-space-2);
+}

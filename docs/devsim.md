@@ -192,7 +192,7 @@ The Drafts page, for the owner, takes feature requests and bugs in the owner's w
 
 ## Staging and the site
 
-The sim has one site, `https://dev.openware.app`, and it always shows staging. The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries, and promotes that release at once, so the site shows it. The release service keeps a staging and a production release, as it does for openware.app, but here no host shows its staging release: it is only the step a publish goes through. The merged project's results on it are prepared next, and other projects' results stand unless the merge changed something shared.
+The sim has one site, `https://dev.openware.app`, and it always shows staging. The winning commit fast-forwards `staging`. As soon as it is built, the sim publishes staging's builds to the platform's release service, replacing only its own projects' tool entries and dropping those of apps the repository no longer has, and promotes that release at once, so the site shows it. The release service keeps a staging and a production release, as it does for openware.app, but here no host shows its staging release: it is only the step a publish goes through. The merged project's results on it are prepared next, and other projects' results stand unless the merge changed something shared.
 
 ### The full test
 

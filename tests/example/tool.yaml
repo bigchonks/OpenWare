@@ -6,6 +6,7 @@ capabilities:
   - files.save
   - files.send
   - files.print
+  - audio.record
   - storage.scratch
   - render.submit
   - ui.theme

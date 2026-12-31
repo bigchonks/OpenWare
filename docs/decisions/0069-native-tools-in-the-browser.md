@@ -16,7 +16,7 @@ egui, cpal and the pure Rust crates of the native audio editor compile for `wasm
 |---|---|---|---|
 | `app` | Starting the tool's window | eframe window | A canvas in the tool's page |
 | `files` | Asking for files, saving files, as names and bytes | The system's file dialogs | Openware's `files.open` and `files.save` |
-| `audio` | Playing to a device, recording from one | cpal | Web Audio through cpal; recording only when the page is allowed a microphone |
+| `audio` | Playing to a device, recording from one | cpal | Web Audio through cpal; recording through Openware ([D89](0089-recording-through-openware.md)) |
 | `clock` | The time | The system's clocks | The page's |
 | `store` | Settings and work kept between runs | A folder of the tool's own | The tool's scratch storage |
 | `task` | Long work that does not hold up the interface | A thread | Slices of work between frames |

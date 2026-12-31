@@ -1,5 +1,11 @@
-import type { JsonValue, SessionChange } from "@openware/tool-sdk";
+import type { JsonValue, OtherPerson, SessionChange } from "@openware/tool-sdk";
 import type { AskApp } from "./app-calls.ts";
+
+/** Tells an app what other people do in its document. */
+export interface TellApp {
+	change(change: SessionChange): void;
+	people(people: OtherPerson[]): void;
+}
 
 /** The session an app runs in: where its state comes from and goes to. */
 export interface SessionLink {
@@ -16,7 +22,9 @@ export interface SessionLink {
 	 */
 	connected(ask: AskApp | null | undefined): void;
 	/** The way to tell the app what other people change, or undefined once its page has gone. */
-	follows?(tell: ((change: SessionChange) => void) | undefined): void;
+	follows?(tell: TellApp | undefined): void;
+	/** Shows the other people in the document where this one is. */
+	showPlace?(place: JsonValue): void;
 }
 
 /** A session that keeps nothing, always on screen. */

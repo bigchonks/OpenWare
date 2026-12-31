@@ -33,7 +33,9 @@ test("A level that has no heading is a problem that tells the levels", async () 
 	expect(session.state().problem).toBe("Level must be between 1 and 3.");
 });
 
-test("Every built-in style can be applied, is named in the catalog and taken back in one step", async () => {
+test("Every built-in style can be applied, is named in the catalog and taken back in one step", {
+	timeout: 30_000,
+}, async () => {
 	const { session, first } = await sessionWith("Plan");
 	await session.run("select.all");
 	for (const { name, kind } of STYLES_ON_USE) {

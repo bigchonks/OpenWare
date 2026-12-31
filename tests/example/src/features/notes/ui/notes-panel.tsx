@@ -1,5 +1,5 @@
 import type { Openware } from "@openware/tool-sdk";
-import { createEffect, onMount, Show } from "solid-js";
+import { createEffect, Index, onMount, Show } from "solid-js";
 import { movedCaret } from "../logic/moved-caret.ts";
 import { createNotesState } from "../state.ts";
 import "./notes-panel.css";
@@ -28,12 +28,23 @@ export function NotesPanel(props: { openware: Openware }) {
 					Undo
 				</button>
 			</div>
-			<textarea
-				ref={field}
-				aria-label="Notes"
-				rows="5"
-				onInput={(event) => void state.write(event.currentTarget.value)}
-			/>
+			<div class="notes-panel__field">
+				<textarea
+					ref={field}
+					aria-label="Notes"
+					rows="5"
+					onInput={(event) => void state.write(event.currentTarget.value)}
+					onFocus={() => state.enter(true)}
+					onBlur={() => state.enter(false)}
+				/>
+				<Index each={state.writers()}>
+					{(person) => (
+						<div class="other-frame" style={{ "--person": person().colour }}>
+							<span class="other-name">{person().name}</span>
+						</div>
+					)}
+				</Index>
+			</div>
 			<Show when={state.error()}>
 				{(message) => (
 					<p role="alert" class="notice notice--danger">

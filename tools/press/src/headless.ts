@@ -1,4 +1,9 @@
-import type { HeadlessFile, HeadlessPlatform, HeadlessSession } from "@openware/tool-sdk/headless";
+import type {
+	HeadlessFile,
+	HeadlessPlatform,
+	HeadlessSession,
+	PressOther,
+} from "@openware/tool-sdk/headless";
 import { commands as settling } from "./features/accept-reject/state.ts";
 import {
 	commands as findingMore,
@@ -52,6 +57,7 @@ import {
 import { commands as numbering, startNumberChoices } from "./features/numbering/state.ts";
 import { commands as sizing } from "./features/object-size/state.ts";
 import { commands as optioning, shownOptions } from "./features/options/state.ts";
+import { meetOthers, othersState, showOwnPlace } from "./features/others/state.ts";
 import { isOutlineShown, commands as outlining, startOutline } from "./features/outline/state.ts";
 import { commands as borderingPages } from "./features/page-borders/state.ts";
 import { commands as formattingNumbers } from "./features/page-number-formats/state.ts";
@@ -157,6 +163,8 @@ import { t } from "./text.ts";
 export type PressSessionState = ReturnType<typeof documentState> & {
 	/** What the status bar's Status reads. */
 	readonly status: string;
+	/** The other people who work on the document now, and what they have selected. */
+	readonly others: readonly PressOther[];
 	/** What the status bar's word count reads. */
 	readonly wordCount: string;
 	/** What the Style box reads, empty while the selection holds several styles. */
@@ -336,6 +344,7 @@ function state(): PressSessionState {
 	return {
 		...document,
 		status: statusText(document),
+		others: othersState(),
 		wordCount: wordCountText(),
 		styleBox: styleBox(),
 		view: view(),
@@ -405,6 +414,7 @@ async function answer<Result>(action: () => Result | Promise<Result>): Promise<R
 		await settleLayout();
 		await settleSpelling();
 		await keepSession();
+		showOwnPlace();
 		return result;
 	} catch (error) {
 		const isProblem = !(error instanceof Question || error instanceof Cancelled);
@@ -475,7 +485,14 @@ export async function createSession(
 	startCrop();
 	startRemoveBackground();
 	await restoreSession(platform);
-	followSession({ take: takeInDocument, settle: settleChanges });
+	followSession({
+		take: takeInDocument,
+		async settle() {
+			await settleChanges();
+			showOwnPlace();
+		},
+	});
+	meetOthers(platform);
 	await settleLayout();
 	await settleSpelling();
 	return {

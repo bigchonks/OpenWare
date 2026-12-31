@@ -49,7 +49,7 @@ export interface AppFile {
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "audio.record", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -116,8 +116,11 @@ export interface DialogResult {
 // @public
 export function fakeFile(name: string, content: string | Uint8Array, type?: string): OpenedFile;
 
+// @public
+export type FakeMicrophone = "allowed" | "refused" | "missing";
+
 // @public (undocumented)
-export interface FakePlatform extends ServiceState {
+export interface FakePlatform extends ServiceState, MicrophoneControls {
     // (undocumented)
     calls: {
         method: string;
@@ -132,6 +135,7 @@ export interface FakePlatform extends ServiceState {
     // (undocumented)
     openware: Openware;
     othersChange(change: (state: JsonValue | null) => JsonValue, base?: JsonValue): void;
+    place: JsonValue;
     printed: SavedFile[];
     queueFiles(...files: OpenedFile[]): void;
     // (undocumented)
@@ -146,6 +150,7 @@ export interface FakePlatform extends ServiceState {
     setLanguage(language: string): void;
     // (undocumented)
     setTheme(theme: Theme): void;
+    showPeople(people: OtherPerson[]): void;
     // (undocumented)
     toasts: ToastRequest[];
 }
@@ -155,6 +160,7 @@ export interface FakePlatformOptions extends Partial<ServiceState> {
     answerDialog?: (request: DialogRequest) => boolean;
     capabilities?: Capability[];
     language?: string;
+    microphone?: FakeMicrophone;
     // (undocumented)
     scratchQuota?: number;
     sendsTo?: string | null;
@@ -190,6 +196,12 @@ export type Handlers = {
     [M in Method]: Handler<M>;
 };
 
+// @public
+export interface HeardSound {
+    at: number;
+    samples: Float32Array;
+}
+
 // @public (undocumented)
 export type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue;
@@ -200,6 +212,23 @@ export type Method = keyof MethodMap;
 
 // @public (undocumented)
 export interface MethodMap {
+    // (undocumented)
+    "audio.record.microphones": {
+        params: null;
+        result: Microphones;
+    };
+    // (undocumented)
+    "audio.record.start": {
+        params: {
+            microphone?: string;
+        };
+        result: null;
+    };
+    // (undocumented)
+    "audio.record.stop": {
+        params: null;
+        result: null;
+    };
     // (undocumented)
     "cloud.list": {
         params: CloudListOptions;
@@ -258,6 +287,13 @@ export interface MethodMap {
         result: {
             jobId: string;
         };
+    };
+    // (undocumented)
+    "session.place.show": {
+        params: {
+            place: JsonValue;
+        };
+        result: null;
     };
     // (undocumented)
     "session.state.load": {
@@ -323,6 +359,21 @@ export interface MethodMap {
     };
 }
 
+// @public
+export interface MicrophoneControls {
+    hears(sound: HeardSound): void;
+    recordsFrom: string | null;
+    // (undocumented)
+    setMicrophone(microphone: FakeMicrophone): void;
+    unplugMicrophone(): void;
+}
+
+// @public
+export interface Microphones {
+    names: string[];
+    rate: number;
+}
+
 // @public (undocumented)
 export interface OpenedCloudFile extends CloudFile {
     // (undocumented)
@@ -374,6 +425,15 @@ export interface Openware {
     };
     // (undocumented)
     has(capability: Capability): boolean;
+    microphone: {
+        list(): Promise<Microphones>;
+        onChange(listener: (microphones: Microphones) => void): () => void;
+        record(options: {
+            name?: string;
+            hear: (sound: HeardSound) => void;
+            ended?: () => void;
+        }): Promise<() => Promise<void>>;
+    };
     // (undocumented)
     render: {
         submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
@@ -392,6 +452,8 @@ export interface Openware {
             title?: string;
         }): Promise<void>;
         follow(document: FollowedDocument): () => void;
+        showPlace(place: JsonValue): void;
+        onPeople(listener: (people: readonly OtherPerson[]) => void): () => void;
     };
     // (undocumented)
     telemetry: {
@@ -412,6 +474,15 @@ export interface Openware {
     user: {
         current(): Promise<User | null>;
     };
+}
+
+// @public
+export interface OtherPerson {
+    colour: string;
+    id: string;
+    // (undocumented)
+    name: string;
+    place: JsonValue;
 }
 
 // @public (undocumented)

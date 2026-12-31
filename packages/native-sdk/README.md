@@ -59,14 +59,14 @@ A tool reaches files, sound, its settings and background work through this crate
 | `app::CAN_CLOSE`, `app::TEXT_KEYS_COME` | `app` | Whether the tool can close its window, and whether the clipboard's keys come to it as text as well as keys. |
 | `clock::now`, `clock::Instant` | | The time. `std::time` stops a page's program. |
 | `store::Store` | | Small files kept between sessions, such as settings. |
-| `audio::devices`, `audio::play`, `audio::playback_format`, `audio::record` | `audio` | List the devices, play to one, learn the format it will play in, record from one. A stream stops when it is dropped. |
+| `audio::devices`, `audio::play`, `audio::playback_format`, `audio::record` | `audio` | List the devices, play to one, learn the format it will play in, record from one. A stream stops when it is dropped. In a browser the person is asked first (`audio::ASKS`): the recording hears nothing until `Recording::started`, and `Recording::problem` says why when it never does. What goes on beside it waits until then. |
 | `task::start(step)` | | Long work. `step` does a few milliseconds of it at a time. Call `Task::poll` on every frame while it runs. |
 
 Three rules keep a tool working in a browser:
 
 - **Never wait.** A page that waits for an answer stops. Ask, keep the `Picking` or `Task`, and look at it on the next frame.
 - **Ask for another frame** with `request_repaint` while something is under way.
-- **Expect less.** A page records no sound yet, lists one playback device, and has no folders. `agent`, `handoff`, `single` and `updates` do not exist there: put their use behind `#[cfg(not(target_arch = "wasm32"))]`.
+- **Expect less.** A page records only when the tool's `tool.yaml` has `audio.record`, lists one playback device, and has no folders. `agent`, `handoff`, `single` and `updates` do not exist there: put their use behind `#[cfg(not(target_arch = "wasm32"))]`.
 
 `scripts/native-web.sh <tool> --out DIR` builds a tool's browser page.
 

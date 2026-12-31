@@ -1,5 +1,7 @@
 import { OpenwareError } from "./errors.ts";
 import { createFollowing } from "./following.ts";
+import { createMicrophone } from "./microphone.ts";
+import { createPeople } from "./people.ts";
 import type { Capability, ReadyMessage } from "./protocol.ts";
 import type { Transport } from "./transport.ts";
 import type {
@@ -10,10 +12,13 @@ import type {
 	DialogRequest,
 	FileOffer,
 	FollowedDocument,
+	HeardSound,
 	JsonValue,
+	Microphones,
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
+	OtherPerson,
 	PrintRequest,
 	SaveRequest,
 	ScratchEntry,
@@ -59,6 +64,24 @@ export interface Openware {
 		delete(path: string): Promise<void>;
 		list(): Promise<ScratchEntry[]>;
 		usage(): Promise<ScratchUsage>;
+	};
+	/** Recording from a microphone (audio.record). Openware asks the person, and shows that the app records. */
+	microphone: {
+		/** The microphones there are. The person is asked nothing. */
+		list(): Promise<Microphones>;
+		/** Tells of every change to what `list` gives. Returns what ends it. */
+		onChange(listener: (microphones: Microphones) => void): () => void;
+		/**
+		 * Records from the microphone called `name`, or from the one the browser uses. Resolves once
+		 * it records, with what stops it. Rejects with CANCELLED when the person does not allow it,
+		 * NOT_FOUND when there is no microphone, and UNAVAILABLE when it cannot be used. One
+		 * recording runs at a time: another ends the one before. `ended` is called when it stops by itself.
+		 */
+		record(options: {
+			name?: string;
+			hear: (sound: HeardSound) => void;
+			ended?: () => void;
+		}): Promise<() => Promise<void>>;
 	};
 	ui: {
 		theme(): Theme;
@@ -109,6 +132,16 @@ export interface Openware {
 		 * Call it once, after `load`. Go on calling `save` as before. Returns what ends it.
 		 */
 		follow(document: FollowedDocument): () => void;
+		/**
+		 * Tells the other people in the document where this person is: what they have selected, or the
+		 * text cursor. `place` is up to the app, which gets it back on their side, and null is nowhere.
+		 * Name things by what stays the same when others change the document, not by their position.
+		 * Call it whenever it changes, after `save`. Nothing keeps it, and only people who can edit
+		 * are shown.
+		 */
+		showPlace(place: JsonValue): void;
+		/** Tells who else is in the document and where, now and whenever it changes. Returns what ends it. */
+		onPeople(listener: (people: readonly OtherPerson[]) => void): () => void;
 	};
 }
 
@@ -197,8 +230,12 @@ function renderApi(transport: Transport): Openware["render"] {
 }
 
 function sessionApi(transport: Transport): Openware["session"] {
-	const { save, follow } = createFollowing(transport);
-	return { load: () => transport.request("session.state.load", null), save, follow };
+	const { afterChanges, ...following } = createFollowing(transport);
+	return {
+		load: () => transport.request("session.state.load", null),
+		...following,
+		...createPeople(transport, afterChanges),
+	};
 }
 
 export function createOpenware(transport: Transport, ready: ReadyMessage): Openware {
@@ -209,6 +246,7 @@ export function createOpenware(transport: Transport, ready: ReadyMessage): Openw
 		has: (capability) => granted.has(capability),
 		files: filesApi(transport),
 		scratch: scratchApi(transport),
+		microphone: createMicrophone(transport),
 		ui: uiApi(transport, ready),
 		telemetry: {
 			event: (name, props) =>

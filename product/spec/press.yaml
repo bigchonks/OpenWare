@@ -104,6 +104,8 @@ interface:
   - "When Press shows what others changed, the person stays where they are: the cursor and the selected text beside the same characters, the selected objects and cells, and the page in view."
   - "What others change is no step in the undo history. Undo and Redo change only what this person did, which mergeStates of @openware/tool-sdk/merge works out."
   - "Whatever Press adds to the document gets a name or number that is drawn at random, never the next free one, so that two people who add something at the same moment do not take the same: the file of a picture or a chart, a relationship, an object's id, a bookmark's id, and the ids of a comment, a note and a list."
+  - "Press shows what the other people in the document are doing. After every command, and after each change of others, it tells Openware with session.showPlace what the person has selected: text with its cursor, the cells of a table, or objects by name."
+  - "session.onPeople gives the same of everyone else who can edit, with a name and a colour. On the pages, Press draws a frame around each object somebody else has selected, with their name on it, their selected text or cells, and their cursor with their name for a moment each time it moves, all in their colour and with the classes that docs/styling.md (Other people) names."
   - "Press takes part in Openware's files between apps (docs/platform.md, Files between apps). File > Open, Insert > Pictures, Insert > Text from File and Select Recipients ask Openware for the files with files.open and the right accept list, and files.onOffered opens an offered document, after asking to save changes, or inserts an offered picture at the cursor."
   - "It lists the fonts of @openware/typesetting alone: Inter, Lato, Merriweather, Montserrat, Noto Sans, Noto Serif, Open Sans, Playfair Display, Roboto, Roboto Mono, Source Sans 3, Source Serif 4, Carlito, Caladea, Liberation Sans, Liberation Serif, Liberation Mono and STIX Two Math, which draws equations. Any other font keeps its name in the file and the Font box and is drawn with a substitute."
   - "The substitutes: Calibri and Aptos are drawn with Carlito, Cambria with Caladea, Arial and Helvetica with Liberation Sans, Times New Roman with Liberation Serif, Courier New and Consolas with Liberation Mono, Cambria Math with STIX Two Math, and any other font with Inter."
@@ -523,6 +525,28 @@ features:
         given: "two people have report.docx open together, and one has the cursor in the last paragraph"
         when: "the other selects the last paragraph's text and deletes it; then the first types After"
         then: "the first has no problem, and both have After in the last paragraph"
+  - id: press.others
+    priority: 2
+    depends_on: [press.together, press.tables]
+    directory: others
+    summary: See what the other people in the document have selected and where they type
+    criteria:
+      - id: press.others.cursor
+        given: "two people have report.docx open together, and one has the cursor at the end of paragraph 1"
+        when: "the other types Before and Enter at the start of paragraph 1"
+        then: "at once the other sees the first one's cursor at the end of Quarterly report, now paragraph 2, under the name and in the colour that Openware gives them, and still there once Openware has brought both together"
+      - id: press.others.text
+        given: two people have report.docx open together
+        when: one selects the first four characters of paragraph 1
+        then: "the other sees those four characters selected, from 0 to 4 in paragraph 1; once the first puts the cursor at the end of the paragraph, the cursor there with nothing selected"
+      - id: press.others.object
+        given: "two people have report.docx open together, and one has inserted photo.png at the end of paragraph 1"
+        when: that person selects the picture
+        then: "the other sees the picture selected, and no cursor; once the other deletes it, nothing selected of it"
+      - id: press.others.cells
+        given: "two people have report.docx open together, and one has inserted a table of 2 rows and 2 columns at the end of the document"
+        when: that person selects its second row
+        then: "the other sees both cells of the second row selected"
   - id: press.send-to
     priority: 2
     depends_on: [press.save, press.export-pdf]

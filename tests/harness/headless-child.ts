@@ -113,9 +113,9 @@ async function started(number: number, start: PlatformStart = NEW_DEVICE): Promi
 	return running;
 }
 
-function record({ sessionState, sessionSaves, scratch }: FakePlatform): PlatformRecord {
+function record({ sessionState, sessionSaves, scratch, place }: FakePlatform): PlatformRecord {
 	const files = [...scratch].map(([path, data]) => [path, new Uint8Array(data)]);
-	return { state: sessionState, saves: sessionSaves, scratch: Object.fromEntries(files) };
+	return { state: sessionState, saves: sessionSaves, place, scratch: Object.fromEntries(files) };
 }
 
 /** Quiet moments in a row after which a session has taken a change in, and the most it gets. */
@@ -130,6 +130,7 @@ async function takeOthers(platform: FakePlatform, change: OthersChange): Promise
 	for (const [path, bytes] of Object.entries(change.scratch))
 		platform.scratch.set(path, bytes.slice().buffer);
 	platform.othersChange(() => change.state as JsonValue, change.base as JsonValue);
+	platform.showPeople(change.people);
 	let quiet = 0;
 	let calls = platform.calls.length;
 	for (let waited = 0; quiet < QUIET && waited < LONGEST_MS; waited += MOMENT_MS) {

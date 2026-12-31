@@ -1,4 +1,4 @@
-import type { JsonValue } from "@openware/tool-sdk";
+import type { JsonValue, OtherPerson } from "@openware/tool-sdk";
 import { expect, it, vi } from "vitest";
 import { LiveSession } from "../../apps/shell/src/services/live-session.ts";
 import { createFollowing } from "../../packages/tool-sdk/src/following.ts";
@@ -83,7 +83,7 @@ function network(room: Room, roll: (sides: number) => number) {
 			if (!open) return;
 			socket.readyState = 1;
 			const send = line(isOpen, (data) => socket.onmessage({ data }));
-			room.join({ id, person: id, name: id, role: "edit", close: cut, send });
+			room.join({ id, person: id, name: id, role: "edit", colour: 0, close: cut, send });
 			socket.onopen();
 		}, 1);
 		return socket as unknown as WebSocket;
@@ -94,6 +94,8 @@ function network(room: Room, roll: (sides: number) => number) {
 /** One person's page with an app in it. */
 function page(connect: () => WebSocket, roll: (sides: number) => number) {
 	let doc = structuredClone(START);
+	let others: OtherPerson[] = [];
+	let isAhead = false;
 	const listeners: ((change: never) => void)[] = [];
 	const live = new LiveSession({
 		connect,
@@ -108,6 +110,13 @@ function page(connect: () => WebSocket, roll: (sides: number) => number) {
 			setTimeout(() => {
 				for (const listener of listeners) listener(copy);
 			}, 0);
+		},
+		place: null,
+		onPlaces(people) {
+			others = people;
+			// A place names what is in the document by then.
+			const has = new Set(doc.list.map(({ id }) => id));
+			isAhead ||= people.some(({ place }) => place !== null && !has.has(String(place)));
 		},
 		onTitle: () => {},
 		onPeople: () => {},
@@ -136,6 +145,7 @@ function page(connect: () => WebSocket, roll: (sides: number) => number) {
 			return true;
 		},
 	});
+	let placed: string | null = null;
 	return {
 		live,
 		doc: () => doc,
@@ -143,7 +153,12 @@ function page(connect: () => WebSocket, roll: (sides: number) => number) {
 			const list = doc.list.toSpliced(roll(doc.list.length + 1), 0, { id });
 			doc = { list, text: `${doc.text} ${id}` };
 			void following.save(doc);
+			live.showPlace(id);
+			placed = id;
 		},
+		placed: () => placed,
+		others: () => others,
+		isAhead: () => isAhead,
 	};
 }
 
@@ -174,6 +189,12 @@ async function editTogether(seed: number, people: number): Promise<void> {
 				).toEqual(everything);
 				expect(doc().text.split(" ").toSorted(), `seed ${seed}`).toEqual(everything);
 			}
+			// And everybody sees where everybody else is.
+			for (const one of pages) {
+				const shown = one.others().map(({ place }) => place);
+				const expected = pages.filter((other) => other !== one).map((other) => other.placed());
+				expect(shown.toSorted(), `seed ${seed}`).toEqual(expected.toSorted());
+			}
 		},
 		{ timeout: 20_000, interval: 50 },
 	);
@@ -187,5 +208,38 @@ it("ends with everybody's work in everybody's document", { timeout: 60_000 }, as
 	await Promise.all(
 		Array.from({ length: 24 }, (_, index) => editTogether(index + 1, 2 + (index % 3))),
 	);
+	vi.unstubAllGlobals();
+});
+
+it("waits for the welcome before it takes a change of somebody else", () => {
+	vi.stubGlobal("window", new EventTarget());
+	const socket = {
+		readyState: 1,
+		onopen: () => {},
+		onmessage: (_: { data: string }) => {},
+		send: () => {},
+		close: () => {},
+	};
+	const { live, others } = page(
+		() => socket as unknown as WebSocket,
+		() => 0,
+	);
+	const hear = (message: object) => socket.onmessage({ data: JSON.stringify(message) });
+	const about = { title: "Trip", files: [] };
+	const people = ["me", "Grace"].map((id, colour) => {
+		return { id, person: id, name: id, role: "edit", colour };
+	});
+	const welcome = { type: "welcome", you: "me", role: "edit", people, ...about };
+	hear({ ...welcome, version: 1, mark: "a", state: { text: "start" } });
+	expect(others()).toEqual([{ id: "Grace", name: "Grace", colour: "#0b7285", place: null }]);
+
+	// The connection is lost and back, and the page missed the change that made version 2.
+	live.again();
+	const edits = [{ at: ["text"], set: "late" }];
+	hear({ type: "edit", version: 3, mark: "c", edits, ...about });
+	expect(live.shared()).toEqual({ text: "start" });
+	hear({ ...welcome, version: 3, mark: "c", state: { text: "late", more: "too" } });
+	expect(live.shared()).toEqual({ text: "late", more: "too" });
+	live.close();
 	vi.unstubAllGlobals();
 });

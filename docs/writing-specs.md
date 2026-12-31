@@ -52,6 +52,36 @@ In a feature:
 - **What is dragged can also be typed or chosen**, such as a size or a position in a dialog.
 - A control that shows on touch screens only says so in its note, and has no `command`.
 
+### With other people
+
+Several people can work in one document of a browser app at the same time, and see where the others are ([D87](decisions/0087-working-together.md)). Every browser app does this, so its spec has the three things below. `openware-devsim spec` refuses one without the two features. A desktop app does not need them.
+
+**The lines of `HEAD.yaml`**, under `interface`. Fill in what is between `<` and `>`:
+
+```yaml
+  - "<App> keeps its work in the Openware session it runs in, through session.state: whenever the <document> changes it saves the <document>'s state, titled with the file's name, and at start it restores the state the session was last saved with. The state refers to each <picture or other file> by its path in the tool's scratch storage, and holds none of its bytes."
+  - "Several people can work on one <document> at the same time (session.live; docs/platform.md, Working together). After session.load, <App> calls session.follow: `current` gives the <document>'s state as it would be saved, and `apply` shows the state that Openware made of it and what the others changed."
+  - "When <App> shows what others changed, the person stays where they are: <what can be selected, the text cursor, and what is in view>."
+  - "What others change is no step in the undo history. Undo and Redo change only what this person did, which mergeStates of @openware/tool-sdk/merge works out."
+  - "Whatever <App> adds to the <document> gets a name or number that is drawn at random, never the next free one, so that two people who add something at the same moment do not take the same: <everything that has a name, number or id>."
+  - "<App> shows what the other people in the <document> are doing. After every command, and after each change of others, it tells Openware with session.showPlace where the person is: <what can be selected, by names that stay the same>, and the text cursor."
+  - "session.onPeople gives the same of everyone else who can edit, with a name and a colour. <App> draws a frame around what somebody else has selected, with their name on it, their selected text, and their text cursor with their name for a moment each time it moves, all in their colour and with the classes that docs/styling.md (Other people) names."
+```
+
+**The feature `<app>.together`**, in the folder `together`, with at least these criteria. `slides.together` and `press.together` are finished examples:
+
+| Criterion | Two people have the document open, and |
+|---|---|
+| `both` | change different things at the same moment: both have both changes, and so have the files they save |
+| `place` | one has something selected while the other adds or removes something before it: the same thing stays selected |
+| `undo` | one undoes and redoes a step after the other changed something: only their own step goes and comes back |
+| `new` | both add something at the same moment: both are there, each with what was put in it |
+| `gone` | one deletes what the other has selected or types in: no problem shows, and the other can go on |
+
+**The feature `<app>.others`**, in the folder `others`, which depends on `<app>.together`. One criterion for each kind of thing that can be selected, such as an object, text or cells, says what the other person sees of it. One more says that a text cursor stays beside the same characters while the other types before it.
+
+The tests have two people with `share` and `meet` ([validation.md](validation.md#the-headless-session)). Copy `together.test.ts` and `others.test.ts` from `tests/validation/press/` or `tests/validation/slides/`. The state type gets a field `others`, as `PressState` has: each person's name, colour and what they have selected.
+
 ### Wording
 
 - Plain English in short sentences, with no marketing words. What people see does not name the original app, apart from the usual names of file types.
@@ -70,6 +100,7 @@ You did not write it. Work through **every** criterion by hand, on the input fil
 - **Files.** An element or value named in a file is what the format's standard says.
 - **Needs.** The features it uses are in `depends_on`.
 - **Phones.** Every command can be reached without a keyboard, a hover or a held key.
+- **Other people.** Everything that can be selected is in `<app>.others`, and everything that gets a name or number is on the list of what is drawn at random.
 - **Completeness.** Every dialog field, default, menu item and shortcut in the documentation is there, or in the note as left out.
 
 Keep the ids. Change only your own part, and report what another needs.

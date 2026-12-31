@@ -1,6 +1,6 @@
 //! Sound: playing to one of the computer's devices, and recording from one. A browser page plays to
-//! the device the browser uses and lists that one alone. It records nothing yet, so it lists no
-//! recording device.
+//! the device the browser uses and lists that one alone. It records through Openware, which asks the
+//! person first, so there a recording hears nothing until they allowed it ([`ASKS`]).
 //!
 //! Samples are 32-bit floats from -1 to 1, the channels of each frame one after another.
 
@@ -12,6 +12,17 @@ use cpal::{
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+#[cfg(target_arch = "wasm32")]
+#[path = "audio/browser.rs"]
+mod recorder;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "audio/desktop.rs"]
+mod recorder;
+
+/// Whether the person may be asked before [`record`] hears anything, as in a browser. A tool then
+/// waits for [`Recording::started`] with what goes on beside the recording.
+pub const ASKS: bool = cfg!(target_arch = "wasm32");
 
 /// The devices the computer has now, each by its name, the one the system uses first.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -54,7 +65,7 @@ pub fn devices() -> Devices {
     let host = cpal::default_host();
     Devices {
         playback: names(host.default_output_device(), host.output_devices()),
-        recording: names(host.default_input_device(), host.input_devices()),
+        recording: recorder::devices(),
     }
 }
 
@@ -117,50 +128,43 @@ impl Playback {
     }
 }
 
-/// Sound on its way from a device. It stops when dropped.
-pub struct Recording {
-    _stream: Stream,
-    format: Format,
-    lost: Arc<AtomicBool>,
+/// Why a recording hears nothing, or nothing more.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Problem {
+    /// The person did not allow it.
+    Refused,
+    /// There is no such device.
+    Missing,
+    /// The device cannot be used, or stopped, as when it is unplugged.
+    Lost,
 }
+
+/// Sound on its way from a device. It stops when dropped.
+pub struct Recording(recorder::Stream);
 
 /// Records from the device called `device`. `hear` takes each piece of sound, apart from the
 /// interface as `fill` of [`play`] is.
 pub fn record(
     device: &str,
     wanted: Wanted,
-    mut hear: impl FnMut(Heard<'_>, Format) + Send + 'static,
+    hear: impl FnMut(Heard<'_>, Format) + Send + 'static,
 ) -> Result<Recording, String> {
-    let host = cpal::default_host();
-    let device = named(device, host.default_input_device(), host.input_devices())?;
-    let ranges = device.supported_input_configs().map_err(text)?;
-    let config = config(ranges, wanted)?;
-    let format = format_of(&config);
-    let (lost, failed) = lost();
-    let mut first = None;
-    let take = move |samples: &[f32], info: &cpal::InputCallbackInfo| {
-        let captured = info.timestamp().capture;
-        let at = captured.duration_since(*first.get_or_insert(captured));
-        hear(Heard { samples, at }, format);
-    };
-    let stream = device.build_input_stream(config, take, failed, None);
-    let stream = stream.map_err(text)?;
-    stream.play().map_err(text)?;
-    Ok(Recording {
-        _stream: stream,
-        format,
-        lost,
-    })
+    recorder::record(device, wanted, hear).map(Recording)
 }
 
 impl Recording {
     pub fn format(&self) -> Format {
-        self.format
+        self.0.format()
     }
 
-    /// Whether the device stopped giving sound, as when it is unplugged.
-    pub fn lost(&self) -> bool {
-        self.lost.load(Ordering::Relaxed)
+    /// Whether the device is heard, which takes until the person allowed it where [`ASKS`] is true.
+    pub fn started(&self) -> bool {
+        self.0.started()
+    }
+
+    /// Why the recording hears nothing, or nothing more.
+    pub fn problem(&self) -> Option<Problem> {
+        self.0.problem()
     }
 }
 

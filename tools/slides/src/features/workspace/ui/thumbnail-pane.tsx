@@ -130,6 +130,8 @@ function Thumbnail(props: {
 	scale: number;
 	/** How many slides a row of the Slide Sorter has, or one on a phone, whose thumbnails lie side by side; undefined in the thumbnail pane. */
 	columns: () => number | undefined;
+	/** Draws who else is on the slide. */
+	marks: Component<{ slide: string }>;
 	onSelect: (position: number, mode: SelectMode) => void;
 	/** Shows a slide in Normal view, from the Slide Sorter. */
 	onOpen?: ((position: number) => void) | undefined;
@@ -163,6 +165,7 @@ function Thumbnail(props: {
 				onKeyDown={onKeyDown}
 			/>
 			<SlideView slide={props.slide} scale={props.scale} />
+			<props.marks slide={props.slide.path} />
 			<Show when={isAnimated(props.slide)}>
 				<Star class="thumbnail-pane__star" size={16} strokeWidth={1.5} aria-hidden="true" />
 			</Show>
@@ -179,6 +182,8 @@ export function ThumbnailPane(props: {
 	session: HeadlessSession;
 	isSorter: boolean;
 	sectionHeader: Component<{ session: Session; id: string }>;
+	/** Draws who else is on the slide whose part is at `slide`. */
+	marks: Component<{ slide: string }>;
 	ref: (list: HTMLDivElement) => void;
 }) {
 	const [width, setWidth] = createSignal(0);
@@ -226,6 +231,7 @@ export function ThumbnailPane(props: {
 								position={positionOf(item)}
 								scale={scale()}
 								columns={columns}
+								marks={props.marks}
 								onSelect={select}
 								onOpen={props.isSorter ? open : undefined}
 							/>

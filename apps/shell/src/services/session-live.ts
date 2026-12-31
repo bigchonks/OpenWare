@@ -35,6 +35,8 @@ export function goLive(remote: WorkSessionsApi, entry: Entry): void {
 				(error: unknown) => !(error instanceof ApiError && [401, 404].includes(error.status)),
 			),
 		tell: (change) => entry.tell(change),
+		place: entry.place,
+		onPlaces: (people) => entry.tellPeople(people),
 		onTitle: (title) => entry.setTitle(title),
 		onPeople: (people) => entry.setPeople(people),
 		onRole: (role) => entry.setCanEdit(role === "edit"),
@@ -64,6 +66,7 @@ export function stopLive(entry: Entry): void {
 	if (live === undefined) return;
 	entry.live = undefined;
 	entry.setPeople([]);
+	entry.tellPeople([]);
 	live.close();
 	if (entry.viewed === undefined) void entry.saver.wentOn(live.shared());
 }

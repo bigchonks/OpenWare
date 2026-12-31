@@ -21,6 +21,8 @@ export interface SessionStates {
 		state: JsonValue,
 		current: JsonValue,
 	): Promise<SharedPresentation & { readonly taken: () => void }>;
+	/** Called once what others changed is shown. */
+	shown(): void;
 }
 
 /** The calls being answered. What others change waits for them, as each reads the presentation, may wait for a font or a picture, and then changes what it read. */
@@ -69,6 +71,7 @@ export function followOthers({ session }: HeadlessPlatform, states: SessionState
 			if (!states.isNow(current)) return false;
 			show(shared);
 			shared.taken();
+			states.shown();
 			return true;
 		},
 	});

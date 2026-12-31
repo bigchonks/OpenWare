@@ -340,16 +340,25 @@ A file moves from one app to another without the person saving it somewhere and 
 
 ## Working together
 
-People who may edit a shared document have it open at the same time, and each other's changes show about a second later ([D87](decisions/0087-working-together.md)). An app takes part when it declares `session.live` and does four things. The Example does all of them ([`document.ts`](../tests/example/src/model/document.ts) and its notes feature).
+People who may edit a shared document have it open at the same time, and each other's changes show about a second later ([D87](decisions/0087-working-together.md)). An app takes part when it declares `session.live` and does five things. The Example does all of them ([`document.ts`](../tests/example/src/model/document.ts) and its notes feature).
 
 1. **Follow the document.** After `session.load`, call `session.follow({ current, apply })` once. `current` gives the document's state as `save` would. `apply(state, current)` shows `state`, which is that document with everybody's changes in it, and answers `true`, or `false` when the document changed since `current` was read. Go on calling `save` as before.
 2. **Keep the person's place.** What is selected, the text cursor and what is in view stay with the same things, also when something was put in before them. What a person had selected may be gone.
 3. **Undo only their own work.** Other people's changes are no step of the undo history. `mergeStates(after, before, now)` of `@openware/tool-sdk/merge` takes one step back and leaves the rest: `after` and `before` are the document on both sides of the step.
 4. **Name new things at random.** Two people who add a slide at the same moment both take the next free name, and then have the same one. A name drawn at random is never taken twice.
+5. **Show where everyone is.** Tell the others what this person has selected, or where their text cursor is, with `session.showPlace(place)`: after every command, after `save`, and after `apply`. `session.onPeople(listener)` gives the same of everyone else, as `{ id, name, colour, place }`. Draw a frame around what someone has selected and a cursor where they type, in their colour ([styling.md](styling.md#other-people)).
+
+A place is a small JSON value of the app's own, at most 4,000 characters, and `null` is nowhere. Three rules keep it right:
+
+- **Name things by what stays the same**, such as an object's name or a slide's file, and not by their number where the app has a choice.
+- **Move the others' places with the document.** When this person types before someone's cursor, that cursor moves along at once. The code that keeps the person's own place does this too.
+- **Check what arrives.** It comes from another computer. Show nothing for a place that is not in the document.
+
+Openware gives each person in a document a colour that nobody else in it has, the one of their initials in the bar. It sends a place after the change it belongs to, and `onPeople` hears of it once that change is shown. Only people who can edit are told of; people who view see the others and are not seen.
 
 The SDK merges by the structure of the state: objects by key, lists by item, XML texts by element, and other texts by word. So keep a document's parts under keys of their own, give the items of a list an `id`, and keep what changes together in one value. When a merged state cannot be shown, `apply` throws, and the app gets the document everybody else has.
 
-In unit tests `platform.othersChange((state) => next)` is another person's change. A spec's tests have two people in one document with `share` ([validation.md](validation.md#the-headless-session)).
+In unit tests `platform.othersChange((state) => next)` is another person's change, `platform.showPeople([...])` sets who else is there and `platform.place` is where the app says the person is. A spec's tests have two people in one document with `share` ([validation.md](validation.md#the-headless-session)).
 
 ## Printing
 
@@ -359,6 +368,17 @@ An app's frame may open none of the browser's own dialogs, so an app prints thro
 - **Safari, a browser without a PDF viewer and the desktop windows** print pictures of the pages, which pdf.js draws at 300 dots per inch (`print-pages.ts`). Only they show in print, each on paper of its page's size.
 
 The print job carries the document's name, which the tab shows for a few seconds. The document leaves the page with the next print or when the app's session ends.
+
+## Recording
+
+An app records through Openware ([D89](decisions/0089-recording-through-openware.md)): its own frame gets no microphone. With the capability `audio.record` it calls `openware.microphone.record`, and the shell records (`apps/shell/src/services/microphone.ts`) and sends it the sound, about 40 times a second.
+
+- **Permission.** The browser asks the person whether openware.app may use the microphone. That permission is for all of Openware, so once it is given, the shell asks about each further app itself, and remembers the apps the person allowed in this browser. An app that is not on screen cannot start to record.
+- **What shows.** While an app records, the bar has a red microphone that names it. The browser shows its own sign on the tab. The recording ends with the app's session.
+- **Which microphone.** `microphone.list()` names them, the one the browser uses first. A browser gives no names before the person allowed recording, so until then there is one, called Microphone.
+- **The sound** is as the microphone gives it: the browser does not remove echo or noise or even out the volume. It has two channels and the rate that `list()` gives.
+
+A desktop app records from the computer's devices itself, and in a browser its `openware_native::audio` does all this for it.
 
 ## Signing in
 

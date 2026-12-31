@@ -21,6 +21,7 @@ Where to merge: in the room, in the shell or in the app. Only the app knows what
 - **The SDK merges, inside the app's page.** A change that comes too late is not taken. The app hears of what it missed, the SDK merges it with what the person has, and that is sent again.
 - **The merge is by structure**: by key, by list item, by XML element and by word (`packages/tool-sdk/src/merge`). What either person adds stays, what either takes out is gone, and where both changed the same words the later change is kept.
 - **An app takes part with one call**, `session.follow`, and the capability `session.live`. It has to keep the person's place, undo only their own work, and name new things at random.
+- **Everyone sees what the others have selected and where they type.** The room gives each person a colour nobody else in it has, and passes places on without keeping them. A place is a value of the app's own, as only the app knows what can be selected in it. It is sent after the change it belongs to, so that it always fits the document it arrives in.
 - **People who can edit need an account.** The owner says who can view and who can edit, for each person and for the link.
 - **The page keeps what the room may lose.** A room that ends before it saved gets the document back from a page that has it, so nothing readable is stored on the way.
 

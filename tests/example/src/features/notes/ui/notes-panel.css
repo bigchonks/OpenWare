@@ -1,4 +1,13 @@
+.notes-panel__field {
+	position: relative;
+}
+
+.notes-panel__field > .other-frame {
+	inset: 0;
+}
+
 .notes-panel textarea {
+	display: block;
 	inline-size: 100%;
 	max-inline-size: none;
 }

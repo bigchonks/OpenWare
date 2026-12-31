@@ -14,6 +14,7 @@ export const LIMITS = {
 	telemetryProps: 20,
 	telemetryValueLength: 200,
 	renderOptionsBytes: 16_384,
+	placeLength: 4_000,
 } as const;
 
 type Check = (value: unknown) => string | null;
@@ -179,6 +180,12 @@ const jsonValue: Check = (value) => {
 	}
 };
 
+const place: Check = (value) =>
+	jsonValue(value) ??
+	(JSON.stringify(value).length > LIMITS.placeLength
+		? `must be at most ${LIMITS.placeLength} characters as JSON`
+		: null);
+
 const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 	"files.open": { accept, multiple: optionalBoolean },
 	"files.save": { name: text(LIMITS.nameLength), data: binary, type: mimeType },
@@ -212,12 +219,16 @@ const SCHEMAS: Record<Method, Record<string, Check> | null> = {
 		id: text(80, true),
 	},
 	"render.submit": { kind: text(80), input: binary, options: renderOptions },
+	"audio.record.microphones": null,
+	"audio.record.start": { microphone: text(LIMITS.nameLength, true) },
+	"audio.record.stop": null,
 	"session.state.load": null,
 	"session.state.save": {
 		state: jsonValue,
 		title: trimmedText(LIMITS.titleLength, true),
 		version: optionalCount,
 	},
+	"session.place.show": { place },
 };
 
 /** Returns a description of the first problem with `params`, or null when they are valid. */

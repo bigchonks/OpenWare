@@ -17,7 +17,7 @@ projects:
     paths: [tools/example/**]
     emission_share: 0
     allowed_capabilities:
-      [files.open, files.save, files.send, files.print, storage.scratch, render.submit, ui.theme, ui.toast,
+      [files.open, files.save, files.send, files.print, audio.record, storage.scratch, render.submit, ui.theme, ui.toast,
        ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,
        cloud.save, session.state, session.live]
     allowed_packages: [lucide-solid]

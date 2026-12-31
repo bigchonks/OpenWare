@@ -9,11 +9,14 @@ import {
 	type ToRoom,
 	type Version,
 } from "@openware/platform/live-messages";
+import { personColour } from "@openware/platform/person-colours";
 import { editsBetween, type Json, withEdits } from "@openware/platform/state-edits";
-import type { JsonValue, SessionChange } from "@openware/tool-sdk";
+import type { JsonValue, OtherPerson, SessionChange } from "@openware/tool-sdk";
 
 /** Between two changes sent, so that typing goes out as words and not letters. */
 const GAP_MS = 600;
+/** Between two places sent, and how long one waits for the change that it belongs to. */
+const PLACE_MS = 120;
 const PING_MS = 25_000;
 const PONG_MS = 10_000;
 const RETRY_MS = [500, 1_000, 2_000, 5_000, 10_000, 30_000];
@@ -37,6 +40,10 @@ export interface LiveOptions {
 	/** Whether the person can still open the document, asked when connecting fails. */
 	allowed: () => Promise<boolean>;
 	tell: (change: SessionChange) => void;
+	/** Where the app said the person is before the document went live. */
+	place: JsonValue;
+	/** The others who can change the document, with where each is. */
+	onPlaces: (people: OtherPerson[]) => void;
 	onTitle: (title: string) => void;
 	onPeople: (people: LivePerson[]) => void;
 	onRole: (role: ShareRole) => void;
@@ -71,6 +78,12 @@ export class LiveSession {
 	private base: JsonValue | undefined;
 	private title = "";
 	private you: string | undefined;
+	private place: JsonValue;
+	/** Whether the others have not heard of `place` yet. */
+	private placeDue = true;
+	private placing: ReturnType<typeof setTimeout> | undefined;
+	private others: LivePerson[] = [];
+	private readonly places = new Map<string, JsonValue>();
 	private role: ShareRole = "view";
 	private waiting: Save | undefined;
 	private sending: Sending | undefined;
@@ -89,6 +102,7 @@ export class LiveSession {
 	constructor(options: LiveOptions) {
 		this.options = options;
 		this.base = options.base;
+		this.place = options.place;
 		this.connect();
 		window.addEventListener("online", this.online);
 	}
@@ -108,6 +122,7 @@ export class LiveSession {
 		if (this.held === undefined) return;
 		this.base = this.held.state;
 		this.tellApp(false);
+		this.tellPlaces();
 	}
 
 	/** Takes a save of the app, made from `version`. */
@@ -116,6 +131,13 @@ export class LiveSession {
 		this.waiting = { state, title };
 		this.showStatus();
 		this.sendSoon();
+	}
+
+	/** Shows the others where the person is, with the change that they made there. */
+	showPlace(place: JsonValue): void {
+		this.place = place;
+		this.placeDue = true;
+		this.placeSoon();
 	}
 
 	/** Resolves once the room has everything, or after `ms`. */
@@ -130,6 +152,7 @@ export class LiveSession {
 	close(): void {
 		this.ended = true;
 		clearTimeout(this.timer);
+		clearTimeout(this.placing);
 		clearTimeout(this.connecting);
 		clearTimeout(this.pinging);
 		window.removeEventListener("online", this.online);
@@ -175,6 +198,7 @@ export class LiveSession {
 			this.ping();
 		};
 		socket.onmessage = (event: MessageEvent<string>) => {
+			if (this.socket !== socket) return;
 			this.ping();
 			if (event.data !== PONG) this.hear(JSON.parse(event.data) as FromRoom);
 		};
@@ -208,6 +232,9 @@ export class LiveSession {
 		if (this.ended || this.socket !== undefined) return;
 		const wait = code === CLOSED.access ? 0 : (RETRY_MS[this.failures] ?? RETRY_MS.at(-1));
 		this.failures += 1;
+		this.places.clear();
+		this.others = [];
+		this.tellPlaces();
 		this.showStatus();
 		this.connecting = setTimeout(() => this.connect(), wait);
 	}
@@ -226,7 +253,10 @@ export class LiveSession {
 		else if (message.type === "edit") this.edited(message);
 		else if (message.type === "taken") this.taken(message);
 		else if (message.type === "people") this.met(message.people);
-		else if (message.type === "problem") {
+		else if (message.type === "place") {
+			this.places.set(message.id, message.place as JsonValue);
+			this.tellPlaces();
+		} else if (message.type === "problem") {
 			this.problem = message.message;
 			this.showStatus();
 		} else if (this.held !== undefined) {
@@ -240,7 +270,39 @@ export class LiveSession {
 		const me = people.find(({ id }) => id === this.you)?.person;
 		const others = new Map<string, LivePerson>();
 		for (const one of people) if (one.person !== me) others.set(one.person, one);
-		if (this.you !== undefined) this.options.onPeople([...others.values()]);
+		if (this.you === undefined) return;
+		this.options.onPeople([...others.values()]);
+		const known = new Set(this.others.map(({ id }) => id));
+		this.others = people.filter(({ person }) => person !== me);
+		for (const id of this.places.keys())
+			if (!people.some((one) => one.id === id)) this.places.delete(id);
+		this.tellPlaces();
+		// Whoever came in heard nothing of this person yet.
+		if (this.others.every(({ id }) => known.has(id))) return;
+		this.placeDue = true;
+		this.placeSoon();
+	}
+
+	private tellPlaces(): void {
+		const editing = this.others.filter(({ role }) => role === "edit");
+		this.options.onPlaces(
+			editing.map(({ id, name, colour }) => {
+				const place = this.places.get(id) ?? null;
+				return { id, name, colour: personColour(colour), place };
+			}),
+		);
+	}
+
+	private placeSoon(): void {
+		if (!this.placeDue || this.placing !== undefined) return;
+		this.placing = setTimeout(() => {
+			this.placing = undefined;
+			const open = this.greeted && this.socket?.readyState === WebSocket.OPEN;
+			// It is one in the document with the change that waits, and goes out after that.
+			if (!this.placeDue || this.waiting !== undefined || this.role !== "edit" || !open) return;
+			this.placeDue = false;
+			this.say({ type: "place", place: this.place as Json });
+		}, PLACE_MS);
 	}
 
 	private welcomed(message: Extract<FromRoom, { type: "welcome" }>): void {
@@ -273,7 +335,8 @@ export class LiveSession {
 		title,
 		files,
 	}: Extract<FromRoom, { type: "edit" }>): void {
-		if (this.held === undefined) return;
+		// Before the welcome, which has this change in it, the page may lack others it was made on.
+		if (this.held === undefined || !this.greeted) return;
 		this.options.onFiles(files);
 		this.named(title);
 		try {
@@ -294,6 +357,7 @@ export class LiveSession {
 		this.waiting = undefined;
 		this.sending = undefined;
 		this.tellApp(false);
+		this.placeSoon();
 	}
 
 	private taken({ version, mark }: Version): void {
@@ -360,6 +424,7 @@ export class LiveSession {
 			edits = [{ at: [], set: after }];
 		if (edits.length === 0 && save.title === this.title && this.unsent.length === 0) {
 			this.showStatus();
+			this.placeSoon();
 			return;
 		}
 		const mark = crypto.randomUUID();
@@ -369,6 +434,7 @@ export class LiveSession {
 		const files = this.unsent.splice(0);
 		const { version: base } = this.held;
 		this.say({ type: "edit", base, mark, edits, title: save.title, files });
+		this.placeSoon();
 	}
 
 	/** Files put into the document that the room was not told of yet. */

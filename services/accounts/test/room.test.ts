@@ -63,6 +63,7 @@ function page(room: Room, id: string, role: ShareRole = "edit", person = id) {
 		person,
 		name: id,
 		role,
+		colour: room.colourFor(person),
 		send(text) {
 			const message = JSON.parse(text) as FromRoom;
 			heard.push(message);
@@ -127,6 +128,41 @@ describe("a live room", () => {
 		expect(grace.version()).toBe(ada.version());
 		await grace.change({ text: "by grace" });
 		expect(ada.state()).toEqual({ text: "by grace" });
+	});
+
+	it("gives each person a colour of their own, the same in all their pages", async () => {
+		const { room, ada, grace } = await two();
+		const again = page(room, "ada 2", "edit", "ada");
+		page(room, "alan");
+		const people = again.heard.findLast((message) => message.type === "people");
+		expect(people?.people.map(({ id, colour }) => [id, colour])).toEqual([
+			["ada", 0],
+			["grace", 1],
+			["ada 2", 0],
+			["alan", 2],
+		]);
+		await room.leave("grace");
+		page(room, "edsger");
+		const now = ada.heard.findLast((message) => message.type === "people");
+		expect(now?.people.find(({ id }) => id === "edsger")?.colour).toBe(1);
+		expect(grace.closed).toEqual([]);
+	});
+
+	it("passes on where an editor is, to everyone else, and keeps nothing of it", async () => {
+		const { cloud, room, ada, grace } = await two();
+		const count = ada.heard.length;
+		await ada.say({ type: "place", place: { slide: "a" } });
+		expect(grace.last()).toEqual({ type: "place", id: "ada", place: { slide: "a" } });
+		expect(ada.heard).toHaveLength(count);
+		await room.settle();
+		expect(cloud.saves).toEqual([]);
+		const alan = page(room, "alan", "view");
+		await alan.hello();
+		await alan.say({ type: "place", place: "here" });
+		expect(alan.closed).toEqual([CLOSED.refused]);
+		expect(grace.last()?.type).toBe("people");
+		await grace.say({ type: "place", place: "x".repeat(5_000) });
+		expect(grace.closed).toEqual([CLOSED.refused]);
 	});
 
 	it("takes only changes to the latest version, and saves what it took", async () => {

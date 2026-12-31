@@ -1,4 +1,5 @@
 import type { LivePerson } from "@openware/platform/live-messages";
+import { personColour } from "@openware/platform/person-colours";
 import { For, Show } from "solid-js";
 import { router } from "../../router.ts";
 import { account } from "../../services/account.ts";
@@ -59,11 +60,6 @@ export function SharingButton(props: { session: OpenSession }) {
 
 /** People shown before the rest are counted. */
 const SHOWN = 4;
-const COLOURS = 6;
-
-/** The same colour for the same person on everyone's screen. */
-const colourOf = (person: string) =>
-	[...person].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 9973, 7) % COLOURS;
 
 /** Who else has the document open now. */
 export function People(props: { people: LivePerson[] }) {
@@ -74,8 +70,8 @@ export function People(props: { people: LivePerson[] }) {
 		<Show when={props.people.length > 0}>
 			<ul class="bar-people" aria-label={`Also here: ${names()}`} title={names()}>
 				<For each={props.people.slice(0, SHOWN)}>
-					{({ name, person }) => (
-						<li class="bar-people__one" data-colour={colourOf(person)}>
+					{({ name, colour }) => (
+						<li class="bar-people__one" style={{ "--person": personColour(colour) }}>
 							<Avatar name={name} size="small" />
 						</li>
 					)}

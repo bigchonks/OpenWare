@@ -6,10 +6,13 @@ import type {
 	DialogRequest,
 	DialogResult,
 	FileOffer,
+	HeardSound,
 	JsonValue,
+	Microphones,
 	OpenedCloudFile,
 	OpenedFile,
 	OpenOptions,
+	OtherPerson,
 	PrintRequest,
 	RenderJob,
 	SaveRequest,
@@ -32,6 +35,7 @@ export const CAPABILITIES = [
 	"files.save",
 	"files.send",
 	"files.print",
+	"audio.record",
 	"storage.scratch",
 	"render.submit",
 	"ui.theme",
@@ -68,8 +72,12 @@ export interface MethodMap {
 	"cloud.open": { params: { id?: string }; result: OpenedCloudFile | null };
 	"cloud.save": { params: CloudSaveRequest; result: { id: string } };
 	"render.submit": { params: RenderJob; result: { jobId: string } };
+	"audio.record.microphones": { params: null; result: Microphones };
+	"audio.record.start": { params: { microphone?: string }; result: null };
+	"audio.record.stop": { params: null; result: null };
 	"session.state.load": { params: null; result: JsonValue | null };
 	"session.state.save": { params: SessionSave; result: null };
+	"session.place.show": { params: { place: JsonValue }; result: null };
 }
 
 export type Method = keyof MethodMap;
@@ -95,8 +103,12 @@ export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>> = {
 	"cloud.open": "cloud.open",
 	"cloud.save": "cloud.save",
 	"render.submit": "render.submit",
+	"audio.record.microphones": "audio.record",
+	"audio.record.start": "audio.record",
+	"audio.record.stop": "audio.record",
 	"session.state.load": "session.state",
 	"session.state.save": "session.state",
+	"session.place.show": "session.live",
 };
 
 export const METHODS = Object.keys(METHOD_CAPABILITY) as Method[];
@@ -160,8 +172,16 @@ export interface EventMap {
 	"ui.language.changed": string;
 	/** Another app, or the Files page, handed the app a file. Sent to apps that declare files.open. */
 	"files.offered": FileOffer;
+	/** What the microphone heard, while the app records. The audio events go to apps that declare audio.record. */
+	"audio.heard": HeardSound;
+	/** The microphone stopped by itself, as when it is unplugged. */
+	"audio.record.ended": null;
+	/** A microphone came or went, or the browser names them now. */
+	"audio.microphones.changed": Microphones;
 	/** The document shared with other people changed. Sent to apps that declare session.live. */
 	"session.state.changed": SessionChange;
+	/** Who else is in the shared document, and where. Sent to apps that declare session.live. */
+	"session.people.changed": OtherPerson[];
 }
 
 export type EventName = keyof EventMap;

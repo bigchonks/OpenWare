@@ -2,6 +2,7 @@ export type { Openware } from "../client.ts";
 export type { Handler, Handlers } from "../dispatch.ts";
 export type { CAPABILITIES, Capability, Method, MethodMap, Params, Result } from "../protocol.ts";
 export type * from "../types.ts";
+export type { FakeMicrophone, MicrophoneControls } from "./microphone.ts";
 export {
 	createFakePlatform,
 	type FakePlatform,

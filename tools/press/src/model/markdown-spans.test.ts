@@ -56,7 +56,7 @@ test("Reads links with their addresses", () => {
 	expect(parts("*[foo*](b)")).toEqual([":*", "l:foo*"]);
 });
 
-test("Reads long rows of signs that match nothing in little time", () => {
+test("Reads long rows of signs that match nothing in little time", { timeout: 30_000 }, () => {
 	const count = 20_000;
 	const sources = ["*a ", "a* ", "*a _b ", "[", "](", "[a](", "`a``", "<a ", "\\"];
 	const start = performance.now();

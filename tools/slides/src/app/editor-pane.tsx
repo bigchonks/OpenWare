@@ -8,6 +8,7 @@ import { PainterCursor } from "../features/format-painter/index.ts";
 import { LinesLayer } from "../features/lines/index.ts";
 import { hasLink } from "../features/links/index.ts";
 import { MoveResize } from "../features/move-resize/index.ts";
+import { OthersLayer } from "../features/others/index.ts";
 import { paragraphDialog } from "../features/paragraph/index.ts";
 import { TransparentColourLayer } from "../features/picture-adjust/index.ts";
 import { PlaceholderPictures } from "../features/pictures/index.ts";
@@ -178,6 +179,7 @@ export function EditorPane(props: {
 							<CropKeys session={props.session} region={region()} />
 							{/* First of what acts on text, as the keys of the others act at the text cursor it follows. */}
 							<TextEditing session={props.session} region={region()} />
+							<OthersLayer scale={scale()} />
 							<SelectionLayer session={props.session} region={region()} scale={scale()} />
 							<CellSelecting session={props.session} region={region()} />
 							<CellKeys session={props.session} region={region()} />

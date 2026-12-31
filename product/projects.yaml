@@ -6,7 +6,7 @@ projects:
     kind: native
     paths: [tools/audio-editor-native/**]
     emission_share: 0
-    allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme]
+    allowed_capabilities: [files.open, files.save, audio.record, storage.scratch, ui.theme]
     allowed_packages:
       [eframe, getrandom, hound, claxon, lewton, symphonia, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
        rubato, realfft, midly, livi]

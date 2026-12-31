@@ -52,7 +52,7 @@ export function applyTheme(theme: Theme, root: HTMLElement): void;
 export type BinaryData = ArrayBuffer | Uint8Array | Blob;
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "audio.record", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -138,6 +138,12 @@ export interface FollowedDocument {
     current(): JsonValue | Promise<JsonValue>;
 }
 
+// @public
+export interface HeardSound {
+    at: number;
+    samples: Float32Array;
+}
+
 // @public (undocumented)
 export function isOpenwareError(value: unknown): value is OpenwareError;
 
@@ -145,6 +151,12 @@ export function isOpenwareError(value: unknown): value is OpenwareError;
 export type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue;
 };
+
+// @public
+export interface Microphones {
+    names: string[];
+    rate: number;
+}
 
 // @public (undocumented)
 export interface OpenedCloudFile extends CloudFile {
@@ -197,6 +209,15 @@ export interface Openware {
     };
     // (undocumented)
     has(capability: Capability): boolean;
+    microphone: {
+        list(): Promise<Microphones>;
+        onChange(listener: (microphones: Microphones) => void): () => void;
+        record(options: {
+            name?: string;
+            hear: (sound: HeardSound) => void;
+            ended?: () => void;
+        }): Promise<() => Promise<void>>;
+    };
     // (undocumented)
     render: {
         submit(kind: string, input: BinaryData, options?: Record<string, JsonValue>): Promise<string>;
@@ -215,6 +236,8 @@ export interface Openware {
             title?: string;
         }): Promise<void>;
         follow(document: FollowedDocument): () => void;
+        showPlace(place: JsonValue): void;
+        onPeople(listener: (people: readonly OtherPerson[]) => void): () => void;
     };
     // (undocumented)
     telemetry: {
@@ -246,6 +269,15 @@ export class OpenwareError extends Error {
     static fromWire(error: unknown): OpenwareError;
     // (undocumented)
     toWire(): WireError;
+}
+
+// @public
+export interface OtherPerson {
+    colour: string;
+    id: string;
+    // (undocumented)
+    name: string;
+    place: JsonValue;
 }
 
 // @public (undocumented)

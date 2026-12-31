@@ -1,4 +1,4 @@
-import type { SessionChange, Theme } from "@openware/tool-sdk";
+import type { Theme } from "@openware/tool-sdk";
 import {
 	createDispatcher,
 	type Dispatcher,
@@ -13,11 +13,12 @@ import {
 import { createEffect, createRoot } from "solid-js";
 import type { ShellTool } from "../releases.ts";
 import { type Handoff, handoffState } from "../services/handoff.ts";
+import { listMicrophones, stopRecording, watchMicrophones } from "../services/microphone.ts";
 import { type ModalOwner, modalState } from "../services/modal.ts";
 import { endPrinting } from "../services/print.ts";
 import { type AppCalls, createAppCalls } from "./app-calls.ts";
 import { createHandlers } from "./handlers.ts";
-import { NO_SESSION, type SessionLink } from "./session-link.ts";
+import { NO_SESSION, type SessionLink, type TellApp } from "./session-link.ts";
 
 /** The requests one app may have in flight; more are refused until one is answered. */
 export const MAX_PENDING = 32;
@@ -86,6 +87,22 @@ export interface Shown {
 	language: () => string;
 }
 
+/** Tells an app that may record of microphones that come and go. Returns what ends it, and a recording too. */
+function tellMicrophones(
+	tool: ShellTool,
+	owner: ModalOwner,
+	send: (name: EventMessage["name"], data: unknown) => void,
+): () => void {
+	if (!tool.capabilities.includes("audio.record")) return () => {};
+	const stop = watchMicrophones(() => {
+		void listMicrophones().then((found) => send("audio.microphones.changed", found));
+	});
+	return () => {
+		stop();
+		stopRecording(owner);
+	};
+}
+
 function readyMessage(tool: ShellTool, shown: Shown): ReadyMessage {
 	return {
 		type: "ready",
@@ -114,7 +131,7 @@ export function hostTool(
 	const dispatch = createDispatcher({
 		capabilities: tool.capabilities,
 		telemetryEvents: tool.telemetryEvents,
-		handlers: createHandlers(tool, session, link),
+		handlers: createHandlers(tool, session, link, (...event) => void send(...event)),
 	});
 	const opensFiles = tool.capabilities.includes("files.open");
 	let port: MessagePort | undefined;
@@ -132,7 +149,10 @@ export function hostTool(
 	}
 	const send = (name: EventMessage["name"], data: unknown) =>
 		port?.postMessage({ type: "event", name, data } satisfies EventMessage);
-	const tellChange = (change: SessionChange) => void send("session.state.changed", change);
+	const tell: TellApp = {
+		change: (change) => void send("session.state.changed", change),
+		people: (people) => void send("session.people.changed", people),
+	};
 	const stopOffering = createRoot((stop) => {
 		createEffect(() => {
 			const waiting = handoffState.pending();
@@ -140,6 +160,8 @@ export function hostTool(
 		});
 		return stop;
 	});
+
+	const stopListening = tellMicrophones(tool, session, send);
 
 	function onMessage(event: MessageEvent<unknown>): void {
 		if (event.source === null || event.source !== frame.contentWindow) return;
@@ -156,7 +178,7 @@ export function hostTool(
 		port.postMessage(readyMessage(tool, shown));
 		if (link.shown()) offer(handoffState.pending());
 		link.connected(event.data.calls === true ? calls.ask : null);
-		if (tool.capabilities.includes("session.live")) link.follows?.(tellChange);
+		if (tool.capabilities.includes("session.live")) link.follows?.(tell);
 		events.connected?.();
 	}
 
@@ -164,6 +186,7 @@ export function hostTool(
 	function dispose(): void {
 		window.removeEventListener("message", onMessage);
 		stopOffering();
+		stopListening();
 		if (port !== undefined) {
 			link.connected(undefined);
 			link.follows?.(undefined);

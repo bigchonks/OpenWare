@@ -14,6 +14,7 @@ import { isHighlighting } from "../features/highlight/index.ts";
 import { followLink, LinkAreas } from "../features/links/index.ts";
 import { grabObject, ObjectHandles, pressHandle } from "../features/move-resize/index.ts";
 import { ContentMarks } from "../features/options/index.ts";
+import { OthersLayer } from "../features/others/index.ts";
 import { HeadingTriangles, OutlineMarker } from "../features/outline/index.ts";
 import { pressColour } from "../features/picture-adjust/index.ts";
 import { pressPicture, RemovalFrame } from "../features/remove-background/index.ts";
@@ -106,6 +107,7 @@ export function Workspace(props: {
 						layer={(page) => (
 							<>
 								<DrawingGrid page={page} />
+								<OthersLayer page={page} />
 								<SelectionLayer page={page} />
 								<TableSizing page={page} />
 								<RemovalFrame page={page} />

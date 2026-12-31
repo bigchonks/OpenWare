@@ -1,6 +1,7 @@
 import { createEffect, For, type JSX, Show } from "solid-js";
 import type { SessionLink } from "../../bridge/session-link.ts";
 import { assistantPanel } from "../../services/assistant/panel.ts";
+import { recordingApps } from "../../services/microphone.ts";
 import { modalState } from "../../services/modal.ts";
 import { keepsWork, type OpenSession, type SaveStatus, sessions } from "../../services/sessions.ts";
 import { sidebar } from "../../services/sidebar.ts";
@@ -13,7 +14,7 @@ import {
 	AssistantToggle,
 	watchAssistantKey,
 } from "../assistant/assistant-panel.tsx";
-import { SidebarIcon } from "../icons.tsx";
+import { MicrophoneIcon, SidebarIcon } from "../icons.tsx";
 import { ReleaseGate } from "../release-gate.tsx";
 import { ToolPage } from "../tool-page.tsx";
 import { People, Refused, SharingButton } from "./sharing-bar.tsx";
@@ -85,6 +86,23 @@ function SessionTitle(props: { session: OpenSession }) {
 	);
 }
 
+/** That an app records, also one whose session is not on screen. */
+function RecordingSign() {
+	const names = () => recordingApps().join(", ");
+	return (
+		<Show when={recordingApps().length > 0}>
+			<span
+				class="workspace-bar__recording"
+				role="img"
+				aria-label={`Microphone on: ${names()}`}
+				title={`${names()} records from your microphone`}
+			>
+				<MicrophoneIcon size={16} />
+			</span>
+		</Show>
+	);
+}
+
 /** One session's app. Sessions not on screen keep running out of sight. */
 function SessionStage(props: { session: OpenSession; shown: boolean }) {
 	const link: SessionLink = {
@@ -95,6 +113,7 @@ function SessionStage(props: { session: OpenSession; shown: boolean }) {
 		},
 		save: (state, title, version) => props.session.save(state, title, version),
 		follows: (tell) => props.session.follows(tell),
+		showPlace: (place) => props.session.showPlace(place),
 		file: (path) => props.session.file(path),
 		shown: () => props.shown && props.session.viewed === undefined,
 		connected: (ask) => props.session.connected(ask),
@@ -157,6 +176,7 @@ export function WorkspaceFrame(props: { visible: boolean }) {
 						</>
 					)}
 				</Show>
+				<RecordingSign />
 				<AssistantToggle class="workspace-bar__assistant" />
 			</header>
 			<div class="workspace-view__body">

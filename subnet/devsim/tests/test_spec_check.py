@@ -3,10 +3,13 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
 from devsim.tests.sim_fixture import ROOT
 from openware_devsim import cli
-from openware_devsim.spec_check import spec_problems
+from openware_devsim.spec_check import spec_problems, together_problems
+from openware_shared.projects import Project, load_projects
+from openware_shared.spec import load_spec, parse_spec
 
 HEAD = """# Product spec for Notes. Input files are in product/fixtures/notes/:
 #   list.txt    two lines
@@ -36,6 +39,16 @@ def feature(name: str, **changes: str) -> str:
         "item": name, "opens": "", "given": "list.txt is open",
     }  # fmt: skip
     return FEATURE.format(name=name, **(values | changes))
+
+
+CRITERION = (
+    "      - {{id: notes.{name}, given: list.txt is open, when: it runs, then: it is done}}\n"
+)
+TOGETHER = (
+    feature("together", key="Ctrl+T")
+    + "".join(CRITERION.format(name=f"together.{name}") for name in ("both", "undo", "gone"))
+    + feature("others", key="Ctrl+O")
+)
 
 
 def found(*features: str) -> list[str]:
@@ -74,6 +87,26 @@ def test_a_value_cut_short_by_a_comment_is_named_with_its_line() -> None:
     assert found(text) == ["line 11 loses its text after #: put the value in quotes"]
 
 
+def test_a_browser_app_is_for_several_people_at_once() -> None:
+    def lacks(*features: str) -> list[str]:
+        return together_problems(parse_spec(yaml.safe_load(HEAD + "".join(features))), None)
+
+    assert lacks(TOGETHER) == []
+    assert lacks(feature("together"), feature("others")) == [
+        f"notes.together has no criterion notes.together.{name}"
+        for name in ("both", "undo", "gone")
+    ]
+    assert lacks(feature("add")) == [
+        f"no feature has the directory {name}, which every browser app needs"
+        for name in ("together", "others")
+    ]
+
+
+@pytest.mark.parametrize("project", load_projects(ROOT).values(), ids=lambda each: each.id)
+def test_every_app_here_is_for_several_people_or_native(project: Project) -> None:
+    assert together_problems(load_spec(ROOT, project.id), project) == []
+
+
 def test_joins_the_parts_and_writes_them_only_when_they_fit(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -90,6 +123,10 @@ def test_joins_the_parts_and_writes_them_only_when_they_fit(
     assert cli.main(command) == 1 and not written.exists()
     assert "unknown feature notes.add" in capsys.readouterr().out
     (work / "parts/A.yaml").write_text(feature("add"))
+    assert cli.main(command) == 1 and not written.exists()
+    assert "no feature has the directory together" in capsys.readouterr().out
+    (work / "parts/C.yaml").write_text(TOGETHER)
     assert cli.main(command) == 0
-    assert written.read_text() == HEAD + feature("add") + feature("move", needs="notes.add")
+    joined = HEAD + feature("add") + feature("move", needs="notes.add") + TOGETHER
+    assert written.read_text() == joined
     assert cli.main(base) == 0

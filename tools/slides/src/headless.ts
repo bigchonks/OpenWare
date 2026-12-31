@@ -3,6 +3,7 @@ import type {
 	HeadlessPlatform,
 	HeadlessSession,
 	SlidesHistory,
+	SlidesOther,
 	SlidesOutlineSlide,
 	SlidesPaneItem,
 	SlidesPaneSizes,
@@ -41,6 +42,7 @@ import { commands as moveResize } from "./features/move-resize/state.ts";
 import { commands as newFrom } from "./features/new-from/state.ts";
 import { commands as notes, notesPrompt } from "./features/notes/state.ts";
 import { commands as order } from "./features/order/state.ts";
+import { leavePeople, meetOthers, othersState, showOwnPlace } from "./features/others/state.ts";
 import { commands as outline } from "./features/outline/state.ts";
 import { outlineState, outlineViewCommands } from "./features/outline-view/state.ts";
 import { focusedPart, paneSizes, commands as panes, resetPanes } from "./features/panes/state.ts";
@@ -139,6 +141,8 @@ export type SlidesSessionState = DocumentState & {
 	/** The zoom of the view that shows now. */
 	readonly zoom: SlidesViewZoom;
 	readonly history: SlidesHistory;
+	/** The other people who work on the presentation now, and what they have selected. */
+	readonly others: readonly SlidesOther[];
 	/** Whether the Format Painter is on, for the next object or text alone or until it is turned off. */
 	readonly painter: PainterMode | "off";
 	/** The pen of the Table menu, and whether gridlines show. */
@@ -309,6 +313,7 @@ function state(): SlidesSessionState {
 		outline: outlineState(),
 		zoom: currentZoom(),
 		history: historyState(RUNNER),
+		others: othersState(),
 		painter: painter(),
 		tableTools: tableTools(),
 		// Read when it is asked for, as an effect that plays changes it many times a second.
@@ -372,6 +377,7 @@ function answerAndKeep<Result>(action: () => Result | Promise<Result>): Promise<
 	return takeTurn(async () => {
 		const result = await answer(action);
 		await keepSession();
+		showOwnPlace();
 		return result;
 	});
 }
@@ -379,7 +385,14 @@ function answerAndKeep<Result>(action: () => Result | Promise<Result>): Promise<
 /** Opens what `platform` last kept, and shows from then on what others change in it. */
 async function joinSession(platform: HeadlessPlatform): Promise<void> {
 	const isKept = await restoreSession(platform);
-	if (isKept) followOthers(platform, { state: sessionState, isNow: isStateNow, read: readShared });
+	if (!isKept) return;
+	followOthers(platform, {
+		state: sessionState,
+		isNow: isStateNow,
+		read: readShared,
+		shown: showOwnPlace,
+	});
+	meetOthers(platform);
 }
 
 /**
@@ -394,6 +407,7 @@ export function createSession(
 	platform?: HeadlessPlatform,
 ): HeadlessSession<SlidesSessionState> | Promise<HeadlessSession<SlidesSessionState>> {
 	leaveOthers();
+	leavePeople();
 	leaveSession();
 	closePresentation();
 	resetNumbering();

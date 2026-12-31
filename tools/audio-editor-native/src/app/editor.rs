@@ -142,8 +142,13 @@ impl eframe::App for Editor {
         }
         tracks::open_menu(ui.ctx(), &requests, &session.project);
         self.software_update.finish(ui, session);
-        playback::run_clock(ui, &mut session.project, &mut self.clock);
+        let waiting = self.streams.waiting(&session.project);
+        playback::run_clock(ui, &mut session.project, &mut self.clock, waiting);
         self.streams.follow(&mut session.project, &session.devices);
+        if waiting && !self.streams.waiting(&session.project) {
+            // A browser names its microphones once the person allowed them.
+            session.devices.rescan();
+        }
         let arrived = self
             .arrived
             .take_if(|_| self.asking.is_none() && !self.saving.holds_action());

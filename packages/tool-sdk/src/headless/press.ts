@@ -48,6 +48,8 @@ export interface PressState {
 	/** The pages in order, as Print Layout shows them and Export to PDF writes them, blank ones included. */
 	readonly pages: readonly PressPage[];
 	readonly selection: PressSelection;
+	/** The other people who can change the document and have it open now, in no particular order; empty while nobody does. */
+	readonly others: readonly PressOther[];
 	/** The names of the changes Undo can take back, the newest first, such as Typing or Bold; empty after opening a file. */
 	readonly undo: readonly string[];
 	/** The names of the changes Redo can bring back, the next one first. */
@@ -367,6 +369,14 @@ export interface PressSelection {
 	readonly objects: readonly string[];
 	/** The page the cursor or the first selected object is on, from 1. */
 	readonly page: number;
+}
+
+/** Another person in the document, and what they have selected (session.onPeople), each as `selection` gives this person's. */
+export interface PressOther
+	extends Pick<PressSelection, "cursor" | "ranges" | "cells" | "objects"> {
+	readonly name: string;
+	/** The colour that Openware gave them, as it gave it. */
+	readonly colour: string;
 }
 
 /** A place between two characters, as text.place takes it. */

@@ -56,19 +56,20 @@ Write the answers down before any feature is written, since every part depends o
 - **Name and id.** Openware's own name, not the original's. The id is short, in lowercase, and does not change later.
 - **Browser or desktop.** A browser app, unless it needs what a browser cannot give. Validators on the public subnet cannot check desktop apps yet.
 - **On a phone.** Every feature of a browser app works on a phone. Decide what the screen shows first, where panes and panels go, and how fingers do what the original does with a mouse and a keyboard. Anything that cannot work there is an exception and is named in the spec. Keep these few.
+- **With other people.** Every browser app lets several people work in one document at the same time and shows where each of them is. Decide what a person can have selected, what identifies it when somebody else changes the document, and what a change to one thing may leave alone. The document's state is built around that: things under keys or ids of their own, not in one long text ([how states are merged](../platform.md#working-together)).
 - **Files.** Which types it opens and which it saves. Everything a person makes has to survive saving and opening again.
 - **What is left out.** Always cloud and account features, add-ins, macros and whatever needs a server, because an app has no server of its own.
 - **What is its own.** File formats, standard shapes and the usual names of commands may be the same. Artwork may not: themes, templates and styles are new designs.
-- **What Openware lacks.** Look for anything the app needs that the platform or its packages do not have, as printing and fonts were for Press. Add it first, or leave out what needs it. Otherwise miners get tasks nobody can finish.
+- **What Openware lacks.** Look for anything the app needs that the platform or its packages do not have, as printing and fonts were for Press. Add it first, or leave out what needs it. Otherwise miners get tasks nobody can finish. A main feature is never left out because Openware blocks what every browser can do, such as recording: that is a change to Openware.
 
 ## 3. Plan the spec
 
 Make two files in `<work>`:
 
-- **`HEAD.yaml`**: everything of the spec above its features. The comment at the top says where the spec comes from, describes every input file exactly, and lists what is left out and how files are measured. Below it are `project`, `interface` (the window and the rules every feature follows) and `ui_check`, and `features:` as the last line. For a browser app, `ui_check` names the `workspace`, the part that gets half of a phone's screen, and `interface` has [the lines on phones](../writing-specs.md#on-a-phone). Copy the shape from [`press.yaml`](../../product/spec/press.yaml).
+- **`HEAD.yaml`**: everything of the spec above its features. The comment at the top says where the spec comes from, describes every input file exactly, and lists what is left out and how files are measured. Below it are `project`, `interface` (the window and the rules every feature follows) and `ui_check`, and `features:` as the last line. For a browser app, `ui_check` names the `workspace`, the part that gets half of a phone's screen, and `interface` has [the lines on phones](../writing-specs.md#on-a-phone) and [on working with other people](../writing-specs.md#with-other-people). Copy the shape from [`press.yaml`](../../product/spec/press.yaml).
 - **`FEATURE-MAP.md`**: every feature on a line, with its id, folder, priority and what it covers, in parts named A, B, C and so on. One part is what one writer can do well: about 10 to 25 features that belong together. It also says which part owns each menu and toolbar.
 
-Part A has the commands all others use: starting and opening a document, selecting, typing, and `dialog.settings`.
+Part A has the commands all others use: starting and opening a document, selecting, typing, and `dialog.settings`. For a browser app it also has `<app>.session`, `<app>.together` and `<app>.others`, since every feature after them has to fit in a document that several people change.
 
 Check that every section of `FEATURES.md` is in the map or on the list of what is left out.
 
@@ -83,7 +84,7 @@ Check that every section of `FEATURES.md` is in the map or on the list of what i
    uv run openware-devsim spec --project <app> --parts <work>
    ```
 
-   It names what does not fit, such as a shortcut or menu item used twice, a dialog nobody describes, a feature that needs a less important one, a value cut short by a `#`. When it says that the spec fits together, run it again with `--write` at the end to write `product/spec/<app>.yaml`.
+   It names what does not fit, such as a shortcut or menu item used twice, a dialog nobody describes, a feature that needs a less important one, a browser app that several people cannot work in together, a value cut short by a `#`. When it says that the spec fits together, run it again with `--write` at the end to write `product/spec/<app>.yaml`.
 
 Then read the notes. What was left out and what was made up is for the owner to accept.
 
@@ -95,7 +96,7 @@ Then read the notes. What was left out and what was made up is for the owner to 
    pnpm structure new tool <app> "<Name>"
    ```
 
-2. Add the project to [`product/projects.yaml`](../../product/projects.yaml): its description, what it may use of the platform (`allowed_capabilities`), the packages it may use, and **`emission_share: 0`**, so that it pays nothing until you decide.
+2. Add the project to [`product/projects.yaml`](../../product/projects.yaml): its description, what it may use of the platform (`allowed_capabilities`, which for a browser app include `session.state` and `session.live`), the packages it may use, and **`emission_share: 0`**, so that it pays nothing until you decide.
 3. Put each allowed package in the app's `package.json` as `catalog:`, and a new one with its version in the catalog of `pnpm-workspace.yaml`. Miners cannot add packages, so a missing one stops them.
 4. Run `pnpm install`.
 5. Add the project to [`product/devsim.yaml`](../../product/devsim.yaml) for the development sim.

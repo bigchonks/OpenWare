@@ -8,7 +8,6 @@ const DENIED = [
 	"gyroscope",
 	"hid",
 	"magnetometer",
-	"microphone",
 	"midi",
 	"payment",
 	"publickey-credentials-create",
@@ -22,8 +21,11 @@ const deny = (features: string[]) => features.map((feature) => `${feature}=()`);
 /** The header that names everything a page may connect to, by any means. */
 export const CONNECTIONS = "Connection-Allowlist";
 
-/** What neither the shell nor a tool uses. */
-const PERMISSIONS = deny(DENIED).join(", ");
+/** What the shell uses: the microphone, for the apps that may record (apps/shell/src/services/microphone.ts). */
+const SHELL_PERMISSIONS = [...deny(DENIED), "microphone=(self)"].join(", ");
+
+/** What a tool uses: nothing. The shell records for it, so a tool never holds the microphone. */
+const TOOL_PERMISSIONS = deny([...DENIED, "microphone"]).join(", ");
 
 /**
  * Tells browsers to use only https for an origin that is configured with it, for a year. Origins
@@ -62,7 +64,7 @@ export function toolHeaders(toolOrigin: string, shellOrigin: string): Headers {
 		"Cross-Origin-Resource-Policy": "cross-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "no-referrer",
-		"Permissions-Policy": PERMISSIONS,
+		"Permissions-Policy": TOOL_PERMISSIONS,
 		...transportSecurity(toolOrigin),
 	};
 }
@@ -93,7 +95,7 @@ export function shellHeaders(toolSources: string, shellOrigin: string): Headers 
 		"Cross-Origin-Opener-Policy": "same-origin",
 		"X-Content-Type-Options": "nosniff",
 		"Referrer-Policy": "strict-origin-when-cross-origin",
-		"Permissions-Policy": PERMISSIONS,
+		"Permissions-Policy": SHELL_PERMISSIONS,
 		...transportSecurity(shellOrigin),
 	};
 }

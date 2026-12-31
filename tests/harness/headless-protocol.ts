@@ -1,4 +1,4 @@
-import type { JsonValue, SessionSave } from "../../packages/tool-sdk/src/types.ts";
+import type { JsonValue, OtherPerson, SessionSave } from "../../packages/tool-sdk/src/types.ts";
 
 /** The command headless-child.ts takes besides a tool's own: it gives the request's session a fresh
  * start, as closing the tool and opening it again does. Its `platform` arg, a PlatformStart, is what
@@ -17,9 +17,10 @@ export const PLATFORM = "openware.platform";
  */
 export const OTHERS = "openware.others";
 
-/** A document other people share with the session: its state and scratch files, and the state both were made from. */
+/** A document other people share with the session: its state and scratch files, the state both were made from, and who the others are and where. */
 export interface OthersChange extends PlatformStart {
 	base: unknown;
+	people: OtherPerson[];
 }
 
 /** What a browser tool's session finds on its platform as it starts (HeadlessPlatform in the SDK's headless module). */
@@ -34,6 +35,8 @@ export interface PlatformStart {
 export interface PlatformRecord extends PlatformStart {
 	/** Every session.state.save call of the session, in order, each with its state and title. */
 	readonly saves: readonly SessionSave[];
+	/** Where the session last said its person is (session.showPlace), or null. */
+	readonly place: JsonValue;
 }
 
 /** Binary data the encoding carries, by the name of its type. */

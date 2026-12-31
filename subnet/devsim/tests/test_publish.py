@@ -13,10 +13,10 @@ from openware_releaser.build_id import build_id, digest_tree
 from openware_releaser.version import tool_version
 
 OTHER = {
-    "id": "example",
-    "name": "Example",
+    "id": "openware",
+    "name": "Openware",
     "description": "",
-    "project": "example",
+    "project": "openware",
     "capabilities": [],
     "telemetry_events": [],
     "build": "e" * 32,
@@ -112,7 +112,7 @@ def test_reconcile_publishes_the_staging_head_and_the_site_shows_it(
     assert api.calls == ["upload pdf-toolkit", f"publish {staging[:6]}", "promote"]
     assert api.current["production"] == api.current["staging"]
     assert {t["id"]: t["build"] for t in api.current["production"]} == {
-        "example": OTHER["build"],
+        "openware": OTHER["build"],
         "pdf-toolkit": staging_build,
     }
     assert next(t for t in api.current["staging"] if t["id"] == "pdf-toolkit")["commit"] == staging
@@ -123,6 +123,25 @@ def test_reconcile_publishes_the_staging_head_and_the_site_shows_it(
     assert publisher.reconcile() == [f"published {staging[:9]}"]
     assert api.calls[3:] == ["promote"], "staging still shows the builds, so only the site moves"
     assert api.current["production"] == api.current["staging"]
+
+
+def test_an_app_the_repository_no_longer_has_leaves_the_site(
+    settings: Settings, tmp_path: Path
+) -> None:
+    staging = gitrepo.head(settings.repo, "staging")
+    tree = built(tmp_path / "stag", "new")
+    api = FakeReleases([OTHER], [OTHER])
+    publisher = Publisher(
+        settings.repo, Store(settings.db), lambda: ("pdf-toolkit",), {staging: tree}.get, api
+    )
+    publisher.reconcile()
+    deleted = OTHER | {"id": "deleted", "project": "deleted"}
+    for environment in ("staging", "production"):
+        api.current[environment] = [*api.current[environment], deleted]
+    assert publisher.reconcile() == [f"published {staging[:9]}"]
+    for environment in ("staging", "production"):
+        assert {t["id"] for t in api.current[environment]} == {"openware", "pdf-toolkit"}
+    assert publisher.reconcile() == []
 
 
 def test_without_a_build_nothing_is_published(settings: Settings) -> None:
@@ -371,7 +390,7 @@ def test_a_tool_whose_build_output_cannot_be_read_is_left_out_and_keeps_its_entr
     entries = {t["id"]: t for t in api.current["staging"]}
     assert entries["editor"] == earlier, "the tool that cannot be read keeps what it had"
     assert entries["pdf-toolkit"]["commit"] == staging and set(entries) == {
-        "example",
+        "openware",
         "editor",
         "pdf-toolkit",
     }
@@ -382,7 +401,6 @@ def test_an_entry_another_publisher_adds_during_the_uploads_stays_in_the_release
 ) -> None:
     staging = gitrepo.head(settings.repo, "staging")
     tree = built(tmp_path / "stag", "new")
-    openware = OTHER | {"id": "openware", "project": "openware", "build": "5" * 32}
 
     class Restarted(FakeReleases):
         """A release service that started empty: the platform puts the Openware app back while
@@ -390,7 +408,7 @@ def test_an_entry_another_publisher_adds_during_the_uploads_stays_in_the_release
 
         def upload_build(self, tool: str, build: str, root: Path) -> None:
             super().upload_build(tool, build, root)
-            self.current["staging"] = [*self.current["staging"], openware]
+            self.current["staging"] = [*self.current["staging"], OTHER]
 
     api = Restarted([], [])
     publisher = Publisher(

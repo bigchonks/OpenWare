@@ -53,6 +53,7 @@ Every browser tool inherits one stylesheet, [`packages/tool-sdk/styles/openware.
 | Dialogs | `dialog` |
 | Tables | `.table`, `.table__number` |
 | States | `.empty-state`, `.empty-state__title`, `progress`, `.notice`, `.notice--success`, `.notice--warning`, `.notice--danger` |
+| Other people | `.other-frame`, `.other-text`, `.other-cursor`, `.other-name`, `.other-initial` |
 
 Its rules sit in the `openware` cascade layer and a tool's rules sit outside any layer, so a tool's rule always wins over Openware's, whatever its selector. The one exception is where menus and dialogs lie [on a phone](#phones). To change a part for one tool, write the rule in the tool's stylesheet: `.toolbar { gap: var(--openware-space-4); }` widens that tool's toolbar gaps and leaves the rest of the toolbar as it is. The rules below apply to a tool's own CSS as they do everywhere. Class names are only ever added, never renamed or removed. Native tools do not use the stylesheet; they take the same tokens.
 
@@ -355,6 +356,32 @@ Checksums and other codes use `font-mono`. A list without bullets sits in a well
 	position: absolute;
 }
 ```
+
+### Other people
+
+In a document that several people have open, a tool shows what the others have selected and where they type ([platform.md](platform.md#working-together)). Set `--person` to the colour that `session.onPeople` gives, on an element around that person's marks:
+
+```html
+<div style="--person: #0b7285">
+	<div class="other-frame" style="left: 40px; top: 60px; width: 200px; height: 90px">
+		<span class="other-name">Grace</span>
+	</div>
+	<span class="other-text" style="left: 40px; top: 200px; width: 80px; height: 20px"></span>
+	<span class="other-cursor" style="left: 120px; top: 200px; height: 20px">
+		<span class="other-name">Grace</span>
+	</span>
+</div>
+```
+
+| Class | Is |
+|---|---|
+| `.other-frame` | The outline of an object that someone has selected |
+| `.other-text` | A stretch of their selected text |
+| `.other-cursor` | Their text cursor. The name on it fades after three seconds: set its animation's `currentTime` to 0 each time the cursor moves |
+| `.other-name` | Their name, on the first of their frames or on the cursor |
+| `.other-initial` | The initial of someone on a small picture of a page or slide |
+
+The tool places each of them in its page, and they let the pointer through. Give the element around all of them `aria-hidden="true"`: the bar above the tool already says who is there.
 
 ### Empty states
 

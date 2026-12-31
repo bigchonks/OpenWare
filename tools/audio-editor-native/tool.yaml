@@ -1,4 +1,4 @@
 id: audio-editor-native
 name: Audio editor (desktop)
-capabilities: [files.open, files.save, storage.scratch, ui.theme]
+capabilities: [files.open, files.save, audio.record, storage.scratch, ui.theme]
 opens: [".wav", ".aif", ".aiff", ".aifc", ".mp3", ".ogg", ".oga", ".opus", ".flac"]

@@ -5,7 +5,7 @@ use crate::model::preferences::DETECT_DROPOUTS;
 use crate::model::recording::{Input, Take};
 use crate::model::transport::State;
 use crate::model::{devices::Devices, meters::peak, project::Project};
-use openware_native::audio::{self, Format, Recording, Wanted};
+use openware_native::audio::{self, Format, Problem, Recording, Wanted};
 use openware_native::clock::Duration;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -16,6 +16,10 @@ const DROPOUT_TOLERANCE: f64 = 0.05;
 /// The longest stretch of input taken as dropped, in seconds: a longer gap between the device's
 /// times of capture is a fault of those times.
 const LONGEST_DROPOUT: f64 = 10.0;
+
+const REFUSED: &str = "The microphone was not allowed. Record again and allow it, or allow it for this site in the browser.";
+const MISSING: &str = "There is no recording device to record from.";
+const LOST: &str = "The recording device cannot be used.";
 
 /// What the stream heard since it was last read: its samples with their channels interleaved,
 /// and the input the device dropped, each where it was among them in frames and how many frames
@@ -38,13 +42,23 @@ impl Heard {
 /// A stream open on the recording device, its channels, what it heard since it was last read,
 /// and how many of the frames it hears first are left out.
 struct Hearing {
-    _stream: Recording,
+    stream: Recording,
     channels: usize,
     heard: Arc<Mutex<Heard>>,
     skipped: usize,
+    /// Whether what plays beside the recording has started, where that waits for the device.
+    begun: bool,
 }
 
 impl Hearing {
+    /// Leaves out what was heard before what plays beside the recording started, once.
+    fn begin(&mut self) {
+        if !self.begun && self.stream.started() {
+            self.begun = true;
+            *self.heard.lock().unwrap_or_else(PoisonError::into_inner) = Heard::default();
+        }
+    }
+
     /// What the stream heard since last read, at `volume`, per channel, without the frames still
     /// to be left out; and where the device dropped input among it, in frames, and for how many.
     fn heard(&mut self, volume: f32) -> (Vec<Vec<f32>>, Vec<(usize, usize)>) {
@@ -104,8 +118,14 @@ impl Microphone {
         let buffer = preferences.number("bufferLength");
         let latency = preferences.number("latencyCompensation") / 1000.0;
         let detects = preferences.checked(DETECT_DROPOUTS);
+        if let Some(problem) = self.problem() {
+            self.end(project, problem);
+            return None;
+        }
         let take = project.recording.as_mut();
-        let Some(take) = take.filter(|take| take.hears_device(position)) else {
+        // Where the person may be asked first, they are before the pre-roll and not in it.
+        let early = |take: &Take| audio::ASKS && take.looped.is_none();
+        let Some(take) = take.filter(|take| take.hears_device(position) || early(take)) else {
             self.hearing = None;
             self.monitor(project, devices);
             return None;
@@ -115,13 +135,46 @@ impl Microphone {
             let opened = open(devices, &mut take.rate, buffer, detects);
             opened.map(|hearing| hearing.compensated(take, latency))
         });
-        let (heard, dropped) = hearing.as_mut()?.heard(volume);
-        if !recording {
+        let hearing = hearing.as_mut()?;
+        hearing.begin();
+        let (heard, dropped) = hearing.heard(volume);
+        if !recording || !take.hears_device(position) {
             return None;
         }
         take.mark_dropouts(&dropped);
         take.hear(&heard);
         sends.includes(take.track).then_some((take.rate, heard))
+    }
+
+    /// Whether a recording is under way whose device is not heard yet.
+    pub fn waiting(&self, project: &Project) -> bool {
+        let takes = |take: &Take| take.looped.is_none();
+        let started = |hearing: &Hearing| hearing.stream.started();
+        let hearing = self.hearing.as_ref();
+        project.recording.as_ref().is_some_and(takes)
+            && hearing.is_none_or(|hearing| hearing.as_ref().is_some_and(|open| !started(open)))
+    }
+
+    /// Why the device that should be heard is not, where the person may be asked first.
+    fn problem(&self) -> Option<Problem> {
+        let hearing = self.hearing.as_ref().or(self.monitored.as_ref())?;
+        audio::ASKS.then(|| hearing.as_ref()?.stream.problem())?
+    }
+
+    /// Ends the recording or the monitoring of a device that is not heard, and tells why. What was
+    /// recorded until then stays.
+    fn end(&mut self, project: &mut Project, problem: Problem) {
+        (self.hearing, self.monitored) = (None, None);
+        project.transport.meters.monitoring = None;
+        if project.recording.is_some() {
+            project.stop();
+        }
+        let text = match problem {
+            Problem::Refused => REFUSED,
+            Problem::Missing => MISSING,
+            Problem::Lost => LOST,
+        };
+        project.problem = Some(text.to_owned());
     }
 
     /// While the Recording meter monitors, streams the input's peaks to it at the Recording volume.
@@ -160,10 +213,11 @@ fn open(devices: &Devices, rate: &mut u32, buffer: f64, detects: bool) -> Option
     let format = stream.format();
     *rate = format.rate;
     Some(Hearing {
-        _stream: stream,
+        stream,
         channels: format.channels,
         heard,
         skipped: 0,
+        begun: !audio::ASKS,
     })
 }
 

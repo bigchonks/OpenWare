@@ -125,7 +125,8 @@ export class LiveDocument {
 		this.state.acceptWebSocket(held);
 		if (room.size >= ROOM_SIZE) held.close(CLOSED.full, "Too many people have it open");
 		else {
-			const person: LivePerson = { id: crypto.randomUUID(), ...guest };
+			const colour = room.colourFor(guest.person);
+			const person: LivePerson = { id: crypto.randomUUID(), ...guest, colour };
 			held.serializeAttachment(person);
 			room.join(this.peer(held, person));
 		}

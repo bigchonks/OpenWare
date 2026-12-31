@@ -154,6 +154,17 @@
 	flex: none;
 }
 
+.workspace-bar__recording {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 28px;
+	block-size: 28px;
+	border-radius: 50%;
+	background: var(--openware-danger-subtle);
+	color: var(--openware-danger);
+}
+
 .workspace-bar__save[data-status="saving"]::before {
 	background: var(--openware-info);
 }
@@ -195,30 +206,6 @@
 	border: 2px solid var(--openware-bg);
 	background: var(--person);
 	color: #ffffff;
-}
-
-.bar-people__one[data-colour="0"] {
-	--person: #b4235a;
-}
-
-.bar-people__one[data-colour="1"] {
-	--person: #0b7285;
-}
-
-.bar-people__one[data-colour="2"] {
-	--person: #a14a00;
-}
-
-.bar-people__one[data-colour="3"] {
-	--person: #2b6cb0;
-}
-
-.bar-people__one[data-colour="4"] {
-	--person: #2f7a34;
-}
-
-.bar-people__one[data-colour="5"] {
-	--person: #7a3fc4;
 }
 
 .bar-people .bar-people__more {

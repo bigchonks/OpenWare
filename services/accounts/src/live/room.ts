@@ -3,6 +3,7 @@ import {
 	type FromRoom,
 	type LiveFile,
 	type LivePerson,
+	PLACE_LIMIT,
 	type ToRoom,
 	type Version,
 } from "@openware/platform/live-messages";
@@ -129,6 +130,7 @@ export function readMessage(text: string): ToRoom | undefined {
 			files.length <= FILES &&
 			files.every(isFile),
 		whole: () => isVersion(message) && Object.hasOwn(message, "state") && goodTitle(message.title),
+		place: () => Object.hasOwn(message, "place") && text.length <= PLACE_LIMIT + 100,
 	}[String(message.type)];
 	return good?.() === true ? (value as ToRoom) : undefined;
 }
@@ -156,6 +158,15 @@ export class Room {
 
 	get size(): number {
 		return this.peers.size;
+	}
+
+	/** The number of the colour for a person: the one they have, or the first that nobody has. */
+	colourFor(person: string): number {
+		const taken = new Map([...this.peers.values()].map((peer) => [peer.colour, peer.person]));
+		for (const [colour, holder] of taken) if (holder === person) return colour;
+		let colour = 0;
+		while (taken.has(colour)) colour += 1;
+		return colour;
 	}
 
 	/** Lets a page in, which then says hello. `known` is one that was in before the room slept. */
@@ -201,6 +212,8 @@ export class Room {
 		if (message.type === "hello") this.hello(peer, document, message);
 		else if (peer.role !== "edit") peer.close(CLOSED.refused, "View only");
 		else if (message.type === "edit") this.edit(peer, document, message);
+		else if (message.type === "place")
+			this.tellOthers(peer, { type: "place", id, place: message.place });
 		else this.takeWhole(peer, document, message);
 	}
 
@@ -265,11 +278,12 @@ export class Room {
 	}
 
 	private people(): LivePerson[] {
-		return [...this.peers.values()].map(({ id, person, name, role }) => ({
+		return [...this.peers.values()].map(({ id, person, name, role, colour }) => ({
 			id,
 			person,
 			name,
 			role,
+			colour,
 		}));
 	}
 

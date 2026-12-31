@@ -1,5 +1,6 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
+import { OthersMarks } from "../features/others/index.ts";
 import { SectionDragging, SectionHeader } from "../features/sections/index.ts";
 import { SlideDragging } from "../features/slides/index.ts";
 import { ThumbnailPane } from "../features/workspace/index.ts";
@@ -74,6 +75,7 @@ export function SlidesPane(props: {
 						session={props.session}
 						isSorter={props.isSorter}
 						sectionHeader={SectionHeader}
+						marks={OthersMarks}
 						ref={(element) => {
 							list = element;
 						}}

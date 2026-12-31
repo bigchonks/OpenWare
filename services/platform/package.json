@@ -29,6 +29,7 @@
 		"./progress": "./src/progress.ts",
 		"./release": "./src/release.ts",
 		"./live-messages": "./src/live-messages.ts",
+		"./person-colours": "./src/person-colours.ts",
 		"./state-edits": "./src/state-edits.ts",
 		"./store": "./src/store.ts",
 		"./testing": "./src/testing.ts",

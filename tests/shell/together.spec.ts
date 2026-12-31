@@ -1,5 +1,5 @@
 import { expectAccessible, openTool, signIn } from "@openware/e2e";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 
 // The app is the Example, whose notes several people can write at once.
 
@@ -49,6 +49,21 @@ test("people write one document together and each undoes only their own work", a
 	await expect(bar(grace).getByText("View only")).toBeHidden();
 	await expectAccessible(grace);
 
+	// Each sees the other in the notes, in the colour of the initials in the bar.
+	const frame = (page: Page) => app(page).locator(".other-frame");
+	await notes(page).focus();
+	await expect(frame(grace)).toHaveText("Ada");
+	await expect(frame(page)).toBeHidden();
+	await notes(grace).focus();
+	await expect(frame(page)).toHaveText("Grace");
+	const colourOf = (within: Locator) =>
+		within.evaluate((element) => getComputedStyle(element).getPropertyValue("--person").trim());
+	const [ada, graces] = [await colourOf(frame(grace)), await colourOf(frame(page))];
+	expect(ada).not.toBe(graces);
+	expect(await colourOf(bar(grace).locator(".bar-people__one"))).toBe(ada);
+	expect(await colourOf(bar(page).locator(".bar-people__one"))).toBe(graces);
+	await expectAccessible(grace);
+
 	// Both write at the same moment.
 	await notes(grace).press("Home");
 	await Promise.all([
@@ -73,7 +88,9 @@ test("people write one document together and each undoes only their own work", a
 	await expect(bar(guest).getByText("View only")).toBeVisible();
 	await here(guest, "Ada, Grace");
 	await here(page, "Grace, Guest (viewing)");
+	await expect(frame(guest)).toHaveText("Grace");
 	await notes(guest).fill("nobody else sees this");
+	await expect(frame(grace)).toHaveCount(0);
 	await add(grace, "and more");
 	await expect(notes(page)).toHaveValue("bread from Grace and more");
 	await expect(notes(guest)).toHaveValue("bread from Grace and more");

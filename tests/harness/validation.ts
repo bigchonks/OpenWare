@@ -125,13 +125,20 @@ export async function reopen<State>(
 	return await session<State>({}, { state, scratch, ...changes });
 }
 
+/** How the two people of a pair show to each other. */
+export const PEOPLE = {
+	one: { id: "page-one", name: "Ada", colour: "#b4235a" },
+	other: { id: "page-other", name: "Grace", colour: "#0b7285" },
+} as const;
+
 /** Two people with one document open, each in a session of their own. */
 export interface Pair<State> {
 	readonly one: HeadlessSession<State>;
 	readonly other: HeadlessSession<State>;
 	/**
 	 * Has both take in what the other did since they last met, as when both worked at the same moment
-	 * and Openware brought their changes together: afterwards both have the same document.
+	 * and Openware brought their changes together: afterwards both have the same document. Each also
+	 * hears where the other is, `one` as PEOPLE.one and `other` as PEOPLE.other.
 	 */
 	meet(): Promise<void>;
 }
@@ -151,9 +158,19 @@ export async function share<State>(one: HeadlessSession<State>): Promise<Pair<St
 		other,
 		async meet() {
 			const mine = await platformOf(one);
-			await takeOthers(other, { state: mine.state, scratch: mine.scratch, base });
+			await takeOthers(other, {
+				state: mine.state,
+				scratch: mine.scratch,
+				base,
+				people: [{ ...PEOPLE.one, place: mine.place }],
+			});
 			const both = await platformOf(other);
-			await takeOthers(one, { state: both.state, scratch: both.scratch, base: mine.state });
+			await takeOthers(one, {
+				state: both.state,
+				scratch: both.scratch,
+				base: mine.state,
+				people: [{ ...PEOPLE.other, place: both.place }],
+			});
 			base = (await platformOf(one)).state;
 		},
 	};

@@ -84,7 +84,7 @@ export interface CallMessage {
 }
 
 // @public (undocumented)
-export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
+export const CAPABILITIES: readonly ["files.open", "files.save", "files.send", "files.print", "audio.record", "storage.scratch", "render.submit", "ui.theme", "ui.toast", "ui.dialog", "telemetry.event", "user.current", "entitlements.check", "cloud.list", "cloud.open", "cloud.save", "session.state", "session.live"];
 
 // @public (undocumented)
 export type Capability = (typeof CAPABILITIES)[number];
@@ -182,7 +182,11 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 
 // @public (undocumented)
 export interface EventMap {
+    "audio.heard": HeardSound;
+    "audio.microphones.changed": Microphones;
+    "audio.record.ended": null;
     "files.offered": FileOffer;
+    "session.people.changed": OtherPerson[];
     "session.state.changed": SessionChange;
     // (undocumented)
     "ui.language.changed": string;
@@ -227,6 +231,12 @@ export type Handlers = {
     [M in Method]: Handler<M>;
 };
 
+// @public
+export interface HeardSound {
+    at: number;
+    samples: Float32Array;
+}
+
 // @public (undocumented)
 export function isAnswerMessage(value: unknown): value is AnswerMessage;
 
@@ -264,6 +274,23 @@ export const METHOD_CAPABILITY: Readonly<Record<Method, Capability>>;
 
 // @public (undocumented)
 export interface MethodMap {
+    // (undocumented)
+    "audio.record.microphones": {
+        params: null;
+        result: Microphones;
+    };
+    // (undocumented)
+    "audio.record.start": {
+        params: {
+            microphone?: string;
+        };
+        result: null;
+    };
+    // (undocumented)
+    "audio.record.stop": {
+        params: null;
+        result: null;
+    };
     // (undocumented)
     "cloud.list": {
         params: CloudListOptions;
@@ -322,6 +349,13 @@ export interface MethodMap {
         result: {
             jobId: string;
         };
+    };
+    // (undocumented)
+    "session.place.show": {
+        params: {
+            place: JsonValue;
+        };
+        result: null;
     };
     // (undocumented)
     "session.state.load": {
@@ -391,6 +425,12 @@ export interface MethodMap {
 export const METHODS: Method[];
 
 // @public
+export interface Microphones {
+    names: string[];
+    rate: number;
+}
+
+// @public
 export const NOT_A_PDF = "data must be a PDF";
 
 // @public (undocumented)
@@ -418,6 +458,15 @@ export interface OpenOptions {
     accept?: string[];
     // (undocumented)
     multiple?: boolean;
+}
+
+// @public
+export interface OtherPerson {
+    colour: string;
+    id: string;
+    // (undocumented)
+    name: string;
+    place: JsonValue;
 }
 
 // @public (undocumented)
