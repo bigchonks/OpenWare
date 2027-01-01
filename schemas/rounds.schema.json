@@ -5,7 +5,7 @@
 	"description": "product/rounds.yaml: the round clock, carry-over, upload limits and evaluation deadlines.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["round", "carry_over", "uploads"],
+	"required": ["round", "uploads"],
 	"$defs": {
 		"seconds": { "type": "integer", "minimum": 1 }
 	},
@@ -24,14 +24,6 @@
 				"open_before_seconds": { "$ref": "#/$defs/seconds" },
 				"reveal_grace_seconds": { "$ref": "#/$defs/seconds" },
 				"report_seconds": { "$ref": "#/$defs/seconds" }
-			}
-		},
-		"carry_over": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["rounds"],
-			"properties": {
-				"rounds": { "type": "integer", "minimum": 0 }
 			}
 		},
 		"uploads": {

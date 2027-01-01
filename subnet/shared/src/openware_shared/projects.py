@@ -10,7 +10,6 @@ from openware_shared.schemas import load_validated
 class Project:
     id: str
     paths: tuple[str, ...]
-    emission_share: float
     allowed_capabilities: tuple[str, ...]
     allowed_packages: tuple[str, ...]
     kind: Literal["browser", "native"] = "browser"
@@ -38,7 +37,6 @@ def load_projects(root: Path) -> dict[str, Project]:
         item["id"]: Project(
             id=item["id"],
             paths=tuple(item["paths"]),
-            emission_share=item["emission_share"],
             allowed_capabilities=tuple(item["allowed_capabilities"]),
             allowed_packages=tuple(item["allowed_packages"]),
             kind=item.get("kind", "browser"),

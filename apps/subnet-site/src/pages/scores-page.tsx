@@ -9,10 +9,11 @@ export function ScoresPage() {
 	return (
 		<>
 			<div class="intro">
-				<h1>Miner scores and weights</h1>
+				<h1>Miners and their weights</h1>
 				<p>
-					Replayed from the ledger exactly as validators compute them. Scores are per app; weights
-					combine them by each app's emission share.
+					A miner's weight is their share of what everybody's merged work is worth, in all apps
+					together. Work counts for half as much every three days. Replayed from the ledger exactly
+					as validators compute it.
 				</p>
 			</div>
 			<Loaded polled={scores}>{(loaded) => <ScoresSection scores={loaded()} />}</Loaded>

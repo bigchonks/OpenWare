@@ -186,9 +186,8 @@ uv run miner spec
 
 It lists the open round, each project's open criteria by priority group (1 is the most important) with what each feature depends on, and open bugs with their severity. A criterion is open until a merged submission meets it; a bug is open until a merged submission fixes it. A feature counts only once all its criteria are met, so deliver every open criterion of a feature in one submission. A feature that depends on others counts only once they are complete, already or in the same submission, so build what it depends on first. The owner writes every task in `product/spec/<project>.yaml`, with Given, When and Then for each, and one validation test for each in the project's validation folder, `tests/validation/<project>` unless [`product/projects.yaml`](../../product/projects.yaml) names others. The test's title is the task's id.
 
-Two things to look at before you choose a project, both in [`product/projects.yaml`](../../product/projects.yaml):
+Work is paid by what it is worth, the same in every project, and you can submit to three in a round. One thing to look at before you choose, in [`product/projects.yaml`](../../product/projects.yaml):
 
-- **Its share of the pay**, `emission_share`. Work on a project with a share of 0 can merge but pays nothing.
 - **Its kind.** Validators cannot check desktop apps (`kind: native`) yet, so those take no submissions that count.
 
 ## Make the change
@@ -258,7 +257,7 @@ It prints each gate, then what the validation tests say, then the value and the 
 
 Before a round's winner merges, the owner also gives the tool damaged copies of files, such as one cut short. A file that newly stops the tool keeps the winner from merging. The check does not run these tests, but you can: [Damaged-file tests](../validation.md#damaged-file-tests) has the command.
 
-The last line is the score your submission will claim. Validators test the highest claims first, so a true, high score gets you tested, and a false one is punished ([rewards.md](rewards.md#what-costs-you-score)). `check` remembers the score for exactly the change it checked.
+The last line is the score your submission will claim. Validators test the highest claims first, so a true, high score gets you tested, and a false one is punished ([rewards.md](rewards.md#what-costs-you-weight)). `check` remembers the score for exactly the change it checked.
 
 When the check shows what you expect, submit:
 
@@ -273,7 +272,7 @@ uv run miner submit --project <project>
 
 You write no manifest. The submission carries one that names the project, the main commit your change was written on and the score `check` gave, and `submit` fills it in. `--base <commit>` names that commit yourself.
 
-Submit as often as you like: only your newest submission to a project counts. It replaces the one you sent earlier in the round, and also one of yours that is still carried over from an earlier round.
+Submit as often as you like: only your newest submission to a project counts. It replaces the one you sent earlier in the round. A round takes only what was submitted in it, so submit work again that was not merged and still fits: fetch the newest code, check it, and submit it with its new score.
 
 Each round has two limits, set in [`product/rounds.yaml`](../../product/rounds.yaml):
 

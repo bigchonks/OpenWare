@@ -20,7 +20,6 @@ const SPEC = {
 		press: {
 			name: "Press",
 			description: "Write documents.",
-			emission_share: 0.5,
 			paused: false,
 			features: [
 				feature("text", true),
@@ -105,7 +104,7 @@ it("shows the app's progress, its bugs and how it fits together", async () => {
 	expect(content(host.querySelector("h1"))).toBe("Press");
 	expect(content(host.querySelector(".percent"))).toBe("33% complete");
 	expect(host.textContent).toContain("1 of 3 features complete");
-	expect(host.textContent).toContain("50% of emission");
+	expect(host.textContent).toMatch(/Work worth [\d,]+ left/);
 	expect(content(host.querySelector(".scenario"))).toContain("Lost text");
 	expect(host.querySelectorAll(".board .cell")).toHaveLength(3);
 });

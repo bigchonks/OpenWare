@@ -22,7 +22,6 @@ class Task:
     blob_sha256: str
     bundle_sha256: str
     key: str
-    carry_over: bool
     context: dict[str, Any]
 
     @classmethod

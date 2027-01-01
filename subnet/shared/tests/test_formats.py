@@ -49,7 +49,5 @@ def test_a_context_holds_the_submission_and_its_comparisons() -> None:
         }
     )
     assert (context.submission_id, context.coldkey) == ("s1", "c1")
-    assert [(c.id, c.fingerprints, c.carry_over) for c in context.comparisons] == [
-        ("s0", frozenset({1, 3}), False)
-    ]
+    assert [(c.id, c.fingerprints) for c in context.comparisons] == [("s0", frozenset({1, 3}))]
     assert not hasattr(context, "met_criteria")

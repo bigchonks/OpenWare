@@ -10,7 +10,7 @@ How scores turn into emission is in [incentives.md](incentives.md).
 
 ## Gates
 
-A submission that fails any gate scores 0 and is recorded with a `MINER_*` error code. The gates are listed in [PLAN.md section 7](../PLAN.md#7-scoring), and each is described in [harness.md](harness.md#what-happens-to-a-submission). Faults on the validator's side (`VALIDATOR_*`) are not the miner's fault: those reports are left out of the median. If no validator produces a usable report, the submission gets no score that round and is evaluated again in the next, without a score penalty; that round still counts as one of its carry-over rounds.
+A submission that fails any gate scores 0 and is recorded with a `MINER_*` error code. The gates are listed in [PLAN.md section 7](../PLAN.md#7-scoring), and each is described in [harness.md](harness.md#what-happens-to-a-submission). Faults on the validator's side (`VALIDATOR_*`) are not the miner's fault: those reports are left out of the median. If no validator produces a usable report, the submission ends untested and nothing is held against its miner, who can submit it again.
 
 ## Value
 
@@ -51,7 +51,7 @@ tested next = the highest claim not tested yet
 done        = best score found so far >= that claim
 ```
 
-The first submission usually has the score it claims. Nothing else can beat it then, so the round tests nothing more in that project. What is left is `untested`: it has no score for the round and stays in line for the next ones, as every submission that does not win.
+The first submission usually has the score it claims. Nothing else can beat it then, so the round tests nothing more in that project. What is left is `untested`: it has no score, changes nobody's weight and is over with its round, as every submission that does not win. Its miner can submit it again.
 
 A claim is false when the submission scores more than `claims.tolerance` (5%) below it, and still does when it is evaluated a second time, so that a slow moment of a validator makes nobody a liar. It then fails with `MINER_CLAIM` and scores 0 for the round. Without that, every miner would claim the most to be tested first. A claim lower than the real score is allowed, and only means a later turn.
 
@@ -79,7 +79,7 @@ Code: [`claims.py`](../subnet/shared/src/openware_shared/claims.py), [`queues.py
 
 ## Copies
 
-Similarity `s` is the share of a submission's added source lines whose fingerprints match one earlier submission from another coldkey. It is checked only for submissions scoring at least `similarity.min_score`, against submissions scoring at least that much, or claiming to while they wait for a test, revealed within `similarity.window_hours` before the commitment, or still in carry-over.
+Similarity `s` is the share of a submission's added source lines whose fingerprints match one earlier submission from another coldkey. It is checked only for submissions scoring at least `similarity.min_score`, against submissions scoring at least that much, or claiming to when they were never tested, revealed within `similarity.window_hours` before the commitment. So work that lost its round without a test is protected too: everybody can read it by then, but only its own miner gains by submitting it again.
 
 ```
 similarity_multiplier = 1                                      if s < reduce_from
@@ -107,10 +107,10 @@ In each project, submissions are ranked by score, then by earliest commitment bl
 |---|---|
 | Every gate and the winner check pass, and every changed file is under `tools/` | It merges |
 | A gate fails | It is passed over, and the next best is tried |
-| The winner check finds a new issue | It is not merged, and the next best is tried. Its miner's result for the round loses the penalty of the worst issue (`winner_check.penalty` in `product/scoring.yaml`: high 1.0, medium 0.5, low 0.1), which can take the result below 0 ([incentives.md](incentives.md#miner-score)). The submission ends with `MINER_WINNER_CHECK` and is not carried over |
-| A check cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) | It runs once more. If it cannot run then either, the project merges nothing that round, nobody is penalised and the submission carries over |
+| The winner check finds a new issue | It is not merged, and the next best is tried. Its miner's weight goes down by a share of what it was worth, by the worst issue (`winner_check.penalty` in `product/scoring.yaml`: high 1.0, medium 0.5, low 0.1, [incentives.md](incentives.md#what-a-miners-work-is-worth)). The submission ends with `MINER_WINNER_CHECK` |
+| A check cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) | It runs once more. If it cannot run then either, the project merges nothing that round and nobody is penalised. Its miner can submit it again |
 | The merge check runs over the submission's time limit (`MINER_TIMEOUT`) | It is not merged and not tried again. The next best submission is checked |
 
 Projects merge side by side, as many at once as the coordinator's server has room for. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/openware_coordinator/merging.py).
 
-A valid submission that scores above 0 and does not merge stays eligible for `carry_over.rounds` more rounds ([`product/rounds.yaml`](../product/rounds.yaml)). Each round it is rebased and evaluated again against current main, and its score counts again. It is dropped once it fails a gate, for example by conflicting with a merge, or once it fails the winner check or runs over its time limit. One that scores 0 is not evaluated again. A new submission by the same miner to the project replaces it, and in a round whose places are all taken it waits ([incentives.md](incentives.md#rounds)).
+A submission competes in its own round only. One that did not merge is over, and its miner submits it again if it still fits main ([incentives.md](incentives.md#rounds)).

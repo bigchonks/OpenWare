@@ -31,5 +31,5 @@ def test_settings_from_before_the_limits_still_load() -> None:
         "length_seconds": 60, "reveal_grace_seconds": 1, "report_seconds": 1,
     }  # fmt: skip
     old = {"base_price_alpha": 0.1, "increase": 0.15, "half_life_minutes": 30, "max_blob_kb": 1}
-    parsed = parse_rounds({"round": clock, "carry_over": {"rounds": 6}, "uploads": old})
+    parsed = parse_rounds({"round": clock, "uploads": old})
     assert parsed.uploads == UPLOADS

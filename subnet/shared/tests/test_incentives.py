@@ -5,14 +5,14 @@ import pytest
 
 from openware_shared.consensus import SignedReport, combine, usable
 from openware_shared.incentives import (
+    Change,
     Contender,
-    RoundResult,
-    ema_alpha,
     follow_coldkeys,
+    kept_after,
     miner_weights,
     ranked,
     stake_weighted_median,
-    update_scores,
+    update_worth,
 )
 
 
@@ -36,63 +36,44 @@ def test_ranking_breaks_ties_by_commitment_block() -> None:
     assert [c.submission_id for c in order] == ["c", "a", "b"]
 
 
-def test_ema_alpha_follows_the_half_life() -> None:
-    assert ema_alpha(24 * 3600, 24) == pytest.approx(0.5)
-    assert ema_alpha(3600, 24) == pytest.approx(1 - 0.5 ** (1 / 24))
+def test_worth_fades_by_half_every_half_life() -> None:
+    assert kept_after(72 * 3600, 72) == pytest.approx(0.5)
+    assert kept_after(4 * 24 * 3600, 72) == pytest.approx(0.397, abs=0.001)
+    assert kept_after(0, 72) == kept_after(-5, 72) == 1.0
 
 
-def test_scores_settle_at_submission_quality_and_decay() -> None:
-    scores: dict[tuple[str, str], float] = {}
-    for _ in range(200):
-        scores = update_scores(scores, [RoundResult("m", "p", 0.8)], 0.1, 0.5)
-    assert scores[("m", "p")] == pytest.approx(0.8, abs=1e-6)
-    boosted = update_scores(scores, [RoundResult("m", "p", 0.8, merged=True)], 0.1, 0.5)
-    assert boosted[("m", "p")] == pytest.approx(0.1 * 1.2 + 0.9 * 0.8)
-    decayed = update_scores(scores, [], 0.5, 0.5)
-    assert decayed[("m", "p")] == pytest.approx(0.4)
+def test_merged_work_adds_its_plain_worth_to_what_is_left() -> None:
+    worth = update_worth({"a": 100.0, "b": 10.0}, [Change("a", 40.0), Change("a", 33.0)], 0.5)
+    assert worth == pytest.approx({"a": 123.0, "b": 5.0})
+    assert update_worth({"a": 0.015}, [], 0.5) == {}
 
 
-def test_a_result_below_zero_takes_from_the_score_but_never_below_zero() -> None:
-    scores = {("m", "p"): 0.8}
-    lowered = update_scores(scores, [RoundResult("m", "p", -0.2)], 0.5, 0.5)
-    assert lowered[("m", "p")] == pytest.approx(0.5 * -0.2 + 0.5 * 0.8)
-    assert lowered[("m", "p")] < update_scores(scores, [], 0.5, 0.5)[("m", "p")]
-    assert update_scores({("m", "p"): 0.1}, [RoundResult("m", "p", -0.9)], 0.5, 0.5) == {}
-    assert update_scores({}, [RoundResult("new", "p", -0.5)], 0.5, 0.5) == {}
+def test_a_failed_winner_check_lowers_worth_but_never_below_zero() -> None:
+    assert update_worth({"a": 100.0}, [Change("a", -50.0)], 1.0) == {"a": 50.0}
+    assert update_worth({"a": 20.0}, [Change("a", -50.0), Change("new", -5.0)], 1.0) == {}
 
 
-def test_scores_follow_the_coldkey_without_adding_up() -> None:
-    scores = {("old", "p"): 0.6, ("new", "p"): 0.4, ("gone", "p"): 0.9}
-    moved = follow_coldkeys(scores, {"old": "c1", "new": "c1", "gone": "c2"}, ["new"])
-    assert moved == {("new", "p"): 0.6}
+def test_worth_follows_the_coldkey_without_adding_up() -> None:
+    worth = {"old": 60.0, "new": 40.0, "gone": 90.0}
+    moved = follow_coldkeys(worth, {"old": "c1", "new": "c1", "gone": "c2"}, ["new"])
+    assert moved == {"new": 60.0}
 
 
-def test_weights_split_project_budgets() -> None:
-    scores = {("a", "p1"): 0.8, ("b", "p1"): 0.2, ("c", "p2"): 0.5}
-    weights = miner_weights(scores, {"p1": 0.5, "p2": 0.5}, {"a", "b", "c"}, 0.25, 8)
-    assert weights == pytest.approx({"a": 0.4, "b": 0.1, "c": 0.5})
+def test_weights_are_shares_of_all_work_in_one_pool() -> None:
+    """A top feature, a command made twice as fast in a finished app and a small feature."""
+    weights = miner_weights({"ana": 100.0, "ben": 40.0, "cleo": 33.0}, {"ana", "ben", "cleo"})
+    assert weights == pytest.approx({"ana": 100 / 173, "ben": 40 / 173, "cleo": 33 / 173})
+    assert math.fsum(weights.values()) == pytest.approx(1.0)
 
 
-def test_an_empty_project_passes_its_share_on() -> None:
-    scores = {("a", "p1"): 0.8, ("b", "p1"): 0.2}
-    weights = miner_weights(scores, {"p1": 0.25, "p2": 0.75}, {"a", "b"}, 0.25, 8)
-    assert weights == pytest.approx({"a": 0.8, "b": 0.2})
-    assert miner_weights({}, {"p1": 1.0}, set(), 0.25, 8) == {}
+def test_no_limit_holds_a_strong_miner_back() -> None:
+    worth = {"big": 400.0} | {f"m{i}": 10.0 for i in range(20)}
+    assert miner_weights(worth, worth)["big"] == pytest.approx(400 / 600)
 
 
 def test_ineligible_hotkeys_get_nothing() -> None:
-    weights = miner_weights({("a", "p"): 1.0, ("owner", "p"): 1.0}, {"p": 1.0}, {"a"}, 0.25, 8)
-    assert weights == {"a": 1.0}
-
-
-def test_concentration_cap_applies_once_enough_miners_hold_score() -> None:
-    scores = {("big", "p"): 10.0} | {(f"m{i}", "p"): 1.0 for i in range(8)}
-    weights = miner_weights(scores, {"p": 1.0}, {h for h, _ in scores}, 0.25, 8)
-    assert weights["big"] == pytest.approx(0.25)
-    assert math.fsum(weights.values()) == pytest.approx(1.0)
-    assert all(w == pytest.approx(0.75 / 8) for h, w in weights.items() if h != "big")
-    few = miner_weights({("big", "p"): 10.0, ("m", "p"): 1.0}, {"p": 1.0}, {"big", "m"}, 0.25, 8)
-    assert few["big"] == pytest.approx(10 / 11)
+    assert miner_weights({"a": 1.0, "owner": 9.0}, {"a"}) == {"a": 1.0}
+    assert miner_weights({"a": 1.0}, set()) == miner_weights({}, {"a"}) == {}
 
 
 def report(

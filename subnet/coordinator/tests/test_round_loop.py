@@ -15,7 +15,8 @@ from openware_coordinator.models import Report, Submission
 from openware_harness.git import run_git
 from openware_harness.sandbox.lanes import Lane
 from openware_indexer.models import CommitmentRow
-from openware_shared.ledger import Record, digest, round_results
+from openware_shared.incentives import Change
+from openware_shared.ledger import Record, digest, round_changes
 from openware_shared.sealing import Bundle
 from openware_validator.tasks import Task
 
@@ -29,13 +30,12 @@ def loop(tmp_path: Path) -> Loop:
     return lp
 
 
-def statuses(loop: Loop) -> dict[str, tuple[str, float, int]]:
+def statuses(loop: Loop) -> dict[str, tuple[str, float]]:
     with loop.coordinator.sessions() as session:
         return {
             s.id.split("-", 1)[1].rsplit("-", 1)[0] + ":" + s.hotkey[:6]: (
                 s.status,
                 round(s.score, 3),
-                s.carry_left,
             )
             for s in session.query(Submission).all()
         }
@@ -49,7 +49,7 @@ def ledger(loop: Loop) -> list[Record]:
     return [Record.from_json(r) for r in loop.http.get("/v1/ledger").json()]
 
 
-def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) -> None:
+def test_every_round_starts_fresh_and_validators_set_matching_weights(loop: Loop) -> None:
     alice, bob, carol, dave = (
         loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob", "Carol", "Dave")
     )
@@ -87,16 +87,14 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
     assert sum("Round 1:" in line for line in log) == 2
 
     after_first = statuses(loop)
-    assert after_first[f"example:{bob[:6]}"][0] == "active"
-    assert after_first[f"pdf-toolkit:{dave[:6]}"][0] == "active"
-    assert after_first[f"pdf-toolkit:{carol[:6]}"][0] == "active"
+    for project, miner in (("example", bob), ("pdf-toolkit", dave), ("pdf-toolkit", carol)):
+        assert after_first[f"{project}:{miner[:6]}"] == ("untested", 0.0)
 
     weights = [loop.chain.weights[k.hotkey_ss58] for k in loop.validator_keys]
     assert weights[0] == pytest.approx(weights[1])
     assert loop.chain.owner not in weights[0]
 
-    # Round 2: Dave's carry-over conflicts with Alice's now-merged file, Carol's pdf work carries on,
-    # and Bob resubmits a second project alongside his carried example work.
+    # Only what is submitted in round 2 competes in it, and Alice's weight grows by what merges.
     loop.submit(
         "Alice",
         [
@@ -115,7 +113,10 @@ def test_rounds_merge_winners_carry_over_and_set_matching_weights(loop: Loop) ->
     records = ledger(loop)
     second_record = next(r for r in records if r.kind == "round" and r.round == second)
     assert "pdf-toolkit" in second_record.body["merged"]
-    assert after_second[f"pdf-toolkit:{dave[:6]}"][0] in ("failed", "active")
+    assert after_second[f"pdf-toolkit:{dave[:6]}"] == ("untested", 0.0)
+    evaluated = round_detail(loop, second)["evaluations"]
+    assert [e["submission_id"] for e in evaluated] == [f"{second}-pdf-toolkit-{alice}"]
+    assert loop.chain.weights[loop.validator_keys[0].hotkey_ss58] != weights[0]
     assert all(
         loop.chain.weights[k.hotkey_ss58]
         == pytest.approx(loop.chain.weights[loop.validator_keys[0].hotkey_ss58])
@@ -295,14 +296,13 @@ def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_has_its_
         failed = session.get(Submission, winner)
         assert failed is not None
         assert (failed.status, failed.code) == ("failed", "MINER_WINNER_CHECK")
-        scored = failed.score
-    results = {r.hotkey: r for r in round_results(records, number)}
-    assert results[alice].score == pytest.approx(scored - penalty) and results[alice].score < 0
-    assert bob not in results
+    worth = next(r.body["value"] for r in records if r.body.get("submission_id") == winner)
+    assert round_changes(records, number) == [Change(alice, -penalty * worth)] and worth > 0
+    loop.submit("Bob", [split_change(loop, "Bob")])
     following = loop.close_round()
-    assert next(r for r in round_results(ledger(loop), following) if r.hotkey == bob).merged
-    scores = loop.http.get("/v1/scores").json()
-    assert [s["hotkey"] for s in scores["scores"]] == [bob]
+    [merged] = round_changes(ledger(loop), following)
+    assert merged.hotkey == bob and merged.worth > 0
+    assert set(loop.http.get("/v1/scores").json()["worth"]) == {bob}
     weights = loop.chain.weights[loop.validator_keys[0].hotkey_ss58]
     uid_of = {n.hotkey: n.uid for n in loop.chain.neurons_list}
     assert set(weights) == {uid_of[bob]}
@@ -588,7 +588,7 @@ def test_finalizing_continues_after_it_stopped_between_a_merge_and_its_record(
         runner_up = session.get(Submission, f"{number}-pdf-toolkit-{bob}")
         assert merged is not None and runner_up is not None
         assert (merged.status, merged.merged_commit) == ("merged", merged_main)
-        assert runner_up.status == "active"
+        assert runner_up.status == "untested"
 
 
 def test_a_merge_check_that_cannot_run_twice_stops_the_projects_merging(
@@ -625,16 +625,18 @@ def test_a_merge_check_that_cannot_run_twice_stops_the_projects_merging(
             "project": "pdf-toolkit",
         }
     ]
-    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == "active"
-    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "active"
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == "expired"
+    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "untested"
+    assert round_changes(ledger(loop), first) == [], "nobody's weight changes"
 
     faults = 1
+    loop.submit("Alice", [merge_change(loop, "Alice")])
     second = loop.close_round()
     record = next(r for r in ledger(loop) if r.kind == "round" and r.round == second)
-    assert record.body["merged"] == {"pdf-toolkit": winner}, "a check that runs the second time"
+    assert set(record.body["merged"]) == {"pdf-toolkit"}, "a check that runs the second time"
 
 
-def test_a_submission_worth_nothing_is_not_evaluated_again(loop: Loop) -> None:
+def test_a_submission_is_evaluated_in_its_own_round_only(loop: Loop) -> None:
     alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
     stale = merge_change(loop, "Alice")
     loop.submit("Bob", [merge_change(loop, "Bob")])
@@ -643,7 +645,7 @@ def test_a_submission_worth_nothing_is_not_evaluated_again(loop: Loop) -> None:
     loop.submit("Bob", [split_change(loop, "Bob")])
     number = loop.close_round()
     loop.close_round()
-    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("expired", 0.0, 0)
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("expired", 0.0)
     assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
     loop.close_round()
     assert round_detail(loop, number + 2)["evaluations"] == []
@@ -664,7 +666,7 @@ def refusing(code: str, refused: str, checked: list[str]) -> Any:
 
 @pytest.mark.parametrize(
     ("code", "after"),
-    [("MINER_TIMEOUT", "failed"), ("MINER_TESTS", "failed"), ("VALIDATOR_DOCKER", "active")],
+    [("MINER_TIMEOUT", "failed"), ("MINER_TESTS", "failed"), ("VALIDATOR_DOCKER", "expired")],
 )
 def test_a_winner_that_fails_the_merge_check_makes_way_unless_the_fault_is_ours(
     loop: Loop, monkeypatch: pytest.MonkeyPatch, code: str, after: str
@@ -678,9 +680,10 @@ def test_a_winner_that_fails_the_merge_check_makes_way_unless_the_fault_is_ours(
     loop.close_round()
     assert set(checked) == {winner}
     assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == after
-    # The one behind it is tested in the next round, once the first is out of the way.
+    # Nobody tested the one behind it, and its miner submits it again.
     if after == "failed":
         assert checked == [winner], "it is checked once"
+        loop.submit("Bob", [split_change(loop, "Bob")])
         loop.close_round()
         assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
 
@@ -710,7 +713,7 @@ def test_a_merge_queue_that_breaks_holds_up_no_other_project(
     if pushed:
         merged["pdf-toolkit"] = f"{number}-pdf-toolkit-{alice}"
     assert record.body["merged"] == merged
-    expected = "merged" if pushed else "active"
+    expected = "merged" if pushed else "expired"
     assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == expected
 
 
@@ -744,7 +747,7 @@ def test_a_round_run_side_by_side_records_its_submissions_in_their_order(tmp_pat
     assert [r[2] for r in results[0]].count("MINER_SCOPE") == 1 and len(results[0]) == 7
 
 
-def test_a_round_without_usable_reports_uses_up_a_carry_over_round(loop: Loop) -> None:
+def test_a_round_without_usable_reports_ends_with_nothing_tested(loop: Loop) -> None:
     alice = loop.miner_keys["Alice"].hotkey_ss58
     settings = loop.coordinator.rounds()
     loop.submit("Alice", [split_change(loop, "Alice")])
@@ -752,14 +755,7 @@ def test_a_round_without_usable_reports_uses_up_a_carry_over_round(loop: Loop) -
     loop.worker.tick()
     loop.clock.advance(settings.report_seconds + 1)
     loop.worker.tick()
-    carried = settings.carry_over_rounds
-    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("active", 0.0, carried)
-
-    loop.reveal_round()
-    loop.worker.tick()
-    loop.clock.advance(settings.report_seconds + 1)
-    loop.worker.tick()
-    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("active", 0.0, carried - 1)
+    assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("untested", 0.0)
 
 
 def report_body(keys: Keys, number: int, submission_id: str, report: Any) -> dict[str, Any]:
@@ -902,13 +898,13 @@ def test_scores_are_replayed_once_per_ledger_state_and_skip_a_banned_coldkey(
 ) -> None:
     alice, bob = loop.miner_keys["Alice"], loop.miner_keys["Bob"]
     replays: list[int] = []
-    replay = api.replay_scores
+    replay = api.replay_worth
 
-    def counting(history: list[Record]) -> dict[tuple[str, str], float]:
+    def counting(history: list[Record]) -> dict[str, float]:
         replays.append(len(history))
         return replay(history)
 
-    monkeypatch.setattr(api, "replay_scores", counting)
+    monkeypatch.setattr(api, "replay_worth", counting)
 
     def record(kind: str, body: dict[str, Any]) -> None:
         with loop.coordinator.sessions.begin() as session:
@@ -918,7 +914,7 @@ def test_scores_are_replayed_once_per_ledger_state_and_skip_a_banned_coldkey(
         found: dict[str, Any] = loop.http.get("/v1/scores").json()
         return found
 
-    assert scores() == {"scores": [], "weights": {}, "flags": []}
+    assert scores() == {"worth": {}, "weights": {}, "flags": []}
     for keys in (alice, bob):
         scored = {
             "submission_id": f"1-pdf-toolkit-{keys.hotkey_ss58}",
@@ -926,13 +922,14 @@ def test_scores_are_replayed_once_per_ledger_state_and_skip_a_banned_coldkey(
             "hotkey": keys.hotkey_ss58,
             "coldkey": keys.coldkey_ss58,
             "status": "scored",
-            "submission_score": 0.5,
+            "value": 20.0,
         }
         record("submission", scored)
-    record("round", {"length_seconds": 3600, "half_life_hours": 24, "winner_boost": 0.5})
+        record("merge", {"submission_id": scored["submission_id"], "project": "pdf-toolkit"})
+    record("round", {"closes_at": "2027-01-01T00:00:00+00:00", "half_life_hours": 72})
     assert set(scores()["weights"]) == {alice.hotkey_ss58, bob.hotkey_ss58}
     assert scores() == scores()
-    assert replays == [0, 3], "the ledger is replayed again only after it grew"
+    assert replays == [0, 5], "the ledger is replayed again only after it grew"
 
     record("control", {"action": "ban", "target": alice.coldkey_ss58, "reason": "test"})
     rejected = {
@@ -945,8 +942,8 @@ def test_scores_are_replayed_once_per_ledger_state_and_skip_a_banned_coldkey(
     }
     record("submission", rejected)
     assert set(scores()["weights"]) == {bob.hotkey_ss58}
-    assert len(scores()["scores"]) == 2
-    assert replays == [0, 3, 5]
+    assert set(scores()["worth"]) == {alice.hotkey_ss58, bob.hotkey_ss58}
+    assert replays == [0, 5, 7]
 
 
 def test_each_spec_is_parsed_once_per_main_commit(

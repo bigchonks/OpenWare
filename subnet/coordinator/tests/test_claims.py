@@ -9,7 +9,7 @@ from sqlalchemy import select
 from coordinator.tests.loop_fixture import Loop
 from openware_coordinator.models import Submission
 from openware_coordinator.uploads import UploadRefusedError
-from openware_shared.ledger import round_results
+from openware_shared.ledger import round_changes
 
 pytestmark = pytest.mark.loop
 
@@ -42,7 +42,7 @@ def stored(loop: Loop, number: int, miner: str) -> Submission:
         return found
 
 
-def test_a_true_highest_claim_wins_and_the_rest_waits_untested(loop: Loop) -> None:
+def test_a_true_highest_claim_wins_and_the_rest_ends_untested(loop: Loop) -> None:
     loop.submit("Bob", [loop.bundle("Bob", PROJECT, "split", SPLIT, claim=0.5)])
     loop.submit("Alice", [loop.bundle("Alice", PROJECT, "merge", MERGE)])
     loop.submit("Carol", [loop.bundle("Carol", PROJECT, "merge", MERGE)])
@@ -53,10 +53,13 @@ def test_a_true_highest_claim_wins_and_the_rest_waits_untested(loop: Loop) -> No
     }  # fmt: skip
     assert found["Alice"]["submission_score"] == pytest.approx(found["Alice"]["claim"], abs=0.001)
     bob, carol = stored(loop, number, "Bob"), stored(loop, number, "Carol")
-    assert (bob.status, carol.status) == ("active", "active") and bob.fingerprints
+    assert (bob.status, carol.status) == ("untested", "untested") and bob.fingerprints
 
     loop.close_round()
-    assert outcome(loop, number + 1)["Bob"]["status"] == "scored", "its turn comes the round after"
+    assert outcome(loop, number + 1) == {}, "every round starts fresh"
+    loop.submit("Bob", [loop.bundle("Bob", PROJECT, "split", SPLIT)])
+    loop.close_round()
+    assert outcome(loop, number + 2)["Bob"]["status"] == "scored", "sent again, it is his own work"
 
 
 def test_a_false_claim_scores_nothing_and_shuts_nobody_out(loop: Loop) -> None:
@@ -74,7 +77,7 @@ def test_a_false_claim_scores_nothing_and_shuts_nobody_out(loop: Loop) -> None:
     assert stored(loop, number, "Bob").status == "merged"
     ledger = loop.validators[0].state.ledger
     assert loop.miner_keys["Alice"].hotkey_ss58 not in {
-        r.hotkey for r in round_results(ledger, number)
+        change.hotkey for change in round_changes(ledger, number)
     }
 
     loop.submit("Alice", [loop.bundle("Alice", PROJECT, "split", SPLIT)])

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 class Market:
     """Keeps every project's spec ahead of the miners, as the owner does (PLAN.md section 9)."""
 
-    shares: dict[str, float]
+    projects: tuple[str, ...]
     rng: random.Random
     feature_base: float = 100.0
     min_open: int = 30
@@ -21,7 +21,7 @@ class Market:
     added: dict[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        for project in self.shares:
+        for project in self.projects:
             self.values[project] = {}
             self.added[project] = 0
             self.replenish(project)
@@ -46,8 +46,7 @@ class Market:
         return tuple(self.rng.sample(pool, min(count, len(pool))))
 
     def project(self) -> str:
-        names = sorted(self.shares)
-        return self.rng.choices(names, weights=[self.shares[n] for n in names])[0]
+        return self.rng.choice(self.projects)
 
     def close(self, project: str, features: set[str]) -> None:
         self.met |= features

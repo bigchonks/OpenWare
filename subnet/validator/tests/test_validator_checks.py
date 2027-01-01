@@ -45,7 +45,6 @@ def sealed_task(bundle_project: str = "pdf-toolkit") -> tuple[Task, bytes, Revea
         sha256(blob).hex(),
         sha256(bundle.encode()).hex(),
         key.hex(),
-        False,
         {},
     )
     return task, blob, Reveals(encode_commitment(3, [entry]))
@@ -155,9 +154,8 @@ def round_ledger(value: float, submission_score: float) -> list[Record]:
                 {
                     "validators": [{"hotkey": "v1", "stake": 10}, {"hotkey": "v2", "stake": 5}],
                     "main_commit": MAIN,
-                    "length_seconds": 3600,
-                    "half_life_hours": 24,
-                    "winner_boost": 0.5,
+                    "closes_at": "2027-01-01T00:00:00+00:00",
+                    "half_life_hours": 72,
                 },
             ),
         ]
@@ -204,52 +202,30 @@ def test_a_malformed_published_report_does_not_stop_the_check() -> None:
     assert found == [] and fixed == ledger
 
 
-def test_weights_skip_the_owner_and_banned_coldkeys() -> None:
-    round_body = {
-        "validators": [],
-        "length_seconds": 86400,
-        "half_life_hours": 24,
-        "winner_boost": 0.5,
-    }
+def test_weights_are_shares_of_merged_work_and_skip_the_owner_and_banned_coldkeys() -> None:
+    def work(name: str, hotkey: str, coldkey: str, project: str, value: float) -> dict[str, object]:
+        return {"submission_id": name, "hotkey": hotkey, "coldkey": coldkey, "project": project,
+                "status": "scored", "value": value}  # fmt: skip
+
+    works = [
+        work("a", "ha", "ca", "p", 100.0),
+        work("b", "hb", "cb", "q", 50.0),
+        work("o", "owner", "co", "r", 90.0),
+        work("lost", "hb", "cb", "p", 30.0),
+    ]
     ledger = records(
         [
+            *(("submission", 1, body) for body in works),
+            *(("merge", 1, {"submission_id": name, "project": "x"}) for name in ("a", "b", "o")),
             (
-                "submission",
+                "round",
                 1,
                 {
-                    "submission_id": "a",
-                    "hotkey": "ha",
-                    "coldkey": "ca",
-                    "project": "p",
-                    "status": "scored",
-                    "submission_score": 0.8,
+                    "validators": [],
+                    "closes_at": "2027-01-01T00:00:00+00:00",
+                    "half_life_hours": 72,
                 },
             ),
-            (
-                "submission",
-                1,
-                {
-                    "submission_id": "b",
-                    "hotkey": "hb",
-                    "coldkey": "cb",
-                    "project": "p",
-                    "status": "scored",
-                    "submission_score": 0.4,
-                },
-            ),
-            (
-                "submission",
-                1,
-                {
-                    "submission_id": "o",
-                    "hotkey": "owner",
-                    "coldkey": "co",
-                    "project": "p",
-                    "status": "scored",
-                    "submission_score": 0.9,
-                },
-            ),
-            ("round", 1, round_body),
         ]
     )
     neurons = [
@@ -257,10 +233,10 @@ def test_weights_skip_the_owner_and_banned_coldkeys() -> None:
         Neuron(1, "ha", "ca", 1, False),
         Neuron(2, "hb", "cb", 1, False),
     ]
-    weights = compute_weights(ledger, {"p": 1.0}, neurons, "owner", 0.25, 8)
+    weights = compute_weights(ledger, neurons, "owner")
     assert weights == pytest.approx({1: 2 / 3, 2: 1 / 3})
     banned = [
         *ledger,
         *records([("control", 1, {"action": "ban", "target": "ca", "reason": "x"})])[0:1],
     ]
-    assert compute_weights(banned, {"p": 1.0}, neurons, "owner", 0.25, 8) == pytest.approx({2: 1.0})
+    assert compute_weights(banned, neurons, "owner") == pytest.approx({2: 1.0})

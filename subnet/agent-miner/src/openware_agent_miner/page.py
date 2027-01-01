@@ -372,13 +372,12 @@ function results(data) {
   if (typeof data === "string") return h("section", { id: "overview-results" }, h("h2", {}, "Your results"), h("p", { class: "muted" }, data));
   const subnet = data.network === "subnet";
   const headings = subnet ? ["Round", "Project", "Status", "Score", "Note"] : ["Round", "Project", "Status", "Value", "Rank", "Note"];
-  const standing = subnet ? Object.entries(data.scores).map(([name, score]) => `${name} ${value(score)}`).join(", ") : "";
   const pushes = (data.pushes || []).map((push) => h("li", {}, `${push.project}: `, h("code", {}, String(push.commit || "").slice(0, 9)), ", checked and ranked when its round closes"));
   const rows = (data.submissions || []).slice(0, 10).map((row) =>
     h("tr", {}, h("td", { class: "number" }, row.round), h("td", {}, row.project), h("td", {}, badge(String(row.status))), h("td", { class: "number" }, value(row.value)), subnet ? null : h("td", { class: "number" }, row.rank || ""), h("td", {}, [row.merged ? "merged" : "", row.code || ""].filter(Boolean).join(", "))));
   return h("section", { id: "overview-results", "aria-labelledby": "results-title" },
     h("h2", { id: "results-title" }, "Your results"),
-    subnet ? h("p", { id: "results-weight" }, `${(data.weight * 100).toFixed(2)}% of the miners' weight.${standing ? ` Score by project: ${standing}.` : ""}`) : null,
+    subnet ? h("p", { id: "results-weight" }, `${(data.weight * 100).toFixed(2)}% of the miners' weight, for merged work worth ${value(data.worth)} at the moment.`) : null,
     pushes.length ? [h("p", {}, "Pushed in open rounds:"), h("ul", {}, pushes)] : null,
     rows.length ? h("div", { class: "table" }, h("table", {}, h("thead", {}, h("tr", {}, headings.map((t) => h("th", { scope: "col", class: ["Round", "Value", "Rank", "Score"].includes(t) ? "number" : "" }, t)))), h("tbody", {}, rows))) : h("p", { class: "muted" }, "No checked submissions yet."));
 }

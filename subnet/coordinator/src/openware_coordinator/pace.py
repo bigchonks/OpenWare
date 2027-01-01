@@ -3,7 +3,7 @@
 import math
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, union
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.models import Evaluation, Round, Submission, Upload
@@ -13,11 +13,8 @@ ROUNDS_COMPARED = 5
 
 
 def _projects(session: Session, number: int) -> int:
-    """How many projects a round has work for: what was uploaded in it and what was carried over."""
-    found = union(
-        select(Upload.project).where(Upload.round == number),
-        select(Submission.project).where(Submission.status == "active"),
-    )
+    """How many projects something was uploaded for in a round."""
+    found = select(Upload.project).where(Upload.round == number).distinct()
     return len(session.execute(found).all())
 
 

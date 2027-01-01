@@ -6,7 +6,6 @@ projects:
   - id: pdf-toolkit
     description: Merge, split, reorder and rotate PDF pages, and add watermarks, page numbers and bookmarks.
     paths: [tools/pdf-toolkit/**]
-    emission_share: 0
     allowed_capabilities:
       [files.open, files.save, storage.scratch, session.state, ui.theme, ui.toast, ui.dialog,
        telemetry.event]
@@ -15,7 +14,6 @@ projects:
   - id: example
     description: A test app that tries every feature the platform gives to apps.
     paths: [tools/example/**]
-    emission_share: 0
     allowed_capabilities:
       [files.open, files.save, files.send, files.print, audio.record, storage.scratch, render.submit, ui.theme, ui.toast,
        ui.dialog, telemetry.event, user.current, entitlements.check, cloud.list, cloud.open,

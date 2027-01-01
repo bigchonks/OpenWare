@@ -13,7 +13,6 @@ class Comparison:
     score: float
     revealed_at: datetime
     fingerprints: frozenset[int]
-    carry_over: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,7 +36,6 @@ def parse_context(data: Any) -> EvaluationContext:
                 score=item["score"],
                 revealed_at=datetime.fromisoformat(item["revealed_at"]),
                 fingerprints=frozenset(item["fingerprints"]),
-                carry_over=item.get("carry_over", False),
             )
             for item in data.get("comparisons", [])
         ),

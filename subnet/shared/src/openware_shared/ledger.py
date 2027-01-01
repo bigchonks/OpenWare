@@ -8,9 +8,10 @@ import hashlib
 import json
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
-from openware_shared.incentives import RoundResult, ema_alpha, update_scores
+from openware_shared.incentives import Change, kept_after, update_worth
 
 GENESIS = "0" * 64
 KINDS = ("submission", "merge", "round", "control")
@@ -93,69 +94,50 @@ def chain_problems(records: Iterable[Record], signer: str, verify: Verifier) -> 
     return found
 
 
-def round_penalties(records: Iterable[Record], round_number: int) -> dict[str, float]:
-    """What each submission that failed the round's winner check loses from its score, by
-    submission id, as the round's record states it."""
-    penalties: dict[str, float] = {}
-    for record in records:
-        if record.round != round_number or record.kind != "round":
-            continue
-        for refused in record.body.get("refused_merges", []):
-            penalty = float(refused.get("penalty") or 0.0)
-            if penalty > 0:
-                penalties[refused["submission_id"]] = penalty
-    return penalties
-
-
-def round_results(records: Iterable[Record], round_number: int) -> list[RoundResult]:
-    """Each miner's best scored submission per project in one round, flagged if it merged. A
-    miner whose submission failed the winner check loses that penalty from the result, which can
-    fall below 0; with several such submissions in a project, the largest penalty counts."""
-    records = list(records)
-    penalties = round_penalties(records, round_number)
-    merged: set[str] = set()
-    best: dict[tuple[str, str], float] = {}
+def round_changes(records: Iterable[Record], round_number: int) -> list[Change]:
+    """What a round did to its miners' worth. A merged submission adds what it is worth. One that
+    failed the winner check takes off the share of its worth that the round's record states. Any
+    other submission changes nothing."""
+    share: dict[str, float] = {}
+    submissions: dict[str, tuple[str, float]] = {}
     for record in records:
         if record.round != round_number:
             continue
-        if record.kind == "merge":
-            merged.add(record.body["submission_id"])
-    by_key: dict[tuple[str, str], bool] = {}
-    lost: dict[tuple[str, str], float] = {}
-    for record in records:
-        if record.round != round_number or record.kind != "submission":
-            continue
         body = record.body
-        key = (body["hotkey"], body["project"])
-        if body["status"] != "scored":
-            continue
-        score = float(body["submission_score"])
-        is_merged = body["submission_id"] in merged
-        lost[key] = max(lost.get(key, 0.0), penalties.get(body["submission_id"], 0.0))
-        if score > best.get(key, -1.0) or (score == best.get(key) and is_merged):
-            best[key] = score
-            by_key[key] = is_merged
+        if record.kind == "submission" and body["status"] == "scored":
+            submissions[body["submission_id"]] = (body["hotkey"], float(body["value"]))
+        elif record.kind == "merge":
+            share[body["submission_id"]] = 1.0
+        elif record.kind == "round":
+            for refused in body.get("refused_merges", []):
+                penalty = float(refused.get("penalty") or 0.0)
+                if penalty > 0:
+                    share[refused["submission_id"]] = -penalty
     return [
-        RoundResult(hotkey, project, score - lost[(hotkey, project)], by_key[(hotkey, project)])
-        for (hotkey, project), score in sorted(best.items())
+        Change(hotkey, value * share[submission])
+        for submission, (hotkey, value) in sorted(submissions.items())
+        if submission in share
     ]
 
 
-def replay_scores(records: Iterable[Record]) -> dict[tuple[str, str], float]:
-    """Miner scores after every finalized round in the ledger, from the ledger alone."""
+def replay_worth(records: Iterable[Record]) -> dict[str, float]:
+    """What each miner's merged work is worth after every finalized round, from the ledger alone.
+    It fades by the time between the rounds' ends, however long testing took."""
     by_round: dict[int, list[Record]] = {}
     for record in records:
         by_round.setdefault(record.round, []).append(record)
-    scores: dict[tuple[str, str], float] = {}
+    worth: dict[str, float] = {}
+    before: datetime | None = None
     for number in sorted(by_round):
         for record in by_round[number]:
             if record.kind != "round":
                 continue
-            body = record.body
-            alpha = ema_alpha(body["length_seconds"], body["half_life_hours"])
-            results = round_results(by_round[number], number)
-            scores = update_scores(scores, results, alpha, body["winner_boost"])
-    return scores
+            closed = datetime.fromisoformat(record.body["closes_at"])
+            seconds = (closed - before).total_seconds() if before is not None else 0.0
+            kept = kept_after(seconds, record.body["half_life_hours"])
+            worth = update_worth(worth, round_changes(by_round[number], number), kept)
+            before = closed
+    return worth
 
 
 def coldkeys_of(records: Iterable[Record]) -> dict[str, str]:

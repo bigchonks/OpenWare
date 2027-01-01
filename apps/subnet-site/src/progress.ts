@@ -19,6 +19,8 @@ export interface AppProgress {
 	percent: number;
 	complete: number;
 	openBugs: number;
+	/** What the features that are not complete are worth together. */
+	openWorth: number;
 }
 
 /** A whole percentage that reads 100 only when everything is done, and 0 only when nothing is. */
@@ -63,6 +65,9 @@ export function appProgress(project: SpecProject): AppProgress {
 		percent: wholePercent(met, total),
 		complete: complete.size,
 		openBugs: project.bugs.filter((bug) => !bug.fixed).length,
+		openWorth: features
+			.filter(({ state }) => state !== "complete")
+			.reduce((sum, { feature }) => sum + (feature.value ?? 0), 0),
 	};
 }
 
@@ -72,25 +77,21 @@ export interface Pick extends FeatureProgress {
 
 /**
  * The features worth building next: ready ones of apps that take merges, the most valuable first
- * and, among equals, those closest to complete. Apps without emission are left out while any app
- * with emission has a ready feature.
+ * and, among equals, those closest to complete. Work counts the same in every app.
  */
 export function nextPicks(spec: Spec, limit: number): Pick[] {
-	const ready = Object.entries(spec.projects)
+	return Object.entries(spec.projects)
 		.filter(([, project]) => !project.paused)
 		.flatMap(([app, project]) =>
 			appProgress(project)
 				.features.filter(({ state }) => state === "ready")
-				.map((item) => ({ ...item, app, earns: project.emission_share > 0 })),
-		);
-	const earning = ready.filter(({ earns }) => earns);
-	return (earning.length > 0 ? earning : ready)
+				.map((item) => ({ ...item, app })),
+		)
 		.sort(
 			(a, b) =>
 				(b.feature.value ?? 0) - (a.feature.value ?? 0) ||
 				a.feature.priority - b.feature.priority ||
 				b.met / b.total - a.met / a.total,
 		)
-		.slice(0, limit)
-		.map(({ earns: _, ...pick }) => pick);
+		.slice(0, limit);
 }

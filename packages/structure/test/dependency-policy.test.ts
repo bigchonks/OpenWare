@@ -12,7 +12,7 @@ const RULES: DependencyRules = {
 	platform_crates: ["wasm-bindgen"],
 };
 const PROJECTS =
-	"projects:\n  - id: alpha\n    paths: [tools/alpha/**]\n    emission_share: 1\n    allowed_capabilities: []\n    allowed_packages: [pdf-lib, flate]\n";
+	"projects:\n  - id: alpha\n    paths: [tools/alpha/**]\n    allowed_capabilities: []\n    allowed_packages: [pdf-lib, flate]\n";
 const roots: string[] = [];
 
 interface Fixture {
@@ -56,7 +56,7 @@ function repo(fixture: Fixture = {}): string {
 	if (fixture.nativeTool !== undefined) {
 		write(
 			"product/projects.yaml",
-			`${PROJECTS}  - id: beta\n    kind: native\n    paths: [tools/beta/**]\n    emission_share: 0\n    allowed_capabilities: []\n    allowed_packages: [hound, cpal]\n`,
+			`${PROJECTS}  - id: beta\n    kind: native\n    paths: [tools/beta/**]\n    allowed_capabilities: []\n    allowed_packages: [hound, cpal]\n`,
 		);
 		write("tools/beta/tool.yaml", "id: beta\nname: Beta\ncapabilities: []\n");
 		write("tools/beta/Cargo.toml", fixture.nativeTool);

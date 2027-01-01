@@ -31,7 +31,6 @@ class RoundSettings:
     reveal_grace_seconds: int
     report_seconds: int
     """How long a round waits for the next score report."""
-    carry_over_rounds: int
     uploads: UploadSettings
 
 
@@ -42,7 +41,6 @@ def parse_rounds(data: Any) -> RoundSettings:
         open_before_seconds=clock.get("open_before_seconds", 1800),
         reveal_grace_seconds=clock["reveal_grace_seconds"],
         report_seconds=clock["report_seconds"],
-        carry_over_rounds=data["carry_over"]["rounds"],
         # A commit from before these two limits names an upload price instead.
         uploads=UploadSettings(
             max_blob_kb=uploads["max_blob_kb"],

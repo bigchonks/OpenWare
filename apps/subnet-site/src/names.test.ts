@@ -18,7 +18,7 @@ it("titles a criterion within its feature", () => {
 });
 
 it("names an app by its manifest, or by its ID when the coordinator gives no name", () => {
-	const project = { name: "Press", emission_share: 0, paused: false, features: [], bugs: [] };
+	const project = { name: "Press", paused: false, features: [], bugs: [] };
 	expect(appName("press", project)).toBe("Press");
 	expect(appName("pdf-toolkit", undefined)).toBe("PDF toolkit");
 });

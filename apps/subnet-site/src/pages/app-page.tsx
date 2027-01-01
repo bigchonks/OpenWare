@@ -1,7 +1,7 @@
 import { createEffect, createMemo, on, Show } from "solid-js";
 import { getSpec, getSpecText, type SpecBug, type SpecProject, type SpecText } from "../api.ts";
 import { tileStyle } from "../app-tile.ts";
-import { formatCount, formatShare } from "../format.ts";
+import { formatCount, formatLeft } from "../format.ts";
 import { appName } from "../names.ts";
 import { createPolled, type Polled } from "../polled.ts";
 import { type AppProgress, appProgress } from "../progress.ts";
@@ -43,7 +43,7 @@ function AppHeader(props: {
 				<li>
 					{props.progress.met} of {formatCount(props.progress.total, "criterion", "criteria")} met
 				</li>
-				<li>{formatShare(props.project.emission_share)}</li>
+				<li>{formatLeft(props.progress.openWorth)}</li>
 				<Show when={props.project.paused}>
 					<li>Merges are paused</li>
 				</Show>

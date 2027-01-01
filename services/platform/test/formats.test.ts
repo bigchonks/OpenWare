@@ -170,7 +170,7 @@ describe("working-tree builds", () => {
 		mkdirSync(join(root, "tools/demo/dist"), { recursive: true });
 		writeFileSync(
 			join(root, "product/projects.yaml"),
-			"projects:\n  - id: demo\n    paths: [tools/demo/**]\n    emission_share: 1\n" +
+			"projects:\n  - id: demo\n    paths: [tools/demo/**]\n" +
 				"    allowed_capabilities: []\n    allowed_packages: []\n",
 		);
 		writeFileSync(join(root, "tools/demo/tool.yaml"), "id: demo\nname: Demo\ncapabilities: []\n");

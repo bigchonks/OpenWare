@@ -15,7 +15,6 @@ def summary(
     return {
         "name": name,
         "description": project.description,
-        "emission_share": project.emission_share,
         "features": [
             {
                 "id": f.id,

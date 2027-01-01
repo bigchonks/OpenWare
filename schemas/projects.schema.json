@@ -18,7 +18,7 @@
 		"project": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "paths", "emission_share", "allowed_capabilities", "allowed_packages"],
+			"required": ["id", "paths", "allowed_capabilities", "allowed_packages"],
 			"properties": {
 				"id": {
 					"type": "string",
@@ -40,11 +40,6 @@
 						"type": "string",
 						"pattern": "^tools/[a-z][a-z0-9-]*/\\*\\*$"
 					}
-				},
-				"emission_share": {
-					"type": "number",
-					"minimum": 0,
-					"maximum": 1
 				},
 				"allowed_capabilities": {
 					"type": "array",

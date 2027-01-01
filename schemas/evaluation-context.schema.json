@@ -30,7 +30,6 @@
 					"coldkey": { "type": "string" },
 					"score": { "type": "number", "minimum": 0, "maximum": 1 },
 					"revealed_at": { "type": "string", "format": "date-time" },
-					"carry_over": { "type": "boolean" },
 					"fingerprints": { "type": "array", "items": { "type": "integer" } }
 				}
 			}

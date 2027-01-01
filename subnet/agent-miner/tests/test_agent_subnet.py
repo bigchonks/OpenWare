@@ -117,7 +117,9 @@ def net(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Subnet:
         netuid=1, cache=tmp_path / "cache",
     )  # fmt: skip
     chain = RecordingChain(loop)
-    client = SubnetClient(config, http=loop.http, open_chain=lambda: chain)
+    client = SubnetClient(
+        config, http=loop.http, open_chain=lambda: chain, beside=lambda work: None
+    )
     return Subnet(loop, chain, clone, client)
 
 
@@ -148,7 +150,7 @@ def test_a_checked_commit_is_submitted_scored_and_merged(net: Subnet) -> None:
     assert [(s["round"], s["status"], s["merged"]) for s in me["submissions"]] == [
         (1, "merged", True)
     ]
-    assert me["pushes"] == [] and me["scores"][PDF] > 0 and me["weight"] == 1.0
+    assert me["pushes"] == [] and me["worth"] > 0 and me["weight"] == 1.0
     assert not_merged(net.client, PDF) == ()
     row = net.round()
     assert row[PDF]["base_commit"] == net.loop.main() != git(net.clone, "rev-parse", f"{sent}~1")
@@ -201,6 +203,46 @@ def test_a_second_project_of_the_round_keeps_the_first(
     rows = {r["project"]: r for r in net.client.me()["submissions"]}
     assert set(rows) == {PDF, "example"} and {r["round"] for r in rows.values()} == {number}
     assert all(r["status"] != "invalid" for r in rows.values())
+
+
+def test_work_that_was_not_tested_is_submitted_again_in_the_next_round(
+    net: Subnet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = net.commit("split", SPLIT)
+    net.send(work)
+    again: list[dict[str, Any]] = []
+    # The API tells the time by the computer's clock, so it takes nothing for the test's next round.
+    monkeypatch.setattr(net.client, "_send", lambda repo, works: again.append(works))
+    assert net.client.send_again() == [], "its own round still runs"
+    net.loop.reveal_round()
+    net.loop.worker.tick()
+    assert net.client.send_again() == [], "nobody knows yet what became of it"
+    # No validator reports in time, so the work ends untested.
+    net.loop.clock.advance(net.loop.coordinator.rounds().report_seconds + 1)
+    net.loop.worker.tick()
+    assert [r["status"] for r in net.client.me()["submissions"]] == ["untested"]
+    base = net.round()[PDF]["base_commit"]
+    assert net.client.send_again() == [PDF]
+    assert again == [{PDF: {"base": base, "commit": work, "claim": net.claims[work]}}]
+
+
+def test_work_that_merged_is_not_submitted_again(net: Subnet) -> None:
+    net.send(net.commit("split", SPLIT))
+    close(net)
+    assert [r["status"] for r in net.client.me()["submissions"]] == ["merged"]
+    net.round()
+    assert net.client.send_again() == []
+
+
+def test_work_on_code_that_changed_is_first_moved_and_checked(net: Subnet) -> None:
+    work = net.commit("split", SPLIT)
+    net.claims[work] = 0.5
+    net.send(work)
+    net.loop.submit("Bob", [net.loop.bundle("Bob", PDF, "merge", MERGE)])
+    close(net)
+    assert [r["status"] for r in net.client.me()["submissions"]] == ["untested"]
+    net.round()
+    assert net.client.send_again() == []
 
 
 def test_a_full_project_waits_unless_the_miner_has_a_place(
@@ -345,8 +387,8 @@ def test_init_reads_what_the_miner_command_reads(clone: Path, net: Subnet) -> No
     )  # fmt: skip
     assert config.name == dev_keys("//Alice").hotkey_ss58[:8] and config.wallet_name == "mine"
     assert config.repository == str(net.loop.bare), "the clone's own origin"
-    earning = {p.id for p in net.loop.coordinator.projects().values() if p.emission_share > 0}
-    assert set(config.projects) == earning
+    browser = {p.id for p in net.loop.coordinator.projects().values() if not p.native}
+    assert set(config.projects) == browser, "a desktop app needs more than every miner has"
 
     # A second init keeps what the miner's page or its owner changed since.
     save_config(replace(config, projects=(PDF,), parallel=2), clone.parent / "config.yaml")

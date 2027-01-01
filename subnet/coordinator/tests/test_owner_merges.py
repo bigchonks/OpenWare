@@ -15,7 +15,7 @@ from openware_coordinator.models import FixedBug, MetCriterion, OwnerMerge, Subm
 from openware_coordinator.owner_merges import OwnerMergeWorker
 from openware_harness.git import run_git
 from openware_harness.pipeline import build_only, main_outcomes
-from openware_shared.ledger import Record, banned_coldkeys, chain_problems, replay_scores
+from openware_shared.ledger import Record, banned_coldkeys, chain_problems, replay_worth
 
 pytestmark = pytest.mark.loop
 
@@ -135,7 +135,7 @@ def test_an_owner_merge_reaches_main_without_a_round_and_the_spec_and_ledger_say
     assert chain_problems(records, loop.coordinator.keys.hotkey_ss58, verify) == []
     with loop.coordinator.sessions() as session:
         assert session.query(Submission).count() == 0, "an owner merge is no submission"
-    assert loop.http.get("/v1/scores").json() == {"scores": [], "weights": {}, "flags": []}
+    assert loop.http.get("/v1/scores").json() == {"worth": {}, "weights": {}, "flags": []}
     dashboard = loop.http.get("/v1/dashboard", headers=ADMIN).json()
     assert [m["id"] for m in dashboard["owner_merges"]] == [merge_id]
     assert "patch" not in dashboard["owner_merges"][0]
@@ -242,7 +242,7 @@ def test_what_the_owner_measured_of_a_native_project_is_listed_and_in_the_ledger
     )
     signer = loop.coordinator.keys.hotkey_ss58
     assert chain_problems(ledger(loop), signer, verify) == []
-    assert replay_scores(ledger(loop)) == {}
+    assert replay_worth(ledger(loop)) == {}
 
 
 def test_a_change_out_of_scope_or_that_does_not_apply_is_refused_and_main_stays(
@@ -370,8 +370,8 @@ def test_a_round_in_progress_finalizes_after_an_owner_merge_in_its_project(
     # Validators replay scores and set weights from the same ledger: the owner's record earns
     # nothing and changes nothing they compute.
     without = [r for r in records if r.kind != "control"]
-    assert replay_scores(records) == replay_scores(without) != {}
-    assert {hotkey for hotkey, _ in replay_scores(records)} == {alice}
+    assert replay_worth(records) == replay_worth(without) != {}
+    assert set(replay_worth(records)) == {alice}
     assert banned_coldkeys(records) == set()
     weights = [loop.chain.weights[k.hotkey_ss58] for k in loop.validator_keys]
     assert weights[0] == pytest.approx(weights[1]) and weights[0]

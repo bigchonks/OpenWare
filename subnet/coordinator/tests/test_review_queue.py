@@ -64,12 +64,13 @@ def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_merges_after
         stub.script += [found("medium", "no size limit")] * 3
         use_model(loop, stub.url)
         number = loop.close_round()
-        assert len(stub.seen) == 3, "what comes after the winner waits for the next round"
+        assert len(stub.seen) == 3, "nobody has tested what comes after the winner"
+        loop.submit("Bob", [loop.bundle("Bob", "pdf-toolkit", "split", split_criteria)])
         following = loop.close_round()
     assert len(stub.seen) == 6
     assert stub.seen[0].body["messages"][0]["content"].startswith("SECURITY REVIEW")
 
-    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
+    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{following}-pdf-toolkit-{bob}"
     body = round_record(loop, number)
     assert body["merged"] == {}
     assert round_record(loop, following)["merged"] == {"pdf-toolkit": runner_up}
@@ -102,9 +103,10 @@ def test_a_model_that_fails_on_one_change_only_does_not_stop_the_project(
         stub.script = [refused] * 2 + ([clean] * 6 if answers_others else [refused] * 20)
         use_model(loop, stub.url)
         number = loop.close_round()
+        loop.submit("Bob", [loop.bundle("Bob", "pdf-toolkit", "split", split)])
         following = loop.close_round()
     body = round_record(loop, number)
-    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
+    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{following}-pdf-toolkit-{bob}"
     merged = round_record(loop, following)["merged"]
     assert body["merged"] == {}
     assert merged == ({"pdf-toolkit": runner_up} if answers_others else {})
@@ -113,7 +115,7 @@ def test_a_model_that_fails_on_one_change_only_does_not_stop_the_project(
     with loop.coordinator.sessions() as session:
         passed_over = session.get(Submission, winner)
         assert passed_over is not None
-        assert passed_over.status == ("failed" if answers_others else "active")
+        assert passed_over.status == ("failed" if answers_others else "expired")
 
 
 class FakeReleases:

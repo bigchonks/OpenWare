@@ -61,9 +61,8 @@ def scored(submission_id: str, value: float, submission_score: float) -> dict[st
 ROUND = {
     "validators": [{"hotkey": V1.hotkey_ss58, "stake": 10}],
     "main_commit": MAIN,
-    "length_seconds": 3600,
-    "half_life_hours": 24,
-    "winner_boost": 0.5,
+    "closes_at": "2027-01-01T00:00:00+00:00",
+    "half_life_hours": 72,
 }
 
 
@@ -104,7 +103,6 @@ def task(submission_id: str, project: str = "pdf-toolkit", claim: float = 0.9) -
         "blob_sha256": "",
         "bundle_sha256": "",
         "key": "",
-        "carry_over": False,
         "context": {},
     }
 
@@ -577,7 +575,7 @@ def test_a_verified_seal_is_kept_at_once_for_when_the_chain_has_forgotten_the_re
     assert restarted._verified_bundle(made, blob).patch == "diff", "no chain is asked again"
 
 
-def test_a_carried_over_bundle_for_another_project_than_its_task_is_refused(
+def test_a_bundle_verified_before_for_another_project_than_its_task_is_refused(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     carried, blob, _ = sealed("example")

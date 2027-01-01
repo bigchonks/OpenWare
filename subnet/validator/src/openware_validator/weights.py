@@ -14,7 +14,7 @@ from openware_shared.ledger import (
     banned_coldkeys,
     coldkeys_of,
     digest,
-    replay_scores,
+    replay_worth,
 )
 
 
@@ -127,22 +127,16 @@ def check_round(
 
 
 def compute_weights(
-    records: list[Record],
-    shares: Mapping[str, float],
-    neurons: Iterable[Any],
-    owner_hotkey: str,
-    concentration_cap: float,
-    cap_min_miners: int,
+    records: list[Record], neurons: Iterable[Any], owner_hotkey: str
 ) -> dict[int, float]:
     """UID weights from verified ledger records; owner hotkeys and banned coldkeys get nothing."""
     live = list(neurons)
     uid_of = {n.hotkey: n.uid for n in live}
     coldkey_of = coldkeys_of(records) | {n.hotkey: n.coldkey for n in live}
-    scores = follow_coldkeys(replay_scores(records), coldkey_of, uid_of)
+    worth = follow_coldkeys(replay_worth(records), coldkey_of, uid_of)
     banned = banned_coldkeys(records)
     eligible = {h for h in uid_of if h != owner_hotkey and coldkey_of.get(h) not in banned}
-    weights = miner_weights(scores, shares, eligible, concentration_cap, cap_min_miners)
-    return {uid_of[h]: w for h, w in weights.items()}
+    return {uid_of[h]: w for h, w in miner_weights(worth, eligible).items()}
 
 
 Sign = Callable[[bytes], bytes]

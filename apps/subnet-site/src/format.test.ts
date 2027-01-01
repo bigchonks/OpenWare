@@ -5,9 +5,9 @@ import {
 	formatCountdown,
 	formatCounts,
 	formatDuration,
+	formatLeft,
 	formatNumber,
 	formatPercent,
-	formatShare,
 	formatUtc,
 	numeric,
 	shortCommit,
@@ -151,12 +151,12 @@ describe("formatCount", () => {
 	});
 });
 
-describe("formatShare", () => {
+describe("formatLeft", () => {
 	it.each([
-		[1, "100% of emission"],
-		[0.125, "12.5% of emission"],
-		[0, "No emission"],
-	])("%d reads %s", (share, expected) => {
-		expect(formatShare(share)).toBe(expected);
+		[4099.79, "Work worth 4,100 left"],
+		[25, "Work worth 25 left"],
+		[0, "Everything is built"],
+	])("says what %d is", (worth, expected) => {
+		expect(formatLeft(worth)).toBe(expected);
 	});
 });

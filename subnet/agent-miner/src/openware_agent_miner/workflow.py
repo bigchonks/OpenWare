@@ -14,8 +14,7 @@ one at a time and each with its own model, effort and limits; without picks, or 
 project says so, the agent chooses the next open feature itself after each push.
 
 With more projects at work than `parallel` allows, the miner chooses again after each task: the
-project whose next task earns the most goes on, by the task's worth times the project's emission
-share, and equal ones take turns. A project that gave its place away later goes on from where it was.
+project whose next task is worth the most goes on, and equal ones take turns. A project that gave its place away later goes on from where it was.
 
 With `parallel` above 1, that many projects are worked on at once, each in its own copy of the
 clone with its own ports. Checks take turns; within one round, the project in a higher slot stops
@@ -84,7 +83,7 @@ from openware_harness.local.run import stop_running
 from openware_harness.local.summary import summary
 from openware_harness.locking import AbandonedError
 from openware_shared.errors import HarnessError
-from openware_shared.projects import load_project, load_projects
+from openware_shared.projects import load_project
 
 MIN_AGENT_SECONDS = 60
 MIN_NEXT_SECONDS = 5 * 60
@@ -567,17 +566,10 @@ class Miner:
         )
         return info is not None and self._ended.get(project) != info.number and not held_back
 
-    def shares(self) -> dict[str, float]:
-        """Each ticked project's emission share. When none of them earns, all count the same."""
-        known = load_projects(self.repo)
-        found = {p: known[p].emission_share for p in self.projects if p in known}
-        return found if any(found.values()) else dict.fromkeys(found, 1.0)
-
     def earns(self, project: str) -> float:
-        """What the project's next task brings in: its worth times the project's share. Until its
+        """What the project's next task is worth, which counts the same in every project. Until its
         base's results are known, none of the project's tasks counts as done."""
         try:
-            share = self.shares().get(project, 0.0)
             worth = self._worths.get(project)
             if worth is None:
                 with self._lock:
@@ -587,7 +579,7 @@ class Miner:
                 worth = self._worths[project] = next_worth(spec, scoring, frozenset(), picked)
         except HarnessError:
             return 0.0
-        return share * worth
+        return worth
 
     def another_waits(self, project: str, worth: float) -> bool:
         """Whether another project waits for the place this one holds, with a next task that earns

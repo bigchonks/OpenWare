@@ -14,8 +14,8 @@ const pages = new Map(GUIDES.map((guide) => [guide.id, made(guide)]));
 
 describe("a guide's links", () => {
 	it("lead to guides on the site, and to other files in the repository", () => {
-		expect(guideLink("rewards.md#what-costs-you-score", miner, REPOSITORY)).toBe(
-			"#/guides/rewards/what-costs-you-score",
+		expect(guideLink("rewards.md#what-costs-you-weight", miner, REPOSITORY)).toBe(
+			"#/guides/rewards/what-costs-you-weight",
 		);
 		expect(guideLink("../../README.md", miner, REPOSITORY)).toBe("#/guides/openware");
 		expect(guideLink("#3-register", miner, REPOSITORY)).toBe("#/guides/miner/3-register");

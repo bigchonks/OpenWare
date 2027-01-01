@@ -206,7 +206,7 @@ The harness builds it for `wasm32-wasip1` in the release profile, lets `wasm-opt
 
 The harness fingerprints the source lines a submission adds, using winnowing over a normalised token stream: formatting, comments and identifier names are removed first. Test files and stylesheets are left out, because their shape is mostly shared boilerplate. What is a test follows from its place, as in [`structure.yaml`](../structure.yaml), never from a word in its name. Code already on main is excluded.
 
-Only submissions scoring at least 0.5 are checked, and only against submissions from other coldkeys that scored at least 0.5 in an earlier round within the last 24 hours, or are still in carry-over. Submissions in the same round are never compared: miners who reach the same solution in one round are all its original authors.
+Only submissions scoring at least 0.5 are checked, and only against submissions from other coldkeys that scored at least 0.5 in an earlier round within the last 24 hours, or claimed to and were never tested. Submissions in the same round are never compared: miners who reach the same solution in one round are all its original authors.
 
 Above a similarity of 0.5, value falls in proportion to similarity:
 
@@ -249,7 +249,7 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 | Field | Holds |
 |---|---|
-| `status` | `scored`, `failed` (a `MINER_*` error, score 0) or `error` (a `VALIDATOR_*` error: an infrastructure fault, to be retried without a score penalty; a round in which every report is an error still uses up one carry-over round) |
+| `status` | `scored`, `failed` (a `MINER_*` error, score 0) or `error` (a `VALIDATOR_*` error: an infrastructure fault, for which nobody is penalised) |
 | `gates` | Every gate in order, with its result, error code and time |
 | `tests` | Every validation test: its file, its title, the spec id it stands for, its outcome on main (`base`) and on the candidate, and the end of its failure message |
 | `criteria` | The criteria whose test fails on main and passes on the candidate |

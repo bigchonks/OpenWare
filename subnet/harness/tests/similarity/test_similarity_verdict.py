@@ -30,11 +30,10 @@ def comparison(
     coldkey: str = "other",
     score: float = 0.7,
     hours_before: float = 1,
-    carry_over: bool = False,
     fingerprints: frozenset[int] = frozenset(),
 ) -> Comparison:
     revealed = COMMITTED - timedelta(hours=hours_before)
-    return Comparison(cid, coldkey, score, revealed, fingerprints, carry_over)
+    return Comparison(cid, coldkey, score, revealed, fingerprints)
 
 
 def context(*comparisons: Comparison) -> EvaluationContext:
@@ -84,18 +83,8 @@ def test_comparison_coldkey_and_score() -> None:
         comparison("own", coldkey="mine"),
         comparison("low", score=0.49),
         comparison("min", score=0.5),
-        comparison("own-carry", coldkey="mine", carry_over=True),
     )
     assert [c.id for c in comparison_set(ctx, SETTINGS)] == ["min"]
-
-
-def test_carry_over_ignores_age_only() -> None:
-    ctx = context(
-        comparison("carried", hours_before=96, carry_over=True),
-        comparison("carried-low", hours_before=96, score=0.3, carry_over=True),
-        comparison("expired", hours_before=96),
-    )
-    assert [c.id for c in comparison_set(ctx, SETTINGS)] == ["carried"]
 
 
 def test_best_match_picks_highest() -> None:

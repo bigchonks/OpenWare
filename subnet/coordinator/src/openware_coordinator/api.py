@@ -54,7 +54,7 @@ from openware_shared.errors import HarnessError
 from openware_shared.images import ImageRelease as SignedImage
 from openware_shared.images import check_release
 from openware_shared.incentives import miner_weights
-from openware_shared.ledger import Record, banned_coldkeys, coldkeys_of, digest, replay_scores
+from openware_shared.ledger import Record, banned_coldkeys, coldkeys_of, digest, replay_worth
 from openware_shared.schemas import problems
 from openware_shared.scoring import ClaimSettings
 
@@ -199,26 +199,14 @@ def _flags(
 
 
 def _scores_json(history: list[Record], coordinator: Coordinator, main: str) -> dict[str, Any]:
-    scoring = coordinator.scoring(main)
-    replayed = replay_scores(history)
+    worth = replay_worth(history)
     banned = banned_coldkeys(history)
     coldkeys = coldkeys_of(history)
-    eligible = {h for h, _ in replayed if coldkeys.get(h) not in banned}
-    shares = {p.id: p.emission_share for p in coordinator.projects(main).values()}
-    weights = miner_weights(
-        replayed,
-        shares,
-        eligible,
-        scoring.score.concentration_cap,
-        scoring.score.cap_min_miners,
-    )
+    weights = miner_weights(worth, {h for h in worth if coldkeys.get(h) not in banned})
     return {
-        "scores": [
-            {"hotkey": h, "project": p, "score": round(s, 6)}
-            for (h, p), s in sorted(replayed.items())
-        ],
+        "worth": {h: round(value, 4) for h, value in sorted(worth.items())},
         "weights": {h: round(w, 6) for h, w in weights.items()},
-        "flags": _flags(history, scoring.claims, banned),
+        "flags": _flags(history, coordinator.scoring(main).claims, banned),
     }
 
 
@@ -253,7 +241,6 @@ def _submission_json(row: Submission) -> dict[str, Any]:
         "code": row.code,
         "message": row.message,
         "score": row.score,
-        "carry_left": row.carry_left,
         "merged_commit": row.merged_commit,
         "commit_block": row.commit_block,
     }
@@ -347,7 +334,6 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                 "evaluations": [
                     {
                         "submission_id": e.submission_id,
-                        "carry_over": e.carry_over,
                         "result": e.result,
                     }
                     for e in evaluations
@@ -384,7 +370,6 @@ def create_app(coordinator: Coordinator) -> FastAPI:
                         "blob_sha256": submission.blob_sha256,
                         "bundle_sha256": submission.bundle_sha256,
                         "key": submission.key_hex,
-                        "carry_over": evaluation.carry_over,
                         "context": evaluation.context,
                     }
                 )
@@ -597,7 +582,7 @@ def create_app(coordinator: Coordinator) -> FastAPI:
 
     @app.get("/v1/scores")
     def scores() -> dict[str, Any]:
-        """Miner scores and weights replayed from the ledger, as validators compute them.
+        """What each miner's merged work is worth and its weight, replayed from the ledger, as validators compute them.
 
         The answer changes only when the ledger grows or main moves, so it is computed once for
         each such state: replaying reads every record.

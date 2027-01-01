@@ -10,7 +10,6 @@ const roots: string[] = [];
 const PROJECT = `
   - id: alpha
     paths: [tools/alpha/**]
-    emission_share: 1
     allowed_capabilities: [files.open, ui.toast]
     allowed_packages: []
 `;
@@ -134,15 +133,11 @@ describe("loadRegistry", () => {
 		expect(problemsOf(root)[0]).toMatch(/no project in projects.yaml owns tools\/orphan/);
 	});
 
-	it("rejects shares that do not sum to 1, duplicate ids and shared paths", () => {
-		const root = repo(
-			`${PROJECT}${PROJECT.replace("emission_share: 1", "emission_share: 0.5")}`,
-			{},
-		);
+	it("rejects duplicate ids and shared paths", () => {
+		const root = repo(`${PROJECT}${PROJECT}`, {});
 		const problems = problemsOf(root);
 		expect(problems).toContain('projects.yaml: duplicate project id "alpha"');
 		expect(problems).toContain("projects.yaml: tools/alpha/** is owned by both alpha and alpha");
-		expect(problems).toContain("projects.yaml: emission shares sum to 1.5, expected 1");
 	});
 
 	it("rejects project paths outside tools/", () => {

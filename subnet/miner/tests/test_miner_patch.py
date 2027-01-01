@@ -127,7 +127,6 @@ def test_summary_says_what_the_validation_tests_found() -> None:
 PROJECTS = """projects:
   - id: pdf-toolkit
     paths: [tools/pdf-toolkit/**]
-    emission_share: 1.0
     allowed_capabilities: []
     allowed_packages: []
 """

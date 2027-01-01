@@ -1,11 +1,10 @@
-# Projects: what the app lists say about them, their paths, emission shares, bridge capabilities and packages.
-# Validated against schemas/projects.schema.json. Shares sum to 1.
+# Projects: what the app lists say about them, their paths, bridge capabilities and packages.
+# Validated against schemas/projects.schema.json.
 projects:
   - id: audio-editor-native
     description: Record and edit audio on multiple tracks, with live effects and plugins.
     kind: native
     paths: [tools/audio-editor-native/**]
-    emission_share: 0
     allowed_capabilities: [files.open, files.save, audio.record, storage.scratch, ui.theme]
     allowed_packages:
       [eframe, getrandom, hound, claxon, lewton, symphonia, ogg, opus, flacenc, mp3lame-encoder, vorbis_rs,
@@ -15,7 +14,6 @@ projects:
   - id: slides
     description: Build slide decks and present them. Opens and saves PowerPoint files.
     paths: [tools/slides/**]
-    emission_share: 0.5
     allowed_capabilities:
       [files.open, files.save, files.send, files.print, storage.scratch, session.state, session.live, user.current,
        ui.theme, ui.toast, ui.dialog, telemetry.event]
@@ -24,7 +22,6 @@ projects:
   - id: press
     description: Write and lay out documents, from letters to reports. Opens and saves Word files.
     paths: [tools/press/**]
-    emission_share: 0.5
     allowed_capabilities:
       [files.open, files.save, files.send, files.print, storage.scratch, session.state, session.live, user.current,
        ui.theme, ui.toast, ui.dialog, telemetry.event]

@@ -96,7 +96,7 @@ Then read the notes. What was left out and what was made up is for the owner to 
    pnpm structure new tool <app> "<Name>"
    ```
 
-2. Add the project to [`product/projects.yaml`](../../product/projects.yaml): its description, what it may use of the platform (`allowed_capabilities`, which for a browser app include `session.state` and `session.live`), the packages it may use, and **`emission_share: 0`**, so that it pays nothing until you decide.
+2. Add the project to [`product/projects.yaml`](../../product/projects.yaml): its description, what it may use of the platform (`allowed_capabilities`, which for a browser app include `session.state` and `session.live`) and the packages it may use.
 3. Put each allowed package in the app's `package.json` as `catalog:`, and a new one with its version in the catalog of `pnpm-workspace.yaml`. Miners cannot add packages, so a missing one stops them.
 4. Run `pnpm install`.
 5. Add the project to [`product/devsim.yaml`](../../product/devsim.yaml) for the development sim.
@@ -170,6 +170,6 @@ Then run the new tests against the empty app, as [validation.md](../validation.m
 
 1. **The development sim.** From `subnet/`, run `uv run openware-devsim update`. The sim checks everything and then opens the app's first round. The owner page says why, if it refuses.
 2. **The public subnet.** Put the same files on `main` of the subnet's repository, which miners and validators use. That is not the repository you develop in. New packages change the test environment, so the first check afterwards takes longer.
-3. **The first version.** Nobody has tried the tests on a real app yet. Let the owner's own miner build the first features, and read the failures: a test that fails correct work is a fault in the test. Correct those before the app pays.
+3. **The first version.** Nobody has tried the tests on a real app yet. Let the owner's own miner build the first features, and read the failures: a test that fails correct work is a fault in the test. Correct those before miners start on it: pause the project on the owner page until then.
 4. **Measure the tests** once a good part of the app works, with the [bug tester](../validation.md#how-good-the-tests-are), and tighten those that miss bugs.
-5. **Set the pay.** Give the app its `emission_share`. All shares together make 1, so another app's goes down.
+5. **Let miners in.** End the pause on the owner page. There is no pay to set: work on the app counts as it does in every other.

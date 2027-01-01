@@ -20,9 +20,9 @@ from openware_shared.projects import Project
 VALIDATION = "tests/validation/p/a.test.ts"
 SCHEMAS = Path(__file__).resolve().parents[4] / "schemas"
 PROJECTS = """projects:
-  - {id: web, paths: [tools/web/**], emission_share: 0, allowed_capabilities: [],
+  - {id: web, paths: [tools/web/**], allowed_capabilities: [],
      allowed_packages: []}
-  - {id: app, kind: native, paths: [tools/app/**], emission_share: 0, allowed_capabilities: [],
+  - {id: app, kind: native, paths: [tools/app/**], allowed_capabilities: [],
      allowed_packages: []}
 """
 RUSTC_KILLED = """error: could not compile `app` (bin "headless")

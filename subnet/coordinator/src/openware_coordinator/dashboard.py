@@ -117,7 +117,6 @@ def _newest_reports(session: Session, submission_ids: list[str]) -> dict[str, li
 def merge_risks(
     coordinator: Coordinator, session: Session, limit: int = 50
 ) -> list[dict[str, Any]]:
-    shares = {p.id: p.emission_share for p in coordinator.projects().values()}
     merged = session.scalars(
         select(Submission)
         .where(Submission.status.in_(["merged", "reverted"]))
@@ -152,7 +151,7 @@ def merge_risks(
             "security": _security(audit_of.get(submission.id)),
         }
         risk = sum(RISK_WEIGHTS[k] * v for k, v in signals.items())
-        impact = submission.score * shares.get(submission.project, 0.0)
+        impact = submission.score
         rows.append(
             {
                 "submission_id": submission.id,

@@ -18,10 +18,7 @@ class ValueRates:
 @dataclass(frozen=True, slots=True)
 class ScoreSettings:
     half_value: float
-    winner_boost: float
     half_life_hours: float
-    concentration_cap: float
-    cap_min_miners: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +83,7 @@ class Limits:
 @dataclass(frozen=True, slots=True)
 class WinnerCheckSettings:
     penalty: dict[str, float]
-    """Score lost per severity of a winner's worst issue: high, medium and low."""
+    """The share of a refused winner's worth that its miner loses, by its worst issue."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +120,8 @@ class Scoring:
 def parse_scoring(data: Any) -> Scoring:
     return Scoring(
         value=ValueRates(**data["value"]),
-        score=ScoreSettings(**data["score"]),
+        # A commit from before one pool paid for every project names more settings here.
+        score=ScoreSettings(data["score"]["half_value"], data["score"]["half_life_hours"]),
         similarity=SimilaritySettings(**data["similarity"]),
         quality=QualitySettings(
             min=data["quality"]["min"],

@@ -71,7 +71,6 @@ const COORDINATOR: Record<string, unknown> = {
 			"pdf-toolkit": {
 				name: "PDF toolkit",
 				description: "Split PDFs.",
-				emission_share: 1,
 				paused: false,
 				features: [
 					{
@@ -139,7 +138,7 @@ const COORDINATOR: Record<string, unknown> = {
 		},
 	},
 	"/v1/scores": {
-		scores: [{ hotkey: "5Fminer", project: "pdf-toolkit", score: 0.8 }],
+		worth: { "5Fminer": 133.3 },
 		weights: { "5Fminer": 1 },
 	},
 	"/v1/admin/session": { release_token: "release" },
@@ -279,9 +278,9 @@ test("the ledger and a round show what was merged", async ({ page }) => {
 	await expectAccessible(page);
 });
 
-test("the scores page ranks the miners of each app", async ({ page }) => {
+test("the scores page ranks the miners by their weight", async ({ page }) => {
 	await page.goto(`${SITE}/#/scores`);
-	await expect(page.getByRole("table", { name: "Miner scores for PDF toolkit" })).toBeVisible();
+	await expect(page.getByRole("table", { name: "Miners by weight" })).toBeVisible();
 	await expectAccessible(page);
 });
 

@@ -55,7 +55,7 @@ One public monorepo holds the product, the platform and the incentive infrastruc
 product/spec/          features in priority groups, their dependencies and acceptance criteria, one file per project
 product/projects.yaml  projects, their paths, capabilities and packages
 product/scoring.yaml   owner-tunable scoring settings: value rates, miner score, similarity
-product/rounds.yaml    round length, carry-over, upload limits and evaluation deadlines
+product/rounds.yaml    round length, upload limits and evaluation deadlines
 apps/shell/            owner-maintained: routing, auth UI, file browser, billing UI
 apps/subnet-site/      the subnet site: ledger, rounds, spec state, scores, guides, and the owner page
 packages/tool-sdk/     owner-built: bridge client, theme tokens and test double
@@ -111,19 +111,18 @@ The owner keeps a product spec under `product/`, with features in priority group
 
 ### Projects
 
-A project is a unit of Openware with its own spec file, its own paths in the repository, its own emission share and its own winner each round. Most projects are tools, such as a PDF toolkit or a photo editor. Projects own disjoint paths, so their winners merge in parallel without conflicts.
+A project is a unit of Openware with its own spec file, its own paths in the repository and its own winner each round. Most projects are tools, such as a PDF toolkit or a photo editor. Projects own disjoint paths, so their winners merge in parallel without conflicts.
 
 ```yaml
 # product/projects.yaml
 projects:
   - id: pdf-toolkit
     paths: [tools/pdf-toolkit/**]
-    emission_share: 1.0
     allowed_capabilities: [files.open, files.save, storage.scratch, ui.theme, ui.toast, ui.dialog, telemetry.event]
     allowed_packages: [pdf-lib, fflate]
 ```
 
-The owner sets emission shares from roadmap priority and, from Phase 10, usage and revenue. Shares sum to 1.
+One pool pays for all projects (section 9), so the owner steers by the priorities in each spec.
 
 ### Spec format
 
@@ -169,8 +168,7 @@ value:
   maintenance_cap: 10
 score:
   half_value: 20             # value that maps to a submission score of 0.5
-  winner_boost: 0.5          # extra input for the merged winner of a project round
-  half_life_hours: 24        # how fast miner scores follow new results
+  half_life_hours: 72        # how fast the worth of merged work fades
 similarity:
   window_hours: 24           # how far back submissions are compared
   min_score: 0.5             # only submissions scoring at least this are checked or compared against
@@ -211,10 +209,10 @@ A criterion is open until a merged contribution meets it, and a feature is open 
 - The base commit can be any of the last 50 commits on `main`. Validators rebase each submission onto current `main` before evaluating it.
 - All testing and merging of a round is done, however long it takes. The next round opens when about half an hour of it is left ([D93](docs/decisions/0093-rounds-follow-testing.md)).
 - **One winner per project per round:** the submission with the highest score in each project. Ties go to the earliest commitment block. With 10 projects, a round can merge up to 10 contributions.
-- **Carry-over:** a valid submission that does not win stays eligible to merge for the next 6 rounds. It is rebased and re-checked automatically, with no new commitment, and each round it competes in counts toward the miner's score. It is dropped if it conflicts or fails a gate. A new submission by the same miner to the project replaces it. After 6 rounds, the miner resubmits it if it is still good.
+- **Every round starts fresh:** a submission competes in its own round only. A miner whose work was not merged submits it again if it still fits ([D95](docs/decisions/0095-one-pool-pays-for-every-project.md)).
 - A project with no valid submission in a round merges nothing that round.
 
-Rounds decide which code ships. Payment follows each miner's moving-average score (see [section 9](#9-weights-and-rewards)), so a miner who keeps submitting good work stays well paid while waiting to win.
+Rounds decide which code ships, and what ships decides the pay (see [section 9](#9-weights-and-rewards)).
 
 ### Sealing a submission
 
@@ -309,7 +307,7 @@ Similarity `s` is the share of a submission's added source lines whose fingerpri
 Checks stay cheap because both sides are filtered by score:
 
 - A submission is checked only if its score before this step is at least `similarity.min_score`. Low-scoring work is not worth checking.
-- It is compared only with submissions from other coldkeys that scored at least `min_score` and were revealed within `similarity.window_hours` (default 24) before its commitment block, plus any still in carry-over. Low-scoring work is not worth copying.
+- It is compared only with submissions from other coldkeys that scored at least `min_score` and were revealed within `similarity.window_hours` (default 24) before its commitment block, and with those that claimed as much and were never tested. Low-scoring work is not worth copying.
 - The highest match counts. Code already on `main` and the coldkey's own earlier submissions are not compared.
 
 The window is short because the code base moves fast, and day-old submissions rarely still rebase cleanly. A miner whose work is still good resubmits it, which puts it back in the comparison set.
@@ -344,9 +342,7 @@ submission_score = value / (value + half_value)
 
 With `half_value` at 20, a contribution worth 20 scores 0.5, one worth 60 scores 0.75, and one worth 180 scores 0.9. The highest score in each project is that round's winner.
 
-- **Resubmitting is expected:** a good submission that keeps losing still scores well every round it competes, so the miner's average stays high.
 - **Closed criteria:** once a criterion merges, its test passes on main, so it is worth nothing to later submissions. A submission that loses to a merge covering the same work drops in score until the miner moves on to open work. This is what stops miners from resubmitting the same work forever.
-- **Fixed budgets:** each project's emission share is fixed, so more good miners in a project split the same budget (section 9).
 
 ### Agreeing on scores and winners
 
@@ -360,7 +356,7 @@ The constants in this section are starting values, to be tuned during the privat
 2. It runs every gate, the validation tests and all benchmarks on the merged result. If any fail, the project's next-highest submission is tried.
 3. It runs the winner check: the built winner is served in the sandbox, and each control and shortcut the spec lists for a command the build implements is used in Chromium, Firefox and WebKit, with the accessibility spec. Only what the change can have broken is used, and the whole interface once a day before production ([D92](docs/decisions/0092-winners-checked-by-change.md)). Main's run of what fails says what is new. A winner with a new issue is not merged and loses a penalty by the severity of its worst issue: high for a security issue, medium for something that does not work, low for a new accessibility violation. The next-highest submission is tried. A check that cannot run merges nothing that round and penalises nobody ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
 4. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
-5. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
+5. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`.
 6. Every merge deploys to staging straight away: the changed tool is built from source in the offline sandbox image, published to content-addressed storage, and the staging release manifest points to the new build. Production is promoted from staging on an owner-set schedule, such as once a day, by copying the staging manifest. Rollback restores an earlier manifest, automatically on error-rate alerts.
 
 ### Owner oversight (never blocking)
@@ -373,31 +369,26 @@ The constants in this section are starting values, to be tuned during the privat
 
 ### Ledger
 
-The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, criteria met, bugs fixed, value, similarity, submission_score, merged, report_hashes)`, and each round's entry lists the winner check penalties. Miner scores are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
+The ledger is append-only, public and signed by the coordinator. It holds one entry per evaluated submission: `(block, round, project, hotkey, coldkey, criteria met, bugs fixed, value, similarity, submission_score, merged, report_hashes)`, and each round's entry lists the winner check penalties. Weights are derived from it, so any validator can recompute them. Each validator verifies entries against chain reveals and its own score reports before using them.
 
-### Miner score
+### What a miner's work is worth
 
-Each miner has a score per project: a moving average of their submission scores, updated once per round.
+One pool pays for all projects ([D95](docs/decisions/0095-one-pool-pays-for-every-project.md)). After each round:
 
 ```
-x    = best submission_score of miner i in project p this round, or 0 if none
-x    = x - penalty                 if a submission of miner i in project p failed the winner check this round
-x    = x * (1 + winner_boost)      if that submission merged this round
-S_ip = max(0, a * x + (1 - a) * S_ip)
-a    = 1 - 0.5 ^ (round_length / half_life)
-w_i  = Σ_p share_p * S_ip / Σ_j S_jp          # share_p = project emission share
+kept = 0.5 ^ (time since the last round closed / half_life)
+W_i  = max(0, kept * W_i + value merged this round - value lost to a failed winner check)
+w_i  = W_i / sum_j W_j
 ```
 
-- A miner who keeps submitting good code settles near their typical submission score, for example 0.8 to 0.9.
-- A winner's boosted input lifts their score above the others for a while, which lowers everyone else's relative share until their own change merges.
-- A miner who stops submitting decays toward 0 with a half-life of `half_life_hours` (default 24). `a` is computed from the actual round length, so it stays correct when rounds lengthen.
-- Validators set weights from current scores every 100 blocks (the root-set rate limit). The actual payout also depends on chain emission, the miner share and the alpha price, which sit outside this design.
+- Only merged work raises a weight, by its plain value, in whichever project it is.
+- It fades by half every `half_life_hours` (72).
+- A winner that fails the winner check lowers its miner's weight by all, half or a tenth of its value.
+- Validators set weights after every round. The actual payout also depends on chain emission, the miner share and the alpha price, which sit outside this design.
 
-A project where every miner's score is 0 passes its share to the other projects in proportion to their shares.
+### Worth follows the coldkey
 
-### Scores follow the coldkey
-
-Scores are recorded against the hotkey that committed. If that hotkey is deregistered, its scores move to another hotkey registered by the same coldkey. Otherwise they are dropped.
+Worth is recorded against the hotkey that committed. If that hotkey is deregistered, it moves to another hotkey registered by the same coldkey. Otherwise it is dropped.
 
 ### Idle emission
 
@@ -405,10 +396,6 @@ Weighting owner hotkeys is penalised: the chain records the withheld share as `M
 
 - Never place miner weight on the owner hotkey or owner-immune UIDs.
 - Keep every project's spec ahead of the miners: there should always be more open criteria than miners are working on.
-
-### Concentration
-
-Once at least 8 miners hold score, a single miner's weight is capped at 25%, and any excess is redistributed pro rata. This limits dominance while keeping scores proportional.
 
 ## 10. Platform
 
@@ -424,7 +411,7 @@ Once at least 8 miners hold score, a single miner's weight is capped at 25%, and
 | `storage.scratch` | Per-tool files with a quota, stored by the shell (sandboxed frames have no storage of their own) |
 | `render.submit` | Queue a server render job (Phase 8), billed against the allowance |
 | `ui.theme`, `ui.toast`, `ui.dialog` | Consistent shell UI |
-| `telemetry.event` | Allowlisted usage events for product analytics and project emission shares |
+| `telemetry.event` | Allowlisted usage events for product analytics |
 | `user.current` | The signed-in user's id, display name and plan; never tokens or credentials |
 | `entitlements.check` | Whether the user's plan includes a feature, so a tool gates paid features with one call |
 | `cloud.list`, `cloud.open`, `cloud.save` | The user's cloud files, through the shell's own picker |
@@ -664,7 +651,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | No human in the merge path | A harmful change ships | Gates, sandboxed tools, staging before production, automatic rollback, continuous audit, emergency controls |
 | Validators measure different results | Validators disagree | Validation runs code tests only, with no model; a test that fails once runs again; stake-weighted median across validators |
 | Validator compute and model cost | Few validators | Every valid submission must be scored: one project per miner and 30 miners per project a round, screener, per-criterion time limits |
-| Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
+| Paying for code that never ships | Emission spent without product gain | Only merged work raises a weight, criteria close on merge |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-priority criteria open |
 | Rounds too short for evaluation | Rounds overrun | The next round opens once the last one's testing and merging are nearly done |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
@@ -689,7 +676,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D8 | Comparing contributions | Value from the spec and published conversion rates |
 | D9 | Verifying features | Owner-written validation tests, one per criterion and bug, that fail on main and pass on the candidate; no browser agent and no miner-written test decides ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)) |
 | D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length; the next round opens once testing and merging are nearly done ([D93](docs/decisions/0093-rounds-follow-testing.md)) |
-| D11 | Rewards and merging | Separate: each miner's weight follows a moving average of their submission scores, with a boost for the merged winner; merging decides which code ships |
+| D11 | Rewards and merging | Replaced by [D95](docs/decisions/0095-one-pool-pays-for-every-project.md): merging decides which code ships, and what ships decides the pay |
 | D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from other coldkeys in the last 24 hours (configurable); value falls in proportion to similarity, to 0 for an exact copy, with no other penalty; submissions in the same round are not compared |
 | D13 | Bugs | No penalties for causing bugs; fixing them is paid work |
 | D14 | Code structure and platform | Owner-maintained `structure.yaml` enforced as gates; the owner provides only the platform (shell, services, SDK) with stable, additive-only interfaces; miners write all tool code, and projects keep their own helpers |

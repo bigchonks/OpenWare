@@ -55,10 +55,8 @@ class Upload(Base):
 
 
 class Submission(Base):
-    """A revealed submission. Status: pending, screened_out, scored, failed, merged, expired, invalid.
-
-    `carry_left` counts the further rounds a valid submission that did not win may compete in.
-    """
+    """A revealed submission, which competes in its own round only. Status: pending, then invalid,
+    screened_out, failed, merged, untested when it could not win, or expired when it did not."""
 
     __tablename__ = "submissions"
     id: Mapped[str] = mapped_column(String(160), primary_key=True)
@@ -77,24 +75,22 @@ class Submission(Base):
     status: Mapped[str] = mapped_column(String(16), index=True, default="pending")
     code: Mapped[str | None] = mapped_column(String(64))
     message: Mapped[str | None] = mapped_column(Text)
-    carry_left: Mapped[int] = mapped_column(Integer, default=0)
     claim: Mapped[float] = mapped_column(Float, default=0.0)
     """The score its miner says it has."""
     score: Mapped[float] = mapped_column(Float, default=0.0)
-    """The score it was last tested to have, 0 until then."""
+    """The score it was tested to have, 0 until then."""
     fingerprints: Mapped[list[Any]] = mapped_column(default=list)
     merged_commit: Mapped[str | None] = mapped_column(String(40))
 
 
 class Evaluation(Base):
-    """One submission competing in one round: new submissions and carry-overs alike."""
+    """One submission that passed the screen, as its round's validators evaluate it."""
 
     __tablename__ = "evaluations"
     __table_args__ = (UniqueConstraint("round", "submission_id"),)
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     round: Mapped[int] = mapped_column(Integer, index=True)
     submission_id: Mapped[str] = mapped_column(ForeignKey("submissions.id"), index=True)
-    carry_over: Mapped[bool] = mapped_column(Boolean, default=False)
     context: Mapped[dict[str, Any]] = mapped_column(default=dict)
     result: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 

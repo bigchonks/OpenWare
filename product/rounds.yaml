@@ -1,13 +1,11 @@
-# Round clock, carry-over, upload limits and evaluation deadlines. Changes apply from the next round.
+# Round clock, upload limits and evaluation deadlines. Changes apply from the next round.
 # Validated against schemas/rounds.schema.json.
 round:
   length_seconds: 3600         # how long each round takes submissions
   open_before_seconds: 1800    # the next round opens when this much of the last one's testing and merging is left
   reveal_grace_seconds: 120    # after a round closes, how long to wait for the chain to reveal every commitment
   report_seconds: 3600         # how long a round waits for a validator's next score report
-carry_over:
-  rounds: 6                    # a valid submission worth more than 0 that does not win stays eligible this many rounds
 uploads:                       # an upload costs nothing; these limits hold the work of a round
   max_blob_kb: 1024
   projects_per_miner: 3        # projects one miner may submit to in a round
-  miners_per_project: 30       # submissions a project takes in a round, one per miner; those carried over fill what is left
+  miners_per_project: 30       # submissions a project takes in a round, one per miner

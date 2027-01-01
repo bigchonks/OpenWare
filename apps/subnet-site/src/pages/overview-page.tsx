@@ -9,7 +9,7 @@ import {
 	type Spec,
 } from "../api.ts";
 import { tileStyle } from "../app-tile.ts";
-import { formatCount, formatCountdown, formatShare, formatUtc, shortCommit } from "../format.ts";
+import { formatCount, formatCountdown, formatLeft, formatUtc, shortCommit } from "../format.ts";
 import { createLedgerPages } from "../ledger.ts";
 import { appName, featureName } from "../names.ts";
 import { createPolled } from "../polled.ts";
@@ -82,7 +82,7 @@ function AppsSummary(props: { spec: Spec }) {
 							<AppTile id={entry()[0]} name={name()} />
 							<a href={appHref(entry()[0])}>{name()}</a>
 							<span class="hint">
-								{entry()[1].paused ? "Paused" : formatShare(entry()[1].emission_share)}
+								{entry()[1].paused ? "Paused" : formatLeft(progress().openWorth)}
 							</span>
 							<span class="app-summary__percent">{progress().percent}%</span>
 							<span class="meter" aria-hidden="true">

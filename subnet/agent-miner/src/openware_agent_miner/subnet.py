@@ -5,6 +5,7 @@ The code comes from the public repository's main. A submission is sealed, upload
 the chain exactly as `miner submit` does it, signed with the wallet's hotkey.
 """
 
+import logging
 import sys
 import threading
 from collections.abc import Callable
@@ -19,6 +20,7 @@ from openware_agent_miner.client import SimError
 from openware_agent_miner.config import Config, ConfigError, env_value
 from openware_agent_miner.repo import GitError, RefusedError, fetch, git, has_commit
 from openware_harness.local.base import affected
+from openware_shared.claims import UNTESTED
 from openware_shared.projects import load_projects
 from openware_shared.sealing import Bundle
 
@@ -26,11 +28,15 @@ if TYPE_CHECKING:
     from openware_chain.keys import Keys
     from openware_miner.submit import MinerChain
 
+log = logging.getLogger("openware_agent_miner.subnet")
+
 DEV_URI_ENV = "OPENWARE_MINER_DEV_URI"
 PLACES = "subnet_places"
 """Under this name the miner remembers the projects it submitted to, and the round it did so in."""
 SENT = "subnet_sent"
 """Under this name the miner remembers what it submitted in the round for each of them."""
+EARLIER = "subnet_earlier"
+"""And what it submitted in the round before, until it is known what became of it."""
 SUBMISSIONS_SHOWN = 50
 SUBMIT_SECONDS = 60.0
 """What a round must have left for a submission to start: the upload and the commitment take part
@@ -59,6 +65,10 @@ def registered(config: Config, hotkey: str) -> bool:
     return bool(_onchain().registered(config, hotkey))
 
 
+def _in_background(work: Callable[[], None]) -> None:
+    threading.Thread(target=work, daemon=True).start()
+
+
 class SubnetClient:
     """Asks the coordinator. The keys are only read once something needs them, so an agent's own
     check runs without a wallet."""
@@ -69,12 +79,15 @@ class SubnetClient:
         *,
         http: httpx.Client | None = None,
         open_chain: "Callable[[], MinerChain] | None" = None,
+        beside: Callable[[Callable[[], None]], None] = _in_background,
     ) -> None:
+        """`beside` runs what must not hold up the miner's look at the rounds."""
         self.config, self.repo, self.server = config, config.repo, config.server.rstrip("/")
         self.http = http or httpx.Client(
             base_url=self.server, timeout=60, limits=httpx.Limits(keepalive_expiry=2)
         )
         self._open_chain = open_chain
+        self._beside = beside
         self._keys: Keys | None = None
         self._main = ""
         self._bases: dict[str, str] = {}
@@ -173,18 +186,71 @@ class SubnetClient:
                     "closes_at": row["closes_at"],
                     "base_commit": base,
                 }
-            return {"now": row["now"], "projects": projects}
+        if row.get("status", "open") == "open" and self._earlier(int(row["number"]))[1]:
+            self._beside(self._send_again)
+        return {"now": row["now"], "projects": projects}
 
     # Submitting
+
+    def _earlier(self, number: int) -> tuple[int, dict[str, dict[str, Any]]]:
+        """The last round before this one that the miner submitted in, and what it submitted."""
+        state = read_state(self.config.cache)
+        for name in (SENT, EARLIER):
+            kept = state.get(name)
+            if isinstance(kept, dict) and int(kept.get("round") or 0) not in (0, number):
+                return int(kept["round"]), dict(kept.get("projects") or {})
+        return 0, {}
+
+    def _send_again(self) -> None:
+        try:
+            self.send_again()
+        except (GitError, SimError) as error:
+            log.warning("The last round's work was not submitted again: %s", error)
+
+    def send_again(self) -> list[str]:
+        """Submits what the last round did not merge into the open one, where the project has not
+        changed since: a round takes only what was submitted in it. Waits for the round to be
+        finished, and answers the projects it submitted to."""
+        if not self._sending.acquire(blocking=False):
+            return []
+        try:
+            row = self._get("/v1/rounds/current")
+            number = int(row["number"])
+            at, earlier = self._earlier(number)
+            finished = {r["number"] for r in self._get("/v1/rounds", limit=5, status="finalized")}
+            if not earlier or row.get("status", "open") != "open" or at not in finished:
+                return []
+            hotkey = self.keys.hotkey_ss58
+            rows = self._get("/v1/submissions", hotkey=hotkey, limit=SUBMISSIONS_SHOWN)
+            good = {
+                r["project"] for r in rows
+                if r["round"] == at and (r["status"] == UNTESTED or (r["status"] == "expired" and r["score"] > 0))
+            }  # fmt: skip
+            sent = self._sent(number)
+            places = int(row["projects_per_miner"]) - len(sent)
+            again = sorted(
+                (p for p, work in earlier.items()
+                 if p in good and p not in sent and self._bases.get(p) == work["base"]),
+                key=lambda p: -float(earlier[p]["claim"]),
+            )[:max(0, places)]  # fmt: skip
+            if again:
+                self._send(self.repo, {project: earlier[project] for project in again})
+                log.info("Submitted again in round %s: %s", number, ", ".join(again))
+            write_state(self.config.cache, **{EARLIER: {}})
+            if not again and not sent:
+                write_state(self.config.cache, **{SENT: {}})
+            return again
+        finally:
+            self._sending.release()
 
     def send(self, repo: Path, project: str, base: str, commit: str, claim: float) -> None:
         """Submits what `commit` changed since `base` into the open round, with the score its check
         gave, in place of what the miner submitted to the project before. Raises RefusedError when this round will not take
         it, and GitError when trying again can help."""
         with self._sending:
-            self._send(repo, project, base, commit, claim)
+            self._send(repo, {project: {"base": base, "commit": commit, "claim": claim}})
 
-    def _send(self, repo: Path, project: str, base: str, commit: str, claim: float) -> None:
+    def _send(self, repo: Path, works: dict[str, dict[str, Any]]) -> None:
         row = self._get("/v1/rounds/current")
         left = datetime.fromisoformat(row["closes_at"]) - datetime.fromisoformat(row["now"])
         if row.get("status", "open") != "open":
@@ -192,7 +258,8 @@ class SubnetClient:
         if left.total_seconds() < SUBMIT_SECONDS:
             raise RefusedError(f"Round {row['number']} closes too soon to submit")
         known, sent = load_projects(repo), self._sent(int(row["number"]))
-        sent |= {project: {"base": base, "commit": commit, "claim": claim}}
+        before = {} if sent else {EARLIER: read_state(self.config.cache).get(SENT) or {}}
+        sent |= works
 
         def bundle(name: str, work: dict[str, Any]) -> Bundle:
             start, end = str(work["base"]), str(work["commit"])
@@ -215,15 +282,17 @@ class SubnetClient:
         onchain = _onchain()
         chain = self._open_chain or (lambda: onchain.open_chain(self.config))
         number = onchain.send_bundle(self.server, self.http, self.keys, chain, bundles, wait)
-        places = {"round": number, "projects": self._mine(number) | {project: commit}}
+        commits = {project: str(work["commit"]) for project, work in works.items()}
+        places = {"round": number, "projects": self._mine(number) | commits}
         write_state(
-            self.config.cache, **{PLACES: places, SENT: {"round": number, "projects": sent}}
+            self.config.cache,
+            **{PLACES: places, SENT: {"round": number, "projects": sent}} | before,
         )
 
     # The results
 
     def me(self, timeout: float | None = None) -> dict[str, Any]:
-        """The miner's submissions, newest first, its score in each project and its weight."""
+        """The miner's submissions, newest first, what its merged work is worth and its weight."""
         hotkey = self.keys.hotkey_ss58
         rows = self._get("/v1/submissions", timeout=timeout, hotkey=hotkey, limit=SUBMISSIONS_SHOWN)
         scores = self._get("/v1/scores", timeout=timeout)
@@ -234,9 +303,7 @@ class SubnetClient:
             "network": "subnet",
             "hotkey": hotkey,
             "weight": float(scores["weights"].get(hotkey, 0.0)),
-            "scores": {
-                s["project"]: float(s["score"]) for s in scores["scores"] if s["hotkey"] == hotkey
-            },
+            "worth": float(scores["worth"].get(hotkey, 0.0)),
             "pushes": [
                 {"project": project, "commit": commit, "round": at}
                 for project, commit in sent.items()

@@ -1,5 +1,5 @@
-"""Phase 3 exit criteria on a local chain: 20 consecutive rounds with parallel merges, carry-over,
-a resubmission and a conflict, and both validators setting matching weights.
+"""Phase 3 exit criteria on a local chain: 20 consecutive rounds with parallel merges and a
+resubmission, and both validators setting the weights that one pool for all projects gives.
 
 Run with `uv run pytest -m e2e e2e/test_round_loop.py`. It builds the subnet image, starts the
 stack in Docker, and takes about 15 minutes. `OPENWARE_E2E_ROUNDS=5` runs a shorter loop, and
@@ -11,7 +11,7 @@ import os
 from collections import deque
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -20,13 +20,13 @@ import pytest
 from bittensor import timelock
 
 from e2e import waiting
-from e2e.scenario import FAST_ROUNDS, change
+from e2e.scenario import change
 from e2e.stack import COORDINATOR_URL, MINERS, Stack, running
 from openware_chain.coordinator_client import CoordinatorClient
 from openware_chain.keys import dev_keys
 from openware_miner.submit import submit
 from openware_shared.incentives import miner_weights
-from openware_shared.ledger import Record, replay_scores
+from openware_shared.ledger import Record, replay_worth
 from openware_shared.sealing import (
     Bundle,
     CommitmentEntry,
@@ -92,7 +92,7 @@ def plan(
     )
     take("//M2", "example")
     if round_index == 2 and work["//M1"] and work["//M1"][0][0] == "pdf-toolkit":
-        # The same feature and file as M1: one merges and the other conflicts when carried over.
+        # The same feature and file as M1: one of them merges.
         project, directory, criteria, _ = work["//M1"][0]
         work["//M3"].append((project, directory, criteria, "clash"))
     else:
@@ -140,8 +140,8 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
     client = CoordinatorClient(COORDINATOR_URL)
     rounds: list[int] = []
     resubmission: dict[str, Any] = {}
-    # A losing submission carries over for this many rounds after the one it was submitted in.
-    recent: deque[set[str]] = deque(maxlen=FAST_ROUNDS["carry_over"]["rounds"] + 1)
+    # The last round may still be tested while the next takes submissions.
+    recent: deque[set[str]] = deque(maxlen=2)
     for index in range(ROUNDS):
         current = wait_for(
             lambda: (
@@ -173,8 +173,10 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
 
     both = [n for n in rounds if set(round_records[n]["merged"]) == {"pdf-toolkit", "example"}]
     assert len(both) >= ROUNDS // 2, "both projects merge in the same round"
-    carried = [r for r in ledger if r["kind"] == "submission" and r["body"].get("carry_over")]
-    assert carried, "non-winning submissions carry over"
+    seen = [r["body"]["submission_id"] for r in ledger if r["kind"] == "submission"]
+    named = [submission for submission in seen if submission]
+    assert len(named) == len(set(named)), "a submission competes in its own round only"
+    assert any(r["body"].get("status") == "untested" for r in ledger), "the best is tested first"
     assert len(resubmission["resubmit"]["submissions"]) == 2
     resubmitted = [
         r
@@ -186,12 +188,6 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
     assert {r["body"]["project"] for r in resubmitted} == {"example", "pdf-toolkit"}, (
         "the replacing commitment counts"
     )
-    conflicts = [
-        r
-        for r in ledger
-        if r["kind"] == "submission" and r["body"].get("code") == "MINER_REBASE_CONFLICT"
-    ]
-    assert conflicts, "a carried submission that conflicts with a merge is dropped"
 
     def matching_weights() -> dict[int, float] | None:
         found = []
@@ -206,11 +202,10 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
     records = [Record.from_json(r) for r in client.get("/v1/ledger", limit=10_000)]
     finalized = sorted(r.round for r in records if r.kind == "round")
     uid_of = {n.hotkey: n.uid for n in stack.chain.neurons()}
-    shares = {"pdf-toolkit": 0.5, "example": 0.5}
 
     def ledger_weights(through: int) -> dict[int, float]:
-        scores = replay_scores(r for r in records if r.round <= through)
-        found = miner_weights(scores, shares, set(uid_of) - {stack.subnet.owner}, 0.25, 8)
+        worth = replay_worth(r for r in records if r.round <= through)
+        found = miner_weights(worth, set(uid_of) - {stack.subnet.owner})
         return {uid_of[h]: w for h, w in found.items() if w > 1e-4}
 
     candidates = [ledger_weights(n) for n in finalized[-6:]]
@@ -226,7 +221,11 @@ def test_rounds_had_one_length_and_followed_testing(stack: Stack) -> None:
     assert max(lengths) <= min(lengths) + 3
     details = [CoordinatorClient(COORDINATOR_URL).get(f"/v1/rounds/{r['number']}") for r in done]
     for before, after in zip(details, details[2:], strict=False):
-        assert before["finalized_at"] <= after["opens_at"]
+        finished, opened = (
+            datetime.fromisoformat(at) for at in (before["finalized_at"], after["opens_at"])
+        )
+        # The clock reads the time just before it looks whether the round is finished.
+        assert finished <= opened + timedelta(seconds=1)
 
 
 @pytest.fixture

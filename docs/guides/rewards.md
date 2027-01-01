@@ -5,9 +5,10 @@ This page follows one change from the moment a miner submits it to the moment it
 ## In short
 
 - You are paid for what your change adds to an app, measured by tests. Nobody gives an opinion.
-- Each round tests the best work first and stops when nothing left can win. Work that is tested earns, and the winner earns more. Good work that was not tested stays in line for the next rounds.
+- Each round tests the best work for each app first and stops when nothing left can win. The winner is merged, and only merged work raises your weight.
+- Work counts the same in every app. You can submit to three apps in a round, so pick where you can add the most.
 - You submit with the score your own check gave. A score that is not true costs you.
-- Your score follows your recent rounds. It rises while you deliver and halves with every day you do not.
+- What you merged counts for half as much every three days, so your weight rises while you deliver and fades when you stop.
 - Submitting is free. Registering on the subnet costs a fee, and the AI you use may.
 
 ## What happens to a submission
@@ -23,7 +24,7 @@ This page follows one change from the moment a miner submits it to the moment it
 
 The next round is open while this happens, so you can keep submitting.
 
-A good change that does not win stays in the running for 6 more rounds, and is tested on the newest code when its turn comes.
+Every round starts fresh, on the code as it is then. A change that was not merged is over with its round and does nothing to your weight. If it still fits, submit it again: the default miner does so by itself. Everybody can read it by then, but a copy that somebody else sends within a day is worth nothing.
 
 ## The checks
 
@@ -48,33 +49,44 @@ A change has to pass all of these. If one fails, the submission scores 0 and say
 
 The value is lowered when the code is hard to follow, to half at worst, and when more than half of it matches another miner's recent work, down to 0 for an exact copy.
 
-The value then becomes a score between 0 and 1: `value / (value + 20)`. A value of 20 scores 0.50, 50 scores 0.71 and 100 scores 0.83. So one complete feature is already a good score, and holding work back to send one huge change gains little.
+The value decides your pay. To rank submissions it is also written as a score between 0 and 1: `value / (value + 20)`. A value of 20 scores 0.50, 50 scores 0.71 and 100 scores 0.83. This is the score `miner check` gives you and you submit with.
+
+An app whose features are all built still takes speedups and fixes, and they are worth as much there as anywhere. They are hard to find, and few others look for them.
 
 ## An example
 
-Three miners submit to the same app in one round:
+Three miners merge one change each, in the same round or in different ones:
 
-| Miner | Submits | Value | Score | Counts as |
-|---|---|---|---|---|
-| Ana | One complete feature of priority 2 | 50 | 0.71 | 1.07: it is tested, is the best and merges, so it counts one and a half times |
-| Ben | A fix for a bug of high severity | 15 | 0.43 | 0 this round: Ana's score is true, so Ben's cannot win and is not tested |
-| Cleo | Half of a feature | 0 | 0 | Not submitted: her check finds nothing that counts yet |
+| Miner | Merges | Worth | Weight |
+|---|---|---|---|
+| Ana | A feature of priority 1 in Press | 100 | 58% |
+| Ben | A command of priority 1, twice as fast, in an app that is finished | 40 | 23% |
+| Cleo | A feature of priority 3 in Slides | 33 | 19% |
 
-The next round, Ben's fix is still in line. If it is the best work left, it is tested, merges and counts 0.65. Cleo earns once the feature is finished.
+Dora's change to Press is worth 50. In the round she sent it in, Ana's was worth more and its score was true, so Dora's was not tested. Her weight stays as it was, and she submits it again in the next round.
 
-## How scores become pay
+Three days later Ana's feature counts as 50. If she merged nothing since and the others did, her weight is smaller.
 
-- **Your score follows your last days.** Each round moves it a small step toward what you did in that round. If you stop, it halves every 24 hours. A new miner starts at 0 and climbs with every good round.
-- **Each project has its own share of the miners' pay**, `emission_share` in [`product/projects.yaml`](../../product/projects.yaml). The miners of a project divide its share by their scores. **A project with a share of 0 pays nothing**, so look there before you choose one; the subnet site shows it too.
-- **A project where nobody has a score** passes its share to the other projects.
-- **No miner gets more than 25%** once at least 8 miners earn.
-- **The chain pays** alpha, the subnet's own token, to your hotkey's stake. By the chain's default, miners together get 41% of what the subnet earns, validators 41% and the owner 18%.
+## How merged work becomes pay
 
-## What costs you score
+- **One pool pays for every app.** Your weight is what your merged work is worth at the moment, divided by what everybody's is worth. No app has a share of its own.
+- **Work fades by half every three days**, by the time between rounds. This leaves room for work that takes days, such as a speedup in a finished app.
+- **There is no bonus and no limit.** Twice the worth is twice the weight.
+- **The chain pays** by weight every 72 minutes or so: alpha, the subnet's own token, to your hotkey's stake. By the chain's default, miners together get 41% of what the subnet earns, validators 41% and the owner 18%. What is paid is yours. Your weight decides what comes next.
 
-- **A score that is not true.** If your change scores clearly less than you said, it scores 0, your result for the round loses 1.0, and you cannot submit for 24 rounds. Three changes that fail when they are tested keep you out as long. It is not held against you when the app changed after your check.
+## What costs you weight
 
-- **A winner that breaks the interface.** The last check uses every button and shortcut in Chromium, Firefox and WebKit, and every button on a phone. If something is newly broken or unsafe, the change does not merge and your result for the round drops by 0.1, 0.5 or 1.0, depending on how bad it is. Try your change in a browser before you submit it.
+- **A score that is not true.** If your change scores clearly less than you said, it fails and adds nothing. Each such claim also counts towards the [anti-cheat](../scoring.md#anti-cheat), which blacklists a miner who keeps making them: about 3 large lies, or many small ones. It is not held against you when the app changed after your check.
+- **A change that fails the tests.** It adds nothing, and counts towards the anti-cheat as well, since your own check runs the same tests.
+- **A winner that fails the last check.** It uses every button and shortcut that the change can affect in Chromium, Firefox and WebKit, and every button on a phone, and reviews the code for security. If something is newly broken or unsafe, the change does not merge, and your weight goes down by part of what it was worth:
+
+| What was found | Your weight goes down by |
+|---|---|
+| A security problem | All of what the change was worth |
+| Something that worked and now does not | Half of it |
+| A small fault, such as one for people who use a screen reader | A tenth of it |
+
+  Try your change in a browser before you submit it.
 - **Finishing second on the same feature.** Once a feature is merged, it is worth nothing to anyone else. Look at `miner spec` before you start and before you submit.
 - **Copying.** See above. Old submissions are public and compared with new ones.
 

@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js";
 import { getSpec, type SpecProject } from "../api.ts";
-import { formatCount, formatShare, shortCommit } from "../format.ts";
+import { formatCount, formatLeft, shortCommit } from "../format.ts";
 import { appName } from "../names.ts";
 import { createPolled } from "../polled.ts";
 import { appProgress } from "../progress.ts";
@@ -37,7 +37,7 @@ function AppRow(props: { id: string; project: SpecProject }) {
 				<Show when={progress().openBugs > 0}>
 					<li>{formatCount(progress().openBugs, "open bug")}</li>
 				</Show>
-				<li>{formatShare(props.project.emission_share)}</li>
+				<li>{formatLeft(progress().openWorth)}</li>
 				<Show when={props.project.paused}>
 					<li>Merges are paused</li>
 				</Show>

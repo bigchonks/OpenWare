@@ -22,17 +22,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     scoring = load_scoring(args.repo or find_root())
     outcome = Simulation(
-        population(args.seed), scoring, {"a": 0.5, "b": 0.5}, args.seed, args.round_seconds
+        population(args.seed), scoring, ("a", "b"), args.seed, args.round_seconds
     ).run(args.rounds)
-    print(f"{'agent':<16} {'emission':>9} {'wins':>5} {'mean submission':>16} {'final score':>12}")
-    for name, scores in sorted(
-        outcome.scores.items(), key=lambda kv: -outcome.emission.get(kv[0], 0)
+    print(f"{'agent':<16} {'emission':>9} {'wins':>5} {'final worth':>12}")
+    for name, worth in sorted(
+        outcome.worth.items(), key=lambda kv: -outcome.emission.get(kv[0], 0)
     ):
-        subs = outcome.submission_scores.get(name, [])
-        mean = sum(subs) / len(subs) if subs else 0.0
         print(
             f"{name:<16} {outcome.emission.get(name, 0):>9.4f} {outcome.wins.get(name, 0):>5} "
-            f"{mean:>16.3f} {scores[-1]:>12.3f}"
+            f"{worth[-1]:>12.1f}"
         )
     return 0
 

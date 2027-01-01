@@ -6,11 +6,10 @@ export function formatPercent(fraction: number, digits = 1): string {
 	return Number.isFinite(fraction) ? `${(fraction * 100).toFixed(digits)}%` : "-";
 }
 
-/** An app's part of the subnet's emission, in words. */
-export function formatShare(share: number): string {
-	if (share <= 0) return "No emission";
-	const percent = share * 100;
-	return `${formatPercent(share, Number.isInteger(Number(percent.toFixed(1))) ? 0 : 1)} of emission`;
+/** What is left to build in an app, by what it is worth to a miner. */
+export function formatLeft(worth: number): string {
+	if (worth <= 0) return "Everything is built";
+	return `Work worth ${Math.round(worth).toLocaleString("en")} left`;
 }
 
 export function barPercent(value: number, max = 1): number {

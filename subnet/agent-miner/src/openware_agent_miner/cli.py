@@ -104,7 +104,8 @@ def _subnet_config(repo: Path, old: Config | None) -> Config:
     if not netuid.isdigit():
         raise ConfigError(f"{NETUID_ENV} must be a number, not {netuid}")
     origin = git_repo.git(repo, "remote", "get-url", "origin", check=False).strip()
-    earning = tuple(p.id for p in load_projects(repo).values() if p.emission_share > 0)
+    # A desktop app needs Rust as well, so its project is ticked by who has it.
+    browser = tuple(p.id for p in load_projects(repo).values() if not p.native)
     config = Config(
         server=_setting(repo, COORDINATOR_ENV, "the coordinator's address"),
         name="", repo=repo, network=SUBNET, netuid=int(netuid),
@@ -119,7 +120,7 @@ def _subnet_config(repo: Path, old: Config | None) -> Config:
             f"Put {REPOSITORY_ENV}=<the public repository> in {repo / LOCAL_ENV_FILE}"
         )
     if old is None or old.network != SUBNET:
-        return replace(config, projects=earning or config.projects)
+        return replace(config, projects=browser or config.projects)
     names = ("server", "repo", "netuid", "chain", "repository")
     wallet = ("wallet_name", "wallet_hotkey", "wallet_path")
     return replace(old, **{name: getattr(config, name) for name in (*names, *wallet)})
@@ -360,8 +361,7 @@ def _clock(stamp: object) -> str:
 
 def _subnet_status(config: Config, me: dict[str, Any]) -> int:
     print(f"Miner {me['hotkey']} on subnet {config.netuid}: {me['weight']:.2%} of the weight")
-    for project, score in sorted(me["scores"].items()):
-        print(f"  score {project}: {score:.4f}")
+    print(f"  merged work worth {me['worth']:.1f} at the moment")
     for push in me["pushes"]:
         print(f"  round {push['round']:>4} {push['project']:<14} submitted, sealed until the close")
     if not me["submissions"]:

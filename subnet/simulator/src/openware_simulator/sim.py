@@ -14,10 +14,11 @@ from typing import Any
 from openware_harness.scoring import submission_score, submission_value
 from openware_harness.similarity.fingerprint import Fingerprints
 from openware_harness.similarity.verdict import best_match, comparison_set, multiplier, should_check
+from openware_shared.claims import UNTESTED
 from openware_shared.consensus import SignedReport, combine
 from openware_shared.context import Comparison, EvaluationContext
-from openware_shared.incentives import Contender, ema_alpha, miner_weights, ranked, update_scores
-from openware_shared.ledger import GENESIS, Record, make_record, round_results
+from openware_shared.incentives import Contender, kept_after, miner_weights, ranked, update_worth
+from openware_shared.ledger import GENESIS, Record, make_record, round_changes
 from openware_shared.scoring import Scoring
 from openware_simulator.agents import Agent, Key, Revealed, Work
 from openware_simulator.market import Market
@@ -27,8 +28,8 @@ VALIDATORS = (("v1", 600.0), ("v2", 300.0), ("v3", 100.0))
 
 
 @dataclass
-class Live:
-    """A submission that is still eligible: new this round, or carried over."""
+class Entry:
+    """One submission of a round."""
 
     id: str
     key: Key
@@ -37,7 +38,6 @@ class Live:
     committed_at: datetime
     revealed_at: datetime
     block: int
-    carry_left: int = 0
     score: float = 0.0
 
 
@@ -46,10 +46,8 @@ class Outcome:
     rounds: int
     emission: dict[str, float]
     """Each agent's share of all miner emission over the run, summed across its hotkeys."""
-    scores: dict[str, list[float]]
-    """Each agent's best hotkey moving score after every round."""
-    submission_scores: dict[str, list[float]]
-    """Each agent's best submission score in each round it submitted, the moving average's input."""
+    worth: dict[str, list[float]]
+    """What each agent's merged work is worth after every round, summed across its hotkeys."""
     wins: dict[str, int]
     ledger: list[Record] = field(default_factory=list)
 
@@ -68,24 +66,20 @@ class Simulation:
         self,
         agents: list[Agent],
         scoring: Scoring,
-        shares: dict[str, float],
+        projects: tuple[str, ...],
         seed: int = 1,
         round_seconds: int = 3600,
-        carry_rounds: int = 6,
     ) -> None:
         self.agents = agents
         self.scoring = scoring
-        self.shares = shares
         self.rng = random.Random(seed)
-        self.market = Market(shares, self.rng)
+        self.market = Market(projects, self.rng)
         self.round_seconds = round_seconds
-        self.carry_rounds = carry_rounds
         self.owner_of = {k.hotkey: a.name for a in agents for k in a.keys}
         self.ledger: list[Record] = []
         self.revealed: list[Revealed] = []
-        self.history: list[tuple[datetime, Live]] = []
-        self.live: list[Live] = []
-        self.scores: dict[tuple[str, str], float] = {}
+        self.history: list[tuple[datetime, Entry]] = []
+        self.worth: dict[str, float] = {}
         self.block = 0
         self.last_round: list[Record] = []
         self.hotkey_of: dict[str, str] = {}
@@ -94,7 +88,7 @@ class Simulation:
         prev = self.ledger[-1].hash if self.ledger else GENESIS
         self.ledger.append(make_record(len(self.ledger), kind, number, body, prev, _sign, "sim"))
 
-    def _context(self, item: Live) -> EvaluationContext:
+    def _context(self, item: Entry) -> EvaluationContext:
         comparisons = tuple(
             Comparison(
                 other.id,
@@ -102,7 +96,6 @@ class Simulation:
                 other.score,
                 revealed,
                 other.work.fingerprints,
-                other.carry_left > 0,
             )
             for revealed, other in self.history
             if other.score >= self.scoring.similarity.min_score
@@ -111,7 +104,7 @@ class Simulation:
             item.id, item.key.coldkey, item.committed_at, comparisons=comparisons
         )
 
-    def _report(self, item: Live) -> dict[str, Any]:
+    def _report(self, item: Entry) -> dict[str, Any]:
         """What every validator's harness would report: the value of the features the work newly
         completes, similarity and score."""
         project, work = item.work.project, item.work
@@ -139,7 +132,7 @@ class Simulation:
     def run_round(self, number: int) -> None:
         opens = START + timedelta(seconds=(number - 1) * self.round_seconds)
         closes = opens + timedelta(seconds=self.round_seconds)
-        new: list[Live] = []
+        competing: list[Entry] = []
         entries = [
             (agent, key, work)
             for agent in self.agents
@@ -149,8 +142,8 @@ class Simulation:
         for offset, (_, key, work) in enumerate(entries):
             self.block += 1
             committed = opens + timedelta(seconds=1 + offset)
-            new.append(
-                Live(
+            competing.append(
+                Entry(
                     f"{number}-{work.project}-{key.hotkey}",
                     key,
                     work,
@@ -160,83 +153,55 @@ class Simulation:
                     self.block,
                 )
             )
-        competing = new + self.live
-        first = len(self.ledger)
         results: dict[str, Any] = {}
+        by_project: dict[str, list[Contender]] = defaultdict(list)
         for item in competing:
             report = self._report(item)
             result = combine([SignedReport(v, stake, report, item.id) for v, stake in VALIDATORS])
             results[item.id] = result
             item.score = result.submission_score if result.status == "scored" else 0.0
+            by_project[item.work.project].append(Contender(item.id, item.score, item.block))
+        # Everybody claims the score they have, so the best of a project is the only one tested.
+        best = {project: order[0].submission_id for project, entries in by_project.items()
+                if (order := ranked(entries))}  # fmt: skip
+        first = len(self.ledger)
+        for item in competing:
+            tested = item.id in best.values()
             self._append("submission", number, {
                 "submission_id": item.id, "project": item.work.project, "hotkey": item.key.hotkey,
-                "coldkey": item.key.coldkey, "status": result.status, "submission_score": item.score,
+                "coldkey": item.key.coldkey, "status": "scored" if tested else UNTESTED,
+                "submission_score": item.score if tested else 0.0,
+                "value": results[item.id].value if tested else 0.0,
             })  # fmt: skip
-        by_project: dict[str, list[Contender]] = defaultdict(list)
-        for item in competing:
-            if results[item.id].status == "scored":
-                by_project[item.work.project].append(Contender(item.id, item.score, item.block))
-        merged: set[str] = set()
-        for project, contenders in sorted(by_project.items()):
-            order = ranked(contenders)
-            if order:
-                winner = order[0].submission_id
-                merged.add(winner)
-                self.market.close(project, set(results[winner].criteria))
-                self._append("merge", number, {"submission_id": winner, "project": project})
+        for project, winner in sorted(best.items()):
+            self.market.close(project, set(results[winner].criteria))
+            self._append("merge", number, {"submission_id": winner, "project": project})
         self._append("round", number, {
-            "length_seconds": self.round_seconds,
+            "closes_at": closes.isoformat(),
             "half_life_hours": self.scoring.score.half_life_hours,
-            "winner_boost": self.scoring.score.winner_boost,
         })  # fmt: skip
-        alpha = ema_alpha(self.round_seconds, self.scoring.score.half_life_hours)
-        this_round = self.ledger[first:]
-        self.scores = update_scores(
-            self.scores, round_results(this_round, number), alpha, self.scoring.score.winner_boost
-        )
-        self.last_round = this_round
+        kept = kept_after(self.round_seconds, self.scoring.score.half_life_hours)
+        self.last_round = self.ledger[first:]
+        self.worth = update_worth(self.worth, round_changes(self.last_round, number), kept)
         self.hotkey_of |= {item.id: item.key.hotkey for item in competing}
-        for item in new:
+        for item in competing:
             self.revealed.append(Revealed(number, item.key.hotkey, item.work, item.score))
             self.history.append((closes, item))
-        self.live = []
-        for item in competing:
-            if item.id in merged or results[item.id].status != "scored" or item.score <= 0:
-                continue
-            item.carry_left = self.carry_rounds if item.round == number else item.carry_left - 1
-            if item.carry_left >= 1:
-                self.live.append(item)
         window = closes - timedelta(hours=self.scoring.similarity.window_hours + 1)
-        self.history = [(t, i) for t, i in self.history if t >= window or i in self.live]
+        self.history = [(t, i) for t, i in self.history if t >= window]
 
     def run(self, rounds: int) -> Outcome:
         emission: dict[str, float] = defaultdict(float)
-        best: dict[str, list[float]] = defaultdict(list)
-        sub_scores: dict[str, list[float]] = defaultdict(list)
+        worth: dict[str, list[float]] = defaultdict(list)
         wins: dict[str, int] = defaultdict(int)
         eligible = set(self.owner_of)
         for number in range(1, rounds + 1):
             self.run_round(number)
-            weights = miner_weights(
-                self.scores, self.shares, eligible,
-                self.scoring.score.concentration_cap, self.scoring.score.cap_min_miners,
-            )  # fmt: skip
-            for hotkey, weight in weights.items():
+            for hotkey, weight in miner_weights(self.worth, eligible).items():
                 emission[self.owner_of[hotkey]] += weight / rounds
             for agent in self.agents:
-                own = [self.scores.get((k.hotkey, p), 0.0) for k in agent.keys for p in self.shares]
-                best[agent.name].append(max(own, default=0.0))
-            round_best: dict[str, float] = {}
+                worth[agent.name].append(sum(self.worth.get(k.hotkey, 0.0) for k in agent.keys))
             for record in self.last_round:
-                if record.kind == "submission":
-                    owner = self.owner_of[record.body["hotkey"]]
-                    round_best[owner] = max(
-                        round_best.get(owner, 0.0), record.body["submission_score"]
-                    )
                 if record.kind == "merge":
                     wins[self.owner_of[self.hotkey_of[record.body["submission_id"]]]] += 1
-            for owner, score in round_best.items():
-                sub_scores[owner].append(score)
-        return Outcome(
-            rounds, dict(emission), dict(best), dict(sub_scores), dict(wins), self.ledger
-        )
+        return Outcome(rounds, dict(emission), dict(worth), dict(wins), self.ledger)

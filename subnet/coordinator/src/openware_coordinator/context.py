@@ -8,6 +8,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.models import Control, FixedBug, MetCriterion, Submission
+from openware_shared.claims import UNTESTED
 from openware_shared.scoring import Scoring
 
 
@@ -27,8 +28,9 @@ def controls(session: Session, kind: str) -> set[str]:
 
 
 def comparisons(session: Session, submission: Submission, scoring: Scoring) -> list[dict[str, Any]]:
-    """Earlier submissions from other coldkeys that score high, or claim to and still wait for their
-    test; the harness applies the exact window."""
+    """Earlier submissions from other coldkeys that score high, or claim to and were never tested.
+    Everybody can read those once their round has closed, so a copy of one sent in the next round is
+    worth nothing either. The harness applies the exact window."""
     settings = scoring.similarity
     since = submission.committed_at - timedelta(hours=settings.window_hours)
     rows = session.execute(
@@ -39,27 +41,25 @@ def comparisons(session: Session, submission: Submission, scoring: Scoring) -> l
             Submission.claim,
             Submission.revealed_at,
             Submission.fingerprints,
-            Submission.status,
         ).where(
             Submission.coldkey != submission.coldkey,
             or_(
                 Submission.score >= settings.min_score,
-                and_(Submission.status == "active", Submission.claim >= settings.min_score),
+                and_(Submission.status == UNTESTED, Submission.claim >= settings.min_score),
             ),
             Submission.revealed_at <= submission.committed_at,
             Submission.id != submission.id,
-            or_(Submission.revealed_at >= since, Submission.status == "active"),
+            Submission.revealed_at >= since,
         )
     )
     return [
         {
             "id": row.id,
             "coldkey": row.coldkey,
-            # One that waits for its first test is compared by what it claims.
+            # One that was never tested is compared by what it claims.
             "score": row.score or row.claim,
             "revealed_at": row.revealed_at.isoformat(),
             "fingerprints": row.fingerprints,
-            "carry_over": row.status == "active",
         }
         for row in rows
         if row.fingerprints

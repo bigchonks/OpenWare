@@ -4,7 +4,6 @@ import { cleanupRepos, exampleRepo } from "./helpers.ts";
 const PROJECT = `  - id: beta
     kind: native
     paths: [tools/beta/**]
-    emission_share: 0
     spec: product/spec/beta.yaml
     allowed_packages: []
 `;

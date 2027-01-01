@@ -234,8 +234,8 @@ The coordinator's merge queue runs the same check on each project's best submiss
 | Damaged-file tests | On the winner's tree and staging's built base | On the winner and main, each in a container of its own |
 | The build | Part of the check: a build the compiler or bundler refused is an issue | A gate before the check: a submission that does not build fails with `MINER_BUILD` and never reaches it |
 | Tools | Browser and native tools | Browser tools. The subnet's pipeline does not evaluate native projects yet |
-| Where the penalty goes | Off the submission's score in the sim | Into the round's ledger record, and off the miner's result for that round ([incentives.md](incentives.md#miner-score)) |
-| The submission afterwards | Its failed check stands for that staging commit, without a second run or a second penalty | Ends with `MINER_WINNER_CHECK` and is not carried over to later rounds |
+| Where the penalty goes | Off the submission's score in the sim | Into the round's ledger record, which lowers the miner's weight by that share of what the submission was worth ([incentives.md](incentives.md#what-a-miners-work-is-worth)) |
+| The submission afterwards | Its failed check stands for that staging commit, without a second run or a second penalty | Ends with `MINER_WINNER_CHECK` |
 
 A check that cannot run merges nothing for the project that round and penalises no one, on both. The subnet runs it once more first.
 

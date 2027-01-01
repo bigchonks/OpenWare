@@ -98,3 +98,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D92](0092-winners-checked-by-change.md) | A winner is checked for what it changed, and everything once a day |
 | [D93](0093-rounds-follow-testing.md) | A round takes submissions for an hour; the next opens once its testing and merging are nearly done, which always finish |
 | [D94](0094-the-testnets-own-addresses.md) | The testnet has its own addresses, storage and accounts beside openware.app, which mainnet takes |
+| [D95](0095-one-pool-pays-for-every-project.md) | One pool pays for every project by what merged work is worth, which fades by half in three days; every round starts fresh |

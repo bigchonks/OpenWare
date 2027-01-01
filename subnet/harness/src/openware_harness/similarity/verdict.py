@@ -35,8 +35,7 @@ def comparison_set(context: EvaluationContext, settings: SimilaritySettings) -> 
         for comparison in context.comparisons
         if comparison.coldkey != context.coldkey
         and comparison.score >= settings.min_score
-        and comparison.revealed_at <= context.committed_at
-        and (comparison.carry_over or comparison.revealed_at >= window_start)
+        and window_start <= comparison.revealed_at <= context.committed_at
     ]
 
 

@@ -89,7 +89,6 @@ export interface SpecProject {
 	/** The app's name and description; missing from a coordinator older than this site. */
 	name?: string;
 	description?: string;
-	emission_share: number;
 	paused: boolean;
 	features: SpecFeature[];
 	bugs: SpecBug[];
@@ -149,12 +148,6 @@ export interface SpecText {
 	features: Record<string, FeatureText>;
 }
 
-export interface MinerScore {
-	hotkey: string;
-	project: string;
-	score: number;
-}
-
 /** A tested submission that scored less than it claimed. */
 export interface FalseClaim {
 	round: number;
@@ -174,7 +167,8 @@ export interface Flag {
 }
 
 export interface Scores {
-	scores: MinerScore[];
+	/** What each miner's merged work is worth at the moment, by hotkey. */
+	worth: Record<string, number>;
 	weights: Record<string, number>;
 	/** Missing from a coordinator older than this site. */
 	flags?: Flag[];

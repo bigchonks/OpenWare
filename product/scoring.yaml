@@ -9,10 +9,7 @@ value:
   maintenance_cap: 10
 score:
   half_value: 20             # value that maps to a submission score of 0.5
-  winner_boost: 0.5          # extra input for the merged winner of a project round
-  half_life_hours: 24        # how fast miner scores follow new results
-  concentration_cap: 0.25    # most weight one miner can hold, once cap_min_miners hold score
-  cap_min_miners: 8
+  half_life_hours: 72        # how fast the worth of merged work fades
 similarity:
   window_hours: 24           # how far back submissions are compared
   min_score: 0.5             # only submissions scoring at least this are checked or compared against
@@ -67,7 +64,7 @@ claims:
   blacklist_points: 0.8      # reached by 3 large lies, or a lie of 5% in 16 tested submissions
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
-  # is not merged, the next best goes through the check, and the winner's score loses the penalty of its
-  # worst issue: high for a security issue, medium for a feature that stopped working, low for a lesser
-  # fault such as a new accessibility violation. The score can fall below 0.
+  # is not merged, the next best goes through the check, and its miner's weight goes down by this share of
+  # what the change was worth, for its worst issue: high for a security issue, medium for a feature that
+  # stopped working, low for a lesser fault such as a new accessibility violation.
   penalty: {high: 1.0, medium: 0.5, low: 0.1}

@@ -27,7 +27,7 @@ from openware_shared.spec import parse_spec
 
 ROOT = find_root(Path(__file__))
 SCORING = load_scoring(ROOT)
-PROJECT = Project("demo", ("tools/demo/**",), 0, (), ())
+PROJECT = Project("demo", ("tools/demo/**",), (), ())
 SPEC = parse_spec(
     {
         "project": "demo",
@@ -190,7 +190,7 @@ def test_a_winner_run_that_ended_before_any_test_ran_is_an_issue() -> None:
 def test_only_a_build_the_tree_fails_is_a_build_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    native = Project("demo", ("tools/demo/**",), 0, (), (), kind="native")
+    native = Project("demo", ("tools/demo/**",), (), (), kind="native")
     result = StepResult(0, "")
     error: HarnessError | None = None
 

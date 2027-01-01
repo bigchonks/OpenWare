@@ -24,7 +24,6 @@ from openware_shared.context import parse_context
 from openware_shared.files import write_atomic
 from openware_shared.incentives import WEIGHTS_VERSION, Contender
 from openware_shared.ledger import Record, chain_problems, digest
-from openware_shared.projects import load_projects
 from openware_shared.scoring import load_scoring
 from openware_shared.sealing import Bundle, SealError, open_sealed, sha256
 from openware_validator.queues import Opened, Queue
@@ -464,7 +463,7 @@ class Validator:
         return is_open
 
     def _verified_bundle(self, task: Task, blob: bytes) -> Bundle:
-        """Checks a submission against the chain once. A carry-over must match what was verified."""
+        """Checks a submission against the chain once, however often its round is taken up."""
         seal = [task.blob_sha256, task.bundle_sha256, task.key]
         known = self.state.verified.get(task.submission_id)
         if known is None:
@@ -556,17 +555,7 @@ class Validator:
         records = self.verified_records()
         main = next(r.body["main_commit_after"] for r in reversed(records) if r.kind == "round")
         self._fetch_main(main)
-        root = ensure_clone(self.mirror, main, self.settings.cache).repo
-        scoring = load_scoring(root)
-        shares = {p.id: p.emission_share for p in load_projects(root).values()}
-        weights = compute_weights(
-            records,
-            shares,
-            self.chain.neurons(),
-            self.chain.owner_hotkey(),
-            scoring.score.concentration_cap,
-            scoring.score.cap_min_miners,
-        )
+        weights = compute_weights(records, self.chain.neurons(), self.chain.owner_hotkey())
         if weights:
             self.chain.set_weights(self.keys, weights, WEIGHTS_VERSION)
             log.info(

@@ -211,7 +211,6 @@ Deliverables:
 - [ ] Public free tier and the Openware plan
 - [ ] Landing pages for search traffic
 - [ ] Trademark search done, original names chosen, terms of service and privacy policy published
-- [ ] Project emission shares adjusted by usage and revenue
 - [ ] Monthly public accounts and the first `add_stake_burn` buyback
 
 Exit criteria:

@@ -96,10 +96,7 @@ def spec(args: argparse.Namespace) -> int:
             continue
         state = " (paused)" if project["paused"] else ""
         miners = f"{current['miners'].get(project_id, 0)} of {current['miners_per_project']} miners"
-        print(
-            f"\n{project_id}: emission share {project['emission_share']}, "
-            f"{miners} this round{state}"
-        )
+        print(f"\n{project_id}: {miners} this round{state}")
         for feature in sorted(project["features"], key=lambda f: f["priority"]):
             open_criteria = [c["id"] for c in feature["criteria"] if not c["met"]]
             if open_criteria or args.all:
@@ -211,9 +208,7 @@ def status(args: argparse.Namespace) -> int:
             f"  round {row['round']:>4} {row['project']:<14} {row['status']:<12} score {row['score']:.3f}{detail}"
         )
     scores = client.get("/v1/scores")
-    mine = [s for s in scores["scores"] if s["hotkey"] == keys.hotkey_ss58]
-    for item in mine:
-        print(f"  moving score {item['project']}: {item['score']:.4f}")
+    print(f"  merged work worth {scores['worth'].get(keys.hotkey_ss58, 0):.1f} at the moment")
     print(f"  weight share: {scores['weights'].get(keys.hotkey_ss58, 0):.4f}")
     return 0
 

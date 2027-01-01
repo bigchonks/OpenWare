@@ -15,7 +15,6 @@ function feature(id: string, met: number, total: number, rest: Partial<SpecFeatu
 }
 
 const project = (features: SpecFeature[], rest: Partial<SpecProject> = {}): SpecProject => ({
-	emission_share: 0,
 	paused: false,
 	features,
 	bugs: [],
@@ -82,11 +81,11 @@ describe("nextPicks", () => {
 		expect(ids({ a: project(features) }, 1)).toEqual(["a.close"]);
 	});
 
-	it("leaves out paused apps, and apps without emission while another has some", () => {
-		const free = project([feature("free.x", 0, 1)]);
-		const paid = project([feature("paid.x", 0, 1, { value: 10 })], { emission_share: 1 });
-		expect(ids({ free, paid })).toEqual(["paid.x"]);
-		expect(ids({ free, paid: { ...paid, paused: true } })).toEqual(["free.x"]);
+	it("counts work the same in every app, and leaves out paused ones", () => {
+		const one = project([feature("one.x", 0, 1, { value: 10 })]);
+		const two = project([feature("two.x", 0, 1, { value: 50 })]);
+		expect(ids({ one, two })).toEqual(["two.x", "one.x"]);
+		expect(ids({ one, two: { ...two, paused: true } })).toEqual(["one.x"]);
 	});
 });
 

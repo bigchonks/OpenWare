@@ -65,5 +65,5 @@ it("skips to the content without leaving the page", async () => {
 	// A link to #content would have fired this and replaced the page.
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(window.location.hash).toBe("#/scores");
-	expect(host.querySelector("h1")?.textContent).toBe("Miner scores and weights");
+	expect(host.querySelector("h1")?.textContent).toBe("Miners and their weights");
 });

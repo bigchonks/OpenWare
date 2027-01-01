@@ -8,7 +8,6 @@ export interface Project {
 	/** What the app lists say about the project's app, in place of its manifest's description. */
 	description?: string;
 	paths: string[];
-	emission_share: number;
 	allowed_capabilities: string[];
 	allowed_packages: string[];
 	kind?: "browser" | "native";
@@ -59,7 +58,6 @@ export class ManifestError extends Error {
 export const RESERVED_TOOL_IDS: readonly string[] = ["openware", "openware-window"];
 
 const SCHEMA_FILES = ["capability.schema.json", "tool.schema.json", "projects.schema.json"];
-const SHARE_TOLERANCE = 1e-9;
 
 function compileSchemas(root: string): { tool: ValidateFunction; projects: ValidateFunction } {
 	const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -95,10 +93,6 @@ function checkProjects(projects: Project[]): string[] {
 				problems.push(`projects.yaml: ${path} is owned by both ${owner} and ${project.id}`);
 			owners.set(path, project.id);
 		}
-	}
-	const total = projects.reduce((sum, project) => sum + project.emission_share, 0);
-	if (Math.abs(total - 1) > SHARE_TOLERANCE) {
-		problems.push(`projects.yaml: emission shares sum to ${total}, expected 1`);
 	}
 	return problems;
 }

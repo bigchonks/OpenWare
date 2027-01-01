@@ -8,7 +8,6 @@ from collections.abc import Iterator
 from concurrent.futures import Future
 from datetime import UTC, datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -16,7 +15,6 @@ from test_agent_round import FAKE_AGENT, ScriptedChecker, report
 
 from devsim.tests.sim_fixture import git as owner_git
 from devsim.tests.sim_fixture import served, sim_settings
-from openware_agent_miner import workflow
 from openware_agent_miner.checking import CheckReport, Prepared
 from openware_agent_miner.cli_agent import CliAgent
 from openware_agent_miner.client import SimClient
@@ -317,12 +315,8 @@ def test_projects_that_earn_the_same_take_turns_after_each_task(
         assert "file2.ts" in listed, listed
 
 
-def test_the_next_task_goes_to_the_project_where_it_earns_the_most(
-    sim: Sim, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    audio, shares = "slides", {PDF: 0.0, "slides": 0.0}
-    known = {p: SimpleNamespace(emission_share=0.0) for p in shares}
-    monkeypatch.setattr(workflow, "load_projects", lambda _: known)
+def test_the_next_task_goes_to_the_project_where_it_is_worth_the_most(sim: Sim) -> None:
+    audio = "slides"
     miner = Miner(
         repo=sim.clone, name="pc", projects=(PDF, audio), push_margin=5, max_fix_rounds=0,
         time_budget=None, checker=CountingChecker(), make_agent=lambda j: CountingAgent(j, []),
@@ -331,20 +325,17 @@ def test_the_next_task_goes_to_the_project_where_it_earns_the_most(
     )  # fmt: skip
     assert not miner.another_waits(PDF, 1.0), "nothing is known to be open yet"
     now, base = datetime.now(UTC), sim.staging()
-    miner._rounds = {p: RoundInfo(1, p, base, now, 0.0, direct=True) for p in shares}
+    miner._rounds = {p: RoundInfo(1, p, base, now, 0.0, direct=True) for p in (PDF, audio)}
     miner._running = {PDF: Future()}
     miner._worths[audio] = 50.0
     assert not miner.another_waits(PDF, 100.0), "its own next task is worth more"
     assert miner.another_waits(PDF, 50.0), "equal ones take turns"
     assert miner.another_waits(PDF, 33.3)
-    known[PDF].emission_share, known[audio].emission_share = 0.75, 0.25
-    assert not miner.another_waits(PDF, 33.3), "a share weighs the worth"
-    assert miner.another_waits(PDF, 10.0)
     miner._running = {}
     miner._worths[PDF] = 10.0
     assert miner._in_order(()) == [audio, PDF]
-    known[audio].emission_share = 0.0
-    assert miner._in_order(()) == [PDF, audio], "a project that earns nothing comes last"
+    miner._worths[PDF] = 60.0
+    assert miner._in_order(()) == [PDF, audio]
 
 
 def test_the_worth_of_the_next_task_leaves_out_what_is_done_or_still_waits(sim: Sim) -> None:
