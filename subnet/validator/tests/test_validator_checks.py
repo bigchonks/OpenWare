@@ -40,6 +40,7 @@ def sealed_task(bundle_project: str = "pdf-toolkit") -> tuple[Task, bytes, Revea
         "hot",
         "cold",
         3,
+        40,
         50,
         sha256(blob).hex(),
         sha256(bundle.encode()).hex(),

@@ -7,14 +7,17 @@ from pathlib import Path
 from openware_chain.chain import Chain
 from openware_chain.coordinator_client import CoordinatorClient, CoordinatorError
 from openware_chain.keys import Keys, dev_keys, keys_from_env, wallet_keys
-from openware_harness.cli import add_common, config_from, local_context
+from openware_harness.cli import add_common, config_from, default_cache, local_context
 from openware_harness.local_env import load_local_env
 from openware_harness.pipeline import Submission, evaluate
+from openware_miner.checked import recall, remember
 from openware_miner.merge import TOKEN_ENV, AdminClient, MergeError, outcome_lines, owner_merge
 from openware_miner.patch import Change, PatchError, project_change
 from openware_miner.submit import SubmitError, submit
 from openware_miner.summary import summarise
+from openware_shared.claims import claim_of
 from openware_shared.repo import find_root
+from openware_shared.scoring import load_scoring
 from openware_shared.sealing import Bundle
 
 LEFT_OUT_SHOWN = 10
@@ -36,7 +39,11 @@ def check(args: argparse.Namespace) -> int:
     _say_left_out(change, "are not part of a submission and are not checked")
     submission = Submission(change.patch, change.manifest, local_context("miner-check"))
     report = evaluate(config_from(args, "miner-check"), submission)
+    claim = claim_of(report, load_scoring(repo).score.half_value)
+    remember(args.cache, change, claim)
     print(json.dumps(report, indent=2) if args.json else summarise(report))
+    if claim > 0 and not args.json:
+        print(f"miner submit will claim a score of {claim:.3f} for this change")
     return 0 if report["status"] == "scored" else 1
 
 
@@ -102,14 +109,24 @@ def spec(args: argparse.Namespace) -> int:
     return 0
 
 
-def _bundle(repo: Path, main: str, project: str, base: str | None) -> Bundle:
+def _bundle(repo: Path, main: str, project: str, base: str | None, cache: Path) -> Bundle:
+    """The change with the score its check gave. Raises SubmitError when it was not checked as it
+    is now, or is worth nothing: the round would never test it."""
     try:
         change = project_change(repo, main, project, base)
     except PatchError as error:
         raise SubmitError(str(error)) from error
     if change.tool_dir is None:
         raise SubmitError(f"{project} is no project of this repository")
-    return Bundle(project, change.manifest, change.patch)
+    claim = recall(cache, change)
+    if claim is None:
+        raise SubmitError(
+            f"Your change to {project} has not been checked as it is now. Run miner check "
+            f"--project {project} first: a submission names the score the check gives"
+        )
+    if claim <= 0:
+        raise SubmitError(f"miner check found nothing of worth in your change to {project}")
+    return Bundle(project, change.manifest | {"score": claim}, change.patch)
 
 
 def submit_command(args: argparse.Namespace) -> int:
@@ -119,7 +136,9 @@ def submit_command(args: argparse.Namespace) -> int:
     if not chain_url or not netuid:
         raise SystemExit("Set --chain and --netuid, or OPENWARE_CHAIN_URL and OPENWARE_NETUID")
     try:
-        bundles = [_bundle(repo, args.main, project, args.base) for project in args.project]
+        bundles = [
+            _bundle(repo, args.main, project, args.base, args.cache) for project in args.project
+        ]
         result = submit(_client(args, keys), Chain(chain_url, netuid), keys, bundles)
     except (SubmitError, CoordinatorError) as error:
         print(f"Not submitted: {error}", file=sys.stderr)
@@ -225,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     send.add_argument("--project", action="append", required=True, help="Repeat for each project")
     send.add_argument("--base", default=None, help=BASE_HELP)
     send.add_argument("--repo", type=Path, default=None)
+    send.add_argument("--cache", type=Path, default=default_cache(), help="Where check kept it")
     send.add_argument(
         "--main", default="origin/main", help="Ref that counts as main for base commits"
     )

@@ -59,11 +59,12 @@ Only `openware-harness evaluate` takes:
 
 ## The manifest
 
-Each submission carries a `manifest.yaml`, validated against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json). It names the project and the main commit the change was written on, and nothing else:
+Each submission carries a `manifest.yaml`, validated against [`schemas/manifest.schema.json`](../schemas/manifest.schema.json). It names the project, the main commit the change was written on and the score its miner's own check gave:
 
 ```yaml
 project: press
 base_commit: 9f2c1e7
+score: 0.8333
 ```
 
 `miner check` and `miner submit` write it for you from `--project`. The base commit is where your branch left `origin/main`, unless you pass `--base`. Only changes under the project's tool directory are part of the patch, and `miner check` lists the changed paths it leaves out.
@@ -84,11 +85,23 @@ Stages run in this order. The first failure stops the evaluation, scores the sub
 | typecheck, rust-lint | TypeScript, then Clippy and rustfmt when crates change | `MINER_TYPECHECK`, `MINER_RUST_LINT` |
 | build | The tool's production build. The shell is protected, so main's build of it is served | `MINER_BUILD` |
 | unused-code | knip | `MINER_UNUSED_CODE` |
-| unit-tests | The project's Vitest suite, and `cargo test` when crates change. Only the coordinator's screen and a miner's own check run them | `MINER_UNIT_TESTS` |
+| unit-tests | The project's unit tests that load a changed file, and `cargo test` when crates change. Only a miner's own check runs them | `MINER_UNIT_TESTS` |
 | ratchet | Gated architecture metrics are no worse than on main | `MINER_RATCHET` |
 | tests | Every validation test that passes on main still passes with the change. See [Validation tests](#validation-tests) | `MINER_TESTS`, `MINER_PROTECTED_FILE` |
 | speed | Nothing: it compares the commands' processor time with main's ([Speed](#speed)) | Never |
+| claim | The score is not further below the one the manifest claims than `claims.tolerance`, in a second evaluation either. That one runs on the base commit when main has changed for the project since ([scoring.md](scoring.md#claims)) | `MINER_CLAIM` |
 | benchmarks | No benchmark of the project is slower, uses more fuel or produces larger output by more than 5%, and no fuel benchmark prints a different result | `MINER_REGRESSION`, `MINER_TIMEOUT` |
+
+Who runs which:
+
+| Who | Runs |
+|---|---|
+| The coordinator's screen | intake, rebase and scope, on every submission: seconds each |
+| Each validator | Everything but unit-tests and the winner check, on the submissions that can win ([scoring.md](scoring.md#claims)) |
+| The merge check, on a round's winner | Everything but unit-tests, speed and claim, on main as it is then |
+| `miner check` | Everything but the winner check |
+
+lint, structure, imports, security and typecheck only read the tree, so they run side by side. The first of them in the table's order that failed is the one reported. The security scan and the structure rules that judge a file by itself look only at the files the change touches, as the others have not changed since they passed. The import rules and knip look only at the submission's tool.
 
 After the gates, the harness works out the value and the score ([Value and score](#value-and-score)). The merge queue runs one more gate, `winner-check`, on a round's winner ([Modes](#modes)).
 
@@ -118,6 +131,11 @@ The owner writes one test per spec criterion and one per bug, titled with its id
 
 The harness runs the project's tests twice: on main and on the candidate, each in a container of its own. Main's outcomes are kept per commit, so most evaluations run only the candidate's.
 
+Two things keep a run short:
+
+- **One start.** A browser tool is built once per run into a single file (`tests/harness/headless-build.ts`), and one process of it serves up to 20 test files. Loading a tool from its sources for each test file took most of a run. If the tool cannot be built that way, the tests load its sources.
+- **Bad input where it changed.** The bad-input tests try every command of a tool, which takes longer than all others together. An evaluation runs those of the commands in the features the change touches, and the merge check runs all of them.
+
 | Outcome on main | Outcome on the candidate | Means |
 |---|---|---|
 | failed | passed | The change newly meets the criterion, or fixes the bug |
@@ -135,9 +153,9 @@ Nothing a miner writes decides anything here. The tests are the owner's, and a s
 
 The harness compares how much processor time each command of the tool takes on main and on the candidate ([D78](decisions/0078-speed-of-commands.md)). `tests/harness/speed.ts` reads it from the system, about the tool's process and from outside it. A command's share lasts until the next command starts, so work put off until later still counts. The tool's start is counted apart.
 
-1. **One run each.** The readings come from the validation tests and the project's speed tests, `tests/speed/<project>.test.ts`, which run the tool's commands on large files. Only tests that pass on both sides count, and only commands with a run of at least `min_ms`. Main's readings are kept with its outcomes.
-2. **A suspicion.** A single run is not exact. A command that looks 1.1 times faster or 1.5 times slower is looked at again.
-3. **Repeated runs.** The test in which each such command takes most runs again on main and on the candidate, in turns, in one container. It stops after two runs each when the difference has gone, else after `runs`, or `max_seconds` in all.
+1. **One run each.** The readings come from the validation tests and the project's speed tests, `tests/speed/<project>.test.ts`, which run the tool's commands on large files. Only tests that pass on both sides count, and only commands with a run of at least `min_ms`. Main's readings are kept with its outcomes. Main runs twice for them, the second time from the last test file to the first, and the lower reading counts, as a command is slow the first time a process runs it.
+2. **A suspicion.** A single run is not exact. A command that looks 1.1 times faster is looked at again. A miner's own check also looks again at one that looks 1.5 times slower. A slower command changes no score, so a validator does not spend time on it.
+3. **Repeated runs.** The test in which each such command takes most runs again on main and on the candidate, in turns, in one container. After two runs each, the commands whose difference has gone are dropped, and the rest are measured afresh, `runs` times each or until `max_seconds` have passed in all. They stop early once four runs show less than most of the speedup that counts.
 4. **The result.** A command is faster when its median is at least `min_speedup` times lower at `max_p_value`, and the runs as a whole gained at least half of that. A command that takes `report_slowdown` times longer, and at least `min_ms` more, is only reported: a feature that is now complete, or safer, may have more to do. The limits on a test and on a submission still stop one that hangs.
 
 The settings are in `perf.commands` in [`product/scoring.yaml`](../product/scoring.yaml). The report lists every command that was measured again in `benchmarks`, with the metric `cpu ms`, and those that count in `perf`. The speed tests must keep passing like validation tests, but stand for no criterion. The merge check does not compare speed again.
@@ -252,7 +270,7 @@ Every evaluation produces one report, validated against [`schemas/score-report.s
 
 - **Image.** One image per set of lockfiles, built from pinned base images. It holds Node, pnpm with a prefetched package store, Rust with the WebAssembly targets and the wasm-bindgen CLI, Chromium, Firefox and WebKit, Hyperfine, PostgreSQL and the harness's Python runtime.
 - **Serving a build.** `tests/harness/serve.sh` serves the shell and the tools through the platform's local server (`services/platform/src/local/server.ts`), with real accounts. The first call in a container starts PostgreSQL from a cluster made when the image was built, copied to `/tmp` and listening only on a socket there. Each served shell gets its own empty database, which the server migrates ([D41](decisions/0041-accounts-in-the-harness.md)). Cloud file contents stay in memory and usage events are dropped. Containers map `app.localhost` to 127.0.0.1, so requests that Playwright sends from Node reach the shell too. Only benchmarks with the `playwright` runner and the winner check serve a build.
-- **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only. Main's own validation outcomes are cached per commit, project and image too, but only from a run that reached its end: one that ran over its time or left no report fails the evaluation with `VALIDATOR_BASE_BROKEN` and is run again by the next. Main's interface run for the winner check is kept the same way.
+- **Base build.** Main is installed and built once per commit, and the result is cached. Every container mounts its dependencies read-only. Main's own validation outcomes are cached per commit, project and image too, but only from a run that reached its end: one that ran over its time or left no report fails the evaluation with `VALIDATOR_BASE_BROKEN` and is run again by the next. A whole interface run on main is kept the same way.
 - **Disk.** A built base takes one to five gigabytes and a sandbox image several. When a new main commit is cloned, only the ten bases asked for last stay in `cache/bases`, and any asked for in the last six hours, which may still be in use; a removed one that is asked for again is cloned and built again. A base whose files cannot be removed is left for a later clone and fails nothing. When a new image is built, only the three newest `openware-harness` images stay.
 - **Containers.** Each stage runs in a fresh container: one builds and checks the candidate, one runs main's validation tests when none are kept, one runs the candidate's, one more runs again the tests that failed, and one runs benchmarks. The winner check adds one for main's interface run when none is kept, and one for the winner's. Containers that only run or serve built tools leave out the vendored Rust crates, which only Cargo builds and fuel benchmarks need.
 - **Text from the sandbox.** Submitted code can print anything. NUL and half surrogate pairs, which neither Postgres nor a signed record can hold, become `\ufffd` in every report and error message, and an evaluation always ends in a report.
@@ -270,13 +288,13 @@ Each report records its mode in `harness.mode`.
 | Mode | Used by | Runs |
 |---|---|---|
 | `full` | Validators, `miner check` | Every gate, then value and score. Validators leave out unit-tests |
-| `screen` | The coordinator's screener | Intake, rebase, scope, and the candidate build with its static checks and unit tests. No validation tests, benchmarks or scoring. |
-| `merge` | The coordinator's merge queue | Every gate except unit-tests, on the winner rebased onto current main, then the winner check. No scoring, which validators have already done. |
+| `screen` | The coordinator's screener | Intake, rebase and scope. Nothing is built or run. |
+| `merge` | The coordinator's merge queue | Every gate but unit-tests, with all bad-input tests, on the winner rebased onto current main, then the winner check. No scoring, which validators have already done. |
 | `scripted` | Loop tests and the end-to-end test | Intake, rebase, scope, value, similarity and scoring as usual, but no sandbox stage runs: validation outcomes come from markers in the trees |
 
 ### The winner check
 
-In `merge` mode the last gate is `winner-check`. The built winner is served in the sandbox and the owner's interface check and accessibility spec run against it in Chromium, Firefox and WebKit and on [a phone](validation.md#on-a-phone). The same run on main, kept per commit and project, says what is new. [validation.md](validation.md#the-winner-check) lists what the check uses and how an issue gets its severity. When that run finds nothing new, two more runs follow, each in a container of its own: the winner's newly passing validation tests with a new seed, and the project's [damaged-file tests](validation.md#damaged-file-tests). Main runs the damaged-file tests only when the winner fails one, and the tests it does not pass itself are kept in `cache/bases/<commit>/damaged/<project>.json`. When nothing was found and the harness config has an AI model, the change is security reviewed last ([`review.py`](../subnet/harness/src/openware_harness/review.py)): its high and critical findings are issues, and the whole review goes to `security-review.json` in the evaluation's work directory, beside the report, for the coordinator to keep.
+In `merge` mode the last gate is `winner-check`. The built winner is served in the sandbox and the owner's interface check and accessibility spec run against it in Chromium, Firefox and WebKit and on [a phone](validation.md#on-a-phone). It uses the controls the change can have broken ([what a winner is checked for](validation.md#what-a-winner-is-checked-for)), and main runs only the tests with a problem on the winner, to say what is new. [validation.md](validation.md#the-winner-check) lists what the check uses and how an issue gets its severity. When that run finds nothing new, two more runs follow, each in a container of its own: the winner's newly passing validation tests with a new seed, and the project's [damaged-file tests](validation.md#damaged-file-tests). Main runs the damaged-file tests only when the winner fails one, and the tests it does not pass itself are kept in `cache/bases/<commit>/damaged/<project>.json`. When nothing was found and the harness config has an AI model, the change is security reviewed last ([`review.py`](../subnet/harness/src/openware_harness/review.py)): its high and critical findings are issues, and the whole review goes to `security-review.json` in the evaluation's work directory, beside the report, for the coordinator to keep.
 
 | Result | Report | What the merge queue does |
 |---|---|---|
@@ -284,9 +302,9 @@ In `merge` mode the last gate is `winner-check`. The built winner is served in t
 | A new issue | `status: failed` with `MINER_WINNER_CHECK`; `winner_check` holds the issues, the severity of the worst one and its penalty | Does not merge it, records the penalty and checks the next best submission |
 | The check could not run, on main or on the winner | `status: error` with `VALIDATOR_BASE_BROKEN`, `VALIDATOR_DOCKER` or `VALIDATOR_INTERNAL`, or `VALIDATOR_MODEL` when the AI model cannot be reached or gives no valid reply | Runs the check once more. If it cannot run then either, the project merges nothing that round and nobody is penalised |
 
-A failure in the check runs once more before it counts. A winner's run that is stopped at the time limit (`interface` in `limits.step_seconds`) is an issue of medium severity. Main's own run stopped at the limit, or ended before any test ran, is no baseline: the check then counts as one that could not run.
+A failure in the check runs once more before it counts, and one more time when main passes the test. A winner's run that is stopped at the time limit (`interface` in `limits.step_seconds`) is an issue of medium severity. Main's own run stopped at the limit, or ended before any test ran, is no baseline: the check then counts as one that could not run.
 
-After a winner merges, its own run is kept as main's for the commit it became, so the next winner check on that commit does not run main's again. This is skipped when another project merged while the winner was checked, because the winner was then rebased once more before it merged.
+The whole check, every control in every browser, runs on main itself once a day before a scheduled promotion (`interface_problems` in [`pipeline.py`](../subnet/harness/src/openware_harness/pipeline.py)), and is kept for that commit.
 
 ### Scripted evidence
 
@@ -333,6 +351,6 @@ The corpus in [`harness/tests/corpus/cases.py`](../subnet/harness/tests/corpus/c
 |---|---|
 | `good`, `partial`, `faster`, `crate-change` | Pass: a feature its validation tests complete, part of a feature (worth nothing), a measured speedup of a performance target, and a Rust change through the crate build, Clippy and the fuel regression check |
 | `bad-*` | Fail one gate each: scope, protected file, dependency change, structure, security, types, unit tests, a validation test that passes on main |
-| `hanging-test`, `memory-hog` | Hit a limit in their own unit tests, in the screen: the time limit, the memory limit |
+| `hanging-test`, `memory-hog` | Hit a limit in their own unit tests, in a miner's check: the time limit, the memory limit |
 | `copy` | Copy detection: the `good` change under other names |
 | `bad-a11y` | Fail the winner check: a new accessibility violation, which validation does not look for |

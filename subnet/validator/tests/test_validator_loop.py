@@ -28,7 +28,6 @@ from openware_validator.loop import (
     MainNotPublishedError,
     Validator,
     ValidatorSettings,
-    interleaved,
 )
 from openware_validator.tasks import Task
 
@@ -88,13 +87,19 @@ def published(submission_id: str, value: float) -> dict[str, Any]:
     }
 
 
-def task(submission_id: str, project: str = "pdf-toolkit") -> dict[str, Any]:
+CLAIMS: dict[str, float] = {}
+"""What each submission's bundle claims, by its id."""
+
+
+def task(submission_id: str, project: str = "pdf-toolkit", claim: float = 0.9) -> dict[str, Any]:
+    CLAIMS[submission_id] = claim
     return {
         "submission_id": submission_id,
         "project": project,
         "hotkey": "m",
         "coldkey": "c",
         "round_submitted": 4,
+        "commit_block": 40,
         "revealed_block": 50,
         "blob_sha256": "",
         "bundle_sha256": "",
@@ -146,6 +151,10 @@ class FakeCoordinator:
         return sum(path.endswith("/reports") for path in self.fetched)
 
 
+def opened(_number: int, given: Task) -> Bundle:
+    return Bundle(given.project, {"score": CLAIMS[given.submission_id]}, "")
+
+
 class Scripted:
     """A validator whose harness is replaced: it records what it evaluated and reports a score."""
 
@@ -155,7 +164,9 @@ class Scripted:
         coordinator: FakeCoordinator,
         monkeypatch: pytest.MonkeyPatch,
         parallel: int = 1,
+        scores: dict[str, float | None] | None = None,
     ) -> None:
+        self.scores = scores or {}
         settings = ValidatorSettings(
             state=tmp_path / "state", cache=tmp_path / "cache", repo_url=""
         )
@@ -164,12 +175,16 @@ class Scripted:
         self.weighted = 0
         monkeypatch.setattr(self.validator, "_fetch_main", lambda commit: None)
         monkeypatch.setattr(self.validator, "_lanes", lambda main: Lanes(LIMITS, parallel))
+        monkeypatch.setattr(self.validator, "_opened", opened)
         monkeypatch.setattr(self.validator, "evaluate_task", self.evaluate)
         monkeypatch.setattr(self.validator, "set_weights", self.set_weights)
 
-    def evaluate(self, evaluated: Task, main: str, lane: Lane) -> dict[str, Any]:
+    def evaluate(self, evaluated: Task, _bundle: Bundle, main: str, lane: Lane) -> dict[str, Any]:
         self.evaluated.append(evaluated.submission_id)
-        return {"status": "scored", "value": 20.0, "submission_score": 0.5}
+        score = self.scores.get(evaluated.submission_id, 0.5)
+        if score is None:
+            return {"status": "failed", "value": 0.0, "submission_score": 0.0}
+        return {"status": "scored", "value": 20.0, "submission_score": score}
 
     def set_weights(self) -> None:
         self.weighted += 1
@@ -210,15 +225,15 @@ def test_a_report_that_could_not_be_posted_is_posted_again_without_a_second_eval
 REPORT = {"status": "scored", "value": 20.0, "submission_score": 0.5}
 
 
-def test_submissions_are_evaluated_side_by_side_each_in_a_lane_of_its_own(
+def test_projects_are_tested_side_by_side_each_in_a_lane_of_its_own(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    coordinator.evaluating[4] = [task(f"s{n}") for n in range(6)]
+    coordinator.evaluating[4] = [task(f"s{n}", f"p{n}") for n in range(6)]
     validator = Scripted(tmp_path, coordinator, monkeypatch, parallel=3).validator
     together = threading.Barrier(3, timeout=20)
     lanes: list[int] = []
 
-    def evaluate(_task: Task, _main: str, lane: Lane) -> dict[str, Any]:
+    def evaluate(_task: Task, _bundle: Bundle, _main: str, lane: Lane) -> dict[str, Any]:
         lanes.append(lane.number)
         together.wait()
         return dict(REPORT)
@@ -229,19 +244,57 @@ def test_submissions_are_evaluated_side_by_side_each_in_a_lane_of_its_own(
     assert sorted(b["submission_id"] for b in coordinator.posted) == [f"s{n}" for n in range(6)]
 
 
-def test_projects_take_turns_so_a_flood_in_one_does_not_hold_up_the_others() -> None:
-    given = [("p1", "pdf"), ("p2", "pdf"), ("p3", "pdf"), ("s1", "slides"), ("s2", "slides")]
-    ordered = interleaved(Task.from_json(task(name, project)) for name, project in given)
-    assert [t.submission_id for t in ordered] == ["p1", "s1", "p2", "s2", "p3"]
-
-
-def test_an_evaluation_that_raises_does_not_keep_the_others_from_their_reports(
+def test_only_the_highest_claim_is_tested_when_it_is_true(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    coordinator.evaluating[4] = [task("bad"), task("s1"), task("s2")]
+    names = {"low": 0.4, "clone": 0.8, "high": 0.8, "none": 0.0}
+    coordinator.evaluating[4] = [task(name, claim=claim) for name, claim in names.items()]
+    coordinator.evaluating[4][1]["commit_block"] = 60
+    scripted = Scripted(tmp_path, coordinator, monkeypatch, scores={"high": 0.8})
+    scripted.validator.step()
+    assert scripted.evaluated == ["high"], "the clone came later, so it cannot win"
+    posted = {body["submission_id"]: body["report"] for body in coordinator.posted}
+    assert {name: report["status"] for name, report in posted.items()} == {
+        "high": "scored", "clone": "untested", "low": "untested", "none": "untested",
+    }  # fmt: skip
+    assert posted["low"]["submission"] == {"id": "low", "main_commit": MAIN}
+
+
+def test_a_claim_that_is_not_true_has_the_next_one_tested(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    claims = {"liar": 0.95, "second": 0.7, "third": 0.6, "fourth": 0.5}
+    coordinator.evaluating[4] = [task(name, claim=claim) for name, claim in claims.items()]
+    scores = {"liar": None, "second": 0.55, "third": 0.6}
+    scripted = Scripted(tmp_path, coordinator, monkeypatch, scores=scores)
+    scripted.validator.step()
+    assert scripted.evaluated == ["liar", "second", "third"], (
+        "0.6 is out of reach of a claim of 0.5"
+    )
+    [left] = [b for b in coordinator.posted if b["report"]["status"] == "untested"]
+    assert left["submission_id"] == "fourth"
+
+
+def test_a_restart_stops_where_the_round_would_have(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task("s1", claim=0.8), task("s2", claim=0.7)]
+    coordinator.refusals = [httpx.ConnectError("reset")]
+    with pytest.raises(httpx.ConnectError):
+        Scripted(tmp_path, coordinator, monkeypatch, scores={"s1": 0.8}).validator.step()
+    restarted = Scripted(tmp_path, coordinator, monkeypatch)
+    restarted.validator.step()
+    assert restarted.evaluated == [], "the first one had proven its claim"
+    assert [b["report"]["status"] for b in coordinator.posted] == ["scored", "untested"]
+
+
+def test_an_evaluation_that_raises_does_not_keep_other_projects_from_their_reports(
+    tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    coordinator.evaluating[4] = [task("bad"), task("s1", "p1"), task("s2", "p2")]
     validator = Scripted(tmp_path, coordinator, monkeypatch).validator
 
-    def evaluate(evaluated: Task, _main: str, _lane: Lane) -> dict[str, Any]:
+    def evaluate(evaluated: Task, _bundle: Bundle, _main: str, _lane: Lane) -> dict[str, Any]:
         if evaluated.submission_id == "bad":
             raise UnicodeError("broken")
         return dict(REPORT)
@@ -265,12 +318,12 @@ def test_nothing_more_is_evaluated_once_the_coordinator_says_the_round_is_closed
 def test_a_running_evaluation_is_stopped_when_its_round_closes(
     tmp_path: Path, coordinator: FakeCoordinator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    coordinator.evaluating[4] = [task("slow"), task("s2")]
+    coordinator.evaluating[4] = [task("slow", claim=0.95), task("s2")]
     validator = Scripted(tmp_path, coordinator, monkeypatch).validator
     monkeypatch.setattr(validator_loop, "ROUND_CHECK_SECONDS", 0.05)
     stopped = threading.Event()
 
-    def evaluate(evaluated: Task, _main: str, _lane: Lane) -> dict[str, Any]:
+    def evaluate(evaluated: Task, _bundle: Bundle, _main: str, _lane: Lane) -> dict[str, Any]:
         assert evaluated.submission_id == "slow", "nothing starts after the round closed"
         del coordinator.evaluating[4]
         assert stopped.wait(20), "its containers are removed"

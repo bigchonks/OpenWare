@@ -139,8 +139,9 @@ class Checker(Protocol):
 
 
 AgentFactory = Callable[[AgentJob], Agent]
-Send = Callable[[Path, str, str, str], None]
-"""Submits a project's commit, made on a base: the clone, the project, the base and the commit."""
+Send = Callable[[Path, str, str, str, float], None]
+"""Submits a project's commit, made on a base: the clone, the project, the base, the commit and the
+score its check gave."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -965,7 +966,8 @@ class Attempt:
             # Direct work that was pushed as the agent left it is on its way already.
             if self.m.send is not None:
                 self.m.step(f"Submitting value {report.value:.2f}", self.project)
-                self.m.send(self.repo, self.project, self.prepared.commit, sha)
+                claim = float(report.data.get("claim") or 0.0)
+                self.m.send(self.repo, self.project, self.prepared.commit, sha, claim)
             elif not (self.direct and sha == self.pushed):
                 push(self.repo, self.ref, sha, tries=tries)
         except (GitError, SimError, ConfigError) as error:

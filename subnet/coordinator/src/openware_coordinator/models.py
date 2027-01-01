@@ -79,7 +79,10 @@ class Submission(Base):
     code: Mapped[str | None] = mapped_column(String(64))
     message: Mapped[str | None] = mapped_column(Text)
     carry_left: Mapped[int] = mapped_column(Integer, default=0)
+    claim: Mapped[float] = mapped_column(Float, default=0.0)
+    """The score its miner says it has."""
     score: Mapped[float] = mapped_column(Float, default=0.0)
+    """The score it was last tested to have, 0 until then."""
     fingerprints: Mapped[list[Any]] = mapped_column(default=list)
     merged_commit: Mapped[str | None] = mapped_column(String(40))
 

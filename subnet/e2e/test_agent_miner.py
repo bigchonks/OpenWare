@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from e2e import waiting
-from e2e.scenario import GIT, change
+from e2e.scenario import CLAIM, GIT, change
 from e2e.stack import CHAIN_URL, COORDINATOR_URL, Stack, running
 from openware_agent_miner import cli, subnet
 from openware_agent_miner.config import load_config
@@ -65,7 +65,7 @@ def test_the_default_miner_submits_and_is_scored(
 
     def sent() -> bool:
         try:
-            client.send(clone, PDF, base, work)
+            client.send(clone, PDF, base, work, CLAIM)
         except RefusedError:
             return False
         return True

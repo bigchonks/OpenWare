@@ -34,6 +34,8 @@ interface Check {
 	chooser: boolean;
 	/** Whether the build meets one of the feature's criteria or bugs. */
 	built: boolean;
+	/** Whether every browser and the phone run it. Any other runs in Chromium alone. */
+	everywhere: boolean;
 	/** The commands of the check's feature: it also runs once the build implements one of them. */
 	requires: string[];
 	target?: Target;
@@ -85,6 +87,9 @@ type Role = Parameters<FrameLocator["getByRole"]>[0];
 
 const plan = JSON.parse(readFileSync(process.env.OPENWARE_INTERFACE_PLAN ?? "", "utf8")) as Plan;
 const origin = (JSON.parse(process.env.OPENWARE_ORIGINS ?? "[]") as string[])[0] ?? "";
+
+/** WebKit keeps the site's own print frame from loading, and the site then prints pictures. */
+const PRINT_FRAME = `Refused to load blob:${origin}/`;
 const allowedPorts = new Set((process.env.OPENWARE_ALLOWED_PORTS ?? "").split(",").filter(Boolean));
 const files = plan.open.map((name) => ({
 	name,
@@ -198,6 +203,8 @@ const test = base.extend<object, { shared: Shared }>({
 			page.on("console", (message) => {
 				if (message.text() === PEER_CONNECTION) {
 					findings.push({ kind: "request", detail: "a peer connection (WebRTC)" });
+				} else if (message.text().startsWith(PRINT_FRAME)) {
+					return;
 				} else if (/Content Security Policy|Refused to/i.test(message.text())) {
 					findings.push({ kind: "policy", detail: message.text().slice(0, 300) });
 				}
@@ -413,10 +420,12 @@ function pickFiles(page: Page): void {
 }
 
 for (const check of plan.checks) {
-	test(check.title, async ({ shared }) => {
+	test(check.title, async ({ shared }, { project }) => {
+		const first = project.name === "chromium";
 		const { page, phone, frame, tool, findings } = shared;
 		const press = phone ? tap : click;
 		const implemented = shared.implemented ?? [];
+		test.skip(!check.everywhere && !first, "the change does not touch its feature");
 		test.skip(phone && check.kind === "shortcut", "a phone has no keys");
 		test.skip(shared.implemented === null, "the interface's session cannot be used");
 		test.skip(!runs(check, implemented), `${check.command} or its feature is not built`);
@@ -461,7 +470,9 @@ test("on a phone, the tool fits the screen and leaves room for the work", async 
 /** One check for each dialog, which opens it. */
 const dialogs = new Map(
 	plan.checks.flatMap((check) =>
-		check.opener && check.target?.dialog ? [[check.target.dialog, check] as const] : [],
+		check.everywhere && check.opener && check.target?.dialog
+			? [[check.target.dialog, check] as const]
+			: [],
 	),
 );
 

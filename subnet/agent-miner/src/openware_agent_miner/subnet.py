@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 DEV_URI_ENV = "OPENWARE_MINER_DEV_URI"
 PLACES = "subnet_places"
 """Under this name the miner remembers the projects it submitted to, and the round it did so in."""
+SENT = "subnet_sent"
+"""Under this name the miner remembers what it submitted in the round for each of them."""
 SUBMISSIONS_SHOWN = 50
 SUBMIT_SECONDS = 60.0
 """What a round must have left for a submission to start: the upload and the commitment take part
@@ -77,6 +79,8 @@ class SubnetClient:
         self._main = ""
         self._bases: dict[str, str] = {}
         self._lock = threading.Lock()
+        self._sending = threading.Lock()
+        """Held while a commitment is made: it names what the miner sent before it."""
 
     @property
     def keys(self) -> "Keys":
@@ -131,6 +135,13 @@ class SubnetClient:
             return 0, {}
         return int(kept.get("round") or 0), dict(kept["projects"])
 
+    def _sent(self, number: int) -> dict[str, dict[str, Any]]:
+        """What this miner submitted in the round so far: each project's base, commit and claim."""
+        kept = read_state(self.config.cache).get(SENT)
+        if not isinstance(kept, dict) or kept.get("round") != number:
+            return {}
+        return dict(kept.get("projects") or {})
+
     def _mine(self, number: int) -> dict[str, str]:
         """The projects this miner submitted to in the round."""
         at, projects = self._places()
@@ -164,17 +175,30 @@ class SubnetClient:
 
     # Submitting
 
-    def send(self, repo: Path, project: str, base: str, commit: str) -> None:
-        """Submits what `commit` changed since `base` into the open round, in place of what the
-        miner submitted to the project before. Raises RefusedError when this round will not take
+    def send(self, repo: Path, project: str, base: str, commit: str, claim: float) -> None:
+        """Submits what `commit` changed since `base` into the open round, with the score its check
+        gave, in place of what the miner submitted to the project before. Raises RefusedError when this round will not take
         it, and GitError when trying again can help."""
+        with self._sending:
+            self._send(repo, project, base, commit, claim)
+
+    def _send(self, repo: Path, project: str, base: str, commit: str, claim: float) -> None:
         row = self._get("/v1/rounds/current")
         left = datetime.fromisoformat(row["closes_at"]) - datetime.fromisoformat(row["now"])
         if left.total_seconds() < SUBMIT_SECONDS:
             raise RefusedError(f"Round {row['number']} closes too soon to submit")
-        tool_dir = load_projects(repo)[project].tool_dir
-        patch = git(repo, "diff", "--full-index", "--no-renames", base, commit, "--", tool_dir)
-        bundle = Bundle(project, {"project": project, "base_commit": base}, patch)
+        known, sent = load_projects(repo), self._sent(int(row["number"]))
+        sent |= {project: {"base": base, "commit": commit, "claim": claim}}
+
+        def bundle(name: str, work: dict[str, Any]) -> Bundle:
+            start, end = str(work["base"]), str(work["commit"])
+            paths = ("--", known[name].tool_dir)
+            patch = git(repo, "diff", "--full-index", "--no-renames", start, end, *paths)
+            manifest = {"project": name, "base_commit": start, "score": float(work["claim"])}
+            return Bundle(name, manifest, patch)
+
+        # The chain keeps one commitment a round, so it names every project the miner is in with.
+        bundles = [bundle(name, work) for name, work in sorted(sent.items())]
         waited = 0.0
 
         def wait(seconds: float) -> None:
@@ -186,9 +210,11 @@ class SubnetClient:
 
         onchain = _onchain()
         chain = self._open_chain or (lambda: onchain.open_chain(self.config))
-        number = onchain.send_bundle(self.server, self.http, self.keys, chain, bundle, wait)
+        number = onchain.send_bundle(self.server, self.http, self.keys, chain, bundles, wait)
         places = {"round": number, "projects": self._mine(number) | {project: commit}}
-        write_state(self.config.cache, **{PLACES: places})
+        write_state(
+            self.config.cache, **{PLACES: places, SENT: {"round": number, "projects": sent}}
+        )
 
     # The results
 

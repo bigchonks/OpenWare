@@ -9,7 +9,12 @@ from pathlib import Path
 import pytest
 
 from openware_harness.gates import build
-from openware_harness.gates.build import DOCKER_PATHS, build_candidate_tree, candidate_steps
+from openware_harness.gates.build import (
+    DOCKER_PATHS,
+    READS_ONLY,
+    build_candidate_tree,
+    candidate_steps,
+)
 from openware_harness.gates.record import GateLog
 from openware_harness.gates.verify import serving_tree
 from openware_harness.sandbox.base import BaseWorkspace
@@ -104,13 +109,8 @@ def test_metrics_and_build_leave_the_container_before_submitted_code_runs(
 ) -> None:
     box = Box()
     output, gates = built(box, tmp_path, monkeypatch)
-    assert box.events == [
-        "lint",
-        "structure",
-        "imports",
-        "security",
-        "metrics",
-        "typecheck",
+    assert set(box.events[:6]) == READS_ONLY, "in any order, as they run side by side"
+    assert box.events[6:] == [
         "build",
         "read /w/repo/.harness/metrics.json",
         "ls -d tools/t/dist tools/t/crates/*/pkg 2>/dev/null || true",
@@ -152,8 +152,26 @@ def test_a_failed_static_check_stops_before_anything_is_read(
     box = Box(failing="structure")
     with pytest.raises(HarnessError) as error:
         built(box, tmp_path, monkeypatch)
-    assert error.value.code is ErrorCode.MINER_STRUCTURE
-    assert box.events == ["lint", "structure", "stopped"]
+    assert error.value.code is ErrorCode.MINER_STRUCTURE and error.value.gate == "structure"
+    assert set(box.events[:-1]) == READS_ONLY and box.events[-1] == "stopped"
+
+
+def test_of_steps_side_by_side_the_one_over_its_time_is_the_one_that_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Late(Box):
+        """Its type check runs over its time, which ends the container under the other steps."""
+
+        def run(self, script: str, timeout: float) -> StepResult:
+            if script.endswith(" typecheck"):
+                return StepResult(124, "Stopped", True, timeout)
+            if "check:security" in script:
+                raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "stopped while a step ran in it")
+            return super().run(script, timeout)
+
+    with pytest.raises(HarnessError) as error:
+        built(Late(), tmp_path, monkeypatch)
+    assert error.value.code is ErrorCode.MINER_TIMEOUT and error.value.gate == "typecheck"
 
 
 def test_build_output_that_cannot_be_unpacked_safely_fails_the_build(

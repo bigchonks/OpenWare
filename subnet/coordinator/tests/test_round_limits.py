@@ -67,7 +67,7 @@ def test_without_a_place_the_work_carried_over_waits_and_uses_up_the_round(
 ) -> None:
     places(loop, monkeypatch, 1)
     with loop.coordinator.sessions.begin() as session:
-        session.get_one(Submission, of(loop, 1, "Carol").id).score = 0.99
+        session.get_one(Submission, of(loop, 1, "Carol").id).claim = 0.99
     bob, carol = of(loop, 1, "Bob"), of(loop, 1, "Carol")
     loop.close_round()
     assert competed(loop, 2) == {carol.id}, "the best of them has the place"

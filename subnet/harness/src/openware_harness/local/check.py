@@ -97,6 +97,7 @@ class _Run:
     code: CodeResult | None = None
     flaky: frozenset[TestKey] = frozenset()
     breakdown: ScoreBreakdown | None = None
+    claim: float = 0.0
     replaced: list[str] = field(default_factory=list)
     """Existing browser test files the patch changes or deletes."""
     newly: list[str] = field(default_factory=list)
@@ -284,6 +285,8 @@ def _score(run: _Run) -> None:
         inputs.scoring.quality.min, inputs.devsim.quality_weights, inputs.devsim.complexity_limit
     )
     run.breakdown = score(inputs.spec, inputs.scoring, quality, evidence)
+    # What the public subnet's validators give the same change, which weigh quality by scoring.yaml.
+    run.claim = score(inputs.spec, inputs.scoring, inputs.scoring.quality, evidence).score
 
 
 def _gates(run: _Run) -> None:
@@ -336,6 +339,7 @@ def _report(run: _Run, error: HarnessError | None, started_at: str, seconds: flo
             "candidate": tool_metrics(run.metrics, run.tool),
         },
         "score": run.breakdown.to_dict() if run.breakdown and error is None else None,
+        "claim": run.claim if error is None else 0.0,
         "patch": {"changed_lines": run.patch.changed_lines, "touched": run.patch.touched_paths},
         "durations": {"total": round(seconds, 2)},
         "started_at": started_at,

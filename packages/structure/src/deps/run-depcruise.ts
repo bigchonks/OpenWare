@@ -56,11 +56,17 @@ function toFindings(result: ICruiseResult, comments: Map<string, string>): Findi
 	}));
 }
 
-/** Writes the generated dependency-cruiser config and runs it over every TypeScript file in tools/. */
-export async function runDepcruise(root: string): Promise<DepsResult> {
+/**
+ * Writes the generated dependency-cruiser config and runs it over every TypeScript file in tools/, or
+ * of the tools in `tools`, such as tools/press.
+ */
+export async function runDepcruise(root: string, tools: string[] = []): Promise<DepsResult> {
 	const config = buildDepcruiseConfig(loadStructure(root), readProjects(root));
 	const configPath = writeDepcruiseConfig(root, config);
-	const files = listToolFiles(root).filter((file) => /\.tsx?$/.test(file));
+	const isChosen = (file: string) =>
+		tools.length === 0 || tools.some((tool) => file.startsWith(`${tool}/`));
+	const files = listToolFiles(root).filter((file) => /\.tsx?$/.test(file) && isChosen(file));
+	const known = new Set(files);
 	const options = {
 		...config.options,
 		baseDir: root,
@@ -70,7 +76,7 @@ export async function runDepcruise(root: string): Promise<DepsResult> {
 	const { output } = await cruise(files, options, undefined, { babelConfig: BABEL_CONFIG });
 	const result = (typeof output === "string" ? JSON.parse(output) : output) as ICruiseResult;
 	const cruised = result.modules.filter(
-		(module) => files.includes(module.source) && module.dependencies.length > 0,
+		(module) => known.has(module.source) && module.dependencies.length > 0,
 	);
 	if (files.length > 0 && cruised.length === 0) {
 		throw new Error(

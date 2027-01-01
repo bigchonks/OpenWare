@@ -204,6 +204,7 @@ def take_in(
                 key_hex=entry.key.hex(),
                 status="pending",
                 carry_left=0,
+                claim=0.0,
                 score=0.0,
                 fingerprints=[],
             )
@@ -216,7 +217,7 @@ def carried_over(
     session: Session, number: int, banned: set[str], paused: set[str], places: int
 ) -> tuple[list[Submission], list[Submission]]:
     """The earlier submissions that compete in the round again, and those with no place in it. A
-    project takes `places` submissions a round: the round's own first, then earlier ones by score.
+    project takes `places` submissions a round: the round's own first, then earlier ones by claim.
     """
     taken = Counter(session.scalars(select(Submission.project).where(Submission.round == number)))
     competing: list[Submission] = []
@@ -224,7 +225,7 @@ def carried_over(
     for submission in session.scalars(
         select(Submission)
         .where(Submission.status == "active", Submission.carry_left >= 1, Submission.round < number)
-        .order_by(Submission.score.desc(), Submission.commit_block, Submission.id)
+        .order_by(Submission.claim.desc(), Submission.commit_block, Submission.id)
     ):
         if submission.coldkey in banned or submission.project in paused:
             continue

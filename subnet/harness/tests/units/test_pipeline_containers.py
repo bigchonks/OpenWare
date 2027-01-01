@@ -19,8 +19,9 @@ from openware_harness.bench.runner import BenchmarkError
 from openware_harness.config import HarnessConfig
 from openware_harness.gates import validation
 from openware_harness.gates.build import BuildOutput, Step
+from openware_harness.gates.verify import ACCESSIBILITY_SPEC
 from openware_harness.local.validation import CODE, CodeResult
-from openware_harness.local.winner import Issue, Verdict, kept_damaged
+from openware_harness.local.winner import Changed, InterfaceRun, Issue, Verdict, kept_damaged
 from openware_harness.patch import Patch
 from openware_harness.pipeline import Evaluation, Submission, evaluate
 from openware_harness.sandbox.base import BaseWorkspace
@@ -303,13 +304,12 @@ def test_a_submissions_build_leaves_out_the_shell_it_cannot_change(
 @pytest.mark.parametrize(
     ("options", "runs"),
     [
-        ({"screen_only": True}, True),
         ({"unit_tests": True}, True),
         ({}, False),
         ({"merge_check": True}, False),
     ],
 )
-def test_only_the_screen_and_a_miners_check_run_the_submissions_own_unit_tests(
+def test_only_a_miners_check_runs_the_submissions_own_unit_tests(
     run: Evaluation,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -465,8 +465,114 @@ def test_a_command_that_looks_faster_is_measured_again_before_it_counts(
 def test_a_command_that_got_much_slower_is_reported_and_fails_nothing(
     run: Evaluation, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert speed_checked(run, monkeypatch, "quick", "slow", 8) == [], "it changes no score"
+    run.config = replace(run.config, unit_tests=True)
     assert speed_checked(run, monkeypatch, "quick", "slow", 8) == [[KEY]]
     [row] = pipeline._speed_rows(run)
     assert row["benchmark"] == "save" and row["significant"] and row["ratio"] < 0.5
     assert run.scoring is not None and run.spec is not None
     assert pipeline.speedup_values(run.speed, run.spec, run.scoring) == []
+
+
+@pytest.mark.parametrize(
+    ("winner", "main", "status", "runs"),
+    [
+        (["passed"], "passed", "passed", ["winner"]),
+        (["failed"], "failed", "passed", ["winner", "main"]),
+        (["failed", "failed"], "passed", "failed", ["winner", "main", "winner"]),
+        (["failed", "passed"], "passed", "passed", ["winner", "main", "winner"]),
+    ],
+)
+def test_mains_interface_runs_only_to_compare_what_failed_on_the_winner(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch, winner: list[str], main: str,
+    status: str, runs: list[str],
+) -> None:  # fmt: skip
+    ran: list[str] = []
+    outcomes = list(winner)
+
+    def interface(outcome: str, name: str) -> InterfaceRun:
+        ran.append(name)
+        return InterfaceRun({("check.spec.ts", "edit.undo: Ctrl+Z", "webkit"): outcome}, {}, [], [])
+
+    monkeypatch.setattr(pipeline, "serving_tree", lambda *_args, **_options: Path("tree"))
+    monkeypatch.setattr(pipeline, "interface_run", lambda *_: interface(outcomes.pop(0), "winner"))
+    monkeypatch.setattr(pipeline, "_main_interface_run", lambda *_: interface(main, "main"))
+    monkeypatch.setattr(pipeline, "changed_by", lambda *_: Changed(frozenset(), True))
+    run.code = CodeResult({KEY: "passed"}, {})
+    run.build = BuildOutput(Path("artifacts"), {})
+    assert pipeline._interface_verdict(run).status == status
+    assert ran == runs
+
+
+def test_main_runs_only_what_has_a_problem_on_the_winner() -> None:
+    failed, passed = ("check.spec.ts", "a: A", "webkit"), ("check.spec.ts", "b: B", "phone")
+    accessible = (ACCESSIBILITY_SPEC, "demo opens accessibly", "chromium")
+    outcomes = {failed: "failed", passed: "passed", accessible: "passed"}
+    clean = {"violations": []}
+    assert pipeline._to_compare(InterfaceRun(outcomes, {}, [clean], [])) == {failed}
+    found = {"test": "b: B", "findings": [{"kind": "request", "detail": "https://x.example"}]}
+    assert pipeline._to_compare(InterfaceRun(outcomes, {}, [], [found])) == {failed, passed}
+    violation = {"violations": [{"id": "label", "targets": ["input"]}]}
+    unclear = pipeline._to_compare(InterfaceRun(outcomes, {}, [violation], []))
+    assert unclear == {failed, accessible}
+
+
+def test_a_security_finding_is_new_only_when_main_ran_everything_the_winner_did() -> None:
+    key = ("check.spec.ts", "a: A", "webkit")
+    entry = {"test": "a: A", "findings": [{"kind": "policy", "detail": "Refused to connect"}]}
+    noted, clean = (InterfaceRun({key: "passed"}, {}, [], noted) for noted in ([entry], []))
+    asked: list[frozenset[Any] | None] = []
+
+    def problems(whole: InterfaceRun) -> list[str]:
+        def main(only: frozenset[Any] | None) -> InterfaceRun:
+            asked.append(only)
+            return whole if only is None else clean
+
+        found = pipeline._new_problems(noted, lambda _: noted, main, needs_session=False, limit=1)
+        return [issue.kind for issue in found]
+
+    assert problems(noted) == [], "main does it too, in another test"
+    assert problems(clean) == ["security"]
+    assert asked == [frozenset({key}), None] * 2
+
+
+@pytest.mark.parametrize(
+    ("moved", "scores", "status", "measured", "evaluated"),
+    [
+        (False, [0.5], "scored", 0.5, 1),
+        (False, [0.9], "scored", 0.9, 1),
+        (False, [0.1, 0.5], "scored", 0.5, 2),
+        (False, [0.1, 0.1], "failed", 0.1, 2),
+        (False, [None, None], "failed", 0.0, 2),
+        (True, [0.1, 0.5], "scored", 0.5, 2),
+        (True, [0.1, 0.2], "failed", 0.2, 2),
+    ],
+)
+def test_a_claim_is_only_false_when_a_second_evaluation_says_so_too(
+    run: Evaluation, monkeypatch: pytest.MonkeyPatch, moved: bool, scores: list[float | None],
+    status: str, measured: float, evaluated: int,
+) -> None:  # fmt: skip
+    claim, left, mains = 0.5, list(scores), []
+
+    def evaluation(config: HarnessConfig, submission: Submission) -> tuple[Evaluation, Any]:
+        mains.append(config.main_ref)
+        found = left.pop(0)
+        report: dict[str, Any] = {"status": "scored", "error": None, "submission_score": found}
+        if found is None:
+            report |= {"status": "failed", "error": {"code": "MINER_TESTS"}}
+        return run, report | {"claim": {"measured": found}}
+
+    assert run.candidate is not None
+    run.submission = replace(run.submission, manifest={"score": claim})
+    run.main_commit = "main"
+    run.candidate = replace(run.candidate, base_commit="base")
+    monkeypatch.setattr(pipeline, "_evaluated", evaluation)
+    monkeypatch.setattr(pipeline, "changed_files", lambda *_: [])
+    monkeypatch.setattr(pipeline, "load_projects", lambda _root: {})
+    monkeypatch.setattr(pipeline, "affected", lambda *_: moved)
+    report = evaluate(run.config, run.submission)
+    assert (report["status"], report["claim"]["measured"]) == (status, measured)
+    assert report["claim"]["judged"] and len(mains) == evaluated
+    assert mains[1:] == (["base"] if moved else ["main"])[: evaluated - 1]
+    if moved and status == "scored":
+        assert report["submission_score"] == 0.1, "it earns what it is worth on main now"

@@ -32,14 +32,18 @@ const USAGE = `Usage: openware <command> [options]
 Checks:
   openware check [paths...] [--json]   Structure checker for tools/ (or only the tools of the given
                                     paths, reporting those paths)
-        [--changed <file>]          Findings in the paths listed in <file> ignore the baseline
+        [--changed <file>]          Only the paths listed in <file> changed: rules about a single
+                                    file look at those alone, and their findings ignore the baseline
         [--no-baseline]             Report findings that structure-baseline.yaml accepts
-  openware check:deps [--json]         Generated dependency-cruiser import rules
+  openware check:deps [tools/<tool>...] [--json]
+                                    Generated dependency-cruiser import rules
   openware check:policy [--json]       Pinned versions, catalog references and per-project allowlists
-  openware check:knip [--json]         Unused files and exports, unlisted packages (knip)
+  openware check:knip [tools/<tool>...] [--json]
+                                    Unused files and exports, unlisted packages (knip)
   openware check:security [paths...] [--json]
                                     Static security scan of tools/ (parsed, never run), or only of
                                     the tools of the given paths
+        [--changed <file>]          Scan only the paths listed in <file>
   openware check:rust                  cargo clippy (warnings are errors) and cargo fmt --check
 
 Ratchet:
@@ -80,7 +84,7 @@ function check({ root, args, json, baseline, changed }: Options): number {
 		paths: args,
 		cwd,
 		baseline,
-		changed: changed === undefined ? [] : readChangedPaths(cwd, changed),
+		...(changed === undefined ? {} : { changed: readChangedPaths(cwd, changed) }),
 	});
 	const passed = `Structure check passed: ${result.filesChecked} files, no problems.`;
 	const accepted =
@@ -91,8 +95,10 @@ function check({ root, args, json, baseline, changed }: Options): number {
 	return result.findings.length === 0 ? 0 : 1;
 }
 
-function checkSecurityCommand({ root, args, json }: Options): number {
-	const result = checkSecurity(root, { paths: args, cwd: process.cwd() });
+function checkSecurityCommand({ root, args, json, changed }: Options): number {
+	const cwd = process.cwd();
+	const only = changed === undefined ? {} : { changed: readChangedPaths(cwd, changed) };
+	const result = checkSecurity(root, { paths: args, cwd, ...only });
 	const passed = `Security check passed: ${result.filesChecked} files, no problems.`;
 	print(json, result, formatFindings(result.findings, passed));
 	return result.findings.length === 0 ? 0 : 1;
@@ -120,8 +126,8 @@ function baseline({ root, args }: Options): number {
 	return 0;
 }
 
-async function checkDeps({ root, json }: Options): Promise<number> {
-	const result = await runDepcruise(root);
+async function checkDeps({ root, args, json }: Options): Promise<number> {
+	const result = await runDepcruise(root, args);
 	const passed = `Import rules passed: ${result.modulesCruised} modules, no problems.`;
 	const text = `${formatFindings(result.findings, passed)}\nRules written to ${relativePath(root, result.configPath)}.`;
 	print(json, result, text);
@@ -195,7 +201,7 @@ const COMMANDS: Record<string, (options: Options) => number | Promise<number>> =
 	check,
 	"check:deps": checkDeps,
 	"check:policy": checkPolicy,
-	"check:knip": ({ root, json }) => runKnip(root, json),
+	"check:knip": ({ root, args, json }) => runKnip(root, json, args),
 	"check:security": checkSecurityCommand,
 	"check:rust": ({ root }) => runRustChecks(root),
 	metrics,

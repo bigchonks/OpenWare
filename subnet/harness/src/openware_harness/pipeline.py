@@ -4,6 +4,7 @@ import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, NoReturn, cast
 
@@ -25,9 +26,17 @@ from openware_harness.gates.playwright_report import TestKey
 from openware_harness.gates.ratchet import check_ratchet, tool_metrics
 from openware_harness.gates.record import GateLog
 from openware_harness.gates.scope import Scope, check_scope
-from openware_harness.gates.validation import base_outcomes, measure_again, run_validation
-from openware_harness.gates.verify import serving_tree
-from openware_harness.local.base import acceptance_outcomes
+from openware_harness.gates.validation import (
+    base_outcomes,
+    measure_again,
+    note_unchanged,
+    run_validation,
+    touched_commands,
+)
+from openware_harness.gates.verify import ACCESSIBILITY_SPEC, serving_tree
+from openware_harness.git import changed_files
+from openware_harness.local.base import acceptance_outcomes, affected
+from openware_harness.local.browser import axe_pairs
 from openware_harness.local.score import Evidence, changed_functions, newly_passing, score
 from openware_harness.local.validation import (
     CodeResult,
@@ -38,15 +47,19 @@ from openware_harness.local.validation import (
     validation_files,
 )
 from openware_harness.local.winner import (
+    Changed,
     InterfaceRun,
     Issue,
     Verdict,
+    changed_by,
     damaged_issues,
     damaged_on_base,
     fresh_seed,
     is_baseline,
+    keep_known_failures,
     kept_damaged,
     kept_run,
+    known_failures,
     load_run,
     newly_passing_tests,
     save_run,
@@ -54,7 +67,6 @@ from openware_harness.local.winner import (
     verdict,
     winner_issues,
 )
-from openware_harness.locking import exclusive
 from openware_harness.model.connect import direct_client
 from openware_harness.patch import Patch, check_safety, parse_patch
 from openware_harness.report import (
@@ -85,6 +97,8 @@ from openware_harness.similarity.verdict import (
 from openware_harness.speed import (
     CommandChange,
     judged,
+    left_to_confirm,
+    quicker,
     speed_test_file,
     speedup_values,
     still_suspected,
@@ -93,19 +107,17 @@ from openware_harness.speed import (
 )
 from openware_harness.workspace import Candidate, build_candidate, resolve_main
 from openware_shared.benchmark import Benchmark, load_benchmark
+from openware_shared.claims import claimed, is_false
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.manifest import Manifest, parse_manifest
-from openware_shared.projects import Project, load_project
+from openware_shared.projects import Project, load_project, load_projects
 from openware_shared.schemas import load_validated
 from openware_shared.scoring import Scoring, load_scoring, parse_scoring
 from openware_shared.spec import Spec, load_spec
 from openware_shared.text import clean_json
 
 SKIPPED_WHEN_SCRIPTED = ("image", "base", "build", "ratchet")
-WINNER_RUN = "winner-run.json"
-"""In an evaluation's work directory: the winner's own interface run, kept after a winner check
-that passed so that it can stand for main once the winner has merged."""
 ENOUGH_RUNS = 6
 """The fewest runs on each side that can confirm a difference: with 5, not even runs that never
 overlap reach the p-value."""
@@ -195,7 +207,63 @@ class Evaluation:
 
 
 def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
-    """Runs every gate and check on one submission and returns its score report."""
+    """Runs every gate and check on one submission and returns its score report, with its claim
+    held to the score."""
+    run, report = _evaluated(config, submission)
+    if config.screen_only or config.merge_check:
+        return report
+    return _held_to_claim(run, report)
+
+
+NO_FAULT_OF_THE_CLAIM = (ErrorCode.MINER_TIMEOUT, ErrorCode.MINER_RESOURCE_LIMIT)
+"""Failures that depend on the machine, so they say nothing about what the miner measured."""
+
+
+def _measured(report: dict[str, Any]) -> float | None:
+    """The score to hold a claim to: 0 for a submission that failed, None when the report cannot
+    say."""
+    if report["status"] == "scored":
+        return float(report["claim"]["measured"])
+    if report["status"] == "error":
+        return None
+    unclear = report["error"]["code"] in [code.value for code in NO_FAULT_OF_THE_CLAIM]
+    return None if unclear else 0.0
+
+
+def _held_to_claim(run: Evaluation, report: dict[str, Any]) -> dict[str, Any]:
+    """The report of a submission with its claim judged. One that scores less than it claims is
+    evaluated once more, so that a slow moment of this machine makes nobody a liar. When main has
+    changed for the project since the change was written, that is done on the commit its miner
+    measured on: what others merged since then may have taken some of its value. A claim that was
+    true there costs nothing, and one that was not fails with MINER_CLAIM."""
+    claim, measured = claimed(run.submission.manifest), _measured(report)
+    if claim <= 0 or measured is None or not (run.candidate and run.project and run.scoring):
+        return report
+    settings, base = run.scoring.claims, run.candidate.base_commit
+    changed = changed_files(run.candidate.repo, base, run.main_commit)
+    moved = affected(load_projects(run.root), run.project.id, changed)
+    if is_false(claim, measured, settings.honest_within if moved else settings.tolerance):
+        again = replace(run.config, main_ref=base if moved else run.main_commit)
+        _, second = _evaluated(again, run.submission)
+        found = _measured(second)
+        if not moved:
+            report = second
+        if found is None:
+            return report
+        measured = max(measured, found) if moved else found
+    judged = {"score": claim, "measured": measured, "judged": True}
+    if report["status"] == "scored" and is_false(claim, measured, settings.tolerance):
+        error = HarnessError(
+            ErrorCode.MINER_CLAIM,
+            f"The submission claims a score of {claim:.3f} and has {measured:.3f}",
+        )
+        failed = {"status": status_of(error), "error": error_block(error)}
+        report = report | failed | {"value": 0.0, "submission_score": 0.0}
+    return report | {"claim": judged}
+
+
+def _evaluated(config: HarnessConfig, submission: Submission) -> tuple[Evaluation, dict[str, Any]]:
+    """Runs every gate and check on one submission and works out its score."""
     run = Evaluation(config, submission)
     started = now()
     error: HarnessError | None = None
@@ -204,7 +272,9 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     try:
         _intake(run)
         _static_gates(run)
-        if scripted:
+        if config.screen_only:
+            run.fingerprints = _fingerprints(run)
+        elif scripted:
             _scripted_gates(run)
         else:
             _sandbox_gates(run)
@@ -217,11 +287,11 @@ def evaluate(config: HarnessConfig, submission: Submission) -> dict[str, Any]:
     except Exception as failure:
         error = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
     try:
-        return cast(dict[str, Any], clean_json(_finish(run, error, started)))
+        return run, cast(dict[str, Any], clean_json(_finish(run, error, started)))
     except Exception as failure:
         # Whatever a submission holds, its evaluation ends in a report.
         broken = HarnessError(ErrorCode.VALIDATOR_INTERNAL, f"{type(failure).__name__}: {failure}")
-        return {
+        return run, {
             "status": "error",
             "error": error_block(broken),
             "gates": [],
@@ -254,19 +324,27 @@ def build_only(config: HarnessConfig, submission: Submission) -> Candidate:
 def main_outcomes(config: HarnessConfig, project_id: str) -> dict[str, str]:
     """passed or failed for each criterion and bug of the project, by main's own validation
     tests at `config.main_ref`. Kept per commit, as an evaluation's are. Raises HarnessError."""
+    run = _on_commit(config, project_id)
+    assert run.project is not None and run.spec is not None
+    script = run.scripted
+    if script is not None:
+        return acceptance_outcomes(script.outcomes(run.root, run.project, run.spec), project_id)
+    return acceptance_outcomes(_main_tests(run, _test_files(run)).outcomes, project_id)
+
+
+def _on_commit(config: HarnessConfig, project_id: str) -> Evaluation:
+    """Main itself at `config.main_ref`, built, with nothing submitted to it."""
     context = EvaluationContext(f"main-{project_id}", "", datetime.now(UTC))
     run = Evaluation(config, Submission("", {}, context))
     _main(run)
     root = run.root
     run.project, run.spec = load_project(root, project_id), load_spec(root, project_id)
-    script = run.scripted
-    if script is not None:
-        return acceptance_outcomes(script.outcomes(root, run.project, run.spec), project_id)
-    assert run.base is not None and run.scoring is not None
-    _fresh_work(run)
-    run.image = ensure_image(root)
-    ensure_built(run.base, run.image, sandbox_limits(run.scoring.limits))
-    return acceptance_outcomes(_main_tests(run, _test_files(run)).outcomes, project_id)
+    if config.evidence_script is None:
+        assert run.base is not None and run.scoring is not None
+        _fresh_work(run)
+        run.image = ensure_image(root)
+        ensure_built(run.base, run.image, sandbox_limits(run.scoring.limits))
+    return run
 
 
 def _main(run: Evaluation) -> None:
@@ -351,11 +429,13 @@ def _sandbox_gates(run: Evaluation, build_only: bool = False) -> None:
     crates = crate_names(source / project.tool_dir)
     # The shell is protected, so main's build of it, already in every served tree, is the
     # candidate's too.
-    steps = candidate_steps(run.tool, crates, crates_changed, DOCKER_PATHS, shell=False)
+    steps = candidate_steps(
+        run.tool, crates, crates_changed, DOCKER_PATHS, shell=False, related=patch.touched_paths
+    )
     if build_only:
         steps = [step for step in steps if step.code == ErrorCode.MINER_BUILD]
-    elif not (run.config.screen_only or run.config.unit_tests):
-        # The submission's own unit tests decide no score. The coordinator's screen has run them.
+    elif not run.config.unit_tests:
+        # The submission's own unit tests decide nothing, so only its miner's check runs them.
         steps = [step for step in steps if step.code != ErrorCode.MINER_UNIT_TESTS]
     run.budget = TimeBudget(scoring.limits.submission_seconds)
     tree = _tree(run, "repo", source)
@@ -363,7 +443,7 @@ def _sandbox_gates(run: Evaluation, build_only: bool = False) -> None:
         tree, run.image, scoring.limits, steps, run.gates, run.config.work / "artifacts",
         tool=run.tool, owner=run.owner, budget=run.budget,
     )  # fmt: skip
-    if run.config.screen_only or build_only:
+    if build_only:
         return
     run.base_metrics = tool_metrics(base.metrics(), run.tool)
     run.candidate_metrics = tool_metrics(run.build.metrics, run.tool)
@@ -385,8 +465,6 @@ def _scripted_gates(run: Evaluation) -> None:
     assert script is not None
     for name in SKIPPED_WHEN_SCRIPTED:
         run.gates.skip(name, "Scripted evidence")
-    if run.config.screen_only:
-        return
 
     def tests() -> None:
         run.base_tests = script.outcomes(base.repo, project, spec)
@@ -409,7 +487,7 @@ def _built_candidate(run: Evaluation, name: str, *, cargo: bool = False) -> Path
     return source
 
 
-def _on_main(run: Evaluation, files: list[str]) -> CodeResult:
+def _on_main(run: Evaluation, files: list[str], **options: Any) -> CodeResult:
     """Test files of the project run on main, in a container of their own."""
     assert run.project and run.scoring and run.spec and run.base
     source = copy_tree(
@@ -417,7 +495,9 @@ def _on_main(run: Evaluation, files: list[str]) -> CodeResult:
     )
     tree = _tree(run, "repo", source)
     limits = run.scoring.limits
-    return run_validation(tree, run.image, limits, run.project, run.spec, files, run.owner)
+    return run_validation(
+        tree, run.image, limits, run.project, run.spec, files, run.owner, **options
+    )
 
 
 def _test_files(run: Evaluation) -> list[str]:
@@ -432,24 +512,45 @@ def _main_tests(run: Evaluation, files: list[str]) -> CodeResult:
     of their own when none is kept."""
     assert run.project and run.scoring and run.base
     project, limits, base = run.project, run.scoring.limits, run.base
+
+    def produce() -> CodeResult:
+        result = _on_main(run, files)
+        if not (files and result.ran):
+            return result
+        if run.config.merge_check:
+            return result
+        # Every submission on this main is compared with these readings, so one that caught a slow
+        # moment would cost each of them a measurement.
+        again = _on_main(run, files, bad_input=(), backwards=True)
+        return replace(result, speeds=quicker(result.speeds, again.speeds))
+
     return base_outcomes(
-        base.directory, project.id, run.image, files, limits.step_seconds["validation"],
-        lambda: _on_main(run, files),
-    )  # fmt: skip
+        base.directory, project.id, run.image, files, limits.step_seconds["validation"], produce
+    )
 
 
 def _validation(run: Evaluation) -> None:
     """The project's validation tests on main and on the candidate, each in its own container.
-    Main's outcomes are kept per commit, so most evaluations run only the candidate's."""
-    _, project, scoring, spec, _, _, _ = run.need()
+    Main's outcomes are kept per commit, so most evaluations run only the candidate's.
+
+    The bad-input tests try every command of the tool, which takes longer than all others together.
+    An evaluation tries the commands of the features the change touches; the merge check, which a
+    change passes before it reaches main, tries all."""
+    _, project, scoring, spec, _, _, patch = run.need()
     limits = scoring.limits
+    bad_input = (
+        None
+        if run.config.merge_check
+        else touched_commands(spec, project.tool_dir, patch.touched_paths)
+    )
     files = _test_files(run)
 
     def on_candidate(chosen: list[str], name: str) -> CodeResult:
         tree = _tree(run, "repo", _built_candidate(run, name))
         return run_validation(
-            tree, run.image, limits, project, spec, chosen, run.owner, budget=run.budget
-        )
+            tree, run.image, limits, project, spec, chosen, run.owner,
+            budget=run.budget, bad_input=bad_input,
+        )  # fmt: skip
 
     run.base_code = _main_tests(run, files)
     run.base_tests = run.base_code.outcomes
@@ -462,12 +563,14 @@ def _validation(run: Evaluation) -> None:
 def _speed(run: Evaluation) -> None:
     """Compares the processor time of the tool's commands with main's. What differs in the one run
     each had is measured again, several times on both, and only that counts. A slower command is
-    reported and costs nothing: a complete feature or a safer one may have more to do."""
+    reported and costs nothing: a complete feature or a safer one may have more to do. So only a
+    miner's own check looks for slower ones."""
     _, project, scoring, spec, base, _, _ = run.need()
     assert run.base_code is not None and run.code is not None
     settings, p_value = scoring.perf.commands, scoring.perf.max_p_value
     before, after = run.base_code.speeds, run.code.speeds
-    commands = suspects(before, after, settings)
+    slowdowns = run.config.unit_tests
+    commands = suspects(before, after, settings, slowdowns=slowdowns)
     if not commands:
         return
     on_main = copy_tree(base.repo, run.config.work / "trees/speed-base", frozenset({"vendor"}))
@@ -475,9 +578,19 @@ def _speed(run: Evaluation) -> None:
     tests = telling_tests(before, after, commands)
 
     def worth(on_base: list[dict[str, float]], on_candidate: list[dict[str, float]]) -> bool:
-        return still_suspected(on_base, on_candidate, commands, settings)
+        return still_suspected(on_base, on_candidate, commands, settings, slowdowns=slowdowns)
 
-    runs = measure_again(trees, run.image, scoring, project, spec, tests, worth, run.owner)
+    def narrow(
+        on_base: list[dict[str, float]], on_candidate: list[dict[str, float]]
+    ) -> list[TestKey]:
+        nonlocal commands
+        asked = commands
+        commands = left_to_confirm(on_base, on_candidate, commands, settings, slowdowns=slowdowns)
+        unchanged = set(asked) - set(commands)
+        note_unchanged(base.directory, project.id, run.image, unchanged, after)
+        return telling_tests(before, after, commands)
+
+    runs = measure_again(trees, run.image, scoring, project, spec, tests, worth, run.owner, narrow)
     run.speed = judged(*runs, commands, settings, p_value) if len(runs[0]) >= ENOUGH_RUNS else []
 
 
@@ -622,15 +735,27 @@ def compared_source(path: str) -> bool:
 
 def _main_fingerprints(run: Evaluation) -> frozenset[int]:
     _, project, _, _, base, _, _ = run.need()
-    files = [p for p in (base.repo / project.tool_dir).rglob("*") if p.is_file()]
+    return _tree_fingerprints(base.repo, project.tool_dir)
+
+
+@lru_cache(maxsize=32)
+def _tree_fingerprints(repo: Path, tool_dir: str) -> frozenset[int]:
+    """Those of a project's source in a base's clone, which never changes. Every submission of a
+    round asks for the same ones."""
+    files = [p for p in (repo / tool_dir).rglob("*") if p.is_file()]
     added = {
-        str(p.relative_to(base.repo)): list(
-            enumerate(p.read_text(errors="replace").splitlines(), 1)
-        )
+        str(p.relative_to(repo)): list(enumerate(p.read_text(errors="replace").splitlines(), 1))
         for p in files
-        if compared_source(str(p.relative_to(base.repo)))
+        if compared_source(str(p.relative_to(repo)))
     }
     return fingerprint(added).hashes
+
+
+def _fingerprints(run: Evaluation) -> Fingerprints:
+    """What copies of the change are recognised by."""
+    patch = run.need()[6]
+    added = {path: lines for path, lines in patch.added_by_file().items() if compared_source(path)}
+    return fingerprint(added, exclude=_main_fingerprints(run))
 
 
 def _value(run: Evaluation) -> None:
@@ -655,8 +780,7 @@ def _value(run: Evaluation) -> None:
     tidied = _maintenance(run)
     extra = sum(item["value"] for item in speedups) + (tidied["value"] if tidied else 0.0)
     alone = score(spec, scoring, scoring.quality, evidence, extra_value=extra)
-    added = {path: lines for path, lines in patch.added_by_file().items() if compared_source(path)}
-    run.fingerprints = fingerprint(added, exclude=_main_fingerprints(run))
+    run.fingerprints = _fingerprints(run)
     sim_score, match_id, mult = 0.0, None, 1.0
     if should_check(alone.score, scoring.similarity):
         match = best_match(
@@ -693,57 +817,190 @@ def _value(run: Evaluation) -> None:
     }
     if tidied is not None:
         run.report["maintenance"] = tidied
+    # Before what a copy loses, which its miner cannot know of. `evaluate` judges the claim.
+    run.report["claim"] = {
+        "score": claimed(run.submission.manifest),
+        "measured": alone.score,
+        "judged": False,
+    }
 
 
-def _main_interface_run(run: Evaluation, met: frozenset[str]) -> InterfaceRun:
-    """Main's own interface run, kept per commit and project: every winner on that commit is
-    compared with it. A run that is no baseline is returned and not kept."""
-    _, project, scoring, spec, base, _, _ = run.need()
-    kept = kept_run(run.config.cache, base.commit, project.id)
-    with exclusive(base.directory / f"interface-{project.id}.lock"):
-        found = load_run(kept)
-        if found is not None:
-            return found
-        source = serving_tree(base, run.config.work / "trees/interface-base", None, {})
-        tree = _tree(run, "repo", source)
-        found = interface_run(tree, run.image, scoring.limits, project, spec, met, run.owner)
-        if is_baseline(found):
-            save_run(kept, found)
-    return found
+def _use_main(
+    run: Evaluation,
+    met: frozenset[str],
+    only: frozenset[TestKey] | None,
+    changed: Changed | None = None,
+    known: frozenset[TestKey] = frozenset(),
+) -> InterfaceRun:
+    """The interface check on main as it is: all of it, only the tests in `only`, or what a winner
+    that `changed` something is checked for, without the tests in `known`."""
+    assert run.project and run.scoring and run.spec and run.base
+    source = serving_tree(run.base, run.config.work / "trees/interface-base", None, {})
+    tree = _tree(run, "repo", source)
+    return interface_run(
+        tree,
+        run.image,
+        run.scoring.limits,
+        run.project,
+        run.spec,
+        met,
+        run.owner,
+        only,
+        changed,
+        known,
+    )
+
+
+def _main_interface_run(
+    run: Evaluation,
+    met: frozenset[str],
+    only: frozenset[TestKey] | None,
+    changed: Changed | None = None,
+    known: frozenset[TestKey] = frozenset(),
+) -> InterfaceRun:
+    """Main's own interface run: the whole one kept for this commit and project, or else a new one
+    (`_use_main`). Only a whole run is kept. Raises when it gave no result."""
+    assert run.project and run.scoring and run.base
+    base = run.base
+    kept = kept_run(run.config.cache, base.commit, run.project.id)
+    found = load_run(kept)
+    if found is not None:
+        return found
+    found = _use_main(run, met, only, changed, known)
+    if only is None and changed is None and is_baseline(found):
+        save_run(kept, found)
+    if is_baseline(found):
+        return found
+    limit = run.scoring.limits.step_seconds["interface"]
+    why = (
+        f"ran over {limit} seconds"
+        if found.timed_out
+        else "ended before any test ran"
+        if found.ran
+        else "did not run"
+    )
+    raise HarnessError(
+        ErrorCode.VALIDATOR_BASE_BROKEN,
+        f"The interface check {why} on main {base.commit[:9]} itself, so there is nothing to "
+        f"compare with:\n{found.log}",
+    )
 
 
 def _interface_verdict(run: Evaluation) -> Verdict:
-    """The winner check in the sandbox: the candidate's interface run compared with main's. A
-    run that is no result, on main or on the candidate, raises as the coordinator's fault."""
-    _, project, scoring, spec, base, _, _ = run.need()
+    """The winner check's browser run in the sandbox. It checks what the winner's change can have
+    broken (`changed_by`); the daily check of staging uses everything (`interface_problems`)."""
+    _, project, scoring, spec, base, _, patch = run.need()
     assert run.build is not None and run.code is not None
-    limit = scoring.limits.step_seconds["interface"]
-    on_main = _main_interface_run(run, run.passing(run.base_tests))
-    if not is_baseline(on_main):
-        why = (
-            f"ran over {limit} seconds"
-            if on_main.timed_out
-            else "ended before any test ran"
-            if on_main.ran
-            else "did not run"
-        )
-        raise HarnessError(
-            ErrorCode.VALIDATOR_BASE_BROKEN,
-            f"The interface check {why} on main {base.commit[:9]} itself, so there is nothing "
-            f"to compare a winner with:\n{on_main.log}",
-        )
-    met = run.passing(run.code.outcomes)
+    before, met = run.passing(run.base_tests), run.passing(run.code.outcomes)
     source = serving_tree(base, run.config.work / "trees/interface", run.build.artifacts, {})
     tree = _tree(run, "repo", source)
-    found = interface_run(tree, run.image, scoring.limits, project, spec, met, run.owner)
+    changed = changed_by(spec, project, patch.touched_paths, met - before)
+    known = known_failures(run.config.cache, project.id)
+
+    def used(
+        only: frozenset[TestKey] | None = None, changed: Changed | None = None
+    ) -> InterfaceRun:
+        return interface_run(
+            tree, run.image, scoring.limits, project, spec, met, run.owner, only, changed, known
+        )
+
+    def on_main(only: frozenset[TestKey] | None) -> InterfaceRun:
+        whole = changed if only is None else None
+        found = _main_interface_run(run, before, only, whole, known)
+        keep_known_failures(run.config.cache, project.id, known | _with(found, "failed"))
+        return found
+
+    found = used(changed=changed)
     if not found.ran:
         raise HarnessError(
             ErrorCode.VALIDATOR_DOCKER, f"The interface check did not run:\n{found.log}"
         )
-    result = verdict(winner_issues(on_main, found, needs_session=bool(met), limit=limit), scoring)
-    if result.status == "passed" and is_baseline(found):
-        save_run(run.config.work / WINNER_RUN, found)
-    return result
+    return verdict(
+        _new_problems(
+            found,
+            used,
+            on_main,
+            needs_session=bool(met),
+            limit=scoring.limits.step_seconds["interface"],
+        ),
+        scoring,
+    )
+
+
+def _new_problems(
+    found: InterfaceRun,
+    used: Callable[[frozenset[TestKey]], InterfaceRun],
+    earlier: Callable[[frozenset[TestKey] | None], InterfaceRun],
+    *,
+    needs_session: bool,
+    limit: int,
+) -> list[Issue]:
+    """What fails in `found` and did not on the earlier commit, which runs only the tests with a
+    problem in `found`, and none when it has none. What passes there runs once more on the newer
+    one, so that a slow moment on this machine is no problem of the tool. A security finding is noted
+    with the test that ran when it came, which need not be the one that caused it. So a new one only
+    counts once the earlier commit has run everything `found` did."""
+
+    def issues(before: InterfaceRun) -> list[Issue]:
+        return winner_issues(before, found, needs_session=needs_session, limit=limit)
+
+    if not issues(InterfaceRun({}, {}, [], [])):
+        return []
+    before = earlier(_to_compare(found))
+    if any(issue.kind == "security" for issue in issues(before)):
+        before = earlier(None)
+    broken = _with(found, "failed") - _with(before, "failed")
+    if broken and not found.timed_out:
+        works = broken & _with(used(broken), "passed")
+        found = replace(found, outcomes=found.outcomes | dict.fromkeys(works, "passed"))
+    return issues(before)
+
+
+def _with(found: InterfaceRun, outcome: str) -> frozenset[TestKey]:
+    return frozenset(key for key, each in found.outcomes.items() if each == outcome)
+
+
+def _to_compare(found: InterfaceRun) -> frozenset[TestKey]:
+    """The tests of `found` with a problem: a failure, or a security or accessibility finding."""
+    noted = {entry["test"] for entry in found.security}
+    unclear = bool(axe_pairs(found.axe))
+    return _with(found, "failed") | {
+        key
+        for key in found.outcomes
+        if key[1] in noted or (unclear and key[0] == ACCESSIBILITY_SPEC)
+    }
+
+
+def interface_problems(config: HarnessConfig, project_id: str, before: str | None) -> list[Issue]:
+    """The whole interface check of a browser tool on main at `config.main_ref`: every control and
+    shortcut, in every browser and on the phone. What fails there and did not at the commit
+    `before`, or nothing without one. Raises HarnessError when it could not run."""
+    if config.evidence_script is not None:
+        return []
+    run = _on_commit(config, project_id)
+    assert run.project is not None and run.scoring is not None
+    if run.project.native:
+        return []
+    files = _test_files(run)
+    met = run.passing(_main_tests(run, files).outcomes)
+
+    def earlier(only: frozenset[TestKey] | None) -> InterfaceRun:
+        if before is None:
+            return found
+        old = _on_commit(replace(config, main_ref=before, work=config.work / "before"), project_id)
+        return _main_interface_run(
+            old, old.passing(_main_tests(old, _test_files(old)).outcomes), only
+        )
+
+    found = _main_interface_run(run, met, None)
+    keep_known_failures(config.cache, project_id, _with(found, "failed"))
+    return _new_problems(
+        found,
+        lambda only: _use_main(run, met, only),
+        earlier,
+        needs_session=before is not None and bool(met),
+        limit=run.scoring.limits.step_seconds["interface"],
+    )
 
 
 def _security_review(run: Evaluation) -> list[Issue]:

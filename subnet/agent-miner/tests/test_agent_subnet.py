@@ -67,6 +67,8 @@ class Subnet:
     chain: RecordingChain
     clone: Path
     client: SubnetClient
+    claims: dict[str, float] = field(default_factory=dict)
+    """The score of each commit, as its check gave it."""
 
     def round(self) -> dict[str, Any]:
         found: dict[str, Any] = self.client.current_round()["projects"]
@@ -82,10 +84,12 @@ class Subnet:
         )
         git(self.clone, "add", "-A")
         git(self.clone, "-c", "user.name=m", "-c", "user.email=m@test", "commit", "-qm", "work")
+        self.claims[head(self.clone)] = float(bundle.manifest["score"])
         return head(self.clone)
 
     def send(self, commit: str, project: str = PDF) -> None:
-        self.client.send(self.clone, project, self.round()[project]["base_commit"], commit)
+        base = self.round()[project]["base_commit"]
+        self.client.send(self.clone, project, base, commit, self.claims[commit])
 
     def limit(self, monkeypatch: pytest.MonkeyPatch, per_miner: int, per_project: int) -> None:
         settings = replace(
@@ -177,10 +181,26 @@ def test_a_submission_takes_the_miners_one_project_of_the_round(net: Subnet) -> 
     assert found["example"]["waiting"] == "This round's submission is for pdf-toolkit"
     again = SubnetClient(net.client.config, http=net.loop.http)
     assert again.current_round()["projects"]["example"]["status"] == "waiting", "after a restart"
-    with pytest.raises(RefusedError, match="already did"):
-        net.client.send(net.clone, "example", found["example"]["base_commit"], head(net.clone))
+    with pytest.raises(RefusedError, match=r"1 project\(s\) a round"):
+        net.client.send(net.clone, "example", found["example"]["base_commit"], head(net.clone), 0.5)
     close(net)
     assert net.round()["example"]["status"] == "open"
+
+
+def test_a_second_project_of_the_round_keeps_the_first(
+    net: Subnet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    net.limit(monkeypatch, 3, 30)
+    net.send(net.commit("split", SPLIT))
+    net.client = SubnetClient(
+        net.client.config, http=net.loop.http, open_chain=lambda: net.chain
+    )  # a restart in between
+    other = net.commit("convert", ["example.convert.basic"], project="example")
+    net.send(other, "example")
+    number = close(net)
+    rows = {r["project"]: r for r in net.client.me()["submissions"]}
+    assert set(rows) == {PDF, "example"} and {r["round"] for r in rows.values()} == {number}
+    assert all(r["status"] != "invalid" for r in rows.values())
 
 
 def test_a_full_project_waits_unless_the_miner_has_a_place(

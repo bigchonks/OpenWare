@@ -8,9 +8,9 @@ from openware_harness.local.commands import local_steps, step_paths
 BEFORE = {
     "lint": "pnpm exec biome check --vcs-enabled=false tools/pdf-toolkit",
     "structure": "node packages/structure/src/cli.ts check --changed .harness/changed.txt tools/pdf-toolkit",
-    "imports": "node packages/structure/src/cli.ts check:deps && node packages/structure/src/cli.ts check:policy",
-    "unused-code": "node packages/structure/src/cli.ts check:knip",
-    "security": "node packages/structure/src/cli.ts check:security tools/pdf-toolkit",
+    "imports": "node packages/structure/src/cli.ts check:deps tools/pdf-toolkit && node packages/structure/src/cli.ts check:policy",
+    "unused-code": "node packages/structure/src/cli.ts check:knip tools/pdf-toolkit",
+    "security": "node packages/structure/src/cli.ts check:security --changed .harness/changed.txt tools/pdf-toolkit",
     "metrics": "node packages/structure/src/cli.ts metrics --json pdf-toolkit > .harness/metrics.json",
     "typecheck": "pnpm --filter @tools/pdf-toolkit typecheck",
     "unit-tests": "pnpm --filter @tools/pdf-toolkit test --fsModuleCachePath=/tmp/vitest-cache",
@@ -27,6 +27,14 @@ def test_docker_scripts_render_the_same_commands_as_before() -> None:
     steps = candidate_steps("pdf-toolkit", [], False, DOCKER_PATHS)
     assert {step.name: step.script for step in steps} == BEFORE
     assert [step.name for step in steps] == list(BEFORE)
+
+
+def test_only_the_unit_tests_that_load_a_changed_file_run_when_the_change_is_known() -> None:
+    related = ["tools/t/src/a.ts", "tools/t/src/a.css"]
+    steps = candidate_steps("t", [], False, DOCKER_PATHS, related=related)
+    unit = next(step for step in steps if step.name == "unit-tests")
+    assert unit.script.startswith("pnpm --filter @tools/t exec vitest related --run")
+    assert unit.script.endswith(" src/a.ts")
 
 
 def test_rust_steps_appear_only_when_crates_change() -> None:

@@ -2,12 +2,18 @@
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"$id": "https://schemas.saas-subnet.dev/manifest.schema.json",
 	"title": "Contribution manifest (manifest.yaml inside a submission bundle)",
-	"description": "Names the project a change is for and the main commit it was written on. A change claims nothing: the validation tests decide what it adds.",
+	"description": "Names the project a change is for, the main commit it was written on and the score its miner's own check gave. The score decides when a submission is tested, and one that is not true is punished. What the change is worth is what the validation tests find.",
 	"type": "object",
 	"additionalProperties": false,
 	"required": ["project", "base_commit"],
 	"properties": {
 		"project": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 40 },
-		"base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" }
+		"base_commit": { "type": "string", "pattern": "^[0-9a-f]{7,40}$" },
+		"score": {
+			"description": "The submission score miner check printed. Without one the submission is not tested.",
+			"type": "number",
+			"minimum": 0,
+			"maximum": 1
+		}
 	}
 }

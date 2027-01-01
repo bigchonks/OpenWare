@@ -13,21 +13,19 @@ import { checkSiblings } from "./siblings.ts";
 import { checkSize } from "./size.ts";
 import { checkStyle } from "./style.ts";
 import { checkSuppressions } from "./suppressions.ts";
-import { compareFindings, type Finding, type Rule } from "./types.ts";
+import { compareFindings, type Finding, onlyChanged, type Rule } from "./types.ts";
 
 export type { Finding } from "./types.ts";
 
-const RULES: Rule[] = [
-	checkRoles,
+/** The rules that judge a file by its place among the others, so a change can break them elsewhere. */
+const RULES: Rule[] = [checkRoles, checkImports, checkShared, checkSiblings, checkReimplementation];
+/** The rules that judge each file by itself: one that has not changed passes as it did before. */
+const FILE_RULES: Rule[] = [
 	checkExports,
-	checkImports,
 	checkPurity,
-	checkShared,
-	checkSiblings,
 	checkSize,
 	checkSuppressions,
 	checkRust,
-	checkReimplementation,
 	checkStyle,
 ];
 
@@ -40,7 +38,10 @@ export interface CheckOptions {
 	cwd?: string;
 	/** Accept the findings listed in structure-baseline.yaml. On by default. */
 	baseline?: boolean;
-	/** Repository-relative paths whose baseline entries are ignored, so their findings always count. */
+	/**
+	 * Repository-relative paths that changed. Their baseline entries are ignored, so their findings
+	 * always count, and the rules that judge a file by itself look at no other file.
+	 */
 	changed?: string[];
 }
 
@@ -54,8 +55,14 @@ export interface CheckResult {
 /** Runs every structure rule from structure.yaml against the tools/ directory under `root`. */
 export function checkStructure(root: string, options: CheckOptions = {}): CheckResult {
 	const scope = pathScope(root, options.paths, options.cwd);
-	const context = buildContext(root, loadStructure(root), scope.tools);
-	const all = RULES.flatMap((rule) => rule(context))
+	const whole = buildContext(root, loadStructure(root), scope.tools);
+	const changed = options.changed === undefined ? undefined : new Set(options.changed);
+	const context = { ...whole, changed };
+	const looked = onlyChanged(context);
+	const all = [
+		...RULES.flatMap((rule) => rule(context)),
+		...FILE_RULES.flatMap((rule) => rule(looked)),
+	]
 		.filter((item) => scope.includes(item.file))
 		.sort(compareFindings);
 	const entries = options.baseline === false ? [] : loadBaseline(root);

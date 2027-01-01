@@ -150,6 +150,16 @@ def _pay(work: Path, shares: dict[str, float]) -> None:
     path.write_text(yaml.safe_dump(projects, sort_keys=False))
 
 
+def full_copy(work: Path) -> Path:
+    """The whole working tree in `work`, with the practice apps in place."""
+    for path in working_tree():
+        destination = work / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / path, destination)
+    put_in_place(work)
+    return work
+
+
 def build_full_repo(target: Path) -> tuple[Path, str]:
     """A bare repository with main holding the whole working tree, for the full harness.
 
@@ -158,12 +168,7 @@ def build_full_repo(target: Path) -> tuple[Path, str]:
     """
     if target.exists():
         shutil.rmtree(target)
-    work = target / "work"
-    for path in working_tree():
-        destination = work / path
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / path, destination)
-    put_in_place(work)
+    work = full_copy(target / "work")
     _pay(work, {"pdf-toolkit": 1})
     (work / "product/rounds.yaml").write_text(yaml.safe_dump(FULL_ROUNDS, sort_keys=False))
     return _bare_from(work, target)
@@ -252,6 +257,11 @@ def _body(seed: str, lines: int) -> list[str]:
     return [*body, f"\treturn input.length + {' + '.join(names[:6])};"]
 
 
+CLAIM = 0.3
+"""What the test miners claim: less than any change they make is worth, as a claim that is not
+true is punished. Tests of claims themselves name their own."""
+
+
 def change_files(
     project: str,
     directory: str,
@@ -278,7 +288,7 @@ def change_files(
         "}",
         "",
     ]
-    return {logic: code}, {"project": project, "base_commit": base}
+    return {logic: code}, {"project": project, "base_commit": base, "score": CLAIM}
 
 
 def change(

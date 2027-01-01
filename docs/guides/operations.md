@@ -14,7 +14,7 @@ How the owner runs the subnet in public: the coordinator and indexer, signed ima
 
 The testnet runs this way: the platform on Cloudflare at openware.app, the owner services and a validator on one server, and the image, blobs and backups on Hippius.
 
-The coordinator needs Docker access: its screener and merge queue run the harness. The merge queue also runs the winner check, which serves a round's winner in the sandbox and uses its interface in Chromium, Firefox and WebKit and on a phone before it merges ([validation.md](../validation.md#the-winner-check)). Give the server the validator hardware in [validator.md](validator.md#requirements).
+The coordinator needs Docker access: its merge queue runs the harness. The merge queue also runs the winner check, which serves a round's winner in the sandbox and uses its interface in Chromium, Firefox and WebKit and on a phone before it merges ([validation.md](../validation.md#the-winner-check)). One winner takes 13 to 17 minutes on 4 cores for the largest apps, and four run at once on 16 cores and 64 GB. That server keeps up with about 12 apps in rounds of an hour. Winners it does not reach keep their place.
 
 ## Keys
 

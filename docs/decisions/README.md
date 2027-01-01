@@ -82,7 +82,7 @@ Each record states the context, the decision and its consequences. The table in 
 | [D76](0076-mutation-testing-the-validation-tests.md) | The validation tests are measured with small bugs: a tester the owner runs on demand puts one at a time into a working tool, runs the tests that reach it, and reports the bugs that no test notices |
 | [D77](0077-damaged-files-in-the-winner-check.md) | Before a winner merges, its tool is given damaged copies of the fixtures, made from a seed with damage that knows each format, and has to answer and keep working within a memory limit; the full test does the same with a new seed each time |
 | [D78](0078-speed-of-commands.md) | A command that gets at least 1.25 times faster in the validation and speed tests adds value, and one that gets twice as slow is only reported; measured in processor time and confirmed by repeated runs |
-| [D79](0079-free-uploads-within-limits.md) | Uploads are free: a miner has one submission per project, the newest, submits to one project a round, and a project takes 30 miners a round |
+| [D79](0079-free-uploads-within-limits.md) | Uploads are free: a miner has one submission per project, the newest, submits to a few projects a round, and a project takes 30 miners a round |
 | [D80](0080-apps-on-phones.md) | Every feature of a browser app works on a phone: the stylesheet and the SDK turn menus, toolbars, dialogs and a long press into what a phone needs |
 | [D81](0081-drawn-app-icons.md) | Each app has an icon the owner draws, a comic tile with one object on it, in place of two letters |
 | [D82](0082-automatic-updates.md) | The Openware app and the desktop versions of browser apps install newer versions in the background, for the next start, unless the person turns it off |
@@ -94,3 +94,5 @@ Each record states the context, the decision and its consequences. The table in 
 | [D88](0088-only-real-products.md) | The browser audio editor is deleted; the Example and the PDF toolkit are practice apps in `tests/`, on no site; Slides and Press have half of the emission each |
 | [D89](0089-recording-through-openware.md) | Apps record from a microphone through the shell, which asks the person and shows it; an app's own frame gets no microphone |
 | [D90](0090-ai-apps-in-open-documents.md) | A person's own AI app, such as Claude Code, works in the documents they have open, through one MCP server and their account |
+| [D91](0091-tested-by-claim.md) | Submissions name the score their miner's check gave; a round tests from the highest down and stops when nothing left can win; an anti-cheat blacklists miners who keep claiming too much |
+| [D92](0092-winners-checked-by-change.md) | A winner is checked for what it changed, and everything once a day |

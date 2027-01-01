@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Collection
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 from openware_harness.gates.build import VITEST_FLAGS, sandbox_limits
 from openware_harness.gates.playwright_report import TestKey
@@ -18,7 +19,15 @@ from openware_harness.locking import exclusive
 from openware_harness.sandbox.budget import TimeBudget, run_within
 from openware_harness.sandbox.docker import Container
 from openware_harness.sandbox.trees import Tree
-from openware_harness.speed import parse_speeds, speed_rows, speeds_from_rows, totals
+from openware_harness.speed import (
+    FIRST_LOOK,
+    Speeds,
+    parse_speeds,
+    quicker,
+    speed_rows,
+    speeds_from_rows,
+    totals,
+)
 from openware_shared.errors import ErrorCode, HarnessError
 from openware_shared.projects import Project
 from openware_shared.scoring import Limits, Scoring
@@ -50,8 +59,11 @@ def _script(
     at_once: int,
     seed: str | None,
     only: str | None = None,
+    bad_input: Collection[str] | None = None,
+    backwards: bool = False,
 ) -> str:
-    """Runs `files` in `tree`, only the tests whose title matches `only` when that is given."""
+    """Runs `files` in `tree`, only the tests whose title matches `only` when that is given, and of
+    the bad-input tests those of the commands in `bad_input`, or all without it."""
     env = {
         "OPENWARE_FILES": ",".join(files),
         "OPENWARE_REPORT": REPORT,
@@ -59,9 +71,14 @@ def _script(
         "OPENWARE_PROJECT": project.id,
         "OPENWARE_TOOL": project.tool_dir.removeprefix("tools/"),
         "OPENWARE_WORKERS": str(at_once),
+        "OPENWARE_BUILT_IN": f"/tmp/openware-built-{tree.name}",
     }
     if seed is not None:
         env[SEED] = seed
+    if backwards:
+        env["OPENWARE_REVERSED"] = "1"
+    if bad_input is not None:
+        env["OPENWARE_BAD_INPUT"] = ",".join(sorted(bad_input))
     exports = " ".join(f"{key}={shlex.quote(value)}" for key, value in env.items())
     unset = "" if seed is not None else f"unset {SEED}\n"
     chosen = "" if only is None else f" -t {shlex.quote(only)}"
@@ -81,14 +98,20 @@ def run_validation(
     owner: str = "",
     seed: str | None = None,
     budget: TimeBudget | None = None,
+    bad_input: Collection[str] | None = None,
+    backwards: bool = False,
 ) -> CodeResult:
     """Runs `files`, validation tests of `project` or its damaged-file tests, against the tool in
     `tree`, in a fresh container. The spec's settings go into the tree, where the settings tests
-    read them. The tests take their public seed, or `seed` for the winner check's rerun."""
+    read them. The tests take their public seed, or `seed` for the winner check's rerun. Only the
+    commands in `bad_input` go through the bad-input tests, or all without it. `backwards` runs the
+    files from last to first."""
     if not files:
         return CodeResult({}, {}, ran=False)
     _write_settings(tree, spec)
-    script = _script(tree, project, files, workers(limits), seed)
+    script = _script(
+        tree, project, files, workers(limits), seed, bad_input=bad_input, backwards=backwards
+    )
     timeout = limits.step_seconds["validation"]
     container = Container(
         image, sandbox_limits(limits), mounts=tree.mounts(), tmpfs=[tree.tmpfs()], owner=owner
@@ -115,6 +138,22 @@ def run_validation(
     return CodeResult(outcomes, errors, True, False, log, tuple(sorted(broken)), speeds=speeds)
 
 
+def touched_commands(spec: Spec, tool_dir: str, paths: Collection[str]) -> frozenset[str]:
+    """The commands of the features whose folder a change to `paths` touches."""
+    root = f"{tool_dir}/src/features/"
+    folders = {
+        path.removeprefix(root).split("/")[0].removesuffix(".rs")
+        for path in paths
+        if path.startswith(root)
+    }
+    return frozenset(
+        command.id
+        for feature in spec.features
+        if feature.directory in folders
+        for command in feature.commands
+    )
+
+
 Runs = list[dict[str, float]]
 """The processor time of each command, in ms, in each of several runs."""
 
@@ -134,14 +173,15 @@ def measure_again(
     tests: list[TestKey],
     worth: Callable[[Runs, Runs], bool],
     owner: str = "",
+    narrow: Callable[[Runs, Runs], list[TestKey]] | None = None,
 ) -> tuple[Runs, Runs]:
     """Runs `tests` several times on main and on the candidate, in one container and taking turns,
     and gives each run's processor time by command. It stops early when `worth` finds nothing left
-    to confirm in the runs so far. Fewer runs than asked, or none, when they take
-    over their time: that decides nothing about the candidate, whose tests passed before."""
+    to confirm in the runs so far. After FIRST_LOOK turns `narrow` gives the tests that are left to
+    confirm: most suspicions are noise and end there. The runs then start again with those alone.
+    Fewer runs than asked, or none, when they take over their time: that decides nothing about the
+    candidate, whose tests passed before."""
     settings, limits = scoring.perf.commands, scoring.limits
-    files = sorted({file for file, _, _ in tests})
-    only = _exactly({title for _, title, _ in tests})
     found: tuple[Runs, Runs] = ([], [])
     until = time.monotonic() + settings.max_seconds
     container = Container(
@@ -156,14 +196,19 @@ def measure_again(
             _write_settings(tree, spec)
             if not container.run(tree.copy_script(), timeout=600).ok:
                 raise HarnessError(ErrorCode.VALIDATOR_DOCKER, "Cannot copy the workspaces")
-        for turn in range(settings.runs):
+        turns = settings.runs + (FIRST_LOOK if narrow is not None else 0)
+        for turn in range(turns):
+            files = sorted({file for file, _, _ in tests})
+            only = _exactly({title for _, title, _ in tests})
             pair: dict[int, dict[str, float]] = {}
             for side in (0, 1) if turn % 2 == 0 else (1, 0):
                 left = until - time.monotonic()
                 if left < 1:
                     return found
                 tree = trees[side]
-                script = _script(tree, project, files, 1, None, only)
+                # The first look only sorts out noise, so its tests run side by side.
+                at_once = 1 if narrow is None else workers(limits)
+                script = _script(tree, project, files, at_once, None, only)
                 if container.run(script, timeout=left).timed_out or not container.started:
                     return found
                 report = container.read_file(REPORT).decode(errors="replace")
@@ -175,7 +220,12 @@ def measure_again(
             else:
                 for side in (0, 1):
                     found[side].append(pair[side])
-                if not worth(*found):
+                if narrow is not None and len(found[0]) == FIRST_LOOK:
+                    tests, narrow = narrow(*found), None
+                    if not tests:
+                        return found
+                    found = ([], [])
+                elif not worth(*found):
                     return found
     return found
 
@@ -205,6 +255,30 @@ def _broken(path: Path, image: str) -> str | None:
         return str(data["message"]) if recent else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def note_unchanged(
+    directory: Path, project: str, image: str, commands: Collection[str], speeds: Speeds
+) -> None:
+    """Corrects main's kept readings of `commands`, which looked slower on main than on a candidate
+    and were not when both ran again: the candidate's readings then say as much about main. Without
+    it, one slow moment of main's run has each later submission measured again."""
+    cache = directory / f"validation-{project}.json"
+    with exclusive(directory / f"validation-{project}.lock"):
+        try:
+            data = json.loads(cache.read_text())
+            if data["image"] != image:
+                return
+            kept = quicker(speeds_from_rows(data["speeds"]), speeds, commands)
+        except (OSError, ValueError, KeyError, TypeError):
+            return
+        _keep(cache, data | {"speeds": speed_rows(kept)})
+
+
+def _keep(cache: Path, data: dict[str, Any]) -> None:
+    temporary = cache.with_name(f".{cache.name}.{os.getpid()}")
+    temporary.write_text(json.dumps(data))
+    temporary.replace(cache)
 
 
 def base_outcomes(
@@ -247,7 +321,5 @@ def base_outcomes(
             "tests": _rows(result.outcomes),
             "speeds": speed_rows(result.speeds),
         }
-        temporary = cache.with_name(f".{cache.name}.{os.getpid()}")
-        temporary.write_text(json.dumps(data))
-        temporary.replace(cache)
+        _keep(cache, data)
     return result

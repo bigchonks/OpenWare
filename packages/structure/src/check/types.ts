@@ -25,6 +25,15 @@ export interface Context {
 	projects: Map<string, Project>;
 	sources: Map<string, SourceFile>;
 	read: (path: string) => string;
+	/** The files that changed since the last check that passed; undefined when that is not known. */
+	changed?: ReadonlySet<string> | undefined;
+}
+
+/** `context` with only the files that changed, for rules that judge each file by itself. */
+export function onlyChanged(context: Context): Context {
+	const { changed } = context;
+	if (changed === undefined) return context;
+	return { ...context, files: context.files.filter((file) => changed.has(file.path)) };
 }
 
 export type Rule = (context: Context) => Finding[];

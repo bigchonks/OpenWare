@@ -162,5 +162,5 @@ def miner_weights(
     return {k: v / total for k, v in sorted(holders.items())}
 
 
-WEIGHTS_VERSION = 2
+WEIGHTS_VERSION = 3
 """Bumped with every change to scoring code, so validators must run the current version."""

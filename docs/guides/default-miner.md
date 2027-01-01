@@ -161,7 +161,7 @@ In CLI mode the miner tells the agent to run it before every full check and to o
 
 ## Several projects at once
 
-On the subnet a miner submits to one project a round (`projects_per_miner` in [`product/rounds.yaml`](../../product/rounds.yaml)), so one project at a time is enough while that limit is 1.
+On the subnet a miner submits to up to three projects a round (`projects_per_miner` in [`product/rounds.yaml`](../../product/rounds.yaml)). Tick as many as you want to work on.
 
 With more ticked projects than `parallel` allows, the miner chooses again after each task. It goes on with the project whose next task earns the most: the task's worth times the project's emission share in `product/projects.yaml`. Equal projects take turns, one task each. A project with no share comes after every project that has one; when no ticked project has a share, they all count the same. The next task is the one you picked, or the open one worth the most that waits on nothing.
 

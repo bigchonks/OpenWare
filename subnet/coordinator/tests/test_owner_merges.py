@@ -135,7 +135,7 @@ def test_an_owner_merge_reaches_main_without_a_round_and_the_spec_and_ledger_say
     assert chain_problems(records, loop.coordinator.keys.hotkey_ss58, verify) == []
     with loop.coordinator.sessions() as session:
         assert session.query(Submission).count() == 0, "an owner merge is no submission"
-    assert loop.http.get("/v1/scores").json() == {"scores": [], "weights": {}}
+    assert loop.http.get("/v1/scores").json() == {"scores": [], "weights": {}, "flags": []}
     dashboard = loop.http.get("/v1/dashboard", headers=ADMIN).json()
     assert [m["id"] for m in dashboard["owner_merges"]] == [merge_id]
     assert "patch" not in dashboard["owner_merges"][0]

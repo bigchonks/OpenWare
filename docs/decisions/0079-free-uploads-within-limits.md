@@ -17,7 +17,7 @@ Two things could still add up. A submission carried over was evaluated beside th
 
 - **No fee.** Registering on the subnet is the only cost.
 - **One submission per miner and project.** A new one replaces the earlier one, also one carried over from an earlier round.
-- **One project per miner a round** (`uploads.projects_per_miner`), so that miners spread over the projects.
+- **Few projects per miner a round** (`uploads.projects_per_miner`): one at first, three since 2027-01-01, when the subnet went to fewer places.
 - **30 miners per project a round** (`uploads.miners_per_project`). The coordinator refuses an upload to a full project at once, so the miner can pick another. Submissions carried over fill the places that new ones leave, best score first.
 - **Replaced uploads are deleted.** The newest three stay until the round closes, because a commitment that names one may still be on its way to the chain.
 

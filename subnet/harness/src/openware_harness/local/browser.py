@@ -108,6 +108,16 @@ def title_filter(titles: Collection[str]) -> tuple[str, ...]:
     return ("--grep", f"(?:^|\\s)(?:{pattern})$")
 
 
+def exact_tests(tests: Collection[TestKey]) -> str:
+    """A Playwright pattern for exactly these tests, each in its own browser."""
+    titles: dict[str, list[str]] = {}
+    for _, title, browser in sorted(tests):
+        titles.setdefault(browser, []).append(re.escape(title))
+    return "|".join(
+        f"^{re.escape(browser)} (?:.*\\s)?(?:{'|'.join(each)})$" for browser, each in titles.items()
+    )
+
+
 def run_openware(
     serve_tree: Path,
     test_tree: Path,

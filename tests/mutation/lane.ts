@@ -1,6 +1,7 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createVitest, type TestCase } from "vitest/node";
+import { FROM_SOURCES } from "../harness/headless-build.ts";
 import { REACH } from "./backend.ts";
 import { type Run, reachFile, type Told } from "./lanes.ts";
 
@@ -46,11 +47,15 @@ function finished(test: TestCase): void {
 	if (run?.stopAtFailure) void vitest.cancelCurrentRun("test-failure");
 }
 
+// Bugs are switched on by the environment a tool's process starts with, and each tree keeps its own
+// compiled code, so every run gets a process of its own that loads the sources.
+process.env[FROM_SOURCES] = "1";
 const vitest = await createVitest("test", {
 	root,
 	config: "tests/harness/vitest.validation.config.ts",
 	watch: false,
 	maxWorkers: 1,
+	isolate: true,
 	reporters: [{ onTestCaseResult: finished }],
 });
 await vitest.standalone();

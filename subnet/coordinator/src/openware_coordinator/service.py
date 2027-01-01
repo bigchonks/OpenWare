@@ -22,7 +22,7 @@ from openware_harness.sandbox.lanes import Lanes
 from openware_shared.projects import Project, load_projects
 from openware_shared.repo import read_yaml
 from openware_shared.rounds import RoundSettings, load_rounds
-from openware_shared.scoring import Scoring, load_scoring
+from openware_shared.scoring import Limits, Scoring, load_scoring
 from openware_shared.spec import Spec, load_spec
 
 T = TypeVar("T")
@@ -48,6 +48,8 @@ class Coordinator:
     """The files each merged submission touches and the lines it adds, read from its bundle once
     for the dashboard: a merged bundle never changes."""
     _spec_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _lanes: tuple[Limits, Lanes] | None = field(default=None, init=False, repr=False)
+    _lanes_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _specs: dict[str, Spec | None] = field(default_factory=dict, init=False, repr=False)
     _specs_commit: str = field(default="", init=False, repr=False)
 
@@ -113,7 +115,13 @@ class Coordinator:
             return self._specs[project]
 
     def lanes(self, main: str) -> Lanes:
-        return Lanes(self.scoring(main).limits, self.settings.parallel)
+        """The machine's lanes, one set for all that runs on it: the merge queues and the daily
+        interface check wait for each other. Made anew only when the owner changes the limits."""
+        limits = self.scoring(main).limits
+        with self._lanes_lock:
+            if self._lanes is None or self._lanes[0] != limits:
+                self._lanes = (limits, Lanes(limits, self.settings.parallel))
+            return self._lanes[1]
 
     def harness(
         self,

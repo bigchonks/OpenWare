@@ -12,8 +12,14 @@ from typing import Any
 from openware_harness.gates.build import sandbox_limits
 from openware_harness.gates.playwright_report import TestKey, test_errors, test_outcomes
 from openware_harness.gates.verify import ACCESSIBILITY_SPEC, PLAYWRIGHT
-from openware_harness.local.browser import INTERFACE_BROWSERS, title_filter
-from openware_harness.local.winner import INTERFACE_SPEC, InterfaceRun, interface_plan
+from openware_harness.local.browser import INTERFACE_BROWSERS, exact_tests
+from openware_harness.local.winner import (
+    INTERFACE_SPEC,
+    SESSION_TESTS,
+    Changed,
+    InterfaceRun,
+    interface_plan,
+)
 from openware_harness.sandbox.docker import Container
 from openware_harness.sandbox.trees import Tree
 from openware_shared.errors import ErrorCode, HarnessError
@@ -27,13 +33,14 @@ PORTS = (4173, 4174)
 
 @dataclass(frozen=True, slots=True)
 class _Pass:
-    """One Playwright run in the container: the files, the browsers and, for a second run, the
-    titles of the tests to run again."""
+    """One Playwright run in the container: the files, the browsers and either the only tests to run
+    or those to leave out."""
 
     name: str
     files: list[str]
     browsers: tuple[str, ...]
-    titles: Collection[str] | None = None
+    only: Collection[TestKey] | None = None
+    without: Collection[TestKey] = ()
 
 
 def _script(tree: Tree, tool: str, workers: int, run: _Pass) -> str:
@@ -50,10 +57,12 @@ def _script(tree: Tree, tool: str, workers: int, run: _Pass) -> str:
         "OPENWARE_WORKERS": str(workers),
     }
     exports = " ".join(f"{key}={shlex.quote(value)}" for key, value in env.items())
-    grep = shlex.join(title_filter(run.titles)) if run.titles is not None else ""
+    chosen = ["--grep", exact_tests(run.only)] if run.only is not None else []
+    if run.without:
+        chosen += ["--grep-invert", exact_tests(run.without)]
     return (
         f"cd {tree.path}\nexport {exports}\n"
-        f"{PLAYWRIGHT} {grep} > /w/{run.name}.log 2>&1 || true\n"
+        f"{PLAYWRIGHT} {shlex.join(chosen)} > /w/{run.name}.log 2>&1 || true\n"
         f"touch /w/{run.name}.json /w/{run.name}-axe.jsonl /w/security.jsonl\n"
     )
 
@@ -73,7 +82,7 @@ def _failed_again(
         "again",
         sorted({key[0] for key in failed}),
         tuple(sorted({key[2] for key in failed})),
-        {key[1] for key in failed},
+        failed,
     )
     step = container.run(_script(tree, tool, workers, again), timeout=timeout)
     if step.timed_out or not container.started:
@@ -91,14 +100,20 @@ def interface_run(
     spec: Spec,
     met: frozenset[str],
     owner: str = "",
+    only: Collection[TestKey] | None = None,
+    changed: Changed | None = None,
+    known: Collection[TestKey] = (),
 ) -> InterfaceRun:
     """Serves the built `tree` and runs the interface check and the accessibility spec against it
-    in every browser. A failure runs once more before it counts. `met` holds the criteria and bugs
+    in every browser. With `only`, it runs just those tests, in the browsers they name, and the
+    session test, which every run has. With `changed`, it checks only what that can have broken. The tests in `known` are left out. A failure runs once more before it counts. `met` holds the criteria and bugs
     the build meets by its validation tests, which decides what the check uses."""
     tool = project.tool_dir.removeprefix("tools/")
     plan = tree.source / PLAN
     plan.parent.mkdir(parents=True, exist_ok=True)
-    plan.write_text(json.dumps(interface_plan(spec, project, met), indent=1), encoding="utf-8")
+    plan.write_text(
+        json.dumps(interface_plan(spec, project, met, changed), indent=1), encoding="utf-8"
+    )
     files = [INTERFACE_SPEC]
     if (tree.source / ACCESSIBILITY_SPEC).is_file():
         files.append(ACCESSIBILITY_SPEC)
@@ -119,7 +134,14 @@ def interface_run(
             raise HarnessError(
                 ErrorCode.VALIDATOR_DOCKER, f"Cannot serve the build: {served.output}"
             )
-        first = _Pass("first", files, INTERFACE_BROWSERS)
+        first = _Pass("first", files, INTERFACE_BROWSERS, without=known)
+        if only is not None:
+            used = {key[2] for key in only}
+            browsers = tuple(name for name in INTERFACE_BROWSERS if name in used)
+            session = {
+                (INTERFACE_SPEC, title, name) for title in SESSION_TESTS for name in browsers
+            }
+            first = _Pass("first", files, browsers, {*only, *session})
         step = container.run(_script(tree, tool, workers, first), timeout=timeout)
         if step.timed_out or not container.started:
             return InterfaceRun({}, {}, [], [], timed_out=True, log=step.output)

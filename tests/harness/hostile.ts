@@ -126,13 +126,27 @@ async function expectAnswers(host: Host, command: SpecCommand, start: Start): Pr
 	return given.reduce((slowest, answer) => (answer.ms > slowest.ms ? answer : slowest));
 }
 
+/** The commands to test: those named in OPENWARE_BAD_INPUT, separated by commas, or all of them
+ * when it is not set. The rest count as skipped, which fails no change. */
+function chosen(): (id: string) => boolean {
+	const named = process.env.OPENWARE_BAD_INPUT;
+	if (named === undefined) return () => true;
+	const ids = new Set(named.split(","));
+	return (id) => ids.has(id);
+}
+
 /** Declares the project's bad-input tests. */
 export function hostileTests(): void {
 	const start = spec().ui_check;
+	const isChosen = chosen();
 	afterAll(() => {
 		for (const host of idle.splice(0)) host.end();
 	});
 	for (const command of specCommands()) {
+		if (!isChosen(command.id)) {
+			test.skip(`${command.id} takes bad input`);
+			continue;
+		}
 		// A limit no build meets by answering: the cases stop at the first one left unanswered.
 		const timeout = (cases(command).length + 2) * ANSWER_MS;
 		test.concurrent(`${command.id} takes bad input`, { timeout }, async ({ skip }) => {

@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { afterAll, onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 import type {
 	HeadlessFile,
 	HeadlessSession,
 	NativeRequest,
 	NativeResponse,
 } from "../../packages/tool-sdk/src/headless/index.ts";
+import { BUILT, CHILD_FILE, TOOL_FILE } from "./headless-build.ts";
 import {
 	decode,
 	END_SESSION,
@@ -49,26 +50,47 @@ export function fixture(name: string): HeadlessFile {
 	return { name: basename(name), bytes: new Uint8Array(readFileSync(path)) };
 }
 
-/** The process that hosts the browser tool's sessions of this test file, started by the first. */
+/**
+ * The process that hosts the browser tool's sessions, started by the first and kept for the next
+ * test files of this worker: a tool takes seconds to start and to lay out its first page. A new one
+ * takes over after FILES_A_PROCESS files, so what a tool never frees cannot pile up.
+ */
 let shared: HeadlessProcess | undefined;
 /** The same for the other person of the tests that share a document. */
 let elsewhere: HeadlessProcess | undefined;
 let sessionCount = 0;
+/** The test files the processes have served, and the one that runs now. */
+let filesServed = 0;
+let servedFile: string | undefined;
+const FILES_A_PROCESS = 20;
 
-// Each test file loads this module afresh, so this ends the file's process after its tests.
-afterAll(() => {
+function endProcesses(): void {
 	shared?.close();
 	elsewhere?.close();
 	shared = undefined;
 	elsewhere = undefined;
-});
+}
+
+process.on("exit", endProcesses);
+
+/** Counts the test file that asks for a session, and ends the processes when they served enough. */
+function countFile(): void {
+	const file = expect.getState().testPath;
+	if (file === servedFile) return;
+	servedFile = file;
+	filesServed += 1;
+	if (filesServed > FILES_A_PROCESS) {
+		endProcesses();
+		filesServed = 1;
+	}
+}
 
 const NO_BRIDGE = "A native tool's session has no bridge: no session state and no scratch storage";
 
 /**
  * A new session of the tool under test, closed when the test finishes. A native tool's runs in a
- * headless binary of its own; a browser tool's in the Node process this test file's browser
- * sessions share (headless-child.ts). `env` adds environment variables for a native tool's headless
+ * headless binary of its own; a browser tool's in the Node process this worker's browser sessions
+ * share (headless-child.ts). `env` adds environment variables for a native tool's headless
  * binary, such as OPENWARE_UPDATE_TEST. `platform` is what a browser tool's session finds on its
  * platform as it starts, as when the sessions sidebar reopens a session; by default a new session
  * on an empty device.
@@ -85,6 +107,7 @@ export async function session<State>(
 		await native.load();
 		return native;
 	}
+	countFile();
 	if (shared === undefined || shared.exited !== undefined) {
 		shared?.close();
 		shared = browserProcess();
@@ -218,14 +241,17 @@ export function readable(root: string): string[] {
  */
 function browserProcess(memory?: number): HeadlessProcess {
 	const folder = sessionFolder();
+	const built = process.env[BUILT];
 	const flags = [
 		"--permission",
 		...readable(ROOT).map((path) => `--allow-fs-read=${path}`),
 		`--allow-fs-read=${folder}`,
 		`--allow-fs-write=${folder}`,
+		...(built === undefined ? [] : [`--allow-fs-read=${built}`]),
 	];
 	const program = process.execPath;
-	const args = [...flags, realpathSync(CHILD)];
+	const child = built === undefined ? realpathSync(CHILD) : join(built, CHILD_FILE);
+	const args = [...flags, child];
 	// NODE_OPTIONS could loosen the flags, so the process gets none, and of the validator's own
 	// environment only what formats dates and text.
 	const kept = ["TZ", "LANG", "LC_ALL"].flatMap((name) => {
@@ -236,6 +262,7 @@ function browserProcess(memory?: number): HeadlessProcess {
 		...Object.fromEntries(kept),
 		OPENWARE_TOOL: setting("OPENWARE_TOOL"),
 		NODE_OPTIONS: "",
+		...(built === undefined ? {} : { OPENWARE_BUILT_TOOL: join(built, TOOL_FILE) }),
 	};
 	const launch = { program, args, env, codec: TAGGED, inherit: false, bridge: true, memory };
 	return new HeadlessProcess(launch, folder);

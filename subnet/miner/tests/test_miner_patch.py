@@ -12,6 +12,7 @@ from openware_miner.patch import PatchError, merge_base, project_change, working
 from openware_miner.submit import SubmitError
 from openware_miner.summary import summarise
 from openware_shared.repo import find_root
+from openware_shared.sealing import Bundle
 
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
 
@@ -139,7 +140,12 @@ def clone(tmp_path: Path) -> Path:
     repo = tmp_path / "clone"
     for folder in ("schemas", "product", "docs", "tools/pdf-toolkit/src"):
         (repo / folder).mkdir(parents=True)
-    shutil.copy(find_root(Path(__file__)) / "schemas/projects.schema.json", repo / "schemas")
+    for name in (
+        "schemas/projects.schema.json",
+        "schemas/scoring.schema.json",
+        "product/scoring.yaml",
+    ):
+        shutil.copy(find_root(Path(__file__)) / name, repo / name)
     (repo / "product/projects.yaml").write_text(PROJECTS)
     (repo / "docs/notes.md").write_text("notes\n")
     (repo / "tools/pdf-toolkit/src/a.ts").write_text("export const a = 1;\n")
@@ -182,6 +188,7 @@ def test_check_evaluates_the_patch_that_submit_sends(
     seen = checked(monkeypatch)
     saved = clone.parent / "saved.patch"
     arguments = ["check", "--project", "pdf-toolkit", "--repo", str(clone)]
+    arguments += ["--cache", str(clone.parent / "cache")]
     assert cli.main([*arguments, "--save-patch", str(saved)]) == 0
 
     [submission] = seen
@@ -189,12 +196,9 @@ def test_check_evaluates_the_patch_that_submit_sends(
     assert parse_patch(submission.patch).touched_paths == inside
     main = git(clone, "rev-parse", "origin/main").strip()
     assert submission.manifest == {"project": "pdf-toolkit", "base_commit": main}
-    sent = cli._bundle(clone, "origin/main", "pdf-toolkit", None)
-    assert (sent.project, sent.patch, sent.manifest) == (
-        "pdf-toolkit",
-        submission.patch,
-        submission.manifest,
-    )
+    sent = cli._bundle(clone, "origin/main", "pdf-toolkit", None, clone.parent / "cache")
+    assert (sent.project, sent.patch) == ("pdf-toolkit", submission.patch)
+    assert sent.manifest == submission.manifest | {"score": round(1 / 21, 4)}, "what check found"
     assert saved.read_bytes() == submission.patch.encode("utf-8")
     assert "café".encode() in saved.read_bytes() and b"\r" not in saved.read_bytes()
     note = capsys.readouterr().err
@@ -206,6 +210,7 @@ def test_a_base_commit_can_be_named(clone: Path, monkeypatch: pytest.MonkeyPatch
     seen = checked(monkeypatch)
     first = git(clone, "rev-parse", "main").strip()
     arguments = ["check", "--project", "pdf-toolkit", "--repo", str(clone)]
+    arguments += ["--cache", str(clone.parent / "cache")]
     assert cli.main([*arguments, "--base", first]) == 0
     assert seen[0].manifest == {"project": "pdf-toolkit", "base_commit": first}
     with pytest.raises(PatchError, match="base commit 0000000"):
@@ -239,10 +244,11 @@ def test_an_unknown_project_is_left_to_the_harness_to_refuse(
 ) -> None:
     work(clone)
     seen = checked(monkeypatch)
-    assert cli.main(["check", "--project", "unknown", "--repo", str(clone)]) == 0
+    cache = ["--cache", str(clone.parent / "cache")]
+    assert cli.main(["check", "--project", "unknown", "--repo", str(clone), *cache]) == 0
     assert "docs/notes.md" in parse_patch(seen[0].patch).touched_paths
     with pytest.raises(SubmitError, match="unknown is no project"):
-        cli._bundle(clone, "origin/main", "unknown", None)
+        cli._bundle(clone, "origin/main", "unknown", None, clone.parent / "cache")
 
 
 def test_check_says_how_to_name_main_when_the_clone_has_no_origin(
@@ -252,6 +258,7 @@ def test_check_says_how_to_name_main_when_the_clone_has_no_origin(
     git(clone, "update-ref", "-d", "refs/remotes/origin/main")
     seen = checked(monkeypatch)
     arguments = ["check", "--project", "pdf-toolkit", "--repo", str(clone)]
+    arguments += ["--cache", str(clone.parent / "cache")]
     assert cli.main(arguments) == 1
     assert seen == [] and "pass --main" in capsys.readouterr().err
     assert cli.main([*arguments, "--main=main"]) == 0
@@ -282,3 +289,27 @@ def test_no_command_unlocks_the_coldkey(tmp_path: Path, monkeypatch: pytest.Monk
     with pytest.raises(WalletReadError):
         cli.main(["submit", "--project", "pdf-toolkit", "--repo", str(tmp_path), *wallet])
     assert unlocked == [False, False]
+
+
+def test_only_a_change_that_was_checked_as_it_is_can_be_submitted(
+    clone: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work(clone)
+    checked(monkeypatch)
+    cache = clone.parent / "cache"
+
+    def bundle() -> Bundle:
+        return cli._bundle(clone, "origin/main", "pdf-toolkit", None, cache)
+
+    with pytest.raises(SubmitError, match="has not been checked as it is now"):
+        bundle()
+    check = ["check", "--project", "pdf-toolkit", "--repo", str(clone), "--cache", str(cache)]
+    assert cli.main(check) == 0 and bundle().manifest["score"] > 0
+    (clone / "tools/pdf-toolkit/src/a.ts").write_text("export const a = 3;\n")
+    with pytest.raises(SubmitError, match="has not been checked as it is now"):
+        bundle()
+    worthless = {"gates": [], "tests": [], "status": "scored", "value": 0, "submission_score": 0.0}
+    monkeypatch.setattr(cli, "evaluate", lambda config, submission: worthless)
+    assert cli.main(check) == 0
+    with pytest.raises(SubmitError, match="nothing of worth"):
+        bundle()

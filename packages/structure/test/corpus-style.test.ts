@@ -513,11 +513,18 @@ describe("accepted styles", () => {
 		);
 		repo.write(PANEL_CSS, openware);
 		// On a phone it has to win over a tool's own rules, and its fields are 16px, whatever the type
-		// scale, since iPhones zoom into smaller ones.
+		// scale, since iPhones zoom into smaller ones. The names of the people in a shared document
+		// are small and white on each person's own colour, the same in both themes.
+		const allowed = [
+			"`16px` in `font-size`",
+			"`#ffffff` in `color`",
+			"`11px` in `font`",
+			"`10px` in `font`",
+		];
 		const style = repo
 			.findings()
 			.filter(({ rule }) => rule.startsWith("style-") && rule !== "style-important")
-			.filter(({ message }) => !message.startsWith("`16px` in `font-size`"));
+			.filter(({ message }) => !allowed.some((start) => message.startsWith(start)));
 		expect(style).toEqual([]);
 	});
 

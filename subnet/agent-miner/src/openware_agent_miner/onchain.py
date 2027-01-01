@@ -48,15 +48,16 @@ def send_bundle(
     http: httpx.Client,
     keys: Keys,
     chain: Callable[[], MinerChain],
-    bundle: Bundle,
+    bundles: list[Bundle],
     wait: Callable[[float], None],
 ) -> int:
-    """Seals, uploads and commits the bundle as `miner submit` does. Returns the round it is in.
+    """Seals, uploads and commits the bundles as `miner submit` does, in place of all the miner sent
+    this round. Returns the round it is in.
     Raises RefusedError when this round will not take it, and GitError when another try can help."""
     client = CoordinatorClient(server, keys)
     client.http = http
     try:
-        return int(submit(client, chain(), keys, [bundle], wait=wait)["round"])
+        return int(submit(client, chain(), keys, bundles, wait=wait)["round"])
     except GitError:
         raise
     except SubmitError as error:

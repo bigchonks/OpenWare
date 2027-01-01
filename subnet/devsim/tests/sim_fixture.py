@@ -12,6 +12,7 @@ import uvicorn
 import yaml
 
 from e2e.practice import practice_root
+from e2e.scenario import full_copy
 from e2e.waiting import wait_for
 from openware_devsim import gitrepo
 from openware_devsim.api import AppContext, create_app
@@ -77,6 +78,17 @@ def owner_tree(target: Path) -> Path:
     (target / "tools/pdf-toolkit").mkdir(parents=True)
     (target / "tools/pdf-toolkit/tool.yaml").write_text("id: pdf-toolkit\n")
     return target
+
+
+def practice_source(work: Path) -> Path:
+    """A copy of the owner's working tree for a whole sim, with the PDF toolkit as a project."""
+    source = work / "source"
+    if not source.exists():
+        full_copy(source)
+        git(source, "init", "-q", "-b", "main")
+        git(source, "add", "-A")
+        git(source, "commit", "-q", "-m", "owner files")
+    return source
 
 
 def sim_settings(folder: Path, **changes: Any) -> Settings:

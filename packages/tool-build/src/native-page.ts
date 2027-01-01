@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build, type Plugin } from "vite";
 import { catalogPlugin } from "./catalog.ts";
+import { inlined } from "./inline.ts";
 
 // A native tool's browser page: wasm-bindgen's script for the program, with the page of
 // packages/tool-sdk/src/native around it. scripts/native-web.sh compiles the program and runs this.
@@ -55,7 +56,7 @@ export async function buildNativePage(
 				outDir,
 				emptyOutDir: true,
 				target: "es2024",
-				assetsInlineLimit: (file) => (file.endsWith(".wasm") ? false : undefined),
+				assetsInlineLimit: inlined,
 			},
 		});
 		console.log(`Built ${name} for the browser, ${statSync(wasm).size} bytes of WebAssembly`);

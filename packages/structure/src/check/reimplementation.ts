@@ -64,14 +64,21 @@ function message(copy: Shape, original: Shape): string {
 	return `${subject} repeats ${name} in ${where}. ${fix}`;
 }
 
-function toolFindings(shapes: Shape[]): Finding[] {
+/** With `changed`, of two functions that both stand in files that did not change nothing is said. */
+function toolFindings(shapes: Shape[], changed?: ReadonlySet<string>): Finding[] {
+	const isNew = (shape: Shape) => changed === undefined || changed.has(shape.path);
+	const fresh = shapes.map(isNew);
 	const found: Finding[] = [];
 	const reported: Shape[] = [];
 	shapes.forEach((copy, index) => {
 		if (reported.some((outer) => contains(outer, copy))) return;
-		const original = shapes
-			.slice(0, index)
-			.find((earlier) => !contains(earlier, copy) && similar(earlier, copy));
+		const original = shapes.find(
+			(earlier, at) =>
+				at < index &&
+				(fresh[index] || fresh[at]) &&
+				!contains(earlier, copy) &&
+				similar(earlier, copy),
+		);
 		if (original === undefined) return;
 		reported.push(copy);
 		found.push(finding("reimplementation", copy.path, message(copy, original), copy.line));
@@ -98,5 +105,7 @@ export function checkReimplementation(context: Context): Finding[] {
 		const shapes = shapesOf(file, source.compilerNode);
 		byTool.set(file.tool, [...(byTool.get(file.tool) ?? []), ...shapes]);
 	}
-	return [...byTool.values()].flatMap((shapes) => toolFindings(shapes.sort(order)));
+	return [...byTool.values()].flatMap((shapes) =>
+		toolFindings(shapes.sort(order), context.changed),
+	);
 }

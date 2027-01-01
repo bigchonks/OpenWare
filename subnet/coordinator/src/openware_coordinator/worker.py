@@ -1,19 +1,20 @@
 """The round loop: open and close rounds, start evaluations, and finalize them in order."""
 
 import logging
+import shutil
 import threading
 from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.context import controls, evaluation_context
+from openware_coordinator.controls import blacklist_cheaters
 from openware_coordinator.intake import (
     Rejected,
     all_revealed,
@@ -36,18 +37,19 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.uploads import drop_unused
 from openware_harness.pipeline import Submission as HarnessSubmission
 from openware_harness.pipeline import evaluate
-from openware_harness.sandbox.lanes import Lanes, clear_lanes
 from openware_indexer.follow import recorded_until
+from openware_shared.claims import claimed
 from openware_shared.consensus import SignedReport, combine
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode
 from openware_shared.incentives import Contender, ranked
 from openware_shared.rounds import RoundSettings, next_length, schedule
-from openware_shared.sealing import SealError
+from openware_shared.sealing import SealError, sha256
 from openware_shared.text import clean
 
 log = logging.getLogger("openware.coordinator")
 
+SCREENS_AT_ONCE = 4
 INDEXER_WARNING_INTERVAL = timedelta(minutes=1)
 SCREEN_PATIENCE = timedelta(minutes=10)
 """How long a submission whose screen raises holds up its round. An outage of the blob store ends
@@ -70,6 +72,7 @@ def _submission_body(submission: Submission, round_number: int, carry_over: bool
         "bundle_sha256": submission.bundle_sha256,
         "carry_over": carry_over,
         "round_submitted": submission.round,
+        "claim": submission.claim,
     }
 
 
@@ -309,8 +312,8 @@ class RoundWorker:
                 row.main_commit = coordinator.main()
                 projects = set(coordinator.projects(row.main_commit))
                 accepted, rejected = take_in(
-                    session, coordinator.blobs, row, banned, paused, projects
-                )
+                    session, coordinator.blobs, row, banned, paused, projects,
+                )  # fmt: skip
                 self._record_rejections(session, rejected)
                 replace_earlier(session, accepted)
             else:
@@ -340,14 +343,13 @@ class RoundWorker:
     def _screen_all(
         self, number: int, candidates: list[tuple[str, bool]], main: str
     ) -> list[tuple[str, bool]]:
-        """The candidates that pass the screen. They are screened side by side and recorded in
-        their order, each as soon as those before it are."""
+        """The candidates whose change applies on main and stays inside its project. They are
+        looked at side by side and recorded in their order, each as soon as those before it are."""
         if not candidates:
             return []
-        lanes = self.coordinator.lanes(main)
-        clear_lanes(self.coordinator.settings.work / "screen")
-        with ThreadPoolExecutor(max_workers=lanes.count, thread_name_prefix="screen") as pool:
-            reports = pool.map(lambda item: self._screened(item[0], main, lanes), candidates)
+        shutil.rmtree(self.coordinator.settings.work / "screen", ignore_errors=True)
+        with ThreadPoolExecutor(SCREENS_AT_ONCE, thread_name_prefix="screen") as pool:
+            reports = pool.map(lambda item: self._screened(item[0], main), candidates)
             try:
                 return [
                     (sid, carry)
@@ -358,11 +360,11 @@ class RoundWorker:
                 pool.shutdown(cancel_futures=True)
                 raise
 
-    def _screened(self, submission_id: str, main: str, lanes: Lanes) -> dict[str, Any]:
+    def _screened(self, submission_id: str, main: str) -> dict[str, Any]:
         """The submission's screen. One that keeps raising ends as an error after SCREEN_PATIENCE,
         so no single submission can hold the round for good."""
         try:
-            report = self._screen(submission_id, main, lanes)
+            report = self._screen(submission_id, main)
         except Exception as error:
             now = self.clock()
             if now - self._screen_failing.setdefault(submission_id, now) < SCREEN_PATIENCE:
@@ -373,8 +375,10 @@ class RoundWorker:
         self._screen_failing.pop(submission_id, None)
         return report
 
-    def _screen(self, submission_id: str, main: str, lanes: Lanes) -> dict[str, Any]:
-        """The report of the owner's cheap gates on one submission."""
+    def _screen(self, submission_id: str, main: str) -> dict[str, Any]:
+        """Whether the submission's change applies on main and stays inside its project, with what
+        copies of it are recognised by. It takes seconds: whether the change works is found out by
+        the round's validators, for the submissions that can win."""
         coordinator = self.coordinator
         with coordinator.sessions() as session:
             submission = session.get(Submission, submission_id)
@@ -385,10 +389,19 @@ class RoundWorker:
             except SealError as error:
                 failure = {"code": "MINER_SEAL", "message": str(error)}
                 return {"status": "failed", "error": failure}
-        with lanes.take() as lane:
-            name = str(lane.work(Path("screen")))
-            config = coordinator.harness(name, main, screen_only=True, cores=lane.cores)
-            return evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
+        if claimed(bundle.manifest) <= 0:
+            failure = {
+                "code": ErrorCode.MINER_MANIFEST_INVALID.value,
+                "message": "The manifest claims no score. miner check prints the score to claim",
+            }
+            return {"status": "failed", "error": failure}
+        name = f"screen/{sha256(submission_id.encode()).hex()[:16]}"
+        config = coordinator.harness(name, main, screen_only=True)
+        try:
+            report = evaluate(config, HarnessSubmission(bundle.patch, bundle.manifest, context))
+        finally:
+            shutil.rmtree(config.work, ignore_errors=True)
+        return report | {"claimed": claimed(bundle.manifest)}
 
     def _record_screen(
         self, number: int, submission_id: str, carry: bool, report: dict[str, Any]
@@ -396,6 +409,11 @@ class RoundWorker:
         """Whether the submission passed. A failure is recorded in the ledger and ends it."""
         coordinator = self.coordinator
         if report["status"] == "scored":
+            with coordinator.sessions.begin() as session:
+                submission = session.get(Submission, submission_id)
+                assert submission is not None
+                submission.claim = report["claimed"]
+                submission.fingerprints = report["fingerprints"]
             return True
         if report["status"] == "error":
             log.warning("screener error on %s: %s", submission_id, report.get("error"))
@@ -540,6 +558,8 @@ class RoundWorker:
                     | result.to_json()
                     | {"main_commit": row.main_commit},
                 )
+            for coldkey in blacklist_cheaters(session, coordinator, number):
+                log.warning("round %s: the anti-cheat blacklisted %s", number, coldkey)
 
     def _merge_all(
         self,

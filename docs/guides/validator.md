@@ -18,8 +18,8 @@ It needs no daily work: it runs by itself and updates itself. Every validator ru
 
 | | Minimum | Recommended |
 |---|---|---|
-| Processor | 8 cores | 16 cores |
-| Memory | 16 GB | 32 GB |
+| Processor | 4 cores | 8 cores |
+| Memory | 16 GB | 24 GB |
 | Free disk | 100 GB | 200 GB |
 | Graphics card | None | None |
 | System | 64-bit Linux with Docker | A server used for nothing else |
@@ -29,11 +29,11 @@ More cores and memory mean more submissions tested at the same time. Each one ge
 
 | Server | At the same time | In an hour, for the largest apps |
 |---|---|---|
-| 4 cores, 8 GB | 1 | About 5 |
-| 8 cores, 16 GB | 2 | About 10 |
-| 16 cores, 32 GB | 4 | About 20 |
+| 4 cores, 8 GB | 1 | About 9 |
+| 8 cores, 16 GB | 2 | About 18 |
+| 8 cores, 24 GB, with `OPENWARE_PARALLEL=4` | 4 | About 35 |
 
-This was measured on the testnet's own server: a check takes about 12 minutes for the largest apps and about 5 for the smallest. The first check of each new version of an app takes longer, up to 20 minutes, because your server also builds and tests that version. A round waits an hour for results. What your server has not finished by then counts from the other validators only, so a server that is too small has less say in the scores.
+The last row was measured on the testnet's own server: a check takes about 6 minutes for the largest apps and never used more than 2.3 GB there. The others follow from it. A round needs at least one check for each app, and one more for each claim that turns out to be too high ([scoring.md](../scoring.md#claims)). The first check of each new version of an app takes about 3 minutes longer, because your server also tests that version. A round waits an hour for results. What your server has not finished by then counts from the other validators only, so a server that is too small has less say in the scores.
 
 The disk holds the test environment (9 GB, and up to three versions of it), the last ten versions of the apps (1 to 5 GB each) and Docker's own build files.
 

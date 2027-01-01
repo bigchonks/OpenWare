@@ -553,3 +553,9 @@ table.compact {
 		padding: var(--openware-space-4);
 	}
 }
+
+.flag-claims {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}

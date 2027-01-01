@@ -5,6 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
+from openware_shared.claims import UNTESTED
 from openware_shared.incentives import stake_weighted_median
 
 
@@ -18,7 +19,8 @@ class SignedReport:
 
 @dataclass(frozen=True, slots=True)
 class Consensus:
-    """`status` is scored, failed, or error when no validator produced a usable report."""
+    """`status` is scored, failed, untested when it could no longer win its round, or error when no
+    validator produced a usable report."""
 
     status: str
     value: float = 0.0
@@ -29,6 +31,9 @@ class Consensus:
     bugs: list[str] = field(default_factory=list)
     fingerprints: list[int] = field(default_factory=list)
     report_hashes: list[dict[str, Any]] = field(default_factory=list)
+    measured: float | None = None
+    """The score to hold the claim to, or None when the claim was not held to one: the submission
+    failed before it had a score, or main has changed since it was written."""
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -40,6 +45,7 @@ class Consensus:
             "criteria": self.criteria,
             "bugs": self.bugs,
             "report_hashes": self.report_hashes,
+            "measured": None if self.measured is None else round(self.measured, 4),
         }
 
 
@@ -59,6 +65,7 @@ class _Reading:
     criteria: frozenset[str]
     bugs: frozenset[str]
     fingerprints: tuple[int, ...]
+    measured: float | None
 
 
 def finite_number(value: Any) -> float | None:
@@ -84,6 +91,14 @@ def _verified(report: dict[str, Any]) -> tuple[frozenset[str], frozenset[str]] |
     ):
         return None
     return frozenset(criteria), frozenset(bug["id"] for bug in bugs)
+
+
+def _measured(report: dict[str, Any]) -> float | None:
+    """The score the report holds the claim to, None when it holds it to none."""
+    claim = report.get("claim")
+    if not isinstance(claim, dict) or claim.get("judged") is not True:
+        return None
+    return finite_number(claim.get("measured"))
 
 
 def _reading(report: Any) -> _Reading | None:
@@ -117,7 +132,19 @@ def _reading(report: Any) -> _Reading | None:
         or not all(isinstance(p, int) and not isinstance(p, bool) for p in prints)
     ):
         return None
-    return _Reading(scored, value, submission_score, similarity, code, *verified, tuple(prints))
+    return _Reading(
+        scored, value, submission_score, similarity, code, *verified, tuple(prints),
+        _measured(report),
+    )  # fmt: skip
+
+
+def _is_untested(report: Any) -> bool:
+    return isinstance(report, dict) and report.get("status") == UNTESTED
+
+
+def _weight(stakes: list[float], reports: list[SignedReport]) -> float:
+    """The stake behind some of the reports, each counting the same when none has any."""
+    return sum(stakes) if any(r.stake > 0 for r in reports) else float(len(stakes))
 
 
 def usable(report: Any) -> bool:
@@ -132,6 +159,9 @@ def combine(reports: list[SignedReport]) -> Consensus:
     the same published reports, leave out the same ones."""
     hashes = [{"validator": r.validator, "sha256": r.sha256, "stake": r.stake} for r in reports]
     read = [(r.stake, reading) for r in reports if (reading := _reading(r.report)) is not None]
+    skipped = [r.stake for r in reports if _is_untested(r.report)]
+    if skipped and _weight(skipped, reports) > _weight([stake for stake, _ in read], reports):
+        return Consensus(UNTESTED, report_hashes=hashes)
     if not read:
         return Consensus("error", report_hashes=hashes)
     staked = any(stake > 0 for stake, _ in read)
@@ -142,6 +172,8 @@ def combine(reports: list[SignedReport]) -> Consensus:
     value = stake_weighted_median((r.value, w) for w, r in pairs)
     score = stake_weighted_median((r.submission_score, w) for w, r in pairs)
     similarity = stake_weighted_median((r.similarity, w) for w, r in pairs)
+    held = [(r.measured, w) for w, r in pairs if r.measured is not None]
+    measured = stake_weighted_median(held) if sum(w for _, w in held) * 2 > total else None
     codes: dict[str, float] = defaultdict(float)
     criteria: dict[str, float] = defaultdict(float)
     bugs: dict[str, float] = defaultdict(float)
@@ -160,6 +192,7 @@ def combine(reports: list[SignedReport]) -> Consensus:
             similarity=similarity,
             code=max(codes, key=lambda c: (codes[c], c)) if codes else None,
             report_hashes=hashes,
+            measured=measured,
         )
     best_prints = max(prints, key=lambda p: (prints[p], len(p)))
     return Consensus(
@@ -171,4 +204,5 @@ def combine(reports: list[SignedReport]) -> Consensus:
         bugs=_majority(bugs, total),
         fingerprints=list(best_prints),
         report_hashes=hashes,
+        measured=measured,
     )

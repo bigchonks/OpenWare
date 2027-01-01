@@ -3,6 +3,7 @@ import type { Scores } from "../api.ts";
 import { formatNumber, formatPercent } from "../format.ts";
 import { appName } from "../names.ts";
 import { scoresByProject, weightShares } from "../scores.ts";
+import { FlagsTable } from "./flags-table.tsx";
 import { Hotkey } from "./hotkey.tsx";
 import { Keyed } from "./keyed.tsx";
 import { ValueBar } from "./value-bar.tsx";
@@ -49,6 +50,7 @@ export function ScoresSection(props: { scores: Scores }) {
 	return (
 		<div class="scores">
 			<WeightsTable weights={props.scores.weights} />
+			<FlagsTable flags={props.scores.flags ?? []} />
 			<Show when={projects().length > 0} fallback={<p>No miner scores yet.</p>}>
 				<Keyed each={projects()} key={(project) => project.project}>
 					{(project) => (

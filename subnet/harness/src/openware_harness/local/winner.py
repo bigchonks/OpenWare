@@ -25,7 +25,7 @@ import json
 import os
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -49,6 +49,7 @@ from openware_harness.local.commands import local_steps, step_paths
 from openware_harness.local.run import command_env, machine_fault, run_command, run_sequence
 from openware_harness.local.validation import BAD_INPUT, CodeResult
 from openware_shared.errors import ErrorCode, HarnessError
+from openware_shared.files import write_atomic
 from openware_shared.projects import Project
 from openware_shared.scoring import Scoring
 from openware_shared.spec import Control, Spec
@@ -56,6 +57,8 @@ from openware_shared.spec import Control, Spec
 INTERFACE_SPEC = "tests/harness/interface-check.spec.ts"
 INTERFACE_NATIVE = "tests/harness/interface-native.spec.ts"
 SEVERITIES = ("high", "medium", "low")
+BLOB_ID = re.compile(r"(blob:[^\s'\"]*?)[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
 SESSION_TESTS = (
     "the interface registers its headless session",
     "the headless binary lists its commands",
@@ -165,8 +168,44 @@ def _focus(target: tuple[str, str] | None) -> dict[str, str] | None:
     return {"role": target[0], "name": target[1]} if target else None
 
 
+@dataclass(frozen=True, slots=True)
+class Changed:
+    """What a winner's change can have broken in the interface."""
+
+    features: frozenset[str]
+    """The features it changes or newly completes. Their controls are used in every browser."""
+    shared: bool
+    """Whether it changes code outside the features' own folders, which any feature may use. All
+    other controls are then used once, in Chromium."""
+
+
+def changed_by(
+    spec: Spec, project: Project, paths: Collection[str], newly_met: Collection[str]
+) -> Changed:
+    """What a change to `paths` that newly meets `newly_met` can have broken. Tests change nothing
+    a person sees."""
+    tool, features = f"{project.tool_dir}/", f"{project.tool_dir}/src/features/"
+    source = [p for p in paths if not p.startswith(f"{tool}tests/") and ".test." not in p]
+    folders = {p.removeprefix(features).split("/")[0] for p in source if p.startswith(features)}
+    met = set(newly_met)
+    known = {feature.directory for feature in spec.features}
+    return Changed(
+        frozenset(
+            feature.id
+            for feature in spec.features
+            if feature.directory in folders
+            or any(criterion.id in met for criterion in feature.criteria)
+            or any(bug.id in met for bug in spec.bugs if bug.feature == feature.id)
+        ),
+        any(not p.startswith(features) for p in source) or not folders <= known,
+    )
+
+
 def interface_plan(
-    spec: Spec, project: Project, met: frozenset[str] = frozenset()
+    spec: Spec,
+    project: Project,
+    met: frozenset[str] = frozenset(),
+    changed: Changed | None = None,
 ) -> dict[str, Any]:
     """What the interface check does, from the spec: one check per control that runs a command and
     one per shortcut. Controls whose name, or whose dialog's name, holds a placeholder, such as
@@ -176,8 +215,16 @@ def interface_plan(
     (`built`), or the build implements one of the feature's commands (`requires`). A control that
     plays audio is also listened to (`sounds`) once the criterion it names is in `met`. So a Save
     button in a dialog of a feature not built yet is not checked, though every tool can save. A shortcut is pressed with the focus on its command's `focus`, or
-    the tool's `ui_check` focus."""
+    the tool's `ui_check` focus.
+
+    With `changed`, only what the change can have broken is checked. A check with `everywhere`
+    runs in every browser and on the phone, any other in Chromium alone."""
     commands = spec.commands()
+    owner = {command.id: feature.id for feature in spec.features for command in feature.commands}
+
+    def everywhere(feature: str, command: str) -> bool:
+        return changed is None or not changed.features.isdisjoint({feature, owner.get(command, "")})
+
     files = {
         cid
         for cid, command in commands.items()
@@ -203,6 +250,7 @@ def interface_plan(
                 "requires": requires,
                 "built": built,
                 "sounds": control.sounds is not None and control.sounds in met,
+                "everywhere": everywhere(feature.id, control.command),
             }
             opener = _opener(control, spec)
             if opener is not None:
@@ -212,7 +260,8 @@ def interface_plan(
             checks += [
                 {"title": f"{command.id}: {keys}", "command": command.id, "kind": "shortcut",
                  "keys": keys, "chooser": command.id in files, "requires": requires,
-                 "built": built, "focus": _focus(command.focus or spec.ui_check.focus)}
+                 "built": built, "focus": _focus(command.focus or spec.ui_check.focus),
+                 "everywhere": everywhere(feature.id, command.id)}
                 for keys in command.shortcut
             ]  # fmt: skip
     seen: dict[str, int] = {}
@@ -220,6 +269,8 @@ def interface_plan(
         count = seen[check["title"]] = seen.get(check["title"], 0) + 1
         if count > 1:
             check["title"] = f"{check['title']} ({count})"
+    if changed is not None and not changed.shared:
+        checks = [check for check in checks if check["everywhere"]]
     return {
         "tool": project.tool_dir.removeprefix("tools/"),
         "project": project.id,
@@ -378,7 +429,12 @@ def check_tree(inputs: InterfaceInputs, scoring: Scoring, *, build: bool = True)
 
 
 def _findings(run: InterfaceRun) -> set[tuple[str, str]]:
-    return {(str(f["kind"]), str(f["detail"])) for entry in run.security for f in entry["findings"]}
+    """The distinct findings. A blob's address has a new id in every run, so the id is left out."""
+    return {
+        (str(f["kind"]), BLOB_ID.sub(r"\1<id>", str(f["detail"])))
+        for entry in run.security
+        for f in entry["findings"]
+    }
 
 
 def winner_issues(
@@ -488,6 +544,28 @@ def load_run(path: Path) -> InterfaceRun | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return found if is_baseline(found) else None
+
+
+def _known_file(cache: Path, project: str) -> Path:
+    return cache / "known-failures" / f"{project}.json"
+
+
+def known_failures(cache: Path, project: str) -> frozenset[TestKey]:
+    """The interface tests that main was last seen to fail. They say nothing about a winner, and a
+    failure takes far longer than a success, so its check leaves them out."""
+    try:
+        rows = json.loads(_known_file(cache, project).read_text(encoding="utf-8"))
+        return frozenset((str(file), str(title), str(browser)) for file, title, browser in rows)
+    except (OSError, ValueError, TypeError):
+        return frozenset()
+
+
+def keep_known_failures(cache: Path, project: str, failed: Collection[TestKey]) -> None:
+    """The daily whole check replaces the list, so a test that works again is back within a day."""
+    path = _known_file(cache, project)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = sorted(key for key in failed if key[1] not in SESSION_TESTS)
+    write_atomic(path, json.dumps(rows))
 
 
 def cached_run(path: Path, produce: Callable[[], InterfaceRun]) -> InterfaceRun:

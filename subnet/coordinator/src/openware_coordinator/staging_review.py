@@ -1,9 +1,12 @@
-"""The AI security review of staging before production (docs/subnet.md#the-staging-review).
+"""The review of staging before production (docs/subnet.md#the-staging-review): the AI security
+review, and the whole interface check.
 
 The release service promotes a tool's new staging build on its schedule only once that build has
-a passing review. This worker reviews staging once for each scheduled promotion, in the hour before
-it, however often staging changes in between. It reads what changed in a tool since its last review.
-A high or critical finding holds the tool back; every other tool goes to production as usual.
+a passing review. This worker reviews staging once for each scheduled promotion, in the hours before
+it, however often staging changes in between. It reads what changed in a tool since its last review,
+and uses every control of the tool in every browser: a round's winner was only checked for what its
+own change could break. A high or critical finding, or a control that production has working and
+staging does not, holds the tool back; every other tool goes to production as usual.
 """
 
 import json
@@ -20,8 +23,10 @@ from typing import Any
 from openware_coordinator import audit_model
 from openware_coordinator.service import Coordinator
 from openware_harness.git import GitError, run_git
+from openware_harness.local.winner import Issue
 from openware_harness.model.config import ModelConfig
 from openware_harness.model.connect import direct_client
+from openware_harness.pipeline import interface_problems
 from openware_harness.review import (
     BLOCKING,
     BROKE_REVIEW,
@@ -37,12 +42,18 @@ from openware_shared.files import write_atomic
 
 log = logging.getLogger("openware_coordinator.staging_review")
 
-LEAD = timedelta(hours=1)
-"""How long before a scheduled promotion staging is reviewed."""
+LEAD = timedelta(hours=12)
+"""How long before a scheduled promotion its review starts: the interface check takes over half an
+hour for each tool, and shares the machine with the merge queues."""
+INTERFACE = "interface check"
+"""The file a finding of the interface check names, as it is about none."""
+HOLDS = ("high", "medium")
+"""The severities of an interface problem that hold a tool back: all but a new accessibility note."""
 FINDINGS_KEPT = 100
 """The most findings the release service takes with a review."""
 RETRY_SECONDS = 600
 """How long a review that could not reach the model, or got no valid reply, waits to run again."""
+SEVERITIES = ("critical", "high", "medium", "low")
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 LINE_NUMBER = re.compile(r"(?::\d+)+(?:-\d+)?$")
 OWNER_APP = "The Openware app is the owner's own program, so it is not reviewed."
@@ -66,11 +77,15 @@ def waiting(state: dict[str, Any]) -> list[tuple[dict[str, Any], dict[str, Any] 
 
 
 def promotion_ahead(schedule: dict[str, Any], now: datetime) -> str | None:
-    """The scheduled promotion less than LEAD away, as text that names it, or None."""
+    """The next scheduled promotion when it is at most LEAD away, as text that names it, or None."""
     if not schedule.get("enabled"):
         return None
-    hour = (now + LEAD).replace(minute=0, second=0, microsecond=0)
-    return hour.isoformat() if hour > now and hour.hour in schedule.get("hours_utc", []) else None
+    hour = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    while hour <= now + LEAD:
+        if hour.hour in schedule.get("hours_utc", []):
+            return hour.isoformat()
+        hour += timedelta(hours=1)
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,7 +126,8 @@ class LastReviews:
         read, and the next review starts from where this one did."""
         if any(found["summary"] == BROKE_REVIEW for found in review["findings"]):
             return
-        kept = {"commit": review["commit"], "findings": review["findings"]}
+        read = [found for found in review["findings"] if found["file"] != INTERFACE]
+        kept = {"commit": review["commit"], "findings": read}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(self.path, json.dumps(self._all() | {tool: kept}))
 
@@ -212,6 +228,26 @@ def verdict(
     )
 
 
+def with_interface(review: dict[str, Any], problems: list[Issue]) -> dict[str, Any]:
+    """The review with what the whole interface check found. A problem production does not have
+    holds the tool back."""
+    found = [
+        {"severity": p.severity, "file": INTERFACE, "summary": f"{p.kind}: {p.detail}"[:500]}
+        for p in problems
+    ]
+    if not found:
+        return review
+    findings = sorted([*found, *review["findings"]], key=lambda f: SEVERITIES.index(f["severity"]))[
+        :FINDINGS_KEPT
+    ]
+    holds = any(p.severity in HOLDS for p in problems)
+    return review | {
+        "verdict": "held" if holds else review["verdict"],
+        "severity": findings[0]["severity"],
+        "findings": findings,
+    }
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -256,6 +292,17 @@ class StagingReviewWorker:
         if ahead != self.promotion:
             self.promotion, self.due = ahead, waiting(state) if ahead else []
 
+    def _interface(self, staging: dict[str, Any], production: dict[str, Any] | None) -> list[Issue]:
+        """What the whole interface check finds on the staging build and not on production's."""
+        coordinator, commit = self.coordinator, staging["commit"]
+        app = staging["id"] == OPENWARE_APP_ID
+        if app or staging["project"] not in coordinator.projects(commit):
+            return []
+        with coordinator.lanes(coordinator.main()).take() as lane:
+            config = coordinator.harness("staging-interface", commit, cores=lane.cores)
+            before = production["commit"] if production else None
+            return interface_problems(config, staging["project"], before)
+
     def step(self) -> int:
         """Reviews what staging holds for the next promotion, once. Returns how many it sent."""
         if self.api is None:
@@ -277,12 +324,14 @@ class StagingReviewWorker:
             last = self.last.get(staging["id"])
             try:
                 found = verdict(self.coordinator, model, staging, production, last)
+                self.last.keep(staging["id"], found)
+                if found["verdict"] == "passed":
+                    found = with_interface(found, self._interface(staging, production))
             except (HarnessError, ValueError, GitError, OSError) as error:
                 self.failed[key] = time.monotonic()
                 log.warning("The staging review of %s %s failed: %s", *key, error)
                 continue
             self.api.review(staging["id"], staging["build"], found)
-            self.last.keep(staging["id"], found)
             self.failed.pop(key, None)
             self.due.remove(item)
             sent += 1

@@ -5,6 +5,7 @@ import solid from "vite-plugin-solid";
 import type { ViteUserConfig } from "vitest/config";
 import { agentPlugin } from "./agent-build.ts";
 import { catalogPlugin } from "./catalog.ts";
+import { inlined } from "./inline.ts";
 import { localesPlugin } from "./locales.ts";
 
 export { shellHeaders, toolHeaders } from "./headers.ts";
@@ -54,8 +55,7 @@ export function toolConfig(toolDir: string): ViteUserConfig {
 			outDir,
 			emptyOutDir: true,
 			target: "es2024",
-			// connect-src 'self' blocks data: URLs, so WebAssembly is never inlined.
-			assetsInlineLimit: (file: string) => (file.endsWith(".wasm") ? false : undefined),
+			assetsInlineLimit: inlined,
 		},
 		test: {
 			environment: "jsdom",

@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+from openware_shared.claims import UNTESTED
 from openware_shared.consensus import SignedReport, combine
 from openware_shared.incentives import follow_coldkeys, miner_weights
 from openware_shared.ledger import (
@@ -31,7 +32,7 @@ def _filed_where_signed(item: dict[str, Any], main_commit: str | None) -> bool:
     validator signed. The signature covers both, so a genuine report cannot be moved to another
     submission or reused in another round."""
     report = item["report"]
-    if not isinstance(report, dict) or report.get("status") not in ("scored", "failed"):
+    if not isinstance(report, dict) or report.get("status") not in ("scored", "failed", UNTESTED):
         return True
     evaluated = report.get("submission")
     return (
@@ -97,7 +98,7 @@ def round_corrections(
         ):
             continue
         result = combine(reports.get(body["submission_id"], [])).to_json()
-        for field in ("status", "submission_score", "value"):
+        for field in ("status", "submission_score", "value", "measured"):
             if body.get(field) != result[field]:
                 found.append(
                     Discrepancy(

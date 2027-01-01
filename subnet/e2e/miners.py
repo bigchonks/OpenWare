@@ -18,6 +18,8 @@ from typing import Any
 
 import yaml
 
+from e2e.scenario import CLAIM
+
 LIBRARY = Path(__file__).resolve().parent / "submissions"
 GIT = ["git", "-c", "user.name=miner", "-c", "user.email=miner@localhost"]
 TOOLBAR = "src/app/toolbar.tsx"
@@ -207,4 +209,4 @@ def build_change(repo: str | Path, base: str, name: str) -> tuple[str, dict[str,
         apply_recipe(tree, item)
         _git(tree, "add", "-A")
         patch = _git(tree, "diff", "--cached", "--no-color", "--no-ext-diff")
-    return patch, {"project": item.project, "base_commit": base}
+    return patch, {"project": item.project, "base_commit": base, "score": CLAIM}

@@ -11,7 +11,16 @@ import {
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { platformOf, ROOT, readable, reopen, scratchReferences, session } from "./validation.ts";
+import { BUILT, buildHeadless } from "./headless-build.ts";
+import {
+	ownSession,
+	platformOf,
+	ROOT,
+	readable,
+	reopen,
+	scratchReferences,
+	session,
+} from "./validation.ts";
 
 // A stand-in for a native tool's headless binary. FAKE_HEADLESS picks how it misbehaves on save.
 const HEADLESS = `
@@ -332,4 +341,27 @@ describe("a browser tool's session", () => {
 		expect(probe.state().count).toBe(1);
 		expect(probe.state().pid).not.toBe(pid);
 	});
+
+	it("runs from a build as from its sources, and finds the files beside them", async () => {
+		writeFileSync(join(tool, "src/beside.txt"), "found");
+		writeFileSync(
+			join(tool, "src/headless.ts"),
+			`import { readFileSync } from "node:fs";
+			export async function createSession(): Promise<object> {
+				const text: string = readFileSync(new URL("./beside.txt", import.meta.url), "utf8");
+				return { state: () => ({ text, program: process.argv[1] }), run() {}, commands: () => [] };
+			}`,
+		);
+		const built = realpathSync(mkdtempSync(join(tmpdir(), "openware-built-test-")));
+		await buildHeadless(process.env.OPENWARE_TOOL ?? "", built);
+		process.env[BUILT] = built;
+		try {
+			const probe = await ownSession<{ text: string; program: string }>();
+			expect(probe.state()).toEqual({ text: "found", program: join(built, "child.mjs") });
+			probe.close();
+		} finally {
+			delete process.env[BUILT];
+			rmSync(built, { recursive: true, force: true });
+		}
+	}, 30_000);
 });

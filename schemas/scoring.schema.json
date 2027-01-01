@@ -181,6 +181,19 @@
 				}
 			}
 		},
+		"claims": {
+			"description": "How far a submission's claim may be from its score, and when the anti-cheat blacklists a miner whose claims are too high.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["tolerance", "honest_within", "most_points", "forgiven", "blacklist_points"],
+			"properties": {
+				"tolerance": { "$ref": "#/$defs/unit" },
+				"honest_within": { "$ref": "#/$defs/unit" },
+				"most_points": { "$ref": "#/$defs/unit" },
+				"forgiven": { "$ref": "#/$defs/unit" },
+				"blacklist_points": { "type": "number", "exclusiveMinimum": 0 }
+			}
+		},
 		"winner_check": {
 			"description": "The owner's check of a round's winner before it merges: the interface check and the accessibility spec. A winner with an issue is not merged and loses the penalty of its worst issue's severity from its score.",
 			"type": "object",

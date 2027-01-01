@@ -120,7 +120,7 @@ def _renamed_constant(tree: Path) -> None:
 
 
 IN_UNIT_TESTS = ("bad-unit-tests", "hanging-test", "memory-hog")
-"""The cases whose defect is in the submission's own unit tests, which only the screen runs."""
+"""The cases whose defect is in the submission's own unit tests, which only a miner's check runs."""
 
 CASES = {
     "good": Case("rotate", features=("pdf.rotate",)),

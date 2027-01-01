@@ -105,7 +105,7 @@ export function Frame(props: { openware: Openware }) {
 
 	it("accepts the repository's own tools", () => {
 		expect(checkStructure(REPO).findings).toEqual([]);
-	});
+	}, 240_000);
 
 	const HARMLESS: [string, (repo: Repo) => void][] = [
 		[

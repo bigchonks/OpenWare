@@ -96,6 +96,12 @@
 				"candidate": { "type": "object" }
 			}
 		},
+		"claim": {
+			"description": "The score the public subnet's validators give the change, which a submission claims.",
+			"type": "number",
+			"minimum": 0,
+			"maximum": 1
+		},
 		"score": {
 			"oneOf": [
 				{ "type": "null" },

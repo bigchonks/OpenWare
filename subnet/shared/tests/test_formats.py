@@ -26,7 +26,7 @@ def test_scoring_reads_quality_from_complexity_alone() -> None:
     assert scoring.quality.weights == {"complexity": 1}
     assert scoring.quality.complexity_limit > 0
     assert {"validation", "interface"} <= set(scoring.limits.step_seconds)
-    assert not hasattr(scoring, "claims")
+    assert 0 < scoring.claims.honest_within < scoring.claims.tolerance < 0.5
 
 
 def test_a_context_holds_the_submission_and_its_comparisons() -> None:

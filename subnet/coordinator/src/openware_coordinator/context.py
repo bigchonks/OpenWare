@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.models import Control, FixedBug, MetCriterion, Submission
@@ -27,7 +27,8 @@ def controls(session: Session, kind: str) -> set[str]:
 
 
 def comparisons(session: Session, submission: Submission, scoring: Scoring) -> list[dict[str, Any]]:
-    """Earlier high-scoring submissions from other coldkeys; the harness applies the exact window."""
+    """Earlier submissions from other coldkeys that score high, or claim to and still wait for their
+    test; the harness applies the exact window."""
     settings = scoring.similarity
     since = submission.committed_at - timedelta(hours=settings.window_hours)
     rows = session.execute(
@@ -35,12 +36,16 @@ def comparisons(session: Session, submission: Submission, scoring: Scoring) -> l
             Submission.id,
             Submission.coldkey,
             Submission.score,
+            Submission.claim,
             Submission.revealed_at,
             Submission.fingerprints,
             Submission.status,
         ).where(
             Submission.coldkey != submission.coldkey,
-            Submission.score >= settings.min_score,
+            or_(
+                Submission.score >= settings.min_score,
+                and_(Submission.status == "active", Submission.claim >= settings.min_score),
+            ),
             Submission.revealed_at <= submission.committed_at,
             Submission.id != submission.id,
             or_(Submission.revealed_at >= since, Submission.status == "active"),
@@ -50,7 +55,8 @@ def comparisons(session: Session, submission: Submission, scoring: Scoring) -> l
         {
             "id": row.id,
             "coldkey": row.coldkey,
-            "score": row.score,
+            # One that waits for its first test is compared by what it claims.
+            "score": row.score or row.claim,
             "revealed_at": row.revealed_at.isoformat(),
             "fingerprints": row.fingerprints,
             "carry_over": row.status == "active",

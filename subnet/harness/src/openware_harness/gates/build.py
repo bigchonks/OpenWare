@@ -2,8 +2,13 @@ import json
 import shlex
 import shutil
 import tarfile
+import time
 import tomllib
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, replace
+from functools import partial
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +27,10 @@ RUNS_SUBMITTED_CODE = frozenset({"unused-code", "unit-tests"})
 """The steps that load or run code the submission wrote: knip loads what a tool's files
 configure, and the unit tests are the submission's own. The other steps read, check and compile
 the tool without running it."""
+READS_ONLY = frozenset({"lint", "structure", "imports", "security", "metrics", "typecheck"})
+"""The steps that change no file another one reads, so they run side by side."""
+AT_ONCE = 3
+"""How many of them run at once: each may take a gigabyte of the container's memory."""
 
 Command = tuple[str, ...]
 
@@ -168,19 +177,22 @@ def candidate_steps(
     *,
     security: bool = True,
     shell: bool = True,
+    related: Sequence[str] = (),
 ) -> list[Step]:
+    """A browser tool's steps. With `related`, the changed paths, only the unit tests that load one
+    of them run: the others test what they tested before."""
     packages = tuple(arg for crate in crates for arg in ("-p", crate))
     rust = bool(crates) and crates_changed
     pnpm = ("pnpm", "--filter", f"@tools/{tool}")
     steps = [
         Step("lint", (("pnpm", "exec", "biome", "check", "--vcs-enabled=false", f"tools/{tool}"),), ErrorCode.MINER_LINT, "checks"),
         Step("structure", ((*OPENWARE, "check", "--changed", paths.changed, f"tools/{tool}"),), ErrorCode.MINER_STRUCTURE, "checks"),
-        Step("imports", ((*OPENWARE, "check:deps"), (*OPENWARE, "check:policy")), ErrorCode.MINER_IMPORTS, "checks"),
-        Step("unused-code", ((*OPENWARE, "check:knip"),), ErrorCode.MINER_UNUSED_CODE, "checks"),
+        Step("imports", ((*OPENWARE, "check:deps", f"tools/{tool}"), (*OPENWARE, "check:policy")), ErrorCode.MINER_IMPORTS, "checks"),
+        Step("unused-code", ((*OPENWARE, "check:knip", f"tools/{tool}"),), ErrorCode.MINER_UNUSED_CODE, "checks"),
     ]  # fmt: skip
     if security:
         steps.append(
-            Step("security", ((*OPENWARE, "check:security", f"tools/{tool}"),), ErrorCode.MINER_SECURITY, "checks")
+            Step("security", ((*OPENWARE, "check:security", "--changed", paths.changed, f"tools/{tool}"),), ErrorCode.MINER_SECURITY, "checks")
         )  # fmt: skip
     steps.append(
         Step("metrics", ((*OPENWARE, "metrics", "--json", tool),), ErrorCode.MINER_STRUCTURE, "checks", paths.metrics)
@@ -201,7 +213,15 @@ def candidate_steps(
         )
         rustfmt = ("cargo", "fmt", "--check", *packages)
         steps.append(Step("rust-lint", (clippy, rustfmt), ErrorCode.MINER_RUST_LINT, "checks"))
-    unit: tuple[Command, ...] = ((*pnpm, "test", f"--fsModuleCachePath={paths.vitest_cache}"),)
+    cached = f"--fsModuleCachePath={paths.vitest_cache}"
+    sources = [
+        path.removeprefix(f"tools/{tool}/") for path in related if path.endswith((".ts", ".tsx"))
+    ]
+    unit: tuple[Command, ...] = (
+        ((*pnpm, "exec", "vitest", "related", "--run", "--passWithNoTests", cached, *sources),)
+        if related
+        else ((*pnpm, "test", cached),)
+    )
     if rust:
         unit += (("cargo", "test", "--offline", *packages),)
     build: tuple[Command, ...] = ((*pnpm, "build"),)
@@ -228,15 +248,55 @@ def run_steps(
     gates: GateLog,
     budget: TimeBudget | None = None,
 ) -> None:
-    for step in steps:
+    """Runs the steps in order, those next to each other that only read side by side. The first in
+    order that failed is the one reported, whichever ended first."""
 
-        def check(step: Step = step) -> None:
-            script = f"cd {tree.path}\n{step.script}"
-            result = run_within(budget, container, script, timeouts[step.timeout])
-            if not result.ok:
-                raise step_failure(step, result)
+    def run(step: Step, budget: TimeBudget | None) -> StepResult:
+        script = f"cd {tree.path}\n{step.script}"
+        return run_within(budget, container, script, timeouts[step.timeout])
 
-        gates.run(step.name, check)
+    for together, group in groupby(steps, key=lambda step: step.name in READS_ONLY):
+        batch = list(group)
+        if not together or len(batch) == 1:
+            for step in batch:
+                gates.run(step.name, partial(_check, step, partial(run, step, budget)))
+            continue
+        shares = [replace(budget) if budget is not None else None for _ in batch]
+        started = time.monotonic()
+        with ThreadPoolExecutor(AT_ONCE) as pool:
+            running = [pool.submit(run, *each) for each in zip(batch, shares, strict=True)]
+        if budget is not None:
+            budget.used += time.monotonic() - started
+        ran = list(zip(batch, running, strict=True))
+        # A step over its time ends the container, and with it the steps beside it, so it is the
+        # one that failed.
+        ran.sort(key=lambda each: not _timed_out(each[1]))
+        for step, future in ran:
+            _record(gates, step, future)
+
+
+def _check(step: Step, run: Callable[[], StepResult]) -> None:
+    result = run()
+    if not result.ok:
+        raise step_failure(step, result)
+
+
+def _timed_out(future: Future[StepResult]) -> bool:
+    error = future.exception()
+    if error is not None:
+        return isinstance(error, HarnessError) and error.code is ErrorCode.MINER_TIMEOUT
+    return future.result().timed_out
+
+
+def _record(gates: GateLog, step: Step, future: Future[StepResult]) -> None:
+    """Writes down a step that ran beside others, and raises when it failed."""
+    try:
+        result = future.result()
+        _check(step, lambda: result)
+    except HarnessError as error:
+        gates.add(step.name, 0.0, error)
+        raise
+    gates.add(step.name, result.seconds)
 
 
 def _read_metrics(container: Container, tree: Tree, steps: list[Step]) -> dict[str, Any]:

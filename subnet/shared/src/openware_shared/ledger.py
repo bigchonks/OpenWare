@@ -126,9 +126,9 @@ def round_results(records: Iterable[Record], round_number: int) -> list[RoundRes
         if record.round != round_number or record.kind != "submission":
             continue
         body = record.body
+        key = (body["hotkey"], body["project"])
         if body["status"] != "scored":
             continue
-        key = (body["hotkey"], body["project"])
         score = float(body["submission_score"])
         is_merged = body["submission_id"] in merged
         lost[key] = max(lost.get(key, 0.0), penalties.get(body["submission_id"], 0.0))

@@ -91,7 +91,7 @@ flowchart TB
 
 ## The programs
 
-**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, runs the cheap screener, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. The winner check ends with an AI security review of the change, and the coordinator reviews each changed tool again before its build goes to production. It also publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
+**Coordinator** (owner). The central service of the subnet. It runs the round clock, accepts sealed uploads, looks whether each change applies, publishes evaluation tasks, collects validators' score reports, writes the consensus to the public signed ledger, and runs one merge queue per project. Before a round's winner merges, the queue runs the winner check on it: the tool's interface is used in three browsers, in a sandbox container. It is the only program that merges into main, and it mirrors main to the public repository. The winner check ends with an AI security review of the change, and the coordinator reviews each changed tool again before its build goes to production. It also publishes the owner's signed image releases. It cannot read submissions before a round closes, because the chain timelock holds the keys. It cannot fake scores either: validators recompute everything that affects rewards and check every ledger entry against the chain and their own reports.
 
 **Indexer** (owner). Follows the chain and copies commitments, reveals and registrations into the coordinator's Postgres database.
 
@@ -133,10 +133,10 @@ sequenceDiagram
     M->>Ch: Commit timelocked keys
     Note over Ch: Round closes, chain reveals keys
     Ch-->>C: Indexer records reveal
-    C->>C: Check seals, run screener
+    C->>C: Check seals, and that each change applies
     C->>V: Publish evaluation tasks
     V->>Ch: Check task matches reveal
-    V->>V: Run harness in sandbox: gates, validation tests, benchmarks
+    V->>V: Highest claim first, until nothing left can win: gates, validation tests, benchmarks
     V->>C: Signed score reports
     C->>C: Write consensus to ledger
     C->>C: Merge queue: gates and winner check on the best submission

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -9,7 +10,7 @@ import pytest
 
 from openware_harness.gates.build import Step, native_headless
 from openware_harness.local import base
-from openware_harness.local.browser import title_filter
+from openware_harness.local.browser import exact_tests, title_filter
 from openware_harness.local.run import run_command
 from openware_harness.local.validation import CODE, CodeResult
 from openware_harness.sandbox.docker import KILLED, StepResult
@@ -709,3 +710,12 @@ def test_a_desktop_version_that_cannot_be_packaged_leaves_the_browser_build_alon
     base.forget_package(tmp_path, "c1", "web")
     assert base.package_outcome(tmp_path, "c1", "web") is None
     assert not (tmp_path / "bases/c1/package-web.inputs").exists()
+
+
+def test_exact_tests_are_matched_each_in_its_own_browser() -> None:
+    file = "tests/harness/interface-check.spec.ts"
+    pattern = exact_tests([(file, "edit.undo: Ctrl+Z", "webkit"), (file, "view.zoom: +", "phone")])
+    assert re.search(pattern, f"webkit {file} edit.undo: Ctrl+Z")
+    assert re.search(pattern, f"phone {file} view.zoom: +")
+    assert not re.search(pattern, f"phone {file} edit.undo: Ctrl+Z"), "it failed in WebKit alone"
+    assert not re.search(pattern, f"webkit {file} edit.undo: Ctrl+Z twice")

@@ -90,6 +90,22 @@ class WinnerCheckSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class ClaimSettings:
+    """What happens to a miner whose submission claims a score it does not have."""
+
+    tolerance: float = 0.05
+    """How far below its claim a submission may score, as a share of the claim."""
+    honest_within: float = 0.01
+    """A claim no further above the measured score than this share of it counts as true."""
+    most_points: float = 0.3
+    """The most one claim adds to its miner's points. Below it, it adds the share it was too high."""
+    forgiven: float = 0.05
+    """What a true claim takes off the points."""
+    blacklist_points: float = 0.8
+    """The points at which the anti-cheat blacklists a coldkey."""
+
+
+@dataclass(frozen=True, slots=True)
 class Scoring:
     value: ValueRates
     score: ScoreSettings
@@ -101,6 +117,7 @@ class Scoring:
     winner_check: WinnerCheckSettings = WinnerCheckSettings(
         {"high": 1.0, "medium": 0.5, "low": 0.1}
     )
+    claims: ClaimSettings = ClaimSettings()
 
 
 def parse_scoring(data: Any) -> Scoring:
@@ -129,6 +146,7 @@ def parse_scoring(data: Any) -> Scoring:
         winner_check=WinnerCheckSettings(dict(data["winner_check"]["penalty"]))
         if "winner_check" in data
         else WinnerCheckSettings({"high": 1.0, "medium": 0.5, "low": 0.1}),
+        claims=ClaimSettings(**data.get("claims", {})),
     )
 
 

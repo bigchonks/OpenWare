@@ -28,8 +28,12 @@ from openware_coordinator.service import Coordinator
 from openware_coordinator.settings import Settings
 from openware_coordinator.uploads import accept_upload
 from openware_coordinator.worker import RoundWorker
+from openware_harness.pipeline import Submission as HarnessSubmission
+from openware_harness.pipeline import evaluate
 from openware_indexer.models import CommitmentRow, Cursor, RegistrationRow, RevealRow
 from openware_miner.submit import seal_bundle
+from openware_shared.claims import claim_of
+from openware_shared.context import EvaluationContext
 from openware_shared.sealing import Bundle, encode_commitment
 from openware_validator.loop import Validator, ValidatorSettings
 
@@ -212,14 +216,23 @@ class Loop:
         name: str | None = None,
         base: str | None = None,
         winner_issue: str | None = None,
+        claim: float | None = None,
     ) -> Bundle:
         """A change by `miner` whose scripted markers say it meets the criteria and bugs in
-        `meets`."""
+        `meets`. It claims the score its own check gives, or `claim`."""
         patch, manifest = change(
             project, directory, meets, seed or miner, base or self.main(),
             name=name, winner_issue=winner_issue,
         )  # fmt: skip
-        return Bundle(project, manifest, patch)
+        score = self.checked(manifest, patch) if claim is None else claim
+        return Bundle(project, manifest | {"score": score}, patch)
+
+    def checked(self, manifest: dict[str, Any], patch: str) -> float:
+        """The score `miner check` gives, 0 when the change fails it."""
+        config = self.coordinator.harness("miner-check", self.main())
+        context = EvaluationContext("miner-check", "local", self.clock.now)
+        report = evaluate(config, HarnessSubmission(patch, manifest, context))
+        return claim_of(report, self.coordinator.scoring().score.half_value)
 
     def reveal_round(self) -> int:
         """Moves the clock past the open round's close and records the reveal of its commitments."""

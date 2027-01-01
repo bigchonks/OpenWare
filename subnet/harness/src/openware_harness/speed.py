@@ -7,7 +7,7 @@ both, taking turns, and `judged` says what is really faster or slower.
 
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,9 @@ FIRST_LOOK = 2
 """After this many runs on each side, a difference that has gone is not measured further."""
 SUSPICION = 0.4
 """The share of the asked speedup that one run each has to show, as a single run is less exact."""
+SETTLED = 4
+"""After this many runs on each side the middle one is steady, so it has to show SETTLED_SHARE."""
+SETTLED_SHARE = 0.8
 
 
 def parse_speeds(report: str, key: Any) -> Speeds:
@@ -41,6 +44,21 @@ def parse_speeds(report: str, key: Any) -> Speeds:
                 uses = {str(c): (int(n), float(t), float(m)) for c, (n, t, m) in found.items()}
                 speeds[key(str(result.get("name", "")), str(test.get("title", "")))] = uses
     return speeds
+
+
+def quicker(first: Speeds, second: Speeds, commands: Collection[str] | None = None) -> Speeds:
+    """Each reading of `first`, or that of `second` where it took less. A command is slow the first
+    time a process runs it, which says nothing about the command, and two runs that go opposite
+    ways through the tests seldom both start with it. With `commands`, only theirs change."""
+    return {
+        test: {
+            command: min(use, second.get(test, {}).get(command, use), key=lambda each: each[1])
+            if commands is None or command in commands
+            else use
+            for command, use in uses.items()
+        }
+        for test, uses in first.items()
+    }
 
 
 def speed_rows(speeds: Speeds) -> list[Any]:
@@ -67,16 +85,20 @@ def _longest(speeds: Speeds, tests: Iterable[TestKey], command: str) -> float:
     return max((speeds[t][command][2] for t in tests if command in speeds.get(t, {})), default=0.0)
 
 
-def _looks(settings: CommandSpeed) -> tuple[float, float]:
-    """How much faster or slower a command must look to be measured further."""
-    faster = 1 + (settings.min_speedup - 1) * SUSPICION
+def _looks(settings: CommandSpeed, runs: int = 1) -> tuple[float, float]:
+    """How much faster or slower a command must look, after `runs` on each side, to be measured
+    further."""
+    faster = 1 + (settings.min_speedup - 1) * (SETTLED_SHARE if runs >= SETTLED else SUSPICION)
     # A slowdown decides nothing, so only one close to what is reported is worth the time.
     return faster, 1 + (settings.report_slowdown - 1) / 2
 
 
-def suspects(base: Speeds, candidate: Speeds, settings: CommandSpeed) -> list[str]:
-    """The commands that may be faster or slower than main by as much as the settings ask. Only
-    tests that passed on both count, and only commands with a run long enough to notice."""
+def suspects(
+    base: Speeds, candidate: Speeds, settings: CommandSpeed, *, slowdowns: bool = True
+) -> list[str]:
+    """The commands that may be faster, or with `slowdowns` slower, than main by as much as the
+    settings ask. Only tests that passed on both count, and only commands with a run long enough to
+    notice."""
     both = sorted(set(base) & set(candidate))
     before, after = totals(base, both), totals(candidate, both)
     faster, slower = _looks(settings)
@@ -84,10 +106,35 @@ def suspects(base: Speeds, candidate: Speeds, settings: CommandSpeed) -> list[st
     for command in sorted((set(before) & set(after)) - {OUTSIDE}):
         first, second = max(before[command], 1.0), max(after[command], 1.0)
         gained = first / second >= faster and _longest(base, both, command) >= settings.min_ms
-        lost = second / first >= slower and _longest(candidate, both, command) >= settings.min_ms
+        lost = (
+            slowdowns
+            and second / first >= slower
+            and _longest(candidate, both, command) >= settings.min_ms
+        )
         if gained or lost:
             found.append(command)
     return found
+
+
+def left_to_confirm(
+    base: list[dict[str, float]],
+    candidate: list[dict[str, float]],
+    commands: Iterable[str],
+    settings: CommandSpeed,
+    *,
+    slowdowns: bool = True,
+) -> list[str]:
+    """The commands that still differ in the runs so far, faster or with `slowdowns` slower. Most suspicions are the noise of a single
+    run, and end here after a few seconds instead of minutes."""
+    faster, slower = _looks(settings, len(base))
+    left = []
+    for command in commands:
+        ratio = compare(
+            [run.get(command, 0.0) for run in base], [run.get(command, 0.0) for run in candidate]
+        ).ratio
+        if ratio >= faster or (slowdowns and ratio <= 1 / slower):
+            left.append(command)
+    return left
 
 
 def still_suspected(
@@ -95,19 +142,13 @@ def still_suspected(
     candidate: list[dict[str, float]],
     commands: Iterable[str],
     settings: CommandSpeed,
+    *,
+    slowdowns: bool = True,
 ) -> bool:
-    """Whether more runs could confirm a difference. Most suspicions are the noise of a single run,
-    and end here after a few seconds instead of minutes."""
-    if len(base) < FIRST_LOOK:
-        return True
-    faster, slower = _looks(settings)
-    for command in commands:
-        ratio = compare(
-            [run.get(command, 0.0) for run in base], [run.get(command, 0.0) for run in candidate]
-        ).ratio
-        if ratio >= faster or ratio <= 1 / slower:
-            return True
-    return False
+    """Whether more runs could confirm a difference."""
+    return len(base) < FIRST_LOOK or bool(
+        left_to_confirm(base, candidate, commands, settings, slowdowns=slowdowns)
+    )
 
 
 def telling_tests(base: Speeds, candidate: Speeds, commands: Iterable[str]) -> list[TestKey]:

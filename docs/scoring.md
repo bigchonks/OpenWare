@@ -2,9 +2,9 @@
 
 ## Summary
 
-Every valid submission gets a score between 0 and 1. The score grows with the value of what the submission adds: spec features completed, bugs fixed, speedups and maintenance. All of it is measured; a submission claims nothing. The score shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
+A submission that is tested gets a score between 0 and 1. The score grows with the value of what the submission adds: spec features completed, bugs fixed, speedups and maintenance. All of it is measured. A submission also names the score its miner's own check gave, which decides when it is tested ([Claims](#claims)). The score shrinks when the work is low quality or copies recent high-scoring work. A submission that fails any gate scores 0.
 
-Each validator scores every submission with the same harness. The coordinator takes the stake-weighted median of their reports. The highest score in each project is that round's winner, and the winner merges if it still passes every gate on current main and passes the owner's winner check.
+Each validator tests submissions with the same harness, from the highest claim down, until nothing left can win. The coordinator takes the stake-weighted median of their reports. The highest score in each project is that round's winner, and the winner merges if it still passes every gate on current main and passes the owner's winner check.
 
 How scores turn into emission is in [incentives.md](incentives.md).
 
@@ -42,9 +42,44 @@ submission_score = value / (value + half_value)
 
 With `half_value` at 20, a submission worth 20 scores 0.5, one worth 60 scores 0.75, and one worth 180 scores 0.9.
 
+## Claims
+
+`miner check` prints the score of a change, and `miner submit` puts it in the submission's manifest. In each project, a round goes through the submissions from the highest claim down; on equal claims the earlier commitment comes first.
+
+```
+tested next = the highest claim not tested yet
+done        = best score found so far >= that claim
+```
+
+The first submission usually has the score it claims. Nothing else can beat it then, so the round tests nothing more in that project. What is left is `untested`: it has no score for the round and stays in line for the next ones, as every submission that does not win.
+
+A claim is false when the submission scores more than `claims.tolerance` (5%) below it, and still does when it is evaluated a second time, so that a slow moment of a validator makes nobody a liar. It then fails with `MINER_CLAIM` and scores 0 for the round. Without that, every miner would claim the most to be tested first. A claim lower than the real score is allowed, and only means a later turn.
+
+Two things are not held against a miner:
+
+- **What others merged.** When main has changed in anything the project's checks read since the commit the change was written on, the second evaluation runs on that commit, where its miner measured. A claim that was true there stands, and the submission earns what it is worth on main now.
+- **A copy's deduction.** Its miner cannot know of it.
+
+### Anti-cheat
+
+One wrong claim proves nothing, so the anti-cheat counts all of them ([`anticheat.py`](../subnet/shared/src/openware_shared/anticheat.py)). Each tested submission changes the points of its miner's coldkey:
+
+| The submission | Points |
+|---|---|
+| Scores what it claims or more, or at most `claims.honest_within` (1%) less | `claims.forgiven` (0.05) off, never below 0 |
+| Scores less than that | The share by which the claim was too high, at most `claims.most_points` (0.3) |
+| Fails a gate | It scored 0, so the most points |
+| Runs over its time or memory, or cannot be judged | None: that can be the validator's machine |
+
+At `claims.blacklist_points` (0.8) the coordinator blacklists the coldkey by itself. That takes 3 large lies, or about 8 claims that are each a tenth too high, or 20 that are 4% too high, which is within what a round lets pass. An occasional mistake is forgiven after a few honest submissions.
+
+The rule is the same for everyone and nobody decides by hand. Each submission's record in the ledger holds its claim and the score measured, and a blacklisting is a `control` record with the claims it follows from, so anyone can work it out again. The subnet site lists each miner with more than one claim that was too high under **Scores**, with what it claimed and scored.
+
+Code: [`claims.py`](../subnet/shared/src/openware_shared/claims.py), [`queues.py`](../subnet/validator/src/openware_validator/queues.py), [`anticheat.py`](../subnet/shared/src/openware_shared/anticheat.py), `evaluate` in [`pipeline.py`](../subnet/harness/src/openware_harness/pipeline.py).
+
 ## Copies
 
-Similarity `s` is the share of a submission's added source lines whose fingerprints match one earlier submission from another coldkey. It is checked only for submissions scoring at least `similarity.min_score`, against submissions scoring at least that much, revealed within `similarity.window_hours` before the commitment, or still in carry-over.
+Similarity `s` is the share of a submission's added source lines whose fingerprints match one earlier submission from another coldkey. It is checked only for submissions scoring at least `similarity.min_score`, against submissions scoring at least that much, or claiming to while they wait for a test, revealed within `similarity.window_hours` before the commitment, or still in carry-over.
 
 ```
 similarity_multiplier = 1                                      if s < reduce_from
@@ -57,7 +92,8 @@ Submissions in the same round are sealed until it closes, so they are never comp
 
 For each submission, the coordinator combines the reports of the round's validators (permit holders with at least the minimum stake):
 
-- **Status:** scored if validators holding at least half the stake scored it, otherwise failed, with the error code backed by the most stake.
+- **Untested:** when more stake says that nobody tested it than tested it.
+- **Status:** otherwise scored if validators holding at least half the stake scored it, otherwise failed, with the error code backed by the most stake.
 - **Value and score:** the stake-weighted median. This is the lowest reported value at which at least half the stake reported that value or less.
 - **Met criteria and fixed bugs:** those that validators holding more than half the stake report as newly met or fixed. They close when the submission merges.
 
@@ -65,7 +101,7 @@ Every report is signed by its validator and published once the round is finalize
 
 ## Winners and merging
 
-In each project, submissions are ranked by score, then by earliest commitment block. A submission that scores 0 is not ranked. The merge queue takes the best one and runs two things on current main: every gate with the validation tests, and the owner's winner check, which runs the interface check and the accessibility spec in Chromium, Firefox and WebKit and compares the result with main's own ([validation.md](validation.md#the-winner-check)).
+In each project, submissions are ranked by score, then by earliest commitment block. A submission that scores 0 is not ranked. The merge queue takes the best one and runs two things on current main: every gate with the validation tests, and the owner's winner check, which runs the interface check and the accessibility spec in Chromium, Firefox and WebKit, and compares anything that fails with main's own run ([validation.md](validation.md#the-winner-check)).
 
 | Outcome for the best submission | What happens |
 |---|---|

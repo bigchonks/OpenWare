@@ -23,7 +23,7 @@ from typing import Any
 import httpx
 import pytest
 
-from devsim.tests.sim_fixture import GIT, ROOT
+from devsim.tests.sim_fixture import GIT, ROOT, practice_source
 from e2e import waiting
 from e2e.miners import apply_recipe, recipe
 from openware_harness.local.serve import port_in_use
@@ -138,7 +138,7 @@ def devsim(work: Path, *args: str) -> str:
         "--data",
         str(work / "sim"),
         "--source",
-        str(ROOT),
+        str(practice_source(work)),
         *args,
     ]
     return subprocess.run(argv, capture_output=True, text=True, check=True).stdout
@@ -237,7 +237,7 @@ def start_sim(work: Path) -> tuple[Background, Owner, dict[str, str]]:
         name: devsim(work, "miner", "add", name).splitlines()[-1] for name in ("a", "b", "bad")
     }
     argv = [
-        sys.executable, "-m", "openware_devsim.cli", "--data", str(work / "sim"), "--source", str(ROOT), "serve",
+        sys.executable, "-m", "openware_devsim.cli", "--data", str(work / "sim"), "--source", str(practice_source(work)), "serve",
         "--port", "4179", "--serve-ports", "4177,4178", "--release-api", RELEASES,
         "--release-token-file", str(work / "token"), "--round-minutes", "600", "--reconcile-seconds", "5",
     ]  # fmt: skip
@@ -281,7 +281,7 @@ def round_one(owner: Owner, miners: dict[str, Miner]) -> tuple[int, str]:
     partial = owner.get(f"/api/submissions/{rows['b']['id']}")["report"]["score"]
     assert (rows["b"]["status"], rows["b"]["merged"]) == ("scored", 0)
     assert [f["id"] for f in partial["features"]] == ["pdf.workspace"]
-    assert partial["raw_value"] == 100
+    assert [f["value"] for f in partial["features"]] == [100], "a feature in part is worth nothing"
     assert [
         (f["id"], f["passing"], f["total"]) for f in partial["details"]["incomplete_features"]
     ] == [("pdf.merge", 1, 3)]

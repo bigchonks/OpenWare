@@ -17,6 +17,7 @@ from e2e.miners import (
     recipe,
 )
 from e2e.practice import practice_root
+from e2e.scenario import CLAIM
 from openware_shared.spec import load_spec
 
 STARTER = practice_root() / "tools/pdf-toolkit"
@@ -50,7 +51,7 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
         'import { ReverseMenuItem } from "../features/reverse/index.ts";',
         'import { RotateButtons } from "../features/rotate/index.ts";',
         'import { ExtractMenuItem } from "../features/split/index.ts";',
-        'import { OpenMenuItem, SaveButton } from "../features/workspace/index.ts";',
+        'import { OpenMenuItem, SaveButton, SelectAllMenuItem } from "../features/workspace/index.ts";',
     ]
     body = [line.strip() for line in toolbar.splitlines() if line.startswith("\t\t\t")]
     assert body == [
@@ -60,6 +61,7 @@ def test_parts_go_into_their_slots_with_sorted_imports() -> None:
         "<AddPdfsMenuItem openware={props.openware} session={props.session} />",
         "</Menu>",
         '<Menu label="Document">',
+        "<SelectAllMenuItem session={props.session} />",
         "<ReverseMenuItem session={props.session} />",
         "</Menu>",
         '<div class="toolbar__actions">',
@@ -101,7 +103,11 @@ def repo(tmp_path: Path) -> Path:
 
 def test_a_recipe_on_the_starter_brings_its_base(repo: Path) -> None:
     patch, manifest = build_change(repo, git(repo, "rev-parse", "HEAD"), "split")
-    assert manifest == {"project": "pdf-toolkit", "base_commit": git(repo, "rev-parse", "HEAD")}
+    assert manifest == {
+        "project": "pdf-toolkit",
+        "base_commit": git(repo, "rev-parse", "HEAD"),
+        "score": CLAIM,
+    }
     for path in ("src/app/frame.tsx", "src/model/document.ts", "src/main.css"):
         assert f"+++ b/tools/pdf-toolkit/{path}" in patch, path
     assert "+++ b/tools/pdf-toolkit/src/features/split/ui/extract-menu-item.tsx" in patch

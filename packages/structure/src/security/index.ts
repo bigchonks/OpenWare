@@ -5,6 +5,7 @@ import {
 	compareFindings,
 	type Finding,
 	hasRole,
+	onlyChanged,
 	type ToolFile,
 } from "../check/types.ts";
 import { loadStructure } from "../config.ts";
@@ -22,6 +23,8 @@ export interface SecurityOptions {
 	 */
 	paths?: string[];
 	cwd?: string;
+	/** The files that changed, when only those are to be scanned: each is judged by itself. */
+	changed?: string[];
 }
 
 export interface SecurityResult {
@@ -79,7 +82,8 @@ function withoutRepeats(findings: Finding[]): Finding[] {
 export function checkSecurity(root: string, options: SecurityOptions = {}): SecurityResult {
 	const scope = pathScope(root, options.paths, options.cwd);
 	const context = buildContext(root, loadStructure(root), scope.tools);
-	const scanned = context.files.flatMap((file) => {
+	const changed = options.changed === undefined ? undefined : new Set(options.changed);
+	const scanned = onlyChanged({ ...context, changed }).files.flatMap((file) => {
 		if (file.tool === "" || scope.tools?.has(file.tool) === false) return [];
 		const found = fileFindings(context, file);
 		return found === undefined ? [] : [found];

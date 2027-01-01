@@ -173,12 +173,13 @@ async function promoteReviewed(
 	return { release, promoted, held: selection.held };
 }
 
-/** How many staging releases back a scheduled promotion looks for the one that was reviewed. */
-const RELEASES_SEARCHED = 50;
+/** How many staging releases back a scheduled promotion looks for the one that was reviewed: a day
+ * of a merge every five minutes. */
+const RELEASES_SEARCHED = 300;
 
 /**
  * The newest staging release whose every new build has its review, or the current one when none has.
- * Staging is reviewed once before each scheduled promotion and may have moved on since, so what was
+ * Staging is reviewed once in the hours before each scheduled promotion and may have moved on since, so what was
  * reviewed goes to production, and what came later waits for the next promotion.
  */
 async function reviewedRelease(store: ReleaseStore, current: Release, now: Date): Promise<Release> {
@@ -188,14 +189,21 @@ async function reviewedRelease(store: ReleaseStore, current: Release, now: Date)
 		store.latest("staging", RELEASES_SEARCHED, now),
 	]);
 	const served = production?.tools ?? [];
+	const asked = new Map<string, Promise<boolean>>();
+	const reviewed = (tool: ToolRelease): Promise<boolean> => {
+		const key = `${tool.id}/${tool.build}`;
+		const found = asked.get(key) ?? store.review(tool.id, tool.build).then((r) => r !== null);
+		asked.set(key, found);
+		return found;
+	};
 	for (const id of ids) {
 		if (id > current.id) continue;
 		if (lastPromoted !== null && id <= lastPromoted) break;
 		const release = id === current.id ? current : await store.release("staging", id);
 		if (release === null) continue;
 		const changed = changedTools(release.tools, served);
-		const reviews = await Promise.all(changed.map((tool) => store.review(tool.id, tool.build)));
-		if (changed.length > 0 && reviews.every((review) => review !== null)) return release;
+		const reviews = await Promise.all(changed.map(reviewed));
+		if (changed.length > 0 && reviews.every(Boolean)) return release;
 	}
 	return current;
 }

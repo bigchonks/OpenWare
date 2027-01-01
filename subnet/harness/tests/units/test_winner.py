@@ -86,6 +86,7 @@ def test_the_plan_checks_each_control_that_runs_a_command_and_each_shortcut() ->
         "requires": ["pages.select-all", "pages.add", "pages.watermark"],
         "built": False,
         "focus": {"role": "listbox", "name": "Pages"},
+        "everywhere": True,
     }
     assert interface_plan(SPEC, PROJECT, frozenset({"demo.pages.add"}))["checks"][0]["built"]
     assert plan["workspace"] is None
@@ -380,3 +381,57 @@ def test_a_native_tools_connections_and_programs_are_high_issues_and_so_is_a_tam
     assert longest == [
         {"kind": "record", "detail": "the record is longer than 0 MB; the rest is not read"}
     ]
+
+
+def test_a_blob_with_a_new_id_is_no_new_finding() -> None:
+    ran = {("check.spec.ts", "edit.undo: Ctrl+Z", "webkit"): "passed"}
+
+    def refused(blob: str) -> InterfaceRun:
+        detail = f"Refused to load blob:http://app.localhost:4173/{blob} because of the policy"
+        entry = {"test": "print", "findings": [{"kind": "policy", "detail": detail}]}
+        return InterfaceRun(ran, {}, [], [entry])
+
+    before = refused("0cccc0e7-34a0-4fe3-9b13-be64fb06c5c9")
+    after = refused("391ce821-5688-40dd-9c26-f802cdccfe93")
+    assert winner.winner_issues(before, after) == []
+    clean = InterfaceRun(ran, {}, [], [])
+    assert [issue.kind for issue in winner.winner_issues(clean, after)] == ["security"]
+
+
+def test_a_winner_is_checked_where_its_change_can_have_broken_something() -> None:
+    [pages] = SPEC.features
+    zoom = replace(
+        pages,
+        id="demo.zoom",
+        directory="zoom",
+        commands=(replace(pages.commands[0], id="view.zoom", shortcut=("Ctrl+1",)),),
+        controls=(),
+        criteria=(replace(pages.criteria[0], id="demo.zoom.in"),),
+    )
+    spec = replace(SPEC, features=(pages, zoom))
+
+    def checked(paths: list[str], newly_met: frozenset[str] = frozenset()) -> dict[str, bool]:
+        changed = winner.changed_by(spec, PROJECT, [f"tools/demo/{p}" for p in paths], newly_met)
+        plan = interface_plan(spec, PROJECT, changed=changed)
+        return {check["title"]: check["everywhere"] for check in plan["checks"]}
+
+    whole = {check["title"] for check in interface_plan(spec, PROJECT)["checks"]}
+    assert checked(["src/features/zoom/state.ts"]) == {"view.zoom: Ctrl+1": True}
+    assert checked(["src/features/zoom/state.test.ts", "tests/zoom.spec.ts"]) == {}
+    shared = checked(["src/features/zoom/state.ts", "src/model/page.ts"])
+    assert set(shared) == whole and [t for t, all_ in shared.items() if all_] == [
+        "view.zoom: Ctrl+1"
+    ]
+    built = checked(["src/model/page.ts"], frozenset({"demo.zoom.in"}))
+    assert built == shared, "a feature it newly completes counts as changed"
+    assert set(checked(["src/features/other/state.ts"])) == whole, "no feature owns that folder"
+
+
+def test_the_interface_tests_main_fails_are_remembered(tmp_path: Path) -> None:
+    undo = ("check.spec.ts", "edit.undo: Ctrl+Z", "webkit")
+    session = ("check.spec.ts", winner.SESSION_TESTS[0], "webkit")
+    assert winner.known_failures(tmp_path, "demo") == frozenset()
+    winner.keep_known_failures(tmp_path, "demo", {undo, session})
+    assert winner.known_failures(tmp_path, "demo") == {undo}, "a winner always has a session"
+    winner.keep_known_failures(tmp_path, "demo", ())
+    assert winner.known_failures(tmp_path, "demo") == frozenset()

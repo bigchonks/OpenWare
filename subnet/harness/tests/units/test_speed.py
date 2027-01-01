@@ -13,6 +13,7 @@ from openware_harness.speed import (
     Speeds,
     judged,
     parse_speeds,
+    quicker,
     speed_rows,
     speeds_from_rows,
     speedup_values,
@@ -114,6 +115,7 @@ def test_a_suspicion_that_two_runs_do_not_bear_out_is_dropped() -> None:
     assert worth(400, 400, 1), "one run says too little"
     assert not worth(400, 390, 2) and not worth(400, 500, 2)
     assert worth(400, 300, 2) and worth(400, 900, 2)
+    assert worth(400, 350, 3) and not worth(400, 350, 4), "1.14 times will not become 1.25"
     assert worth(400, 700, 2), "one run may show less than there is"
     assert not worth(400, 580, 2), "a slowdown too small to report"
 
@@ -153,3 +155,12 @@ def test_every_project_with_speed_tests_has_them_in_one_file() -> None:
     root = practice_root()
     assert speed.speed_test_file(root, "pdf-toolkit") == ["tests/speed/pdf-toolkit.test.ts"]
     assert speed.speed_test_file(root, "example") == []
+
+
+def test_the_quicker_of_two_readings_of_main_counts() -> None:
+    cold = ran(a={"bold": 400.0, "save": 90.0}, b={"bold": 20.0})
+    warm = ran(a={"bold": 25.0, "save": 120.0})
+    assert quicker(cold, warm) == ran(a={"bold": 25.0, "save": 90.0}, b={"bold": 20.0})
+    after = ran(a={"bold": 24.0, "save": 91.0}, b={"bold": 21.0})
+    assert suspects(cold, after, SETTINGS) == ["bold"]
+    assert suspects(quicker(cold, warm), after, SETTINGS) == []

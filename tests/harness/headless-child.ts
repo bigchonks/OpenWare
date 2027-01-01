@@ -44,6 +44,8 @@ import {
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const TOOL = process.env.OPENWARE_TOOL ?? "";
+/** The tool's module, built once for the whole run (headless-build.ts). Without it the sources load. */
+const BUILT_TOOL = process.env.OPENWARE_BUILT_TOOL;
 
 // Whatever the tool prints goes to standard error: standard output carries responses only.
 console.log = console.error;
@@ -84,8 +86,10 @@ function declared(usable: readonly Capability[]): Capability[] {
 const GRANTED = declared(["session.state", "session.live", "storage.scratch"]);
 const NEW_DEVICE: PlatformStart = { state: null, scratch: {} };
 
-const entry = join(ROOT, "tools", TOOL, "src/headless.ts");
-const module = (await import(pathToFileURL(entry).href)) as { createSession?: CreateSession };
+const entry = BUILT_TOOL ?? join(ROOT, "tools", TOOL, "src/headless.ts");
+const module = (await import(/* @vite-ignore */ pathToFileURL(entry).href)) as {
+	createSession?: CreateSession;
+};
 
 interface Running {
 	session: HeadlessSession;

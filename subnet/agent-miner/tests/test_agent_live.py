@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 
-from devsim.tests.sim_fixture import ROOT
+from devsim.tests.sim_fixture import ROOT, practice_source
 from devsim.tests.test_end_to_end import (
     Background,
     Owner,
@@ -132,7 +132,7 @@ def test_agent_miners_check_push_and_win_in_a_real_round(work: Path) -> None:
         for name in ("cli-miner", "api-miner")
     }
     serve = [
-        sys.executable, "-m", "openware_devsim.cli", "--data", str(work / "sim"), "--source", str(ROOT), "serve",
+        sys.executable, "-m", "openware_devsim.cli", "--data", str(work / "sim"), "--source", str(practice_source(work)), "serve",
         "--port", "4179", "--serve-ports", "4177,4178", "--no-publish", "--round-minutes", "600",
     ]  # fmt: skip
     server = Background(serve, ROOT / "subnet", work / "devsim.log")

@@ -2,7 +2,7 @@
 
 ## Summary
 
-Miners are paid by weight, and weight follows each miner's moving-average score in each project. Every round a miner submits good work, their score moves toward that work's submission score. The merged winner of a project gets a boosted input, so a miner who wins consistently earns the largest share. A miner who stops submitting decays toward zero.
+Miners are paid by weight, and weight follows each miner's moving-average score in each project. Every round a miner's work is tested, their score moves toward that work's submission score. A round tests the work that can win ([scoring.md](scoring.md#claims)). The merged winner of a project gets a boosted input, so a miner who wins consistently earns the largest share. A miner who stops submitting decays toward zero.
 
 Each project has a fixed share of emission, split among its miners in proportion to their scores. More good miners in a project split the same budget.
 
@@ -22,14 +22,14 @@ How a single submission is scored is in [scoring.md](scoring.md).
 
 All projects share one round clock. A round closes exactly when a drand round is published, so a miner's commitment seals to it and the chain reveals it on its own. Round N is evaluated while round N+1 collects submissions. If round N is still being evaluated when round N+1 closes, the next round is twice as long, up to the longest `R`. It returns to `R` once evaluation keeps up.
 
-Uploads are free. A miner's newest submission to a project replaces its earlier one, in the same round and from earlier rounds, so each miner has at most one submission per project in a round. When a project has all its miners for a round, the upload is refused and the miner picks another project. Places are given in the order miners upload. Submissions carried over take the places that new ones leave, best score first; one without a place waits, scores nothing that round, and the round counts as one of its carry-over rounds.
+Uploads are free. A miner's newest submission to a project replaces its earlier one, in the same round and from earlier rounds, so each miner has at most one submission per project in a round. When a project has all its miners for a round, the upload is refused and the miner picks another project. Places are given in the order miners upload. Submissions carried over take the places that new ones leave, highest claim first; one without a place waits, scores nothing that round, and the round counts as one of its carry-over rounds.
 
 ## Miner score
 
 For each miner `i` and project `p`, after each round:
 
 ```
-x    = best submission_score of miner i in project p this round, or 0 if none
+x    = best submission_score of miner i in project p this round, or 0 if none was tested
 x    = x - penalty                     if a submission of miner i in project p failed the winner check this round
 x    = x * (1 + winner_boost)          if that submission merged this round
 a    = 1 - 0.5 ^ (round_length / half_life)
@@ -64,10 +64,10 @@ The coordinator writes one signed, hash-chained record for each:
 
 | Kind | When | Holds |
 |---|---|---|
-| `submission` | A submission is rejected at intake, fails the screener, or is scored in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, the criteria it newly meets and the bugs it fixes, the hashes of every validator report. A rejection at intake holds only the project, hotkey, status, error code and message, with no submission id |
+| `submission` | A submission is rejected at intake, does not apply on main, or is scored or left untested in a round | Submission id, project, hotkey, coldkey, status, error code, value, submission score, similarity, the score claimed and the one measured, the criteria it newly meets and the bugs it fixes, the hashes of every validator report. A rejection at intake holds only the project, hotkey, status, error code and message, with no submission id |
 | `merge` | A winner merges | Project, submission id, commit, criteria and bugs it closed |
 | `round` | A round is finalized | Times, length, validators and stakes, main before and after, winners, merges, the next round's length, `half_life_hours`, `winner_boost`, and the refused merges: each submission the merge queue passed over, with the reason. One that failed the winner check also has the `severity` of its worst issue and the `penalty` its miner's result loses |
-| `control` | The owner uses an emergency control or makes an [owner merge](subnet.md#owner-merges) | Action, target, reason. An owner merge (action `owner_merge`, target the project) also has its id, the commit, main before it, and the criteria and bugs it met and opened again. It is no submission and changes no score. A count (action `count`) lists the criteria and bugs a native project meets as the owner measured it, with main's commit |
+| `control` | The owner uses an emergency control, the [anti-cheat](scoring.md#anti-cheat) blacklists a coldkey (action `ban`, `by` `anti-cheat`, with its points and the claims behind them), or the owner makes an [owner merge](subnet.md#owner-merges) | Action, target, reason. An owner merge (action `owner_merge`, target the project) also has its id, the commit, main before it, and the criteria and bugs it met and opened again. It is no submission and changes no score. A count (action `count`) lists the criteria and bugs a native project meets as the owner measured it, with main's commit |
 
 Each record's hash covers its sequence number, kind, round, body and the previous record's hash, and the coordinator's hotkey signs it. Validators check the whole chain, recompute each round's consensus from the signed reports, and use their own result wherever it differs. Merges and winner check penalties are the coordinator's own records: validators read them from the signed round and merge records. Code: [`ledger.py`](../subnet/shared/src/openware_shared/ledger.py), [`validator/loop.py`](../subnet/validator/src/openware_validator/loop.py).
 

@@ -203,7 +203,7 @@ Two things to look at before you choose a project, both in [`product/projects.ya
 
 ### The interface
 
-Validation never opens a browser, so it does not see your interface. The round's best submission goes through the owner's winner check before it merges: each control and shortcut the spec lists for a command your build implements is used in Chromium, Firefox and WebKit and on a phone, and the accessibility spec runs. A winner whose interface has a new issue is not merged, loses a penalty from its round result and is not tried again ([scoring.md](../scoring.md#winners-and-merging)). So wire each feature's controls to its commands as the spec describes them, and try them in a browser before you submit. [validation.md](../validation.md#controls-the-winner-check-can-use) says how each kind of control is used.
+Validation never opens a browser, so it does not see your interface. The round's best submission goes through the owner's winner check before it merges: the controls and shortcuts of the features you changed are used in Chromium, Firefox and WebKit and on a phone, all others in Chromium when you changed shared code, and the accessibility spec runs. A winner whose interface has a new issue is not merged, loses a penalty from its round result and is not tried again ([scoring.md](../scoring.md#winners-and-merging)). So wire each feature's controls to its commands as the spec describes them, and try them in a browser before you submit. [validation.md](../validation.md#controls-the-winner-check-can-use) says how each kind of control is used.
 
 ### Your own browser tests
 
@@ -258,6 +258,8 @@ It prints each gate, then what the validation tests say, then the value and the 
 
 Before a round's winner merges, the owner also gives the tool damaged copies of files, such as one cut short. A file that newly stops the tool keeps the winner from merging. The check does not run these tests, but you can: [Damaged-file tests](../validation.md#damaged-file-tests) has the command.
 
+The last line is the score your submission will claim. Validators test the highest claims first, so a true, high score gets you tested, and a false one is punished ([rewards.md](rewards.md#what-costs-you-score)). `check` remembers the score for exactly the change it checked.
+
 When the check shows what you expect, submit:
 
 <!-- test: miner-submit -->
@@ -267,13 +269,15 @@ uv run miner submit --project <project>
 
 `submit` builds the patch from your tool directory against `origin/main`, seals it, uploads it and commits the key to the chain with a timelock. Nobody, including the owner, can read it before the round closes. Your hotkey signs everything, so no command asks for your coldkey's password.
 
-You write no manifest. The submission carries one that names the project and the main commit your change was written on, and `submit` fills it in. `--base <commit>` names that commit yourself.
+`submit` refuses a change that was not checked as it is now, and one that is worth nothing.
+
+You write no manifest. The submission carries one that names the project, the main commit your change was written on and the score `check` gave, and `submit` fills it in. `--base <commit>` names that commit yourself.
 
 Submit as often as you like: only your newest submission to a project counts. It replaces the one you sent earlier in the round, and also one of yours that is still carried over from an earlier round.
 
 Each round has two limits, set in [`product/rounds.yaml`](../../product/rounds.yaml):
 
-- You may submit to one project (`projects_per_miner`). Your first upload in a round picks it. Where the limit is higher, pass `--project` once for each; a new `submit` replaces everything the last one sent.
+- You may submit to three projects (`projects_per_miner`). Pass `--project` once for each in the same `submit`: a new `submit` replaces everything the last one sent.
 - A project takes 30 miners (`miners_per_project`), in the order they upload. When it is full, `submit` says so: pick another project, or wait for the next round. `miner spec` shows how many each has. Once you have a place, you keep it while you replace your work.
 
 `submit` stops when the round closes within 20 seconds, also when that happens during the uploads: a commitment that lands after the close would be revealed at once and count for nothing. Run it again in the next round.
@@ -289,7 +293,8 @@ It shows each submission's status and score, your moving score per project and y
 
 ## Rules that save you work
 
-- A submission that fails a gate scores zero and has used your place in the round. Run `miner check` first.
+- A submission that fails a gate scores zero and has used your place in the round.
+- `submit` claims the score `check` gave. Claims that keep being higher than what validators measure get a miner blacklisted ([scoring.md](../scoring.md#anti-cheat)). The subnet site warns you under Scores before that happens.
 - A submission that completes no feature, fixes no bug and measures no improvement scores zero. Finish a feature before you submit it.
 - A criterion that merged is worth nothing to later submissions. Check `miner spec` before you start and again before you submit.
 - Copying recent high-scoring work lowers your value in proportion to the similarity.

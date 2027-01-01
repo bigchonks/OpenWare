@@ -229,9 +229,10 @@ The commitments pallet allows one live record per hotkey per subnet, at no fee. 
 # manifest, inside the sealed bundle
 project: pdf-toolkit
 base_commit: 9f2c1e7
+score: 0.8333
 ```
 
-The manifest names the project and the main commit the change was written on. It claims nothing: validators measure what the change adds ([section 6](#6-evaluation-pipeline)).
+The manifest names the project, the main commit the change was written on and the score its miner's own check gave. The score decides when it is tested; validators measure what the change adds ([section 6](#6-evaluation-pipeline)).
 
 ### Properties
 
@@ -244,7 +245,7 @@ The manifest names the project and the main commit the change was written on. It
 
 ### Spam control
 
-An upload costs nothing ([D79](docs/decisions/0079-free-uploads-within-limits.md)). Only a miner's newest submission to a project is evaluated, a miner submits to one project a round, and a project takes 30 miners a round (`uploads` in `product/rounds.yaml`). Coldkey bans apply, not hotkey bans, because miners rotate hotkeys.
+An upload costs nothing ([D79](docs/decisions/0079-free-uploads-within-limits.md)). Only a miner's newest submission to a project counts, only those that can win are tested, a miner who keeps claiming too much is blacklisted by the anti-cheat, a miner submits to up to three projects a round, and a project takes 30 miners a round (`uploads` in `product/rounds.yaml`). Coldkey bans apply, not hotkey bans, because miners rotate hotkeys.
 
 ## 6. Evaluation pipeline
 
@@ -252,11 +253,11 @@ An upload costs nothing ([D79](docs/decisions/0079-free-uploads-within-limits.md
 reveal ─► screener (owner) ─► validators (every permit holder) ─► score reports ─► merge queue
 ```
 
-**Screener (owner-run, cheap):** rebases the patch, checks scope, runs lint, typecheck, the dependency allowlist, the build and the miner's own unit tests. It records failures in the ledger with a reason code. The screener saves validator compute: validators re-run every gate except the miner's own unit tests, which carry no value and run only here.
+**Screener (owner-run, seconds):** rebases the patch and checks that it stays in its project. It records failures in the ledger with a reason code.
 
-**Full evaluation:** every submission that passes the screener is fully evaluated, because every valid submission earns score, not only winners. Validator compute grows with the number of submissions, so it is controlled by the limits on a round's submissions and by the screener.
+**Full evaluation:** in each project, validators test the submissions from the highest claimed score down and stop when nothing left can win ([D91](docs/decisions/0091-tested-by-claim.md)). Validator compute grows with the number of projects, not of miners. The miner's own unit tests decide nothing, so only the miner's check runs them.
 
-**Measuring what a change adds:** nothing is claimed, so nothing has to be checked against a claim ([D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
+**Measuring what a change adds:** the validation tests decide it, whatever the submission claims ([D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
 
 | Adds | Counts when |
 |---|---|
@@ -357,7 +358,7 @@ The constants in this section are starting values, to be tuned during the privat
 
 1. Each project's merge queue takes that project's round winner, rebased onto current `main`. Projects own disjoint paths, so their queues run in parallel.
 2. It runs every gate, the validation tests and all benchmarks on the merged result. If any fail, the project's next-highest submission is tried.
-3. It runs the winner check: the built winner is served in the sandbox, and each control and shortcut the spec lists for a command the build implements is used in Chromium, Firefox and WebKit, with the accessibility spec. The same run on main says what is new. A winner with a new issue is not merged and loses a penalty by the severity of its worst issue: high for a security issue, medium for something that does not work, low for a new accessibility violation. The next-highest submission is tried. A check that cannot run merges nothing that round and penalises nobody ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
+3. It runs the winner check: the built winner is served in the sandbox, and each control and shortcut the spec lists for a command the build implements is used in Chromium, Firefox and WebKit, with the accessibility spec. Only what the change can have broken is used, and the whole interface once a day before production ([D92](docs/decisions/0092-winners-checked-by-change.md)). Main's run of what fails says what is new. A winner with a new issue is not merged and loses a penalty by the severity of its worst issue: high for a security issue, medium for something that does not work, low for a new accessibility violation. The next-highest submission is tried. A check that cannot run merges nothing that round and penalises nobody ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)).
 4. The merge step checks again that every changed file is under `tools/**`, independently of the scope gate. If that and every other gate pass, the winner merges automatically. No step waits for a person.
 5. On merge, the spec state marks the met criteria and closed bugs as done, and the winner's ledger entry is flagged `merged`. The winner boost goes to the submission that actually merges, so a winner that fails the merge checks gets none.
 6. Every merge deploys to staging straight away: the changed tool is built from source in the offline sandbox image, published to content-addressed storage, and the staging release manifest points to the new build. Production is promoted from staging on an owner-set schedule, such as once a day, by copying the staging manifest. Rollback restores an earlier manifest, automatically on error-rate alerts.

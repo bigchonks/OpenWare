@@ -14,11 +14,10 @@ from openware_coordinator.intake import bundle_of
 from openware_coordinator.models import Audit, Submission
 from openware_coordinator.service import Coordinator
 from openware_harness.git import GitError, run_git
-from openware_harness.local.winner import kept_run, load_run, save_run
 from openware_harness.merge import MergeRefusedError, push_merge
 from openware_harness.model.connect import direct_client
-from openware_harness.pipeline import WINNER_RUN, evaluate
 from openware_harness.pipeline import Submission as HarnessSubmission
+from openware_harness.pipeline import evaluate
 from openware_harness.review import REVIEW_FILE, RUBRIC, model_answers
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode
@@ -28,9 +27,6 @@ log = logging.getLogger("openware.coordinator.merge")
 
 SUBMISSION_LINE = "Submission: "
 """Starts the last line of a merge commit's message; the submission's id follows."""
-
-NOT_TRIED_AGAIN = (ErrorCode.MINER_WINNER_CHECK.value, ErrorCode.MINER_TIMEOUT.value)
-"""Failures of the merge check that end a submission. After any other it stays in carry-over."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +63,9 @@ def _refusal(submission: Submission, report: dict[str, Any]) -> dict[str, Any]:
         "reason": f"{failure.get('code')}: {failure.get('message', '')[:500]}",
     }
     found = report.get("winner_check")
-    if failure.get("code") in NOT_TRIED_AGAIN:
+    # Its claim is true, so it would come first in every later round and keep what is behind it
+    # from being tested. Only a fault on our side leaves it in line.
+    if str(failure.get("code")).startswith("MINER_"):
         refusal["code"] = failure["code"]
     if failure.get("code") == ErrorCode.MINER_WINNER_CHECK.value and isinstance(found, dict):
         refusal |= {"severity": found["severity"], "penalty": found["penalty"]}
@@ -127,19 +125,6 @@ def pushed_merges(repo: Path, since: str) -> dict[str, str]:
     return merges
 
 
-def _keep_winner_run(coordinator: Coordinator, name: str, project: str, commit: str) -> None:
-    """Keeps the winner's own interface run as main's on the commit the winner became, so the
-    next winner check on it starts from that run. The merge is done by now, and a run that cannot
-    be kept only has main's made again, so that fails nothing."""
-    run = load_run(coordinator.settings.work / name / WINNER_RUN)
-    if run is None:
-        return
-    try:
-        save_run(kept_run(coordinator.settings.cache, commit, project), run)
-    except OSError as error:
-        log.warning("The winner's run was not kept for main %s: %s", commit[:9], error)
-
-
 def _record_review(
     coordinator: Coordinator, submission: Submission, round_number: int, work: Path
 ) -> None:
@@ -167,8 +152,8 @@ def _record_review(
 
 def _only_this_change(coordinator: Coordinator, report: dict[str, Any]) -> bool:
     """Whether the AI model failed on this submission alone, as on text its provider refuses: it
-    answers for a known clean change. The queue then goes on, so that no single submission can keep
-    a project from merging; the submission keeps its place, as nothing was found against it."""
+    answers for a known clean change. The submission then leaves the queue, so that it cannot keep a
+    project from merging round after round. It costs its miner nothing: nothing was found."""
     model = audit_model.load(coordinator.settings)
     if report["error"]["code"] != ErrorCode.VALIDATOR_MODEL.value or not model.configured:
         return False
@@ -215,8 +200,11 @@ def merge_project(
         _record_review(coordinator, submission, round_number, work / name)
         if report["status"] != "scored":
             refused.append(_refusal(submission, report))
+            stopped = report["status"] == "error"
+            if stopped and _only_this_change(coordinator, report):
+                refused[-1]["code"], stopped = report["error"]["code"], False
             _note_refusals(work, round_number, project, refused)
-            if report["status"] == "error" and not _only_this_change(coordinator, report):
+            if stopped:
                 log.warning(
                     "%s merges nothing in round %s: %s", project, round_number, report.get("error")
                 )
@@ -238,7 +226,5 @@ def merge_project(
                 refused.append({"submission_id": submission.id, "reason": str(error)[:500]})
                 continue
         log.info("merged %s as %s at %s", submission.id, commit, datetime.now(UTC).isoformat())
-        if main == base_main:
-            _keep_winner_run(coordinator, name, project, commit)
         return MergeOutcome(project, submission.id, commit, refused)
     return MergeOutcome(project, None, None, refused)

@@ -46,6 +46,8 @@ from openware_coordinator.uploads import (
     miners_by_project,
 )
 from openware_harness.model import store as model_store
+from openware_shared.anticheat import evidence, tallies
+from openware_shared.claims import UNTESTED, untested_report
 from openware_shared.consensus import usable
 from openware_shared.errors import HarnessError
 from openware_shared.images import ImageRelease as SignedImage
@@ -53,6 +55,7 @@ from openware_shared.images import check_release
 from openware_shared.incentives import miner_weights
 from openware_shared.ledger import Record, banned_coldkeys, coldkeys_of, digest, replay_scores
 from openware_shared.schemas import problems
+from openware_shared.scoring import ClaimSettings
 
 VERSION = "0.1.0"
 REPORT_BODY_LIMIT = 8 * 1024 * 1024
@@ -143,8 +146,11 @@ def report_problems(
     status = report.get("status")
     if status == "error":
         return []
+    if status == UNTESTED:
+        as_agreed = report == untested_report(submission_id, main_commit)
+        return [] if as_agreed else ["The report says more or less than that nobody tested this"]
     if status not in ("scored", "failed"):
-        return ["status must be scored, failed or error"]
+        return ["status must be scored, failed, untested or error"]
     found = problems(schema_dir, "score-report.schema.json", report)
     if found:
         return found
@@ -158,6 +164,37 @@ def report_problems(
     if not usable(report):
         found.append("The report cannot be combined with other reports")
     return found
+
+
+def _flags(
+    history: list[Record], settings: ClaimSettings, banned: set[str]
+) -> list[dict[str, Any]]:
+    """The miners the anti-cheat watches: those with more than one claim that was too high, and
+    those it blacklisted. `share` is how far their points are towards the limit."""
+    blacklisted = {
+        r.body["target"]: r.body
+        for r in history
+        if r.kind == "control" and r.body.get("by") == "anti-cheat" and r.body["target"] in banned
+    }
+    found = {
+        coldkey: {"points": tally.points, "claims": evidence(tally)}
+        for coldkey, tally in tallies(history, settings).items()
+        if coldkey not in banned
+    } | {
+        coldkey: {"points": b["points"], "claims": b["claims"]}
+        for coldkey, b in blacklisted.items()
+    }
+    flags = [
+        {
+            "coldkey": coldkey,
+            "blacklisted": coldkey in blacklisted,
+            "share": round(min(1.0, seen["points"] / settings.blacklist_points), 4),
+            "claims": seen["claims"],
+        }
+        for coldkey, seen in found.items()
+        if coldkey in blacklisted or len(seen["claims"]) > 1
+    ]
+    return sorted(flags, key=lambda flag: (-flag["share"], flag["coldkey"]))
 
 
 def _scores_json(history: list[Record], coordinator: Coordinator, main: str) -> dict[str, Any]:
@@ -180,6 +217,7 @@ def _scores_json(history: list[Record], coordinator: Coordinator, main: str) -> 
             for (h, p), s in sorted(replayed.items())
         ],
         "weights": {h: round(w, 6) for h, w in weights.items()},
+        "flags": _flags(history, scoring.claims, banned),
     }
 
 

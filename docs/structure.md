@@ -455,12 +455,12 @@ When the owner tightens `structure.yaml`, existing code that breaks the new rule
 | Command | What it does |
 |---|---|
 | `pnpm structure check [paths...]` | Runs the structure rules on `tools/`. With paths, it checks only the tools they lie in and reports only those paths. Add `--json` for machine output. |
-| `pnpm structure check --changed <file>` | Applies the baseline, except to the paths listed in `<file>`, one repository-relative path per line. |
+| `pnpm structure check --changed <file>` | Applies the baseline, except to the paths listed in `<file>`, one repository-relative path per line. Rules that judge a file by itself look only at those paths. |
 | `pnpm structure check --no-baseline` | Reports every finding, including those the baseline accepts. |
-| `pnpm structure check:deps` | Runs the import rules through dependency-cruiser. The rules are generated from `structure.yaml` and `projects.yaml`. |
+| `pnpm structure check:deps [tools/<tool>...]` | Runs the import rules through dependency-cruiser. The rules are generated from `structure.yaml` and `projects.yaml`. |
 | `pnpm structure check:policy` | Checks that every dependency uses `catalog:`, that versions are pinned, and that each tool uses only its project's `allowed_packages`. For a native tool, its `Cargo.toml` pins each crate with `=x.y.z` from crates.io, has no `[patch]` or `[replace]` section, lists exactly the project's `allowed_packages` beside `openware-native`, and forbids unsafe code. `packages/native-sdk/Cargo.toml` and the Openware app's `apps/desktop/Cargo.toml` are checked the same way, without the allowlist. |
-| `pnpm structure check:knip` | Finds unused files and exports, and imports of unlisted packages. |
-| `pnpm structure check:security [paths...]` | Runs the security rules on `tools/`. With paths, it scans only the tools they lie in and reports only those paths. Add `--json` for machine output. |
+| `pnpm structure check:knip [tools/<tool>...]` | Finds unused files and exports, and imports of unlisted packages. |
+| `pnpm structure check:security [paths...]` | Runs the security rules on `tools/`. With paths, it scans only the tools they lie in and reports only those paths. With `--changed <file>`, it scans only the files listed in `<file>`. Add `--json` for machine output. |
 | `pnpm structure check:rust` | Runs `cargo clippy --all-targets -- -D warnings` and `cargo fmt --check`. |
 | `pnpm structure new feature <tool> <feature>` | Creates `features/<feature>/` with `index.ts` and a panel component with its test. |
 | `pnpm structure new logic <tool> <feature> <name>` | Creates `logic/<name>.ts` and its test. |

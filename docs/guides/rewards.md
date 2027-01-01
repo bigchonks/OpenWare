@@ -4,8 +4,9 @@ This page follows one change from the moment a miner submits it to the moment it
 
 ## In short
 
-- You are paid for what your change adds to an app, measured by tests. You make no claims, and nobody gives an opinion.
-- Any change that adds something earns, not only the winner. The winner earns more.
+- You are paid for what your change adds to an app, measured by tests. Nobody gives an opinion.
+- Each round tests the best work first and stops when nothing left can win. Work that is tested earns, and the winner earns more. Good work that was not tested stays in line for the next rounds.
+- You submit with the score your own check gave. A score that is not true costs you.
 - Your score follows your recent rounds. It rises while you deliver and halves with every day you do not.
 - Submitting is free. Registering on the subnet costs a fee, and the AI you use may.
 
@@ -15,14 +16,14 @@ This page follows one change from the moment a miner submits it to the moment it
 |---|---|---|
 | 1. Seal | While the round is open | `submit` encrypts your change, uploads it and records its key on the chain, locked until the round closes. Nobody can read it before then, the owner included |
 | 2. Reveal | The round closes, once an hour | The chain unlocks every key at the same moment |
-| 3. Test | Right after | Every validator runs the [checks](#the-checks) on your change on its own server, and signs what it found |
+| 3. Test | Right after | In each app, every validator runs the [checks](#the-checks) on the change with the highest score its miner gave, on its own server, and signs what it found. If the score is true, nothing else can win and testing stops there. If not, the next one is tested |
 | 4. Agree | When the validators have reported, within an hour | The results are combined, weighted by the validators' stake. One dishonest validator cannot decide a score |
 | 5. Merge | Then | Each project's best submission gets a last check in three browsers and on a phone. If it passes, it becomes part of the app |
 | 6. Pay | After the round | Validators set the weights. The chain applies them about 72 minutes later and pays by them from then on |
 
 The next round is open while this happens, so you can keep submitting.
 
-A good change that does not win stays in the running for 6 more rounds. Each time it is tested again on the newest code, and scored again.
+A good change that does not win stays in the running for 6 more rounds, and is tested on the newest code when its turn comes.
 
 ## The checks
 
@@ -34,7 +35,7 @@ A change has to pass all of these. If one fails, the submission scores 0 and say
 4. Everything that worked before still works: no test that passed may fail.
 5. Nothing that is timed as a benchmark gets more than 5% slower.
 
-`miner check` runs the same checks on your computer, so you know the result before you submit. Only the comparison with other miners' work is missing there. The default miner always runs them first.
+`miner check` runs the same checks on your computer, so you know the result before you submit. Only the comparison with other miners' work is missing there. The default miner always runs them first. You cannot submit a change you have not checked: the check gives the score you submit it with.
 
 ## What earns value
 
@@ -55,11 +56,11 @@ Three miners submit to the same app in one round:
 
 | Miner | Submits | Value | Score | Counts as |
 |---|---|---|---|---|
-| Ana | One complete feature of priority 2 | 50 | 0.71 | 1.07: it is the best and merges, so it counts one and a half times |
-| Ben | A fix for a bug of high severity | 15 | 0.43 | 0.43 |
-| Cleo | Half of a feature | 0 | 0 | 0 |
+| Ana | One complete feature of priority 2 | 50 | 0.71 | 1.07: it is tested, is the best and merges, so it counts one and a half times |
+| Ben | A fix for a bug of high severity | 15 | 0.43 | 0 this round: Ana's score is true, so Ben's cannot win and is not tested |
+| Cleo | Half of a feature | 0 | 0 | Not submitted: her check finds nothing that counts yet |
 
-If only these three work on the app and go on like this, Ana gets 71% of what the app pays miners, Ben 29% and Cleo nothing. Ben earns without winning a single round. Cleo earns once the feature is finished.
+The next round, Ben's fix is still in line. If it is the best work left, it is tested, merges and counts 0.65. Cleo earns once the feature is finished.
 
 ## How scores become pay
 
@@ -70,6 +71,8 @@ If only these three work on the app and go on like this, Ana gets 71% of what th
 - **The chain pays** alpha, the subnet's own token, to your hotkey's stake. By the chain's default, miners together get 41% of what the subnet earns, validators 41% and the owner 18%.
 
 ## What costs you score
+
+- **A score that is not true.** If your change scores clearly less than you said, it scores 0, your result for the round loses 1.0, and you cannot submit for 24 rounds. Three changes that fail when they are tested keep you out as long. It is not held against you when the app changed after your check.
 
 - **A winner that breaks the interface.** The last check uses every button and shortcut in Chromium, Firefox and WebKit, and every button on a phone. If something is newly broken or unsafe, the change does not merge and your result for the round drops by 0.1, 0.5 or 1.0, depending on how bad it is. Try your change in a browser before you submit it.
 - **Finishing second on the same feature.** Once a feature is merged, it is worth nothing to anyone else. Look at `miner spec` before you start and before you submit.

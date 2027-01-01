@@ -7,15 +7,19 @@ import pytest
 
 from coordinator.tests.loop_fixture import Loop
 from harness.tests.model_stub import Step, serving
+from openware_coordinator import staging_review
 from openware_coordinator.audit_model import model_file
 from openware_coordinator.models import Submission
 from openware_coordinator.staging_review import (
+    INTERFACE,
     OWNER_APP,
     UNCHANGED,
     StagingReviewWorker,
     promotion_ahead,
 )
+from openware_harness.config import HarnessConfig
 from openware_harness.git import run_git
+from openware_harness.local.winner import Issue
 from openware_harness.model import client, store
 from openware_harness.model.config import ModelConfig
 from openware_harness.review import BROKE_REVIEW, ISSUE_KIND
@@ -45,7 +49,7 @@ def round_record(loop: Loop, number: int) -> dict[str, Any]:
 
 
 @pytest.mark.loop
-def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_still_merges(
+def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_merges_after_it(
     tmp_path: Path,
 ) -> None:
     loop = Loop(tmp_path, ["Alice", "Bob"])
@@ -60,12 +64,15 @@ def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_still_merges
         stub.script += [found("medium", "no size limit")] * 3
         use_model(loop, stub.url)
         number = loop.close_round()
+        assert len(stub.seen) == 3, "what comes after the winner waits for the next round"
+        following = loop.close_round()
     assert len(stub.seen) == 6
     assert stub.seen[0].body["messages"][0]["content"].startswith("SECURITY REVIEW")
 
     winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
     body = round_record(loop, number)
-    assert body["merged"] == {"pdf-toolkit": runner_up}
+    assert body["merged"] == {}
+    assert round_record(loop, following)["merged"] == {"pdf-toolkit": runner_up}
     [refused] = body["refused_merges"]
     assert refused["submission_id"] == winner and refused["severity"] == "high"
     assert f"high: {ISSUE_KIND}: tools/pdf-toolkit/a.ts: sends the file away" in refused["reason"]
@@ -95,14 +102,18 @@ def test_a_model_that_fails_on_one_change_only_does_not_stop_the_project(
         stub.script = [refused] * 2 + ([clean] * 6 if answers_others else [refused] * 20)
         use_model(loop, stub.url)
         number = loop.close_round()
+        following = loop.close_round()
     body = round_record(loop, number)
     winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
-    assert body["merged"] == ({"pdf-toolkit": runner_up} if answers_others else {})
+    merged = round_record(loop, following)["merged"]
+    assert body["merged"] == {}
+    assert merged == ({"pdf-toolkit": runner_up} if answers_others else {})
     assert [r["submission_id"] for r in body["refused_merges"]] == [winner]
     assert "penalty" not in body["refused_merges"][0], "nothing was found against it"
     with loop.coordinator.sessions() as session:
         passed_over = session.get(Submission, winner)
-        assert passed_over is not None and passed_over.status == "active"
+        assert passed_over is not None
+        assert passed_over.status == ("failed" if answers_others else "active")
 
 
 class FakeReleases:
@@ -183,12 +194,14 @@ def test_staging_builds_new_to_production_are_reviewed_and_held_on_a_high_findin
     assert worker.step() == 0, "and is not asked again at once"
 
 
-def test_a_review_is_due_in_the_hour_before_a_scheduled_promotion_only() -> None:
-    schedule = {"enabled": True, "hours_utc": [0, 9]}
+def test_a_review_is_due_in_the_twelve_hours_before_a_scheduled_promotion() -> None:
+    schedule = {"enabled": True, "hours_utc": [9]}
     named = {hour: promotion_ahead(schedule, at(hour, 59)()) for hour in range(24)}
-    assert [hour for hour, name in named.items() if name] == [8, 23]
+    assert [hour for hour, name in named.items() if name] == [*range(9), 21, 22, 23]
     assert promotion_ahead(schedule, at(8)()) == named[8] == "2026-11-05T09:00:00+00:00"
-    assert promotion_ahead(schedule, at(23)()) == "2026-11-06T00:00:00+00:00"
+    assert promotion_ahead(schedule, at(23)()) == "2026-11-06T09:00:00+00:00"
+    twice = {"enabled": True, "hours_utc": [0, 9]}
+    assert promotion_ahead(twice, at(23)()) == "2026-11-06T00:00:00+00:00", "the next one"
     assert promotion_ahead(schedule | {"enabled": False}, at(8)()) is None
 
 
@@ -308,3 +321,32 @@ def test_code_the_model_could_not_read_is_read_again_and_an_earlier_review_is_ta
         app.merge(three="export const three = 3;\n")
         _, asked = app.review(stub, 8, *clean)
         assert "three.ts" in asked and "one.ts" not in asked, "the stored review was taken over"
+
+
+@pytest.mark.loop
+def test_a_control_that_stopped_working_holds_the_tool_until_staging_works_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app = App(tmp_path)
+    before = app.production["commit"]
+    asked: list[tuple[str, str, str | None]] = []
+    problems = [Issue("medium", "stopped working", "edit.undo: Ctrl+Z [webkit]")]
+
+    def check(config: HarnessConfig, project: str, commit: str | None) -> list[Issue]:
+        asked.append((config.main_ref, project, commit))
+        return problems
+
+    monkeypatch.setattr(staging_review, "interface_problems", check)
+    clean = [Step(text=json.dumps({"findings": []}))] * 3
+    with serving() as stub:
+        use_model(app.loop, stub.url)
+        broken = app.merge(one="export const one = 1;\n")
+        held, _ = app.review(stub, 6, *clean)
+        assert held is not None and (held["verdict"], held["severity"]) == ("held", "medium")
+        assert [f["file"] for f in held["findings"]] == [INTERFACE]
+        problems = [Issue("low", "accessibility", "label at input")]
+        fixed = app.merge(one="export const one = 2;\n")
+        passed, _ = app.review(stub, 7, *clean)
+    assert passed is not None and passed["verdict"] == "passed", "only a note is left"
+    assert len(passed["findings"]) == 1, "and nothing of the day before"
+    assert asked == [(broken, "pdf-toolkit", before), (fixed, "pdf-toolkit", before)]

@@ -50,10 +50,21 @@ limits:
   # All steps on one submission together, about three times what the slowest app (press) needs. A
   # submission that runs over fails and is not tried again.
   submission_seconds: 1200
-  # unit_tests are the submission's own. Only the coordinator's screen runs them.
+  # unit_tests are the submission's own. Only its miner's check runs them.
   # validation covers a project's validation tests; interface covers the winner check's browser run,
   # in three browsers and on a phone: about 25 minutes for press with half of its features built.
   step_seconds: {checks: 1200, unit_tests: 1800, build: 1800, benchmark: 1800, validation: 1200, interface: 3600}
+claims:
+  # Each submission names the score its miner's own check gave. A round tests from the highest down and
+  # stops when nothing below can win. A submission that scores less than it says
+  # is tested once more, and then scores 0.
+  tolerance: 0.05            # how far below its claim it may score, as a share: machines differ a little
+  # The anti-cheat. Each tested claim above the measured score adds points to its coldkey, a true one
+  # takes some off, and a coldkey that reaches the limit is blacklisted.
+  honest_within: 0.01        # a claim at most this share above the measured score counts as true
+  most_points: 0.3           # the most one claim adds; below it, the share by which it was too high
+  forgiven: 0.05             # what a true claim takes off
+  blacklist_points: 0.8      # reached by 3 large lies, or a lie of 5% in 16 tested submissions
 winner_check:
   # A round's winner goes through the owner's interface check before it merges. A winner with an issue
   # is not merged, the next best goes through the check, and the winner's score loses the penalty of its

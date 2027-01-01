@@ -155,9 +155,29 @@ export interface MinerScore {
 	score: number;
 }
 
+/** A tested submission that scored less than it claimed. */
+export interface FalseClaim {
+	round: number;
+	submission_id: string;
+	project: string;
+	hotkey: string;
+	claim: number;
+	measured: number;
+}
+
+/** A miner whose claims keep being too high. At a share of 1 the anti-cheat blacklists it. */
+export interface Flag {
+	coldkey: string;
+	blacklisted: boolean;
+	share: number;
+	claims: FalseClaim[];
+}
+
 export interface Scores {
 	scores: MinerScore[];
 	weights: Record<string, number>;
+	/** Missing from a coordinator older than this site. */
+	flags?: Flag[];
 }
 
 export interface Controls {

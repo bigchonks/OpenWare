@@ -1,14 +1,16 @@
-"""Owner emergency controls. Each action is published to the ledger with its reason; none blocks merges."""
+"""Owner emergency controls, and the bans the anti-cheat makes by itself. Each action is published to
+the ledger with its reason; none blocks merges."""
 
 from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from openware_coordinator.ledger_store import append
+from openware_coordinator.ledger_store import append, records
 from openware_coordinator.models import Control, FixedBug, MetCriterion, Round, Submission
 from openware_coordinator.repo import revert
 from openware_coordinator.service import Coordinator
+from openware_shared.anticheat import evidence, is_cheating, tallies
 
 KINDS = {"pause": "project_paused", "ban": "coldkey_banned"}
 
@@ -42,6 +44,28 @@ def set_control(coordinator: Coordinator, action: str, target: str, on: bool, re
             current_round(session),
             {"action": action if on else f"un{action}", "target": target, "reason": reason},
         )
+
+
+BLACKLISTED = "Anti-cheat: its submissions keep scoring less than they claim"
+
+
+def blacklist_cheaters(session: Session, coordinator: Coordinator, number: int) -> list[str]:
+    """Blacklists every coldkey whose claims reached the anti-cheat's limit, in the caller's
+    transaction, and records the claims it follows from. Gives the coldkeys."""
+    settings = coordinator.scoring().claims
+    known = tallies(records(session, limit=10**9), settings)
+    kind, found = KINDS["ban"], []
+    for coldkey, tally in sorted(known.items()):
+        if not is_cheating(tally, settings) or session.get(Control, (kind, coldkey)) is not None:
+            continue
+        session.add(
+            Control(kind=kind, target=coldkey, reason=BLACKLISTED, created_at=datetime.now(UTC))
+        )
+        body = {"action": "ban", "target": coldkey, "reason": BLACKLISTED, "by": "anti-cheat"}
+        shown = {"points": round(tally.points, 4), "claims": evidence(tally)}
+        append(session, coordinator.keys, "control", number, body | shown)
+        found.append(coldkey)
+    return found
 
 
 def revert_merge(coordinator: Coordinator, submission_id: str, reason: str) -> str:

@@ -240,6 +240,7 @@ def test_a_merge_closes_its_criteria_and_bug_for_later_submissions_until_its_rev
         return found
 
     assert bug_state() is False
+    late_work = loop.bundle("Bob", "example", "convert", [*met, bug])
     loop.submit("Alice", [loop.bundle("Alice", "example", "convert", [*met, bug])])
     number = loop.close_round()
     merge = next(r for r in ledger(loop) if r.kind == "merge" and r.round == number)
@@ -247,7 +248,7 @@ def test_a_merge_closes_its_criteria_and_bug_for_later_submissions_until_its_rev
     assert bug_state() is True
 
     # Main's own tree meets them now, so the same work adds nothing.
-    loop.submit("Bob", [loop.bundle("Bob", "example", "convert", [*met, bug])])
+    loop.submit("Bob", [late_work])
     second = loop.close_round()
     late = next(r for r in ledger(loop) if r.kind == "submission" and r.round == second).body
     assert (late["status"], late["submission_score"]) == ("scored", 0.0)
@@ -265,7 +266,7 @@ def test_a_merge_closes_its_criteria_and_bug_for_later_submissions_until_its_rev
     assert bug_state() is False
 
 
-def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_best_merges(
+def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_has_its_turn(
     loop: Loop,
 ) -> None:
     alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
@@ -275,11 +276,11 @@ def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_best_mer
     loop.submit("Bob", [split_change(loop, "Bob")])
     number = loop.close_round()
 
-    winner, runner_up = f"{number}-pdf-toolkit-{alice}", f"{number}-pdf-toolkit-{bob}"
+    winner = f"{number}-pdf-toolkit-{alice}"
     records = ledger(loop)
     record = next(r for r in records if r.kind == "round" and r.round == number)
     assert record.body["winners"] == {"pdf-toolkit": winner}
-    assert record.body["merged"] == {"pdf-toolkit": runner_up}
+    assert record.body["merged"] == {}, "nobody has tested what comes after it"
     [refused] = record.body["refused_merges"]
     assert refused["reason"].startswith("MINER_WINNER_CHECK: The winner check found:")
     penalty = loop.coordinator.scoring().winner_check.penalty["high"]
@@ -297,7 +298,9 @@ def test_a_winner_that_fails_the_winner_check_is_penalised_and_the_next_best_mer
         scored = failed.score
     results = {r.hotkey: r for r in round_results(records, number)}
     assert results[alice].score == pytest.approx(scored - penalty) and results[alice].score < 0
-    assert results[bob].merged
+    assert bob not in results
+    following = loop.close_round()
+    assert next(r for r in round_results(ledger(loop), following) if r.hotkey == bob).merged
     scores = loop.http.get("/v1/scores").json()
     assert [s["hotkey"] for s in scores["scores"]] == [bob]
     weights = loop.chain.weights[loop.validator_keys[0].hotkey_ss58]
@@ -436,7 +439,8 @@ def test_a_refusal_with_any_characters_is_recorded(
         return check(*args)
 
     monkeypatch.setattr(merging, "_check", failing)
-    finalized_beside(loop, merge_change(loop, "Alice"))
+    loop.submit("Alice", [merge_change(loop, "Alice")])
+    assert loop.close_round() == number
     record = next(r for r in ledger(loop) if r.kind == "round" and r.round == number)
     assert record.body["refused_merges"][0]["reason"] == "MINER_TESTS: \ufffd\ufffd"
 
@@ -632,13 +636,17 @@ def test_a_merge_check_that_cannot_run_twice_stops_the_projects_merging(
 
 def test_a_submission_worth_nothing_is_not_evaluated_again(loop: Loop) -> None:
     alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
-    loop.submit("Alice", [loop.bundle("Alice", "pdf-toolkit", "merge", [])])
+    stale = merge_change(loop, "Alice")
+    loop.submit("Bob", [merge_change(loop, "Bob")])
+    loop.close_round()
+    loop.submit("Alice", [stale])
     loop.submit("Bob", [split_change(loop, "Bob")])
     number = loop.close_round()
+    loop.close_round()
     assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("expired", 0.0, 0)
     assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
     loop.close_round()
-    assert round_detail(loop, number + 1)["evaluations"] == []
+    assert round_detail(loop, number + 2)["evaluations"] == []
 
 
 def refusing(code: str, refused: str, checked: list[str]) -> Any:
@@ -655,9 +663,10 @@ def refusing(code: str, refused: str, checked: list[str]) -> Any:
 
 
 @pytest.mark.parametrize(
-    ("code", "after"), [("MINER_TIMEOUT", "failed"), ("MINER_TESTS", "active")]
+    ("code", "after"),
+    [("MINER_TIMEOUT", "failed"), ("MINER_TESTS", "failed"), ("VALIDATOR_DOCKER", "active")],
 )
-def test_a_winner_that_runs_over_its_time_in_the_merge_check_is_not_tried_again(
+def test_a_winner_that_fails_the_merge_check_makes_way_unless_the_fault_is_ours(
     loop: Loop, monkeypatch: pytest.MonkeyPatch, code: str, after: str
 ) -> None:
     alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
@@ -667,9 +676,13 @@ def test_a_winner_that_runs_over_its_time_in_the_merge_check_is_not_tried_again(
     winner, checked = f"{number}-pdf-toolkit-{alice}", list[str]()
     monkeypatch.setattr(merging, "_check", refusing(code, winner, checked))
     loop.close_round()
-    assert checked == [winner, f"{number}-pdf-toolkit-{bob}"], "each is checked once"
+    assert set(checked) == {winner}
     assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"][0] == after
-    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
+    # The one behind it is tested in the next round, once the first is out of the way.
+    if after == "failed":
+        assert checked == [winner], "it is checked once"
+        loop.close_round()
+        assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
 
 
 def test_a_project_tries_no_further_submission_once_its_merge_time_is_used_up(
@@ -730,8 +743,8 @@ def test_a_round_run_side_by_side_records_its_submissions_in_their_order(tmp_pat
         loop.worker.tick()
         outside = Bundle(
             "pdf-toolkit",
-            loop.bundle("Dave", "pdf-toolkit", "merge", []).manifest,
-            loop.bundle("Dave", "example", "merge", []).patch,
+            loop.bundle("Dave", "pdf-toolkit", "merge", [], claim=0.5).manifest,
+            loop.bundle("Dave", "example", "merge", [], claim=0.5).patch,
         )
         loop.submit("Alice", [merge_change(loop, "Alice"), export_change(loop, "Alice")])
         loop.submit("Bob", [split_change(loop, "Bob"), export_change(loop, "Bob")])
@@ -798,8 +811,11 @@ def test_a_report_is_stored_only_if_it_is_well_formed_and_filed_where_it_was_sig
     mine, other = f"{number}-pdf-toolkit-{alice}", f"{number}-example-{bob}"
     task = next(t for t in evaluations["tasks"] if t["submission_id"] == mine)
     validator._fetch_main(main)
-    genuine = validator.evaluate_task(Task.from_json(task), main, Lane(0, ""))
-    assert genuine is not None and genuine["status"] == "scored"
+    given = Task.from_json(task)
+    bundle = validator._opened(number, given)
+    assert bundle is not None
+    genuine = validator.evaluate_task(given, bundle, main, Lane(0, ""))
+    assert genuine["status"] == "scored"
 
     def posted(report: Any, submission_id: str = mine, by: Keys = keys) -> tuple[int, str]:
         return post_report(loop, by, report_body(by, number, submission_id, report))
@@ -837,7 +853,7 @@ def test_a_round_finalizes_past_a_malformed_report_and_then_takes_no_more_report
     careless, honest = loop.validators
     evaluated: list[str] = []
 
-    def evaluate_badly(task: Task, main: str, _lane: Lane) -> dict[str, Any]:
+    def evaluate_badly(task: Task, _bundle: Bundle, main: str, _lane: Lane) -> dict[str, Any]:
         evaluated.append(task.submission_id)
         return malformed
 
@@ -920,7 +936,7 @@ def test_scores_are_replayed_once_per_ledger_state_and_skip_a_banned_coldkey(
         found: dict[str, Any] = loop.http.get("/v1/scores").json()
         return found
 
-    assert scores() == {"scores": [], "weights": {}}
+    assert scores() == {"scores": [], "weights": {}, "flags": []}
     for keys in (alice, bob):
         scored = {
             "submission_id": f"1-pdf-toolkit-{keys.hotkey_ss58}",

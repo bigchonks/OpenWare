@@ -17,6 +17,7 @@ class Task:
     hotkey: str
     coldkey: str
     round_submitted: int
+    commit_block: int
     revealed_block: int
     blob_sha256: str
     bundle_sha256: str

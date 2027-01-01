@@ -163,6 +163,17 @@
 				}
 			}
 		},
+		"claim": {
+			"description": "The score the submission claims, the one measured before any deduction for a copy, and whether the claim was held to it: not when main changed for the project since the commit the change was written on.",
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["score", "measured", "judged"],
+			"properties": {
+				"score": { "type": "number", "minimum": 0, "maximum": 1 },
+				"measured": { "type": "number", "minimum": 0, "maximum": 1 },
+				"judged": { "type": "boolean" }
+			}
+		},
 		"winner_check": {
 			"description": "Merge mode only: the owner's check of a round's winner before it merges.",
 			"type": "object",
