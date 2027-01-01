@@ -31,9 +31,16 @@ function isFormat(value: unknown): value is KeptDocument["format"] {
 	return value === null || FORMATS.some((format) => format === value);
 }
 
+/**
+ * The paths of documents' files in scratch storage, each by what it holds. Other people write in a
+ * shared document, so a path in one may not lead to what else Press keeps there.
+ */
+const FILE_PATH = /^document-files\/[0-9a-f]{64}(?:\.[a-z0-9]{1,8})?$/;
+
 function isPart(value: unknown): value is KeptPart {
 	if (typeof value === "string") return true;
-	return isRecord(value) && typeof value.name === "string" && typeof value.scratch === "string";
+	if (!isRecord(value) || typeof value.name !== "string") return false;
+	return typeof value.scratch === "string" && FILE_PATH.test(value.scratch);
 }
 
 function isParts(value: unknown): value is KeptDocument["parts"] {

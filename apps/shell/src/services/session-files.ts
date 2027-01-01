@@ -42,12 +42,23 @@ export function namedPaths(state: JsonValue): Map<string, string> {
 	return found;
 }
 
+/**
+ * Whether a file can be part of a document: its path has to hold the SHA-256 of what is in it. Other
+ * people write in a shared document too, so a path in its state or its list of files can be one they
+ * made up. By this an app's other files, such as its settings, are never sent with a document, and
+ * none that comes with a document can take their place.
+ */
+export const belongsToDocument = ({ path, hash }: SessionFile): boolean => path.includes(hash);
+
+/** What every path of a file in a document has. Others need no reading to be left out. */
+const FINGERPRINT = /[0-9a-f]{64}/;
+
 /** A file inside a document, with the name to call it by. */
 export type NamedFile = SessionFile & { name: string };
 
 /**
- * The files a state names: those of this device, and those of `known`, which the account has, that
- * this device does not.
+ * The files a state names that can be part of a document: those of this device, and those of `known`,
+ * which the account has, that this device does not.
  */
 export async function filesOf(
 	device: DeviceFiles,
@@ -59,9 +70,10 @@ export async function filesOf(
 	const elsewhere = new Map(known.map((file) => [file.path, file]));
 	const files: NamedFile[] = [];
 	for (const [path, name] of namedPaths(state)) {
+		if (!FINGERPRINT.test(path)) continue;
 		const held = here.has(path) ? await device.fingerprint(tool, path) : null;
 		const file = held === null ? elsewhere.get(path) : { path, ...held };
-		if (file !== undefined) files.push({ ...file, name });
+		if (file !== undefined && belongsToDocument(file)) files.push({ ...file, name });
 	}
 	return files;
 }

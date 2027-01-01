@@ -1,9 +1,9 @@
 // A minimal document app for the tests of saved documents, written against the raw bridge like a tool
 // without the SDK. Its files are in scratch storage, and its state names them, as Slides' does.
 const FILES = {
-	picture: { name: "beach.png", scratch: "album/1f3a.png", size: 5000 },
+	picture: { name: "beach.png", folder: "album", size: 5000 },
 	// More than the cloud takes.
-	video: { name: "holiday.mp4", scratch: "album/2e4b.mp4", size: 110 * 1024 * 1024 },
+	video: { name: "holiday.mp4", folder: "album", size: 110 * 1024 * 1024 },
 };
 const text = document.getElementById("text");
 
@@ -49,8 +49,13 @@ const save = () =>
 		state: { text: text.value, pages: "blank page ".repeat(1000), files },
 	});
 
-async function add({ name, scratch, size }) {
-	await call("storage.scratch.write", { path: scratch, data: new Uint8Array(size).fill(7) });
+async function add({ name, folder, size }) {
+	const data = new Uint8Array(size).fill(7);
+	// Openware sends only files that are named by what they hold.
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+	const hash = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+	const scratch = `${folder}/${hash}${name.slice(name.lastIndexOf("."))}`;
+	await call("storage.scratch.write", { path: scratch, data });
 	files.push({ name, scratch });
 	await show({ name, scratch });
 	await save();

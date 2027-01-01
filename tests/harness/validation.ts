@@ -1,4 +1,5 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -204,14 +205,19 @@ async function takeOthers(tool: HeadlessSession<unknown>, change: OthersChange):
 	await tool.others(change);
 }
 
-/** The strings in `record`'s session state that name one of its scratch files holding exactly `file`'s bytes. */
+/**
+ * The strings in `record`'s session state that name one of its scratch files holding exactly `file`'s
+ * bytes, and hold its SHA-256, without which Openware saves no file with a document.
+ */
 export function scratchReferences(record: PlatformRecord, file: HeadlessFile): string[] {
 	const strings = (value: unknown): string[] => {
 		if (typeof value === "string") return [value];
 		return typeof value === "object" && value !== null ? Object.values(value).flatMap(strings) : [];
 	};
 	const expected = Buffer.from(file.bytes);
+	const hash = createHash("sha256").update(expected).digest("hex");
 	return strings(record.state).filter((path) => {
+		if (!path.includes(hash)) return false;
 		const kept = Object.hasOwn(record.scratch, path) ? record.scratch[path] : undefined;
 		return kept !== undefined && Buffer.from(kept).equals(expected);
 	});

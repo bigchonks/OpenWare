@@ -290,9 +290,14 @@ describe("sessions", () => {
 	});
 });
 
+// Files of a document are named by their SHA-256: here of "beach", "a clip" and "a beach".
+const BEACH = "ab36e84344729d2bc762ee67e55bb3ceb69fdcfd7585a792b220c2a7cd1e6c0d";
+const CLIP = "e899537b4c9149cd5edb2000ea1e14f1d8eb76be0ceec7868ad01c7e389eb5b9";
+const A_BEACH = "dee840f504cbe2e6d632477a2f6fb466a1f5a8cdc13d8fbddaffcf437213784a";
+
 describe("documents with files in them", () => {
-	const beach = { name: "beach.png", scratch: "files/1f.png" };
-	const clip = { name: "holiday.mp4", scratch: "files/2e.mp4" };
+	const beach = { name: "beach.png", scratch: `files/${BEACH}.png` };
+	const clip = { name: "holiday.mp4", scratch: `files/${CLIP}.mp4` };
 	const deck = (text: string, ...files: object[]): JsonValue =>
 		({ text: `${"word ".repeat(2000)}${text}`, parts: files }) as unknown as JsonValue;
 
@@ -352,6 +357,16 @@ describe("documents with files in them", () => {
 		expect(first.cloud.writes).toHaveLength(1);
 	});
 
+	it("sends no other file of the app, even when the document names it", async () => {
+		const { store, cloud, here } = setup();
+		here.set("words.json", buffer("my own words"));
+		const session = store.find(await store.show(PDF, null));
+		session?.save(deck("one", { name: "photo.png", scratch: "words.json" }, ["words.json"]));
+		await settle();
+		expect(session?.status()).toBe("saved");
+		expect(cloud.files.size).toBe(0);
+	});
+
 	it("sends the files of an earlier document once it is opened where they are", async () => {
 		const { store, cloud, here } = setup();
 		here.set(beach.scratch, buffer("beach"));
@@ -385,7 +400,7 @@ describe("documents with files in them", () => {
 
 describe("another person's document", () => {
 	const THEIRS = "1c6f2c1e-8d2a-4c7e-9f00-3a1b2c3d4e5f";
-	const PATH = "files/beach.png";
+	const PATH = `files/${A_BEACH}.png`;
 
 	async function shared() {
 		const cloud = account();
@@ -448,6 +463,17 @@ describe("another person's document", () => {
 		expect(copied?.viewed).toBeUndefined();
 		expect(cloud.stored.get(id)).toMatchObject({ title: "Trip", state: changed });
 		expect(cloud.files.get(hash)).toBeDefined();
+	});
+
+	it("gives no file under the name of one the app keeps for itself", async () => {
+		const { cloud, hash } = await shared();
+		const document = cloud.foreign.get(THEIRS)?.document;
+		document?.files?.push({ path: "words.json", hash, size: 7 });
+		const { store } = setup(true, cloud);
+		await store.view(PDF, THEIRS, "token");
+		expect(await store.find(THEIRS)?.file("words.json")).toBeNull();
+		const copied = store.find(store.copy(THEIRS) as string);
+		expect(await copied?.file("words.json")).toBeNull();
 	});
 
 	it("does not give a file that is not what the document says", async () => {

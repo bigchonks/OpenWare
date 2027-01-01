@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	existsSync,
@@ -301,8 +302,11 @@ describe("a browser tool's session", () => {
 			scratch: { "kept.bin": new Uint8Array([5]) },
 			place: null,
 		});
-		expect(scratchReferences(record, kept)).toEqual(["kept.bin"]);
-		expect(scratchReferences(record, { ...kept, bytes: new Uint8Array([6]) })).toEqual([]);
+		expect(scratchReferences(record, kept), "it is not named by what it holds").toEqual([]);
+		const path = `files/${createHash("sha256").update(kept.bytes).digest("hex")}.bin`;
+		const named = { ...record, state: { file: path }, scratch: { [path]: kept.bytes } };
+		expect(scratchReferences(named, kept)).toEqual([path]);
+		expect(scratchReferences(named, { ...kept, bytes: new Uint8Array([6]) })).toEqual([]);
 
 		expect((await reopen<ProbeState>(probe)).state().count).toBe(3);
 		const fresh = await session<ProbeState>();

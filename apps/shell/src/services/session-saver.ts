@@ -2,7 +2,7 @@ import { editsBetween, type Json, withEdits } from "@openware/platform/state-edi
 import type { JsonValue } from "@openware/tool-sdk";
 import { ApiError } from "./api.ts";
 import { tooLarge } from "./cloud.ts";
-import { type DeviceFiles, filesOf, type NamedFile } from "./session-files.ts";
+import { belongsToDocument, type DeviceFiles, filesOf, type NamedFile } from "./session-files.ts";
 import type { SavedSession, SessionFile, WorkSessionsApi } from "./work-sessions.ts";
 
 /** A state shorter than this is sent whole: finding what changed would save nothing. */
@@ -30,7 +30,7 @@ export interface Origin {
 /** A file of another person's document, or null when it is not what the document says it is. */
 async function readFrom(origin: Origin, path: string): Promise<ArrayBuffer | null> {
 	const file = origin.files.find((held) => held.path === path);
-	if (file === undefined) return null;
+	if (file === undefined || !belongsToDocument(file)) return null;
 	const data = await origin.read(file.hash);
 	return (await sha256(data)) === file.hash ? data : null;
 }
@@ -95,7 +95,7 @@ export class SessionSaver {
 
 	/** Goes on from a session as it was opened from the account. */
 	async opened(state: JsonValue, files: readonly SessionFile[]): Promise<void> {
-		this.known = [...files];
+		this.known = files.filter(belongsToDocument);
 		this.base = { state: state as Json, hash: await sha256(JSON.stringify(state)) };
 	}
 
@@ -170,7 +170,8 @@ export class SessionSaver {
 
 	/** Notes files that somebody else put into the document. */
 	learn(files: readonly SessionFile[]): void {
-		const at = new Map([...this.known, ...files].map((file) => [file.path, file]));
+		const ours = files.filter(belongsToDocument);
+		const at = new Map([...this.known, ...ours].map((file) => [file.path, file]));
 		this.known = [...at.values()];
 	}
 
@@ -260,6 +261,7 @@ export class SessionSaver {
 		if (known === undefined) return this.origin === undefined ? null : readFrom(this.origin, path);
 		if (this.shared !== undefined) return readFrom(this.asOrigin(), path);
 		const data = await this.remote.readFile(known.hash);
+		if ((await sha256(data)) !== known.hash) return null;
 		// Without room here it is read from the account again the next time.
 		await this.device.write(this.session.tool, path, data).catch(() => {});
 		return data;

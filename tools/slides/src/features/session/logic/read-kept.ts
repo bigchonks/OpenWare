@@ -31,9 +31,16 @@ function isFields(value: unknown): value is Fields {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * The paths of presentations' files in scratch storage, each by what it holds. Other people write in
+ * a shared presentation, so a path in one may not lead to what else Slides keeps there.
+ */
+const FILE_PATH = /^presentation-files\/[0-9a-f]{64}(?:\.[a-z0-9]{1,8})?$/;
+
 function isPart(value: unknown): value is KeptPart {
 	if (typeof value === "string") return true;
-	return isFields(value) && typeof value.name === "string" && typeof value.scratch === "string";
+	if (!isFields(value) || typeof value.name !== "string") return false;
+	return typeof value.scratch === "string" && FILE_PATH.test(value.scratch);
 }
 
 function isParts(value: unknown): value is KeptPresentation["parts"] {
