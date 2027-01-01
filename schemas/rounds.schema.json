@@ -15,16 +15,15 @@
 			"additionalProperties": false,
 			"required": [
 				"length_seconds",
-				"max_length_seconds",
+				"open_before_seconds",
 				"reveal_grace_seconds",
 				"report_seconds"
 			],
 			"properties": {
 				"length_seconds": { "$ref": "#/$defs/seconds", "minimum": 6 },
-				"max_length_seconds": { "$ref": "#/$defs/seconds" },
+				"open_before_seconds": { "$ref": "#/$defs/seconds" },
 				"reveal_grace_seconds": { "$ref": "#/$defs/seconds" },
-				"report_seconds": { "$ref": "#/$defs/seconds" },
-				"merge_seconds": { "$ref": "#/$defs/seconds" }
+				"report_seconds": { "$ref": "#/$defs/seconds" }
 			}
 		},
 		"carry_over": {

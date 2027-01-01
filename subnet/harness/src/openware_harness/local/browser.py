@@ -63,10 +63,14 @@ class OpenwareResult:
     """Tests that failed once and passed when run again."""
 
 
+DRAWN_ID = re.compile(r"\bcl-\d+")
+
+
 def axe_pairs(axe: list[dict[str, Any]]) -> set[tuple[str, str]]:
-    """Distinct (rule id, target) pairs of the recorded serious and critical violations."""
+    """Distinct (rule id, target) pairs of the recorded serious and critical violations. An id that
+    the interface numbers as it is drawn says nothing about which control it is."""
     return {
-        (violation["id"], target)
+        (violation["id"], DRAWN_ID.sub("cl-n", target))
         for entry in axe
         for violation in entry.get("violations", [])
         for target in violation.get("targets", [])

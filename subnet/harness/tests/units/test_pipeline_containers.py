@@ -576,3 +576,23 @@ def test_a_claim_is_only_false_when_a_second_evaluation_says_so_too(
     assert mains[1:] == (["base"] if moved else ["main"])[: evaluated - 1]
     if moved and status == "scored":
         assert report["submission_score"] == 0.1, "it earns what it is worth on main now"
+
+
+def test_an_accessibility_finding_counts_only_when_it_is_there_twice() -> None:
+    key = (ACCESSIBILITY_SPEC, "demo opens accessibly", "webkit")
+
+    def seen(*targets: str) -> InterfaceRun:
+        violations = [{"id": "target-size", "targets": list(targets)}]
+        return InterfaceRun({key: "passed"}, {}, [{"violations": violations}], [])
+
+    def problems(first: InterfaceRun, again: InterfaceRun, main: InterfaceRun) -> list[str]:
+        found = pipeline._new_problems(
+            first, lambda _: again, lambda _: main, needs_session=False, limit=1
+        )
+        return [issue.kind for issue in found]
+
+    clean = InterfaceRun({key: "passed"}, {}, [], [])
+    assert problems(seen(".start-overlay"), clean, clean) == [], "the app was still starting"
+    assert problems(seen("button"), seen("button"), clean) == ["accessibility"]
+    first, later = seen('button[aria-describedby="cl-17"]'), seen('button[aria-describedby="cl-4"]')
+    assert problems(first, first, later) == [], "the same button, drawn in another order"

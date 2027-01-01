@@ -193,7 +193,6 @@ def round_summaries(
             "opens_at": row.opens_at.isoformat(),
             "closes_at": row.closes_at.isoformat(),
             "length_seconds": row.length_seconds,
-            "late": row.late,
             "main_commit": row.main_commit,
             "main_commit_after": row.main_commit_after,
             "validators": len(row.validators),

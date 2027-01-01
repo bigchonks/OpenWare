@@ -15,7 +15,6 @@ export interface RoundSummary {
 	opens_at: string;
 	closes_at: string;
 	length_seconds: number;
-	late: boolean;
 	main_commit: string | null;
 	main_commit_after: string | null;
 	validators: number;
@@ -28,6 +27,8 @@ export interface CurrentRound {
 	opens_at: string;
 	closes_at: string;
 	length_seconds: number;
+	/** About when the next round opens, once this one has closed; null when nothing says yet. */
+	next_opens_at?: string | null;
 	projects_per_miner: number;
 	miners_per_project: number;
 	/** How many miners have uploaded for each app so far. */
@@ -51,7 +52,6 @@ export interface RoundDetail {
 	opens_at: string;
 	closes_at: string;
 	length_seconds: number;
-	late: boolean;
 	main_commit: string | null;
 	main_commit_after: string | null;
 	validators: { hotkey: string; stake: number }[];

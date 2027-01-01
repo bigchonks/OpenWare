@@ -209,7 +209,7 @@ A criterion is open until a merged contribution meets it, and a feature is open 
 - All projects share one round clock. Each `set_commitment` call replaces the hotkey's whole record, so a sealed submission for one project would be lost if the miner committed for another project before it revealed. With one shared close, a single commitment per round covers every project a miner submits to.
 - Miners work continuously and submit whenever ready. A submission joins the round that is open when it is committed. Each hotkey can submit once per project per round.
 - The base commit can be any of the last 50 commits on `main`. Validators rebase each submission onto current `main` before evaluating it.
-- Rounds are pipelined: round N is evaluated while round N+1 collects submissions. If round N's evaluation is still running when N+1 closes, the coordinator extends `R` for the next round and publishes the change.
+- All testing and merging of a round is done, however long it takes. The next round opens when about half an hour of it is left ([D93](docs/decisions/0093-rounds-follow-testing.md)).
 - **One winner per project per round:** the submission with the highest score in each project. Ties go to the earliest commitment block. With 10 projects, a round can merge up to 10 contributions.
 - **Carry-over:** a valid submission that does not win stays eligible to merge for the next 6 rounds. It is rebased and re-checked automatically, with no new commitment, and each round it competes in counts toward the miner's score. It is dropped if it conflicts or fails a gate. A new submission by the same miner to the project replaces it. After 6 rounds, the miner resubmits it if it is still good.
 - A project with no valid submission in a round merges nothing that round.
@@ -666,7 +666,7 @@ The difference here is an owned product, spec-driven competition on one codebase
 | Validator compute and model cost | Few validators | Every valid submission must be scored: one project per miner and 30 miners per project a round, screener, per-criterion time limits |
 | Paying for code that never ships | Emission spent without product gain | Winner boost, criteria close on merge so stale work loses value, fixed project budgets |
 | Low early emission | Weak miner interest | Publish value per TAO so miners can price their effort; keep many small, high-priority criteria open |
-| Rounds too short for evaluation | Rounds overrun | Pipelined rounds; `R` extends automatically when evaluation runs late |
+| Rounds too short for evaluation | Rounds overrun | The next round opens once the last one's testing and merging are nearly done |
 | Seen as centralised | Staker distrust | Public ledger, validators verify independently, timelock prevents owner peeking |
 | Render costs (Phase 8) | Margin erosion | Render allowances, workers that start per job, GPU job pricing set above cost |
 | Browser limits | Heavy media is hard | Hybrid rendering; native desktop tools (D49) |
@@ -688,7 +688,7 @@ Every decision so far, with its outcome. Full records live in [docs/decisions](d
 | D7 | How work is chosen | Owner keeps a product spec in priority groups with dependencies ([D47](docs/decisions/0047-priority-groups-and-dependencies.md)); miners choose features, bug fixes, speedups or maintenance |
 | D8 | Comparing contributions | Value from the spec and published conversion rates |
 | D9 | Verifying features | Owner-written validation tests, one per criterion and bug, that fail on main and pass on the candidate; no browser agent and no miner-written test decides ([D50](docs/decisions/0050-validation-runs-code.md), [D58](docs/decisions/0058-public-subnet-validates-with-code.md)) |
-| D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length that lengthens automatically when evaluation runs late |
+| D10 | Merges per round | One winner per project per round; one round clock for all projects with an owner-set length; the next round opens once testing and merging are nearly done ([D93](docs/decisions/0093-rounds-follow-testing.md)) |
 | D11 | Rewards and merging | Separate: each miner's weight follows a moving average of their submission scores, with a boost for the merged winner; merging decides which code ships |
 | D12 | Copies | Checked only for submissions above a score threshold, against high-scoring submissions from other coldkeys in the last 24 hours (configurable); value falls in proportion to similarity, to 0 for an exact copy, with no other penalty; submissions in the same round are not compared |
 | D13 | Bugs | No penalties for causing bugs; fixing them is paid work |

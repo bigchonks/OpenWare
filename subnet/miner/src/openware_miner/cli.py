@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 from openware_chain.chain import Chain
 from openware_chain.coordinator_client import CoordinatorClient, CoordinatorError
@@ -74,12 +75,21 @@ def _client(args: argparse.Namespace, keys: Keys | None = None) -> CoordinatorCl
     return CoordinatorClient(args.coordinator, keys)
 
 
+def _clock(current: dict[str, Any]) -> str:
+    """Until when the round takes submissions, or when the next one is expected."""
+    number = current["number"]
+    if current["status"] == "open":
+        return f"Round {number} is open until {current['closes_at']}"
+    opens = current.get("next_opens_at")
+    when = f"opens at about {opens}" if opens else f"opens once round {number} is nearly tested"
+    return f"Round {number} is closed and being tested. The next {when}"
+
+
 def spec(args: argparse.Namespace) -> int:
     data = _client(args).get("/v1/spec")
     current = _client(args).get("/v1/rounds/current")
     print(
-        f"Round {current['number']} closes at {current['closes_at']}. A miner may submit to "
-        f"{current['projects_per_miner']} project(s) a round"
+        f"{_clock(current)}. A miner may submit to {current['projects_per_miner']} project(s) a round"
     )
     for project_id, project in data["projects"].items():
         if args.project and project_id != args.project:
@@ -194,7 +204,7 @@ def status(args: argparse.Namespace) -> int:
     keys = _keys(args)
     client = _client(args)
     current = client.get("/v1/rounds/current")
-    print(f"Round {current['number']} closes at {current['closes_at']}")
+    print(_clock(current))
     for row in client.get("/v1/submissions", hotkey=keys.hotkey_ss58, limit=args.limit):
         detail = f" {row['code']}" if row["code"] else ""
         print(

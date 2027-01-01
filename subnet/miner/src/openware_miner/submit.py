@@ -24,6 +24,10 @@ ROUND_READS = 3
 """How often the open round is asked for before a submission is given up."""
 
 
+CLOSED_WAIT_SECONDS = 15.0
+"""How often a miner asks for the next round while none is open."""
+
+
 class SubmitError(RuntimeError):
     pass
 
@@ -59,12 +63,13 @@ def open_round(
     client: CoordinatorClient, margin_seconds: float, wait: Callable[[float], None]
 ) -> dict[str, Any]:
     """The open round, waiting for the next one when this one closes within the margin."""
-    for _ in range(1000):
+    for _ in range(5000):
         current: dict[str, Any] = client.get("/v1/rounds/current")
         left = _seconds_left(current)
         if left > margin_seconds:
             return current
-        wait(max(1.0, left + 1))
+        # Once a round has closed, the next opens when the work on it is nearly done.
+        wait(max(1.0, left + 1) if left > 0 else CLOSED_WAIT_SECONDS)
     raise SubmitError("No round with enough time left")
 
 

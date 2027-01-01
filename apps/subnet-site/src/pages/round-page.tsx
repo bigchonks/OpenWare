@@ -102,10 +102,7 @@ export function RoundPage(props: { number: number }) {
 							<dt>Closed</dt>
 							<dd>{formatUtc(loaded().closes_at)}</dd>
 							<dt>Length</dt>
-							<dd>
-								{formatDuration(loaded().length_seconds)}
-								{loaded().late ? " (extended)" : ""}
-							</dd>
+							<dd>{formatDuration(loaded().length_seconds)}</dd>
 							<dt>Main before</dt>
 							<dd>
 								<code>{shortCommit(loaded().main_commit)}</code>

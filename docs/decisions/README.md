@@ -96,3 +96,4 @@ Each record states the context, the decision and its consequences. The table in 
 | [D90](0090-ai-apps-in-open-documents.md) | A person's own AI app, such as Claude Code, works in the documents they have open, through one MCP server and their account |
 | [D91](0091-tested-by-claim.md) | Submissions name the score their miner's check gave; a round tests from the highest down and stops when nothing left can win; an anti-cheat blacklists miners who keep claiming too much |
 | [D92](0092-winners-checked-by-change.md) | A winner is checked for what it changed, and everything once a day |
+| [D93](0093-rounds-follow-testing.md) | A round takes submissions for an hour; the next opens once its testing and merging are nearly done, which always finish |

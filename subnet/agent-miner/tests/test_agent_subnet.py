@@ -103,7 +103,7 @@ def net(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Subnet:
     loop = Loop(tmp_path / "subnet", ["Alice", "Bob"])
     settings = replace(
         loop.coordinator.rounds(),
-        length_seconds=3600, max_length_seconds=3600, uploads=UploadSettings(1024, 1, 30),
+        length_seconds=3600, uploads=UploadSettings(1024, 1, 30),
     )  # fmt: skip
     monkeypatch.setattr(loop.coordinator, "rounds", lambda commit=None: settings)
     loop.clock.now = datetime.now(UTC)

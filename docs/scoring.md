@@ -110,7 +110,6 @@ In each project, submissions are ranked by score, then by earliest commitment bl
 | The winner check finds a new issue | It is not merged, and the next best is tried. Its miner's result for the round loses the penalty of the worst issue (`winner_check.penalty` in `product/scoring.yaml`: high 1.0, medium 0.5, low 0.1), which can take the result below 0 ([incentives.md](incentives.md#miner-score)). The submission ends with `MINER_WINNER_CHECK` and is not carried over |
 | A check cannot run because of a fault on the coordinator's side (`VALIDATOR_*`) | It runs once more. If it cannot run then either, the project merges nothing that round, nobody is penalised and the submission carries over |
 | The merge check runs over the submission's time limit (`MINER_TIMEOUT`) | It is not merged and not tried again. The next best submission is checked |
-| The project has merged for `merge_seconds` this round | No further submission is checked. Those not reached carry over |
 
 Projects merge side by side, as many at once as the coordinator's server has room for. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`ranked`), [`merging.py`](../subnet/coordinator/src/openware_coordinator/merging.py).
 

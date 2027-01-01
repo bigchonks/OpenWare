@@ -158,7 +158,9 @@ class SubnetClient:
             projects = {}
             for project, base in self._bases.items():
                 waiting = ""
-                if project in paused:
+                if row.get("status", "open") != "open":
+                    waiting = f"Round {row['number']} is being tested. The next one opens after it"
+                elif project in paused:
                     waiting = "The owner paused it"
                 elif project not in mine and len(mine) >= int(row["projects_per_miner"]):
                     waiting = f"This round's submission is for {', '.join(sorted(mine))}"
@@ -185,6 +187,8 @@ class SubnetClient:
     def _send(self, repo: Path, project: str, base: str, commit: str, claim: float) -> None:
         row = self._get("/v1/rounds/current")
         left = datetime.fromisoformat(row["closes_at"]) - datetime.fromisoformat(row["now"])
+        if row.get("status", "open") != "open":
+            raise RefusedError(f"Round {row['number']} has closed")
         if left.total_seconds() < SUBMIT_SECONDS:
             raise RefusedError(f"Round {row['number']} closes too soon to submit")
         known, sent = load_projects(repo), self._sent(int(row["number"]))

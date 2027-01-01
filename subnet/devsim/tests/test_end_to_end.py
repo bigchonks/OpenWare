@@ -9,7 +9,6 @@ on 4177 and 4178, the sim on 4179.
 """
 
 import contextlib
-import json
 import os
 import shutil
 import signal
@@ -126,8 +125,9 @@ def release_state() -> dict[str, Any]:
 
 def pdf_build(environment: str) -> tuple[str, str]:
     release = release_state()["environments"][environment]["current"]
-    tool = next(t for t in release["tools"] if t["id"] == "pdf-toolkit")
-    return tool["build"], tool["commit"]
+    # A restarted stack serves the products alone until the sim has put its own builds back.
+    found = [t for t in release["tools"] if t["id"] == "pdf-toolkit"]
+    return (found[0]["build"], found[0]["commit"]) if found else ("", "")
 
 
 def devsim(work: Path, *args: str) -> str:
@@ -299,19 +299,6 @@ def round_two(owner: Owner, miners: dict[str, Miner], first: tuple[int, str]) ->
     return staging
 
 
-def full_test(owner: Owner) -> None:
-    shown = pdf_build("production")
-    test_id = owner.post("/api/owner/full-tests")["id"]
-
-    def finished() -> dict[str, Any] | None:
-        row: dict[str, Any] = owner.get(f"/api/owner/full-tests/{test_id}")
-        return row if row["status"] not in ("queued", "running") else None
-
-    result = wait_for(finished, 7200, "the full test")
-    assert result["status"] == "passed", json.dumps(result, indent=1)[:4000]
-    assert pdf_build("production") == shown, "the full test changes nothing"
-
-
 def test_rounds_merge_publish_to_the_site_and_survive_a_platform_restart(work: Path) -> None:
     (work / "token").write_text(ADMIN)
     platform = stack(work)
@@ -321,7 +308,6 @@ def test_rounds_merge_publish_to_the_site_and_survive_a_platform_restart(work: P
         nothing_without_a_key()
         miners = {name: Miner(name, token, work) for name, token in tokens.items()}
         staging = round_two(owner, miners, round_one(owner, miners))
-        full_test(owner)
         published = f"published {staging[:9]}"
         before = (work / "devsim.log").read_text().count(published)
         platform.stop()

@@ -936,8 +936,9 @@ def _new_problems(
     limit: int,
 ) -> list[Issue]:
     """What fails in `found` and did not on the earlier commit, which runs only the tests with a
-    problem in `found`, and none when it has none. What passes there runs once more on the newer
-    one, so that a slow moment on this machine is no problem of the tool. A security finding is noted
+    problem in `found`, and none when it has none. What passes there, and an
+    accessibility finding that is not there, runs once more on the newer one, so that a slow moment
+    on this machine is no problem of the tool. A security finding is noted
     with the test that ran when it came, which need not be the one that caused it. So a new one only
     counts once the earlier commit has run everything `found` did."""
 
@@ -950,9 +951,14 @@ def _new_problems(
     if any(issue.kind == "security" for issue in issues(before)):
         before = earlier(None)
     broken = _with(found, "failed") - _with(before, "failed")
+    unclear = axe_pairs(found.axe) - axe_pairs(before.axe)
+    if unclear:
+        broken |= {key for key in found.outcomes if key[0] == ACCESSIBILITY_SPEC}
     if broken and not found.timed_out:
-        works = broken & _with(used(broken), "passed")
-        found = replace(found, outcomes=found.outcomes | dict.fromkeys(works, "passed"))
+        again = used(broken)
+        works = broken & _with(again, "passed")
+        outcomes = found.outcomes | dict.fromkeys(works, "passed")
+        found = replace(found, outcomes=outcomes, axe=again.axe if unclear else found.axe)
     return issues(before)
 
 

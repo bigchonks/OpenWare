@@ -685,24 +685,6 @@ def test_a_winner_that_fails_the_merge_check_makes_way_unless_the_fault_is_ours(
         assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "merged"
 
 
-def test_a_project_tries_no_further_submission_once_its_merge_time_is_used_up(
-    loop: Loop, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))
-    loop.submit("Alice", [merge_change(loop, "Alice")])
-    loop.submit("Bob", [split_change(loop, "Bob")])
-    number = loop.current_round().number
-    winner, checked = f"{number}-pdf-toolkit-{alice}", list[str]()
-    monkeypatch.setattr(merging, "_check", refusing("MINER_TESTS", winner, checked))
-    rounds = loop.coordinator.rounds
-    monkeypatch.setattr(
-        loop.coordinator, "rounds", lambda commit=None: replace(rounds(commit), merge_seconds=0)
-    )
-    loop.close_round()
-    assert checked == [winner]
-    assert statuses(loop)[f"pdf-toolkit:{bob[:6]}"][0] == "active", "it keeps its place"
-
-
 @pytest.mark.parametrize("pushed", [False, True])
 def test_a_merge_queue_that_breaks_holds_up_no_other_project(
     loop: Loop, monkeypatch: pytest.MonkeyPatch, pushed: bool
@@ -773,7 +755,7 @@ def test_a_round_without_usable_reports_uses_up_a_carry_over_round(loop: Loop) -
     carried = settings.carry_over_rounds
     assert statuses(loop)[f"pdf-toolkit:{alice[:6]}"] == ("active", 0.0, carried)
 
-    loop.index_until(loop.clock.now)
+    loop.reveal_round()
     loop.worker.tick()
     loop.clock.advance(settings.report_seconds + 1)
     loop.worker.tick()

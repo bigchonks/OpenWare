@@ -25,10 +25,12 @@ class UploadSettings:
 @dataclass(frozen=True, slots=True)
 class RoundSettings:
     length_seconds: int
-    max_length_seconds: int
+    open_before_seconds: int
+    """The next round opens when this much of the last one's work is left, and at once when it has
+    less."""
     reveal_grace_seconds: int
     report_seconds: int
-    merge_seconds: int
+    """How long a round waits for the next score report."""
     carry_over_rounds: int
     uploads: UploadSettings
 
@@ -37,10 +39,9 @@ def parse_rounds(data: Any) -> RoundSettings:
     clock, uploads = data["round"], data["uploads"]
     return RoundSettings(
         length_seconds=clock["length_seconds"],
-        max_length_seconds=clock["max_length_seconds"],
+        open_before_seconds=clock.get("open_before_seconds", 1800),
         reveal_grace_seconds=clock["reveal_grace_seconds"],
         report_seconds=clock["report_seconds"],
-        merge_seconds=clock.get("merge_seconds", 3600),
         carry_over_rounds=data["carry_over"]["rounds"],
         # A commit from before these two limits names an upload price instead.
         uploads=UploadSettings(
@@ -82,10 +83,3 @@ def schedule(number: int, opens_at: datetime, length_seconds: int) -> Schedule:
     """A round closes exactly when a drand round is published, so commitments seal to it."""
     close_round = drand_round_after(opens_at + timedelta(seconds=length_seconds))
     return Schedule(number, opens_at, drand_time(close_round), close_round)
-
-
-def next_length(current: int, settings: RoundSettings, evaluation_late: bool) -> int:
-    """R doubles while the previous round's evaluation is still running, and resets once it is not."""
-    if not evaluation_late:
-        return settings.length_seconds
-    return min(settings.max_length_seconds, current * 2)

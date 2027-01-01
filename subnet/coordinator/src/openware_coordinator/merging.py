@@ -3,7 +3,6 @@ the owner's winner check merges."""
 
 import json
 import logging
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -167,7 +166,6 @@ def merge_project(
     project: str,
     ranked: list[Submission],
     cores: str = "",
-    seconds: float = float("inf"),
 ) -> MergeOutcome:
     """Merges the best-ranked submission that passes the merge check on main as it is now.
 
@@ -175,23 +173,15 @@ def merge_project(
     winner check also loses the penalty of its worst issue. A check that could not run says
     nothing about the submission, so it runs once more; if it cannot run then either, nothing of
     this project merges this round and the submission keeps its place in the next, unless the AI
-    model failed on this submission alone (`_only_this_change`). No check starts
-    after `seconds`: the submissions not reached by then keep their place too.
+    model failed on this submission alone (`_only_this_change`).
     """
-    until = time.monotonic() + seconds
     refused: list[dict[str, Any]] = []
     name = f"merge-{project}"
     work = coordinator.settings.work
-    for tried, submission in enumerate(ranked):
-        if tried and time.monotonic() >= until:
-            log.warning(
-                "%s: %s submissions not tried in round %s, which has merged for %s s",
-                project, len(ranked) - tried, round_number, seconds,
-            )  # fmt: skip
-            break
+    for submission in ranked:
         try:
             report = _check(coordinator, submission, name, cores)
-            if report["status"] == "error" and time.monotonic() < until:
+            if report["status"] == "error":
                 log.warning("merge check of %s did not run: %s", submission.id, report.get("error"))
                 report = _check(coordinator, submission, name, cores)
         except SealError as error:

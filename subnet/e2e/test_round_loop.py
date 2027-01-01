@@ -218,13 +218,15 @@ def test_twenty_rounds_on_a_local_chain(stack: Stack) -> None:
     assert uid_of[stack.subnet.owner] not in weights
 
 
-def test_round_lengths_stayed_on_time(stack: Stack) -> None:
-    """A round runs long only after evaluation overran, and lengths return to `R` afterwards."""
+def test_rounds_had_one_length_and_followed_testing(stack: Stack) -> None:
+    """Every round takes submissions for as long, and at most one waited while another was tested."""
     rounds = CoordinatorClient(COORDINATOR_URL).get("/v1/rounds", limit=40)
-    lengths = [r["length_seconds"] for r in rounds if r["status"] == "finalized"]
-    base = min(lengths)
-    assert all(length <= 2 * base + 3 for length in lengths)
-    assert sum(length <= base + 3 for length in lengths) >= 0.75 * len(lengths)
+    done = sorted((r for r in rounds if r["status"] == "finalized"), key=lambda r: r["number"])
+    lengths = [r["length_seconds"] for r in done]
+    assert max(lengths) <= min(lengths) + 3
+    details = [CoordinatorClient(COORDINATOR_URL).get(f"/v1/rounds/{r['number']}") for r in done]
+    for before, after in zip(details, details[2:], strict=False):
+        assert before["finalized_at"] <= after["opens_at"]
 
 
 @pytest.fixture

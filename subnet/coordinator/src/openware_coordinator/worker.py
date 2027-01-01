@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from openware_coordinator.context import controls, evaluation_context
@@ -33,6 +33,7 @@ from openware_coordinator.models import (
     Round,
     Submission,
 )
+from openware_coordinator.pace import next_opens_in
 from openware_coordinator.service import Coordinator
 from openware_coordinator.uploads import drop_unused
 from openware_harness.pipeline import Submission as HarnessSubmission
@@ -43,7 +44,7 @@ from openware_shared.consensus import SignedReport, combine
 from openware_shared.context import EvaluationContext
 from openware_shared.errors import ErrorCode
 from openware_shared.incentives import Contender, ranked
-from openware_shared.rounds import RoundSettings, next_length, schedule
+from openware_shared.rounds import RoundSettings, Schedule, schedule
 from openware_shared.sealing import SealError, sha256
 from openware_shared.text import clean
 
@@ -147,9 +148,11 @@ class RoundWorker:
             self.stopping.wait(poll_seconds)
 
     def tick(self) -> None:
-        """One pass of the clock, then every evaluation step that is due."""
+        """One pass of the clock, every evaluation step that is due, and the round that may open
+        after them."""
         self.tick_clock()
         self.advance()
+        self.tick_clock()
 
     def tick_clock(self) -> None:
         settings = self.coordinator.rounds()
@@ -161,24 +164,20 @@ class RoundWorker:
             pass
 
     def _clock(self, session: Session, now: datetime, settings: RoundSettings) -> None:
+        """Closes the open round on time, and opens the next once the work on it is nearly done
+        (`pace.py`). So testing always finishes, and never more than one round waits for it."""
         current = session.scalars(select(Round).order_by(Round.number.desc()).limit(1)).first()
-        if current is None:
-            current = self._open(session, schedule(1, now, settings.length_seconds), late=False)
-        while current.closes_at <= now:
-            if current.status == "open":
-                current.status = "closed"
-            late = (
-                session.scalars(
-                    select(Round).where(Round.number < current.number, Round.status != "finalized")
-                ).first()
-                is not None
-            )
-            length = next_length(current.length_seconds, settings, late)
-            current = self._open(
-                session, schedule(current.number + 1, current.closes_at, length), late
-            )
+        if current is not None and current.status == "open":
+            if current.closes_at > now:
+                return
+            current.status = "closed"
+            session.flush()
+        at_once = self.coordinator.lanes(self.coordinator.main()).count
+        if next_opens_in(session, now, at_once, settings.open_before_seconds) == 0:
+            number = current.number + 1 if current is not None else 1
+            self._open(session, schedule(number, now, settings.length_seconds))
 
-    def _open(self, session: Session, plan: Any, late: bool) -> Round:
+    def _open(self, session: Session, plan: Schedule) -> None:
         row = Round(
             number=plan.number,
             opens_at=plan.opens_at,
@@ -187,12 +186,10 @@ class RoundWorker:
             length_seconds=plan.length_seconds,
             status="open",
             validators=[],
-            late=late,
         )
         session.add(row)
         session.flush()
         log.info("round %s open until %s (%ss)", row.number, row.closes_at, row.length_seconds)
-        return row
 
     def _advance(self, now: datetime) -> bool:
         """Moves the oldest unfinished closed round one step. Returns True if it did.
@@ -217,7 +214,11 @@ class RoundWorker:
                     return False
             else:
                 assert row.evaluation_started_at is not None
-                deadline = row.evaluation_started_at + timedelta(seconds=settings.report_seconds)
+                newest = session.scalar(
+                    select(func.max(Report.created_at)).where(Report.round == row.number)
+                )
+                since = max(row.evaluation_started_at, newest or row.evaluation_started_at)
+                deadline = since + timedelta(seconds=settings.report_seconds)
                 if not self._reports_complete(session, row) and now < deadline:
                     return False
         if status == "closed":
@@ -504,7 +505,7 @@ class RoundWorker:
         winners = {
             project: entries[0].id for project, entries in queues.items() if project not in paused
         }
-        outcomes = self._merge_all(number, queues, main_before, paused, settings.merge_seconds)
+        outcomes = self._merge_all(number, queues, main_before, paused)
         scored_with = {
             "half_life_hours": scoring.score.half_life_hours,
             "winner_boost": scoring.score.winner_boost,
@@ -567,10 +568,8 @@ class RoundWorker:
         queues: dict[str, list[Submission]],
         main_before: str,
         paused: set[str],
-        seconds: int,
     ) -> list[MergeOutcome]:
-        """Runs the merge queue of every project that is not paused, side by side, each for
-        `seconds` at most before its last candidate starts. A queue that raises merges nothing
+        """Runs the merge queue of every project that is not paused, side by side. A queue that raises merges nothing
         this round and holds up no other project.
 
         A merge is on main before the database records it. A project whose merge an earlier run
@@ -595,9 +594,7 @@ class RoundWorker:
                 project, entries = item
                 try:
                     with lanes.take() as lane:
-                        return merge_project(
-                            self.coordinator, number, project, entries, lane.cores, seconds
-                        )
+                        return merge_project(self.coordinator, number, project, entries, lane.cores)
                 except Exception:
                     log.exception("round %s: the merge queue of %s failed", number, project)
                 return self._after_failure(number, project, entries, main_before)
@@ -686,7 +683,6 @@ class RoundWorker:
             row.status = "finalized"
             row.finalized_at = self.clock()
             row.main_commit_after = coordinator.main()
-            next_row = session.get(Round, number + 1)
             append(
                 session,
                 coordinator.keys,
@@ -697,7 +693,6 @@ class RoundWorker:
                     "closes_at": row.closes_at.isoformat(),
                     "length_seconds": row.length_seconds,
                     "close_drand_round": row.close_drand_round,
-                    "late": row.late,
                     "validators": row.validators,
                     "main_commit": main_before,
                     "main_commit_after": row.main_commit_after,
@@ -706,7 +701,6 @@ class RoundWorker:
                     "refused_merges": [
                         r | {"project": o.project} for o in outcomes for r in o.refused
                     ],
-                    "next_length_seconds": next_row.length_seconds if next_row else None,
                 }
                 | scored_with,
             )

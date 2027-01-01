@@ -40,7 +40,6 @@ class Round(Base):
     validators: Mapped[list[Any]] = mapped_column(default=list)
     evaluation_started_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     finalized_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
-    late: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Upload(Base):

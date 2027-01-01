@@ -28,10 +28,7 @@ function RoundRow(props: { round: RoundSummary }) {
 			</td>
 			<td>{formatUtc(props.round.opens_at)}</td>
 			<td>{formatUtc(props.round.closes_at)}</td>
-			<td>
-				{formatDuration(props.round.length_seconds)}
-				{props.round.late ? " (extended)" : ""}
-			</td>
+			<td>{formatDuration(props.round.length_seconds)}</td>
 			<td>
 				<MainChange before={props.round.main_commit} after={props.round.main_commit_after} />
 			</td>

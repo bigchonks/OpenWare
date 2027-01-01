@@ -26,6 +26,12 @@ const ROUND_CELLS = 24;
 const PICKS = 6;
 const MERGES = 6;
 
+/** When a closed round's successor opens: once its testing and merging are nearly done. */
+const nextRound = (opensAt: string | null | undefined) =>
+	opensAt
+		? `The next round opens about ${formatUtc(opensAt)}`
+		: "The next round opens once this one is tested";
+
 function RoundClock(props: { round: CurrentRound }) {
 	const [now, setNow] = createSignal(Date.now());
 	const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -41,7 +47,7 @@ function RoundClock(props: { round: CurrentRound }) {
 				<a href={href(`rounds/${props.round.number}`)}>Round {props.round.number}</a>
 			</h2>
 			<p class="round-clock__time">
-				<Show when={left() > 0} fallback="Closing">
+				<Show when={left() > 0} fallback="Testing">
 					{formatCountdown(left())}
 					<span class="percent__label"> left</span>
 				</Show>
@@ -51,7 +57,11 @@ function RoundClock(props: { round: CurrentRound }) {
 					{(passed) => <span classList={{ "round-clock__cell--passed": passed() }} />}
 				</Index>
 			</div>
-			<p class="hint">Closes {formatUtc(props.round.closes_at)}</p>
+			<p class="hint">
+				<Show when={left() > 0} fallback={nextRound(props.round.next_opens_at)}>
+					Closes {formatUtc(props.round.closes_at)}
+				</Show>
+			</p>
 			<p class="hint">
 				{sent()} {sent() === 1 ? "submission" : "submissions"} so far, up to{" "}
 				{props.round.miners_per_project} for each app

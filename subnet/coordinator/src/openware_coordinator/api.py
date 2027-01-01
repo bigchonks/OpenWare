@@ -3,7 +3,7 @@
 import hmac
 import math
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -37,6 +37,7 @@ from openware_coordinator.owner_merges import count
 from openware_coordinator.owner_merges import newest as newest_owner_merges
 from openware_coordinator.owner_merges import queue as queue_owner_merge
 from openware_coordinator.owner_merges import to_json as owner_merge_json
+from openware_coordinator.pace import next_opens_in
 from openware_coordinator.published import KeptAnswers, LedgerText, json_list
 from openware_coordinator.service import Coordinator
 from openware_coordinator.uploads import (
@@ -229,7 +230,6 @@ def _round_json(row: Round) -> dict[str, Any]:
         "closes_at": row.closes_at.isoformat(),
         "close_drand_round": row.close_drand_round,
         "length_seconds": row.length_seconds,
-        "late": row.late,
         "main_commit": row.main_commit,
         "main_commit_after": row.main_commit_after,
         "validators": row.validators,
@@ -310,13 +310,19 @@ def create_app(coordinator: Coordinator) -> FastAPI:
     def current_round() -> dict[str, Any]:
         now = datetime.now(UTC)
         with coordinator.sessions() as session:
-            row = session.scalars(
-                select(Round).where(Round.status == "open").order_by(Round.number.desc())
-            ).first()
+            row = session.scalars(select(Round).order_by(Round.number.desc()).limit(1)).first()
             if row is None:
                 raise HTTPException(503, "No round is open yet")
+            opens = None
+            if row.status != "open":
+                at_once = coordinator.lanes(coordinator.main()).count
+                wait = next_opens_in(
+                    session, now, at_once, coordinator.rounds().open_before_seconds
+                )
+                opens = None if wait is None else (now + timedelta(seconds=wait)).isoformat()
             limits = coordinator.rounds().uploads
             return _round_json(row) | {
+                "next_opens_at": opens,
                 "projects_per_miner": limits.projects_per_miner,
                 "miners_per_project": limits.miners_per_project,
                 "miners": miners_by_project(session, row.number),

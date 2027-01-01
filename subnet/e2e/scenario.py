@@ -77,7 +77,7 @@ ROUND_SECONDS = int(os.environ.get("OPENWARE_E2E_ROUND_SECONDS", "15"))
 FAST_ROUNDS = {
     "round": {
         "length_seconds": ROUND_SECONDS,
-        "max_length_seconds": 4 * ROUND_SECONDS,
+        "open_before_seconds": 1800,
         "reveal_grace_seconds": 30,
         "report_seconds": 60,
     },
@@ -93,7 +93,7 @@ FAST_ROUNDS = {
 FULL_ROUNDS = {
     "round": {
         "length_seconds": 60,
-        "max_length_seconds": 480,
+        "open_before_seconds": 1800,
         "reveal_grace_seconds": 30,
         "report_seconds": 3600,
     },
@@ -104,7 +104,7 @@ FULL_ROUNDS = {
 OPERATIONS_ROUNDS = {
     "round": {
         "length_seconds": 45,
-        "max_length_seconds": 180,
+        "open_before_seconds": 1800,
         "reveal_grace_seconds": 30,
         "report_seconds": 60,
     },
