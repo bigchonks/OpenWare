@@ -31,9 +31,10 @@ More cores and memory mean more submissions tested at the same time. Each one ge
 |---|---|---|
 | 4 cores, 8 GB | 1 | About 9 |
 | 8 cores, 16 GB | 2 | About 18 |
-| 8 cores, 24 GB, with `OPENWARE_PARALLEL=4` | 4 | About 35 |
+| 8 cores, 24 GB, with `OPENWARE_PARALLEL=4` | 4 | About 18 |
+| 12 cores, 48 GB, with `OPENWARE_PARALLEL=6` | 6 | About 27 |
 
-The last row was measured on the testnet's own server: a check takes about 6 minutes for the largest apps and never used more than 2.3 GB there. The others follow from it. A round needs at least one check for each app, and one more for each claim that turns out to be too high ([scoring.md](../scoring.md#claims)). The first check of each new version of an app takes about 3 minutes longer, because your server also tests that version. A round waits an hour for results. What your server has not finished by then counts from the other validators only, so a server that is too small has less say in the scores.
+The last row was measured with 16 submissions to 12 apps, which took 36 minutes and at most 17 GB of memory. The others follow from it by their cores, which were the limit: more submissions at once on the same cores make each one slower. A round needs at least one check for each app, and one more for each claim that turns out to be too high ([scoring.md](../scoring.md#claims)). The first check of each new version of an app takes about 3 minutes longer, because your server also tests that version. A round waits for your server as long as results keep coming, so a small server makes the next round open later. Once an hour passes without one, what it has not finished counts from the other validators only.
 
 The disk holds the test environment (9 GB, and up to three versions of it), the last ten versions of the apps (1 to 5 GB each) and Docker's own build files.
 

@@ -3,7 +3,7 @@ the development sim."""
 
 from pathlib import Path
 
-from openware_harness.git import changed_files, clear_stale_locks, run_git
+from openware_harness.git import changed_files, clear_stale_locks, commit_for_main, run_git
 from openware_harness.patch import SAFE_PATH
 
 MINER_PATHS = "tools/"
@@ -33,17 +33,7 @@ def push_merge(
         raise MergeRefusedError(f"Changes outside {MINER_PATHS}: {', '.join(outside[:5])}")
     if branch_commit(bare, branch) != head:
         raise MergeRefusedError(f"{branch} moved while the merge was being checked")
-    run_git(
-        candidate,
-        "commit",
-        "--quiet",
-        "--amend",
-        "--allow-empty",
-        f"--author={author}",
-        "-m",
-        message,
-    )
-    commit = run_git(candidate, "rev-parse", "HEAD").strip()
+    commit = commit_for_main(candidate, message, author)
     clear_stale_locks(bare)
     run_git(candidate, "push", "--quiet", str(bare), f"{commit}:refs/heads/{branch}")
     return commit

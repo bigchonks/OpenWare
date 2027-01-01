@@ -4,7 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from openware_harness.git import GitError, clear_stale_locks, fetch_mirror, run_git
+from openware_harness.git import (
+    GitError,
+    clear_stale_locks,
+    commit_for_main,
+    fetch_mirror,
+    run_git,
+)
 
 
 @pytest.fixture
@@ -32,6 +38,22 @@ def lock(bare: Path, name: str, age: float) -> Path:
 
 def test_git_leaves_no_housekeeping_running_in_the_background(tmp_path: Path) -> None:
     assert run_git(tmp_path, "config", "--type=bool", "gc.autoDetach").strip() == "false"
+
+
+def test_a_commit_for_a_check_has_a_fixed_date_and_one_for_main_the_real_one(source: Path) -> None:
+    saved = "--format=%an <%ae>|%at|%cn <%ce>|%ct|%s"
+    assert run_git(source, "log", "-1", saved).split("|")[1::2] == ["946684800", "946684800"]
+    before = int(time.time())
+    made = commit_for_main(source, "Round 1: press", "5Miner <5Miner@miners.invalid>")
+    assert made == run_git(source, "rev-parse", "HEAD").strip()
+    author, written, saver, kept, subject = run_git(source, "log", "-1", saved).strip().split("|")
+    assert author == "5Miner <5Miner@miners.invalid>"
+    assert saver == "Openware <merges@openware.invalid>"
+    assert subject == "Round 1: press"
+    assert before <= int(written) == int(kept) <= time.time()
+    # A later commit for a check is back at the fixed date.
+    commit(source)
+    assert run_git(source, "log", "-1", "--format=%ct").strip() == "946684800"
 
 
 def test_a_push_works_again_once_the_locks_of_a_killed_git_are_gone(source: Path) -> None:

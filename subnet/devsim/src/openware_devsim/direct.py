@@ -12,7 +12,7 @@ from openware_devsim import gitrepo
 from openware_devsim.config import OwnerConfig
 from openware_devsim.store import Store, now
 from openware_harness.gates.scope import Scope, check_scope
-from openware_harness.git import run_git
+from openware_harness.git import commit_for_main, run_git
 from openware_harness.local.base import built_tree, drop_base, not_built
 from openware_harness.patch import check_safety, parse_patch
 from openware_harness.workspace import Candidate, build_candidate
@@ -151,11 +151,7 @@ class DirectMerger:
         candidate = self._checked(row, head, work)
         author = gitrepo.author(self.repo, str(row["commit_sha"]))
         message = f"Direct merge: {name} from {miner}"
-        run_git(
-            candidate.repo, "commit", "--quiet", "--amend", "--allow-empty",
-            f"--author={author}", "-m", message,
-        )  # fmt: skip
-        commit = run_git(candidate.repo, "rev-parse", "HEAD").strip()
+        commit = commit_for_main(candidate.repo, message, author)
         waiting = scratch_ref(int(row["id"]))
         run_git(candidate.repo, "push", "--quiet", "--force", str(self.repo), f"{commit}:{waiting}")
         self._build(commit, name)

@@ -5,7 +5,7 @@ import shutil
 from contextlib import suppress
 from pathlib import Path
 
-from openware_harness.git import clear_stale_locks, run_git
+from openware_harness.git import clear_stale_locks, commit_for_main, run_git
 
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
@@ -26,8 +26,7 @@ def revert(bare: Path, commit: str, scratch: Path, message: str) -> str:
     scratch.parent.mkdir(parents=True, exist_ok=True)
     run_git(scratch.parent, "clone", "--quiet", str(bare), scratch.name)
     run_git(scratch, "revert", "--no-edit", commit)
-    run_git(scratch, "commit", "--quiet", "--amend", "-m", message)
-    head = run_git(scratch, "rev-parse", "HEAD").strip()
+    head = commit_for_main(scratch, message)
     clear_stale_locks(bare)
     run_git(scratch, "push", "--quiet", "origin", "HEAD:refs/heads/main")
     shutil.rmtree(scratch)

@@ -19,6 +19,10 @@ _SAFE_CONFIG = [
 ]  # fmt: skip
 
 _FIXED_DATE = "2000-01-01T00:00:00Z"
+"""The date of every commit made for a check, so that the same files give the same commit."""
+
+OPENWARE = ("Openware", "merges@openware.invalid")
+"""Who saves the commits that go to main."""
 
 
 def _env() -> dict[str, str]:
@@ -34,7 +38,13 @@ def _env() -> dict[str, str]:
     }
 
 
-def run_git(cwd: Path, *args: str, check: bool = True, stdin: str | None = None) -> str:
+def run_git(
+    cwd: Path,
+    *args: str,
+    check: bool = True,
+    stdin: str | None = None,
+    env: dict[str, str] | None = None,
+) -> str:
     """Runs git with user and system config, hooks and signing switched off.
 
     Output is returned byte for byte, as UTF-8: a diff carries file content, where a carriage
@@ -43,7 +53,7 @@ def run_git(cwd: Path, *args: str, check: bool = True, stdin: str | None = None)
     result = subprocess.run(
         ["git", *_SAFE_CONFIG, *args],
         cwd=cwd,
-        env=_env(),
+        env={**_env(), **(env or {})},
         input=None if stdin is None else stdin.encode(),
         capture_output=True,
         check=False,
@@ -52,6 +62,28 @@ def run_git(cwd: Path, *args: str, check: bool = True, stdin: str | None = None)
     if check and result.returncode != 0:
         raise GitError(args, result.stderr.decode(errors="replace").strip() or stdout.strip())
     return stdout
+
+
+def commit_for_main(
+    repo: Path, message: str, author: str = f"{OPENWARE[0]} <{OPENWARE[1]}>"
+) -> str:
+    """Turns the last commit, made for a check, into the one that goes to main: with this message
+    and author, saved by Openware now. Returns its id."""
+    name, email = OPENWARE
+    now = f"@{int(time.time())} +0000"
+    run_git(
+        repo,
+        "commit",
+        "--quiet",
+        "--amend",
+        "--allow-empty",
+        f"--author={author}",
+        f"--date={now}",
+        "-m",
+        message,
+        env={"GIT_COMMITTER_NAME": name, "GIT_COMMITTER_EMAIL": email, "GIT_COMMITTER_DATE": now},
+    )
+    return run_git(repo, "rev-parse", "HEAD").strip()
 
 
 STALE_LOCK_SECONDS = 60.0
