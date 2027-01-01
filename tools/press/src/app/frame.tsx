@@ -64,6 +64,7 @@ import { sendToMenu } from "../features/send-to/index.ts";
 import { isShapeSelected, shapeMenu, shapesMenu } from "../features/shapes/index.ts";
 import { isSorting, sortAction } from "../features/sort/index.ts";
 import { spacingActions } from "../features/spacing/index.ts";
+import { characterCodeKeys } from "../features/special-typing/index.ts";
 import {
 	isPaneOpen,
 	SpellingButton,
@@ -468,6 +469,7 @@ function frameActions(host: Host, session: HeadlessSession, state: () => PressSe
 		},
 		...{ contents, footnotes, headers, wordCount, spelling, tracking, changes },
 		...{ comments, symbols, dropCap, ...viewing, overtype: () => overtypeKeys(session) },
+		characterCode: () => characterCodeKeys(session, state()),
 	};
 }
 
@@ -492,6 +494,7 @@ function keyActions(actions: FrameActions): MenuAction[] {
 		actions.links().keys,
 		{ bookmark: actions.bookmark() },
 		actions.symbols().keys,
+		actions.characterCode(),
 		actions.contents().keys,
 		actions.footnotes().keys,
 		actions.headers().keys,

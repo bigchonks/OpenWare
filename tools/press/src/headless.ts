@@ -85,6 +85,7 @@ import { followSession, keepSession, restoreSession } from "./features/session/s
 import { isShapeSelected, commands as shaping } from "./features/shapes/state.ts";
 import { commands as sorting } from "./features/sort/state.ts";
 import { commands as spacing } from "./features/spacing/state.ts";
+import { commands as specialTyping } from "./features/special-typing/state.ts";
 import {
 	commands as checkingSpelling,
 	misspellings,
@@ -217,6 +218,7 @@ const COMMANDS = new Map<string, Command>(
 		...selecting,
 		...text,
 		...symbols,
+		...specialTyping,
 		...clipping,
 		...formatting,
 		...formattingFont,
