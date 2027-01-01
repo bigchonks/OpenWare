@@ -545,7 +545,7 @@ Browser tests that need an account use `signIn` from `@openware/e2e` (`packages/
 
 ## Hosting
 
-The testnet is hosted as production will be: the four Workers and the subnet site run on Cloudflare at openware.app ([ROADMAP.md](../ROADMAP.md)). One command sets everything up from a hosting file, and running it again changes only what differs:
+The four Workers and the subnet site run on Cloudflare, once for openware.app and once for the testnet, each with its own addresses, storage and accounts ([D94](decisions/0094-the-testnets-own-addresses.md)). One command sets everything up from a hosting file, and running it again changes only what differs:
 
 ```sh
 node services/releases/src/hosting/deploy.ts \
@@ -553,7 +553,14 @@ node services/releases/src/hosting/deploy.ts \
   --settings <settings file> --release-token-file <release token file>
 ```
 
-The hosting file, `services/releases/hosting/openware.app.json`, names the zone, the environments, the release service's host, the subnet site's host and the coordinator it reads, the tool route, the hosts under that route that other servers answer, the accounts Worker's rate limit and the name of the Hyperdrive configuration. The settings file holds `KEY=VALUE` lines and nothing prints them:
+| Hosting file | Website | Staging | Subnet site | Coordinator | Releases |
+|---|---|---|---|---|---|
+| `services/releases/hosting/openware.app.json` | openware.app | staging.openware.app | subnet.openware.app | coordinator.openware.app | releases.openware.app |
+| `services/releases/hosting/testnet.json` | testnet.openware.app | testnet-staging.openware.app | testnet-subnet.openware.app | testnet-coordinator.openware.app | testnet-releases.openware.app |
+
+Give each its own settings file and release token. `deployment` in the testnet's file ends the name of its Workers, buckets and dataset with `-testnet`, so both fit in one Cloudflare account. Its hosts have a dash where a dot would need a paid certificate: Cloudflare's free one covers one level under the zone.
+
+A hosting file names the zone, the environments, the release service's host, the subnet site's host and the coordinator it reads, the tool route, the hosts under that route that other servers answer, the accounts Worker's rate limit and the name of the Hyperdrive configuration. The settings file holds `KEY=VALUE` lines and nothing prints them:
 
 | Setting | What it holds |
 |---|---|
@@ -573,9 +580,9 @@ The command:
 5. Puts each shell origin, the release service and the subnet site on a custom domain, after removing a DNS record the host already had, such as a tunnel's. Routes the tool route to the tools Worker and each other host to no Worker.
 6. Checks `/api/me` on each shell, the release service's `/health` and the subnet site.
 
-`--only <worker>` deploys one part (`releases`, `site`, `accounts`, `tools` or `subnet-site`), and `--skip-build` deploys the builds already in `dist/`. The first deploy puts the site Worker up without its binding to the accounts Worker, which does not exist yet, and binds it once the accounts Worker is up.
+`--only <worker>` deploys one part (`releases`, `site`, `accounts`, `tools` or `subnet-site`), and `--skip-build` deploys the builds already in `dist/`. The first deploy puts the release service and the site Worker up without their binding to the accounts Worker, which does not exist yet, and binds them once it is up.
 
-Tool origins may share the shell's registrable domain, as openware.app's do (`https://tool-<tool>.openware.app`). The session cookie has the `__Host-` prefix, so a tool page cannot set or replace it, a request that carries two session cookies is refused, and the accounts Worker refuses every request whose `Origin` is not a shell origin. The tools Worker is routed on `*.openware.app/*`, which also matches names other servers answer, such as the coordinator. Hosted, its `OTHER_HOSTS` setting is `origin`: a request for a host that is no tool origin goes on to that host's own origin, as if no Worker were routed there. The hosts the hosting file lists in `other_hosts` are routed to no Worker at all, so their traffic never passes through it.
+Tool origins may share the shell's registrable domain, as openware.app's do (`https://tool-<tool>.openware.app`). The session cookie has the `__Host-` prefix, so a tool page cannot set or replace it, a request that carries two session cookies is refused, and the accounts Worker refuses every request whose `Origin` is not a shell origin. The tools Worker is routed on `*.openware.app/*`, which the testnet's longer `*-testnet.openware.app/*` goes before, and which also matches names other servers answer, such as the coordinator. Hosted, its `OTHER_HOSTS` setting is `origin`: a request for a host that is no tool origin goes on to that host's own origin, as if no Worker were routed there. The hosts the hosting file lists in `other_hosts` are routed to no Worker at all, so their traffic never passes through it.
 
 The accounts Worker, `openware-accounts`, gets these from the deploy:
 

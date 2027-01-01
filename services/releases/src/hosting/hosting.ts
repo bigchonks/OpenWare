@@ -1,5 +1,11 @@
 /** Where and how the platform, the release service and the subnet site are hosted on Cloudflare. */
 export interface Hosting {
+	/**
+	 * Ends the name of every Worker, R2 bucket and dataset, such as `testnet` for
+	 * `openware-site-testnet`, so that two hostings share one Cloudflare account. Left out, they
+	 * have the names in the repository.
+	 */
+	deployment?: string;
 	/** The Cloudflare zone every host below is on. */
 	zone: string;
 	environments: { name: string; shell_origin: string; tools_origin: string }[];
@@ -67,6 +73,8 @@ function checkEnvironments(hosting: Hosting, zone: string): void {
 export function parseHosting(text: string): Hosting {
 	const hosting = JSON.parse(text) as Hosting;
 	const zone = host(hosting.zone, "zone");
+	if (hosting.deployment !== undefined && !/^[a-z][a-z0-9]*$/.test(hosting.deployment))
+		fail("deployment must be lowercase letters and digits");
 	checkEnvironments(hosting, zone);
 	onZone(host(hosting.release_host, "release_host"), zone, "release_host");
 	onZone(host(hosting.subnet_site?.host, "subnet_site.host"), zone, "subnet_site.host");
@@ -168,6 +176,32 @@ export const hyperdriveConfig = (name: string, url: string) => ({
 /** The R2 buckets a Worker's configuration binds. */
 export const buckets = (config: Config) =>
 	(config.r2_buckets ?? []) as { binding: string; bucket_name: string }[];
+
+/** The Workers' configurations with the hosting's own Worker, bucket and dataset names. */
+export function deploymentConfigs(
+	hosting: Hosting,
+	local: Record<WorkerName, Config>,
+): Record<WorkerName, Config> {
+	if (hosting.deployment === undefined) return local;
+	const ending = `-${hosting.deployment}`;
+	const renamed = (config: Config, list: string, field: string, end = ending): Config => {
+		const entries = config[list] as Config[] | undefined;
+		if (entries === undefined) return {};
+		return { [list]: entries.map((entry) => ({ ...entry, [field]: `${entry[field]}${end}` })) };
+	};
+	return Object.fromEntries(
+		WORKERS.map((name) => [
+			name,
+			{
+				...local[name],
+				name: `${local[name].name}${ending}`,
+				...renamed(local[name], "r2_buckets", "bucket_name"),
+				...renamed(local[name], "services", "service"),
+				...renamed(local[name], "analytics_engine_datasets", "dataset", `_${hosting.deployment}`),
+			} as Config,
+		]),
+	) as Record<WorkerName, Config>;
+}
 
 const hosted = { workers_dev: false, preview_urls: false };
 

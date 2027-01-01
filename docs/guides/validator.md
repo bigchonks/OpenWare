@@ -73,10 +73,10 @@ Edit `.env` in the deployment directory and set every value. Docker Compose read
 
 | Variable | Holds |
 |---|---|
-| `OPENWARE_IMAGE` | The image to start with, pinned by digest: the value of `image` at `<coordinator>/v1/image`, such as https://coordinator.openware.app/v1/image |
+| `OPENWARE_IMAGE` | The image to start with, pinned by digest: the value of `image` at `<coordinator>/v1/image`, such as https://testnet-coordinator.openware.app/v1/image |
 | `OPENWARE_DEPLOY_DIR`, `OPENWARE_DATA_DIR` | The two directories above, as absolute paths |
 | `OPENWARE_CHAIN_URL`, `OPENWARE_NETUID` | A chain endpoint and the subnet's number. For the testnet, `wss://test.finney.opentensor.ai:443` and `627` |
-| `OPENWARE_COORDINATOR_URL` | The coordinator: `https://coordinator.openware.app` |
+| `OPENWARE_COORDINATOR_URL` | The coordinator: `https://testnet-coordinator.openware.app` |
 | `OPENWARE_REPO_URL` | The public repository, which the validator mirrors |
 | `OPENWARE_WALLET_DIR` | The directory holding your wallets, usually `~/.bittensor/wallets` |
 | `OPENWARE_VALIDATOR_WALLET_NAME`, `OPENWARE_VALIDATOR_WALLET_HOTKEY` | Your wallet and hotkey names |

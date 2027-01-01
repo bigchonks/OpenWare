@@ -80,7 +80,7 @@ Go to the repository's root folder, `openware`, and make a file named `.env` the
 ```sh
 COMPOSE_FILE=subnet/agent-miner/docker/compose.subnet.yaml
 OPENWARE_REPOSITORY_URL=<repository URL>
-OPENWARE_COORDINATOR_URL=https://coordinator.openware.app
+OPENWARE_COORDINATOR_URL=https://testnet-coordinator.openware.app
 OPENWARE_CHAIN_URL=wss://test.finney.opentensor.ai:443
 OPENWARE_NETUID=627
 OPENWARE_MINER_WALLET_NAME=miner
@@ -130,7 +130,7 @@ The first start installs and builds everything, which took 15 minutes on a small
 
 1. Open http://localhost:8190 on that computer. The page shows the task the AI works on, what it writes and what the checks say.
 2. When a check passes, the log says `Pushed value ...`: your first submission is in. Expect some failed checks before that. The miner gives each one back to the AI.
-3. After the round closes, `docker compose exec miner agent-miner status` shows its status and score, and so does the [subnet site](https://subnet.openware.app). Pay follows when the validators have set their weights, up to a few hours later.
+3. After the round closes, `docker compose exec miner agent-miner status` shows its status and score, and so does the [subnet site](https://testnet-subnet.openware.app). Pay follows when the validators have set their weights, up to a few hours later.
 
 | To | Run, from the root folder |
 |---|---|
@@ -170,7 +170,7 @@ Copy `subnet/.env.example` to `subnet/.env.local`, which git ignores, and set th
 
 | Variable | Holds |
 |---|---|
-| `OPENWARE_COORDINATOR_URL` | The service that takes submissions: `https://coordinator.openware.app` |
+| `OPENWARE_COORDINATOR_URL` | The service that takes submissions: `https://testnet-coordinator.openware.app` |
 | `OPENWARE_CHAIN_URL` | A chain endpoint. For the testnet, `wss://test.finney.opentensor.ai:443` |
 | `OPENWARE_NETUID` | The subnet's number: `627` on the testnet |
 | `OPENWARE_MINER_WALLET_NAME`, `OPENWARE_MINER_WALLET_HOTKEY` | Your wallet and hotkey names, which `submit` and `status` use. The hotkey name defaults to `default` |

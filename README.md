@@ -32,8 +32,8 @@ New miners do not have to build anything to begin. The [default miner](docs/guid
 | Status | Running | Not launched yet |
 | Netuid | `627` | |
 | Chain endpoint | `wss://test.finney.opentensor.ai:443` | `wss://entrypoint-finney.opentensor.ai:443` |
-| Coordinator | `https://coordinator.openware.app` | |
-| Subnet site | [subnet.openware.app](https://subnet.openware.app) | |
+| Coordinator | `https://testnet-coordinator.openware.app` | |
+| Subnet site | [testnet-subnet.openware.app](https://testnet-subnet.openware.app) | |
 
 The guides use these values. Testnet pays test tokens only, which are worth nothing. The subnet site shows the open round, what is left to build in each app, every score and every reward.
 

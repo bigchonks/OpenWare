@@ -16,7 +16,7 @@ This roadmap delivers [PLAN.md](PLAN.md) in phases, ordered by dependency: each 
 | 10 | Mainnet and launch | Phase 9 | Subnet on mainnet, product hosted, free and paid plans public |
 | 11 | Expansion | Phase 10 | More projects, user-driven spec, desktop app |
 
-Phases 4 to 8 run on a local chain, with simulated miners making real changes to the PDF toolkit. The testnet of Phase 9 is hosted as production will be: the platform on Cloudflare at openware.app, the owner services and a validator on one server, and the image, blobs and backups on Hippius.
+Phases 4 to 8 run on a local chain, with simulated miners making real changes to the PDF toolkit. The testnet of Phase 9 is hosted as production will be: the platform on Cloudflare at testnet.openware.app, the owner services and a validator on one server, and the image, blobs and backups on Hippius.
 
 ## Phase 1: Tool platform
 

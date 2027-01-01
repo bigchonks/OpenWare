@@ -9,6 +9,7 @@ import {
 	buckets,
 	type Config,
 	customDomains,
+	deploymentConfigs,
 	FILE_SECRETS,
 	type Hosting,
 	hostedConfigs,
@@ -77,12 +78,15 @@ const token = required("CLOUDFLARE_API_TOKEN");
 const api = new CloudflareApi(token);
 const zone = await api.zone(hosting.zone);
 const account = `/accounts/${zone.account}`;
-const local = Object.fromEntries(
-	WORKERS.map((name) => {
-		const path = join(ROOT, LOCAL_CONFIGS[name]);
-		return [name, parseJsonc(path, readFileSync(path, "utf8"))];
-	}),
-) as Record<WorkerName, Config>;
+const local = deploymentConfigs(
+	hosting,
+	Object.fromEntries(
+		WORKERS.map((name) => {
+			const path = join(ROOT, LOCAL_CONFIGS[name]);
+			return [name, parseJsonc(path, readFileSync(path, "utf8"))];
+		}),
+	) as Record<WorkerName, Config>,
+);
 
 function run(command: string, args: string[], env: Record<string, string> = {}, cwd = ROOT) {
 	const result = spawnSync(command, args, {
@@ -241,19 +245,25 @@ const names = Object.fromEntries(WORKERS.map((name) => [name, String(local[name]
 	string
 >;
 const before = await existingWorkers();
-const firstSite = only.has("site") && only.has("accounts") && !before.has(names.accounts);
+// The accounts Worker and these two name each other, so on the first deploy they go up without it.
+const unbound =
+	only.has("accounts") && !before.has(names.accounts)
+		? hostedConfigs(hosting, local, hyperdriveId, true)
+		: undefined;
+const binding: WorkerName[] = ["releases", "site"];
 const configs = hostedConfigs(hosting, local, hyperdriveId);
 // A Worker that runs already gets its secrets first, so the new code never runs without them.
 if (only.has("accounts") && before.has(names.accounts))
 	await putSecrets(names.accounts, accountSecrets());
 for (const name of WORKERS) {
 	if (!only.has(name)) continue;
-	if (name === "site" && firstSite) {
-		deploy("site", hostedConfigs(hosting, local, hyperdriveId, true).site);
+	if (unbound !== undefined && binding.includes(name)) {
+		deploy(name, unbound[name]);
 		continue;
 	}
 	deploy(name, configs[name]);
-	if (name === "accounts" && firstSite) deploy("site", configs.site);
+	if (name !== "accounts" || unbound === undefined) continue;
+	for (const bound of binding.filter((other) => only.has(other))) deploy(bound, configs[bound]);
 }
 if (only.has("releases")) {
 	const keyFile = options["signing-key-file"];

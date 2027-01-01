@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	customDomains,
+	deploymentConfigs,
 	hostedConfigs,
 	hyperdriveConfig,
 	hyperdriveOrigin,
@@ -145,8 +146,73 @@ describe("hosted Worker configurations", () => {
 		expect(JSON.stringify(configs)).not.toContain("localConnectionString");
 	});
 
-	it("leave out the site's binding to the accounts Worker for the very first deploy", () => {
-		expect(hostedConfigs(hosting, local, "id", true).site.services).toEqual([]);
+	it("leave out the bindings to the accounts Worker for the very first deploy", () => {
+		const first = hostedConfigs(hosting, local, "id", true);
+		expect([first.site.services, first.releases.services]).toEqual([[], []]);
+	});
+});
+
+describe("the testnet's hosting", () => {
+	const testnet = parseHosting(
+		readFileSync(join(ROOT, "services/releases/hosting/testnet.json"), "utf8"),
+	);
+	const configs = hostedConfigs(testnet, deploymentConfigs(testnet, local), "testnet-id");
+
+	it("gives every Worker, bucket and dataset a name of its own", () => {
+		expect(WORKERS.map((name) => configs[name].name)).toEqual([
+			"openware-releases-testnet",
+			"openware-site-testnet",
+			"openware-accounts-testnet",
+			"openware-tools-testnet",
+			"openware-subnet-site-testnet",
+		]);
+		expect(configs.site.services).toEqual([
+			{ binding: "ACCOUNTS", service: "openware-accounts-testnet" },
+		]);
+		expect(configs.accounts.services).toEqual([
+			{ binding: "SITE", service: "openware-site-testnet" },
+		]);
+		expect(configs.accounts.analytics_engine_datasets).toEqual([
+			{ binding: "ANALYTICS", dataset: "openware_usage_testnet" },
+		]);
+		const kept = ["releases", "site", "tools"] as const;
+		for (const name of kept)
+			expect(configs[name].r2_buckets).toEqual([
+				{ binding: "RELEASES", bucket_name: "openware-releases-testnet" },
+			]);
+	});
+
+	it("shares no name, host or route with openware.app's", () => {
+		const everything = (from: typeof hosting) => {
+			const all = hostedConfigs(from, deploymentConfigs(from, local), from.hyperdrive);
+			return [
+				...WORKERS.flatMap((name) => [String(all[name].name)]),
+				...Object.values(all).flatMap((config) =>
+					((config.r2_buckets ?? []) as { bucket_name: string }[]).map((b) => b.bucket_name),
+				),
+				from.hyperdrive,
+				from.user_files.bucket,
+				from.rate_limit.namespace_id,
+				from.subnet_site.coordinator_url,
+				...customDomains(from).map((domain) => domain.hostname),
+				...workerRoutes(from).map((route) => route.pattern),
+				...from.environments.map((environment) => environment.tools_origin),
+			];
+		};
+		const taken = new Set(everything(hosting));
+		expect(everything(testnet).filter((name) => taken.has(name))).toEqual([]);
+	});
+
+	it("routes its own tool origins, which the wider route would otherwise take", () => {
+		for (const { tools_origin } of testnet.environments) {
+			const host = new URL(tools_origin.replace("{tool}", "slides")).hostname;
+			const ends = testnet.tool_routes.map((route) => route.slice(1, -2));
+			expect(ends.filter((end) => host.endsWith(end))).toHaveLength(1);
+		}
+	});
+
+	it("is refused with an ending Cloudflare does not take", () => {
+		expect(() => parseHosting(edited((h) => (h.deployment = "Test net")))).toThrow(/deployment/);
 	});
 });
 
