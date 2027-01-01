@@ -81,6 +81,8 @@ catalog:
   hunspell-wasm: 0.3.0
   hyphen: 1.14.1
   '@pdf-lib/fontkit': 1.1.1
+  marked: 18.4.5
+  mermaid: 13.0.0
 
 catalogMode: strict
 savePrefix: ''

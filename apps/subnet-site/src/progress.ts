@@ -27,6 +27,14 @@ export function wholePercent(done: number, total: number): number {
 	return Math.max(1, Math.floor((done / total) * 100));
 }
 
+export type Stage = "Alpha" | "Beta";
+
+/** As on the website: an alpha until half of an app is built, a beta until nearly all is. */
+export function stageOf(percent: number): Stage | null {
+	if (percent < 50) return "Alpha";
+	return percent < 90 ? "Beta" : null;
+}
+
 const metCount = (feature: SpecFeature) => feature.criteria.filter(({ met }) => met).length;
 
 export function appProgress(project: SpecProject): AppProgress {

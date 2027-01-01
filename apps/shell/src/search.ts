@@ -1,6 +1,6 @@
 import { projectLabel } from "./catalog.ts";
 import type { ShellTool } from "./releases.ts";
-import { TOPICS } from "./search-topics.ts";
+import { CATEGORIES, type Category, TOPICS } from "./search-topics.ts";
 
 /** Words that describe the search, not the app: "audacity alternative", "free pdf app". */
 const FILLER = new Set(
@@ -86,14 +86,15 @@ function topicsOf(text: string): Set<string> {
 }
 
 export interface Tag {
-	id: string;
+	id: Category;
 	label: string;
 }
 
-/** The topics an app's name and description name, such as Audio, by which the lists filter. */
+/** The kinds of app its name and description tell of, such as Office, by which the lists filter. */
 export function tagsOf(tool: Pick<ShellTool, "name" | "description">): Tag[] {
 	const topics = topicsOf(fold(`${tool.name} ${tool.description}`));
-	return TOPICS.filter(({ id }) => topics.has(id)).map(({ id, label }) => ({ id, label }));
+	const kinds = new Set(TOPICS.filter(({ id }) => topics.has(id)).map((topic) => topic.category));
+	return [...kinds].map((id) => ({ id, label: CATEGORIES[id] }));
 }
 
 /** Every tag the apps have, by label. */

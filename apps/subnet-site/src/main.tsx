@@ -7,6 +7,7 @@ import "./styles/apps.css";
 import "./styles/spec.css";
 import "./styles/overview.css";
 import "./styles/owner.css";
+import "./styles/guides.css";
 
 const root = document.getElementById("root");
 if (root !== null) render(() => <App />, root);

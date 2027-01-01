@@ -125,16 +125,17 @@ describe("tags", () => {
 		tagsOf({ name, description }).map((tag) => tag.label);
 
 	it("come from the words of an app's name and description", () => {
-		expect(labels("Press", "Write and lay out documents. Opens Word files.")).toEqual([
-			"Documents",
-		]);
-		expect(labels("Slides", "")).toEqual(["Presentations"]);
-		expect(labels("Frames", "Turns a video into images.")).toEqual(["Images", "Video"]);
+		expect(labels("Press", "Write and lay out documents. Opens Word files.")).toEqual(["Office"]);
+		expect(labels("Slides", "")).toEqual(["Office"]);
+		expect(labels("Papers", "Turns documents and slides into a PDF.")).toEqual(["Office"]);
+		expect(labels("Frames", "Turns a video into images.")).toEqual(["Creative", "Video"]);
+		expect(labels("Screens", "Draw a wireframe and try it out.")).toEqual(["UI"]);
+		expect(labels("Tidy", "Formats JSON.")).toEqual(["Developer"]);
 		expect(labels("Example", "A test app.")).toEqual([]);
 	});
 
 	it("are listed once by label, and filter the apps", () => {
-		expect(tagsIn(TOOLS).map((tag) => tag.id)).toEqual(["audio", "notes", "pdf"]);
+		expect(tagsIn(TOOLS).map((tag) => tag.id)).toEqual(["audio", "office"]);
 		const tagged = (id?: string) => TOOLS.filter((app) => isTagged(app, id)).map((app) => app.id);
 		expect(tagged("audio")).toEqual(["audio-editor", "recorder"]);
 		expect(tagged()).toHaveLength(TOOLS.length);

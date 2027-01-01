@@ -13,10 +13,13 @@
 	},
 	"dependencies": {
 		"@fontsource-variable/inter": "catalog:",
+		"mermaid": "catalog:",
 		"solid-js": "catalog:"
 	},
 	"devDependencies": {
+		"@types/node": "catalog:",
 		"jsdom": "catalog:",
+		"marked": "catalog:",
 		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vite-plugin-solid": "catalog:",

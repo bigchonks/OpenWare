@@ -223,19 +223,10 @@ textarea {
 	margin-block-start: var(--openware-space-3);
 }
 
-.plain-list,
-.guide-list {
+.plain-list {
 	margin: 0;
 	padding: 0;
 	list-style: none;
-}
-
-.guide-list li {
-	margin-block-end: var(--openware-space-3);
-}
-
-.guide-list p {
-	margin: var(--openware-space-1) 0 0;
 }
 
 .record-body {

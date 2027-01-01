@@ -19,6 +19,9 @@ const TILE_PALETTE: readonly TileColours[] = [
 /** The outline of the icons, as on the website. */
 export const TILE_INK = "#1a1033";
 
+/** The colours of the tags on the icons of unfinished apps. */
+export const STAGE_COLOURS = { Alpha: "#ffb02e", Beta: "#5fd4ff" } as const;
+
 /** The website's app icons, by file. */
 const ICONS = import.meta.glob<string>("../../shell/public/app-icons/*.svg", {
 	eager: true,

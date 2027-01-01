@@ -1,7 +1,7 @@
 [
 	{
 		"id": "audio",
-		"label": "Audio",
+		"category": "audio",
 		"terms": ["audio", "sound", "music", "podcast", "waveform", "mp3", "wav", "flac", "recording"],
 		"hints": [
 			"song",
@@ -60,7 +60,7 @@
 	},
 	{
 		"id": "pdf",
-		"label": "PDF",
+		"category": "office",
 		"terms": ["pdf"],
 		"hints": [
 			"merge",
@@ -108,7 +108,7 @@
 	},
 	{
 		"id": "image",
-		"label": "Images",
+		"category": "creative",
 		"terms": ["image", "photo", "picture", "raster", "png", "jpg", "jpeg", "webp", "bitmap"],
 		"hints": [
 			"crop",
@@ -164,7 +164,7 @@
 	},
 	{
 		"id": "design",
-		"label": "Design",
+		"category": "creative",
 		"terms": ["vector", "svg", "illustration", "logo"],
 		"hints": [
 			"design",
@@ -203,8 +203,34 @@
 		]
 	},
 	{
+		"id": "ui",
+		"category": "ui",
+		"terms": [
+			"wireframe",
+			"mockup",
+			"prototype",
+			"user interface",
+			"interface design",
+			"app design"
+		],
+		"hints": ["ui", "ux", "screens", "component", "design system"],
+		"software": [
+			"Figma",
+			"Sketch",
+			"Adobe XD",
+			"Penpot",
+			"Framer",
+			"InVision",
+			"Balsamiq",
+			"Axure",
+			"Marvel",
+			"Zeplin",
+			"Adobe"
+		]
+	},
+	{
 		"id": "video",
-		"label": "Video",
+		"category": "video",
 		"terms": ["video", "movie", "film", "mp4", "mov", "webm", "mkv", "footage"],
 		"hints": [
 			"trim",
@@ -252,7 +278,7 @@
 	},
 	{
 		"id": "documents",
-		"label": "Documents",
+		"category": "office",
 		"terms": ["document", "docx", "word processor", "rich text", "rtf", "odt"],
 		"hints": [
 			"write",
@@ -293,7 +319,7 @@
 	},
 	{
 		"id": "spreadsheets",
-		"label": "Spreadsheets",
+		"category": "office",
 		"terms": ["spreadsheet", "xlsx", "csv", "worksheet"],
 		"hints": [
 			"table",
@@ -331,7 +357,7 @@
 	},
 	{
 		"id": "presentations",
-		"label": "Presentations",
+		"category": "office",
 		"terms": ["presentation", "slides", "slideshow", "pptx"],
 		"hints": ["slide", "deck", "pitch", "ppt", "speaker"],
 		"software": [
@@ -355,17 +381,8 @@
 	},
 	{
 		"id": "notes",
-		"label": "Notes",
-		"terms": [
-			"notes",
-			"markdown",
-			"plain text",
-			"text editor",
-			"code editor",
-			"json",
-			"xml",
-			"yaml"
-		],
+		"category": "office",
+		"terms": ["notes", "markdown", "plain text", "text editor"],
 		"hints": ["text", "code", "txt", "diff", "compare", "formatter", "regex", "snippet", "journal"],
 		"software": [
 			"Notepad",
@@ -399,8 +416,28 @@
 		]
 	},
 	{
+		"id": "code",
+		"category": "developer",
+		"terms": ["code editor", "source code", "json", "xml", "yaml"],
+		"hints": ["code", "coding", "developer", "diff", "compare", "formatter", "regex", "snippet"],
+		"software": [
+			"Notepad++",
+			"Sublime Text|Sublime",
+			"Visual Studio Code|VS Code|VSCode",
+			"Vim",
+			"Emacs",
+			"Atom",
+			"BBEdit",
+			"TextMate",
+			"UltraEdit",
+			"WinMerge",
+			"Beyond Compare",
+			"Meld"
+		]
+	},
+	{
 		"id": "archives",
-		"label": "Archives",
+		"category": "utilities",
 		"terms": ["zip", "archive", "unzip", "rar", "7z", "tar"],
 		"hints": ["compress", "compression", "decompress", "extract", "gzip", "unpack"],
 		"software": [
@@ -417,7 +454,7 @@
 	},
 	{
 		"id": "diagrams",
-		"label": "Diagrams",
+		"category": "office",
 		"terms": ["diagram", "flowchart", "whiteboard", "mind map", "mindmap"],
 		"hints": ["uml", "org chart", "brainstorm", "sticky", "graph"],
 		"software": [
@@ -443,7 +480,7 @@
 	},
 	{
 		"id": "3d",
-		"label": "3D",
+		"category": "creative",
 		"terms": ["3d", "cad", "mesh", "stl", "modeling", "modelling"],
 		"hints": ["sculpt", "blueprint", "floor plan", "gltf", "obj", "render"],
 		"software": [
@@ -470,7 +507,7 @@
 	},
 	{
 		"id": "capture",
-		"label": "Screen capture",
+		"category": "utilities",
 		"terms": ["screenshot", "screen capture", "screen recorder", "screen recording"],
 		"hints": ["capture", "snip", "screencast"],
 		"software": [
@@ -488,7 +525,7 @@
 	},
 	{
 		"id": "convert",
-		"label": "Converters",
+		"category": "utilities",
 		"terms": ["convert", "converter", "conversion"],
 		"hints": ["format", "formats", "export", "transcode"],
 		"software": [
@@ -505,7 +542,7 @@
 	},
 	{
 		"id": "ebooks",
-		"label": "E-books",
+		"category": "office",
 		"terms": ["ebook", "epub", "mobi"],
 		"hints": ["book", "reader", "kindle"],
 		"software": [

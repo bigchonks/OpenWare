@@ -16,7 +16,7 @@ function AppRow(props: { id: string; project: SpecProject }) {
 	const name = () => appName(props.id, props.project);
 	return (
 		<li class="app-row">
-			<AppTile id={props.id} name={name()} size="large" />
+			<AppTile id={props.id} name={name()} size="large" percent={progress().percent} />
 			<div class="app-row__about">
 				<h2>
 					<a href={appHref(props.id)}>{name()}</a>

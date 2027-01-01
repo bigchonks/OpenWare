@@ -1,4 +1,4 @@
-import { openTool } from "@openware/e2e";
+import { expectAccessible, openTool } from "@openware/e2e";
 import { expect, type Page, test } from "@playwright/test";
 
 const appLink = (page: Page, name: string) =>
@@ -30,21 +30,29 @@ test("the result count is announced politely", async ({ page }) => {
 });
 
 test("tags filter the apps, and the chosen one stays in the address", async ({ page }) => {
+	// The apps of the tests are all of one kind, and a single kind has no filter.
+	await page.route("**/releases/current.json", async (route) => {
+		const answer = await route.fetch();
+		const manifest = await answer.json();
+		for (const tool of manifest.release.tools)
+			if (tool.id === "example") tool.description = "Record audio.";
+		await route.fulfill({ response: answer, json: manifest });
+	});
 	await page.goto("/apps");
 	const chips = page.getByRole("group", { name: "Tags" });
-	await expect(chips.getByRole("button").first()).toHaveText("All");
+	await expect(chips.getByRole("button")).toHaveText(["All", "Audio", "Office"]);
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
 
-	await chips.getByRole("button", { name: "Presentations" }).click();
-	await expect(chips.getByRole("button", { name: "Presentations" })).toHaveAttribute(
+	await chips.getByRole("button", { name: "Office" }).click();
+	await expect(chips.getByRole("button", { name: "Office" })).toHaveAttribute(
 		"aria-pressed",
 		"true",
 	);
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "false");
-	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(/^1 app\b/);
+	await expect(page.getByRole("main").locator('[aria-live="polite"]')).toHaveText(/ in Office$/);
 	await expect(appLink(page, "Slides")).toBeVisible();
 	await expect(appLink(page, "Example")).toHaveCount(0);
-	await expect(page).toHaveURL(/\/apps\?tag=presentations$/);
+	await expect(page).toHaveURL(/\/apps\?tag=office$/);
 
 	await chips.getByRole("button", { name: "All" }).click();
 	await expect(chips.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
@@ -138,4 +146,20 @@ test("old /tools/<id> addresses are replaced by the app's details page", async (
 	await expect(page.getByRole("heading", { level: 1, name: "Example" })).toBeVisible();
 	await page.goBack();
 	await expect(page).toHaveURL(/\/apps$/);
+});
+
+test("an app that is not finished has its stage on its icon", async ({ page }) => {
+	await page.route("**/releases/progress.json", (route) =>
+		route.fulfill({
+			json: { projects: { slides: { met: 61, total: 100 }, example: { met: 1, total: 100 } } },
+		}),
+	);
+	await page.goto("/apps");
+	const card = (name: string) =>
+		page.locator(".app-card").filter({ has: page.getByRole("link", { name, exact: true }) });
+	await expect(card("Slides").locator(".app-tile__stage")).toHaveText("Beta");
+	await expect(card("Example").locator(".app-tile__stage")).toHaveText("Alpha");
+	await expect(card("Press").locator(".app-tile__stage")).toHaveCount(0);
+	await expect(card("Slides").getByText("Beta version")).toBeAttached();
+	await expectAccessible(page);
 });

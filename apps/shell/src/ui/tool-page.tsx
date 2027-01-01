@@ -26,7 +26,7 @@ function Stopped(props: { tool: ShellTool; children: JSX.Element }) {
 	return (
 		<div class="tool-page__stopped">
 			<span class="tool-page__stopped-tile">
-				<AppTile name={props.tool.name} project={props.tool.project} size="large" />
+				<AppTile name={props.tool.name} project={props.tool.project} size="large" plain />
 				<AlertIcon size={16} class="tool-page__stopped-badge" />
 			</span>
 			<div role="alert" class="tool-page__alert">

@@ -10,7 +10,7 @@ The subnet's own website, separate from the platform: everything about the devel
 | Rounds | Recent rounds; each round's consensus results, merges and ledger records |
 | Ledger | Every signed ledger record, newest first |
 | Scores | Miner scores per project and weight shares, replayed from the ledger |
-| Guides | Links to the README, the miner, default miner, rewards and validator guides, and `llms.txt` |
+| Guides | The README, the guides for miners and validators, and how scoring, pay and the whole system work, made from the same Markdown files when the site is built (`guides.ts`, `src/guide-list.ts`) |
 | Owner | Not in the navigation: open `#/owner`. What needs attention; merges ranked by risk and impact, security reviews and owner merges; each app's builds in staging and production, promotion, the schedule, rollback and turned-off tools; the models of the security reviews and of the assistant on openware.app, and the monthly credits of each plan; emergency controls (revert a merge, pause a project, ban a coldkey) |
 
 The owner signs in with one key, the coordinator's admin token (`OPENWARE_ADMIN_TOKEN`). The coordinator answers with the release service's token (`GET /v1/admin/session`), so nothing else is entered. The key is kept in local storage, or only for the tab when **Stay signed in on this device** is off; the release service's token stays in memory. No owner endpoint is called before signing in, and **Sign out** forgets the key. What counts as needing attention is in `src/attention.ts`.
@@ -46,7 +46,7 @@ pnpm --filter @openware/subnet-site preview   # http://127.0.0.1:4177
 |---|---|---|
 | `VITE_COORDINATOR_URL` | `http://127.0.0.1:8000` | The coordinator API |
 | `VITE_RELEASE_URL` | `http://127.0.0.1:4176` | The release service API, for the owner page's release controls |
-| `VITE_REPOSITORY_URL` | None | The public repository, for links to the guides |
+| `VITE_REPOSITORY_URL` | None | The public repository, for the guides' links to other files |
 
 Set them at build time in an env file, which Vite reads: `apps/subnet-site/.env.local` for work on this machine (see `.env.example`), and `apps/subnet-site/.env.production.local`, which only a production build reads, for the public URLs of the published site ([operations guide](../../docs/guides/operations.md#7-subnet-site)). The release service accepts browser calls only from origins in its `ALLOWED_ORIGINS` setting, which lists both local addresses above.
 

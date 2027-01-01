@@ -8,6 +8,9 @@ export interface TileColours {
 /** The outline of every app icon, and the letters of an app without one. */
 export const TILE_INK = "#1a1033";
 
+/** The colours of the tags on the icons of unfinished apps. */
+export const STAGE_COLOURS = { Alpha: "#ffb02e", Beta: "#5fd4ff" } as const;
+
 /** The hues of apps, the same in both themes: a deep, a bright and a middle tone of each. */
 export const TILE_PALETTE: readonly TileColours[] = [
 	{ hue: "blue", background: "#062247", letters: "#88bafc", border: "#236ac7" },

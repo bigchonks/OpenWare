@@ -15,7 +15,8 @@
 	"release_host": "releases.openware.app",
 	"subnet_site": {
 		"host": "subnet.openware.app",
-		"coordinator_url": "https://coordinator.openware.app"
+		"coordinator_url": "https://coordinator.openware.app",
+		"repository_url": "https://github.com/bigchonks/OpenWare"
 	},
 	"tool_routes": ["*.openware.app/*"],
 	"other_hosts": [

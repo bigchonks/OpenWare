@@ -31,7 +31,12 @@ export function Orbit(props: { tools: readonly ShellTool[] }) {
 									tool && (
 										<span class="orbit__slot" style={{ "--turn": String(slot.turn) }}>
 											<span class="orbit__face">
-												<AppTile name={tool.name} project={tool.project} class="orbit__tile" />
+												<AppTile
+													name={tool.name}
+													project={tool.project}
+													class="orbit__tile"
+													plain
+												/>
 											</span>
 										</span>
 									)

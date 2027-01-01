@@ -10,11 +10,13 @@
 }
 
 .app-tile > img {
+	grid-area: 1 / 1;
 	inline-size: 100%;
 	block-size: 100%;
 }
 
 .app-tile__letters {
+	grid-area: 1 / 1;
 	display: grid;
 	place-items: center;
 	margin: 1.5% 6.5% 6.5% 1.5%;
@@ -36,4 +38,31 @@
 
 .app-tile--large {
 	--tile-size: 64px;
+}
+
+/* An unfinished app's stage, on a ribbon over the corner of its icon. The box is the drawn face of
+ * the icon, which leaves room for its outline and shadow, and cuts the ribbon off at its edge. */
+.app-tile__stage {
+	position: relative;
+	grid-area: 1 / 1;
+	margin: 7% 12% 12% 7%;
+	overflow: hidden;
+	border-radius: 23.5%;
+}
+
+.app-tile__ribbon {
+	position: absolute;
+	inset-block-start: 0.9em;
+	inset-inline-end: -1.84em;
+	inline-size: 6.4em;
+	padding-block: 0.22em;
+	background: var(--stage-colour);
+	box-shadow: 0 0 0 0.22em var(--tile-ink);
+	color: var(--tile-ink);
+	font-size: calc(var(--tile-size) * 0.165);
+	font-weight: 800;
+	line-height: 1;
+	text-align: center;
+	text-transform: uppercase;
+	rotate: 45deg;
 }

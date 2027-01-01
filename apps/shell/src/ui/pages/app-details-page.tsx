@@ -24,7 +24,7 @@ import {
 	fallbackDescription,
 	PrivacyBadge,
 } from "../app-card.tsx";
-import { AppTile } from "../app-tile.tsx";
+import { AppTile, StageNote } from "../app-tile.tsx";
 import {
 	AlertIcon,
 	ArrowRightIcon,
@@ -85,6 +85,7 @@ function AppHeader(props: { tool: ShellTool }) {
 			/>
 			<div class="app-details__intro">
 				<h1 id="app-details-heading">{props.tool.name}</h1>
+				<StageNote project={props.tool.project} />
 				<p class="lead">
 					{props.tool.description === "" ? fallbackDescription(props.tool) : props.tool.description}
 				</p>

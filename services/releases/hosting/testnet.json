@@ -16,7 +16,8 @@
 	"release_host": "testnet-releases.openware.app",
 	"subnet_site": {
 		"host": "testnet-subnet.openware.app",
-		"coordinator_url": "https://testnet-coordinator.openware.app"
+		"coordinator_url": "https://testnet-coordinator.openware.app",
+		"repository_url": "https://github.com/bigchonks/OpenWare"
 	},
 	"tool_routes": ["*-testnet.openware.app/*", "*-testnet-staging.openware.app/*"],
 	"other_hosts": ["testnet-coordinator.openware.app"],

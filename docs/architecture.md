@@ -16,7 +16,7 @@ Three groups run software. Nobody runs software on another group's machines.
 | Group | Runs | Where |
 |---|---|---|
 | **Owner** | Coordinator, indexer, releaser, Postgres; the release service and the platform's Workers, including accounts; the subnet site | One server with Docker, plus Cloudflare for the Workers, R2 storage, Hyperdrive, Analytics Engine and static hosting, Neon for the accounts database and Hippius for user files |
-| **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (16 vCPU, 32 GB RAM) |
+| **Validators** | Validator, harness sandbox containers, updater | Each validator's own server (8 cores, 24 GB of memory) |
 | **Miners** | The default miner, or the `miner` CLI with their own coding tools | Each miner's own machine |
 
 Miners, validators and the coordinator talk to the Bittensor chain. Users only talk to the platform.
@@ -139,9 +139,8 @@ sequenceDiagram
     V->>V: Highest claim first, until nothing left can win: gates, validation tests, benchmarks
     V->>C: Signed score reports
     C->>C: Write consensus to ledger
-    C->>C: Merge queue: gates and winner check on the best submission
+    C->>C: Merge queue: gates, winner check and security review on the best submission
     C->>C: Merge it into main, or try the next best
-    C->>C: Audit the merged diff (never blocks)
     V->>C: Read and verify ledger
     V->>Ch: Set weights
     R->>R: Build main, publish to staging

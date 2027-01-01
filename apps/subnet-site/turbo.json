@@ -2,9 +2,21 @@
 	"$schema": "https://turborepo.com/schema.json",
 	"extends": ["//"],
 	"tasks": {
+		"build": {
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				".env*",
+				"$TURBO_ROOT$/README.md",
+				"$TURBO_ROOT$/docs/*.md",
+				"$TURBO_ROOT$/docs/guides/*.md"
+			]
+		},
 		"test": {
 			"inputs": [
 				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/README.md",
+				"$TURBO_ROOT$/docs/*.md",
+				"$TURBO_ROOT$/docs/guides/*.md",
 				"$TURBO_ROOT$/apps/shell/src/app-tile.ts",
 				"$TURBO_ROOT$/apps/shell/src/tile-palette.ts",
 				"$TURBO_ROOT$/packages/tool-sdk/styles/theme.json"

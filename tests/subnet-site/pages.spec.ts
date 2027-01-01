@@ -372,3 +372,43 @@ test("the owner's sections hold the releases, models and controls", async ({ pag
 	]);
 	await expectAccessible(page);
 });
+
+test("the guides read on the site, with their sections and code to copy", async ({ page }) => {
+	await page.goto(`${SITE}/#/guides`);
+	await expectAccessible(page);
+	await page.getByRole("link", { name: "Miner guide" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Miner guide");
+	await expect(page).toHaveTitle("Miner guide · Guides · Openware subnet");
+	await expect(page.getByRole("button", { name: "Copy" }).first()).toBeVisible();
+	await expectAccessible(page);
+
+	const sections = page.getByRole("navigation", { name: "On this page" });
+	await sections.getByRole("link", { name: "3. Register" }).click();
+	const register = page.getByRole("heading", { name: "3. Register" });
+	await expect(register).toBeFocused();
+	await expect(register).toBeInViewport();
+	await expect(page).toHaveURL(/#\/guides\/miner\/3-register$/);
+});
+
+test("a guide's diagrams are drawn", async ({ page }) => {
+	await page.goto(`${SITE}/#/guides/architecture`);
+	// The program that draws them is large, and loads only here.
+	await expect(page.locator("[data-diagram] svg")).toHaveCount(4, { timeout: 20_000 });
+});
+
+test("on a phone a guide fits the screen and leads back to the list", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 });
+	await page.goto(`${SITE}/#/guides/validator`);
+	await expect(page.getByRole("heading", { name: "Requirements" })).toBeVisible();
+	const wider = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+	);
+	expect(wider).toBe(0);
+	await page.getByRole("link", { name: "All guides" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Guides");
+});
+
+test("an app that is not finished has its stage on its icon", async ({ page }) => {
+	await page.goto(`${SITE}/#/spec`);
+	await expect(page.locator(".app-tile__stage")).toHaveText(["Beta"]);
+});

@@ -24,7 +24,7 @@ function AppHeader(props: {
 	const name = () => appName(props.id, props.project);
 	return (
 		<header class="app-header">
-			<AppTile id={props.id} name={name()} size="large" />
+			<AppTile id={props.id} name={name()} size="large" percent={props.progress.percent} />
 			<div class="app-row__about">
 				<h1>
 					<a href={appHref(props.id)}>{name()}</a>

@@ -3,7 +3,7 @@ import { Dynamic } from "solid-js/web";
 import { tileColours } from "../app-tile.ts";
 import { appHref, isDesktop, systemList } from "../downloads.ts";
 import type { ShellTool } from "../releases.ts";
-import { AppTile } from "./app-tile.tsx";
+import { AppTile, StageNote } from "./app-tile.tsx";
 import { CloudIcon, DeviceIcon, InfoIcon, ShieldIcon } from "./icons.tsx";
 import { Link } from "./link.tsx";
 
@@ -71,6 +71,7 @@ export function AppCard(props: { tool: ShellTool; headingLevel?: 2 | 3 }) {
 					<Dynamic component={`h${props.headingLevel ?? 2}`} class="app-card__name">
 						<Link href={appHref(props.tool)}>{props.tool.name}</Link>
 					</Dynamic>
+					<StageNote project={props.tool.project} />
 				</div>
 				<Link
 					href={`/apps/${props.tool.id}`}

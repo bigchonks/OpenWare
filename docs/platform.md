@@ -83,7 +83,11 @@ A tool's manifest (`tools/<tool>/tool.yaml`, [`schemas/tool.schema.json`](../sch
 
 A project in `product/projects.yaml` may have a `description`: one or two short sentences, up to 120 characters, that the site and the Openware app show for its app. `openware registry` gives it in place of the description in the tool's manifest.
 
-An app's tags, such as **Audio** or **PDF**, are the topics that its name and description name. `apps/shell/src/search-topics.json` lists each topic with its label and words. A new app gets its tags from its description, with nothing else to set. A new kind of app needs a topic in that file.
+An app's tags are broad kinds of app: **Audio**, **Creative**, **Developer**, **Office**, **UI**, **Utilities** and **Video**. They come from the topics that its name and description name. `apps/shell/src/search-topics.json` lists each topic with its kind and words, and `search-topics.ts` names the kinds. A new app gets its tags from its description, with nothing else to set. A new kind of app needs a topic in that file.
+
+### Alpha and beta
+
+An app's icon has a ribbon over its corner for how much of its spec is built, as `/releases/progress.json` counts it: **Alpha** below 50%, **Beta** from 50% and none from 90% (`stageOf` in `apps/shell/src/services/progress.ts`). An app that nothing is counted of is an alpha, and one the site knows no spec of has no tag. The smallest icons, as in the sidebar, have none. The subnet site shows the same tags.
 
 ## Desktop tools
 

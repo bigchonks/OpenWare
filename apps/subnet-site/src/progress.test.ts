@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SpecFeature, SpecProject } from "./api.ts";
-import { appProgress, nextPicks, wholePercent } from "./progress.ts";
+import { appProgress, nextPicks, stageOf, wholePercent } from "./progress.ts";
 
 function feature(id: string, met: number, total: number, rest: Partial<SpecFeature> = {}) {
 	return {
@@ -88,4 +88,15 @@ describe("nextPicks", () => {
 		expect(ids({ free, paid })).toEqual(["paid.x"]);
 		expect(ids({ free, paid: { ...paid, paused: true } })).toEqual(["free.x"]);
 	});
+});
+
+it("calls an app an alpha until half of it is built and a beta until nearly all is", () => {
+	expect([0, 49, 50, 89, 90, 100].map(stageOf)).toEqual([
+		"Alpha",
+		"Alpha",
+		"Beta",
+		"Beta",
+		null,
+		null,
+	]);
 });

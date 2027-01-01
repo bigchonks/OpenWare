@@ -1,0 +1,272 @@
+/* The guides: cards by who each is for, and a guide's text between the list of guides and its
+ * sections. */
+
+.guide-group h2 {
+	margin-block-end: var(--openware-space-3);
+}
+
+.guide-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+	gap: var(--openware-space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.guide-card {
+	position: relative;
+	padding: var(--openware-space-4) var(--openware-space-5);
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius-large);
+	background: var(--openware-surface);
+}
+
+.guide-card:hover {
+	border-color: var(--openware-accent);
+}
+
+.guide-card a {
+	color: var(--openware-text);
+	font-size: var(--openware-font-size-lg);
+	font-weight: var(--openware-font-weight-bold);
+	text-decoration: none;
+}
+
+/* The link covers its card. */
+.guide-card a::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.guide-card p {
+	margin: var(--openware-space-1) 0 0;
+	color: var(--openware-text-muted);
+}
+
+.guide {
+	display: grid;
+	grid-template-columns: 12rem minmax(0, 46rem) minmax(10rem, 14rem);
+	gap: var(--openware-space-8) var(--openware-space-10);
+	align-items: start;
+}
+
+.guide-menu,
+.guide-contents {
+	position: sticky;
+	inset-block-start: var(--openware-space-4);
+	max-block-size: calc(100dvh - var(--openware-space-8));
+	overflow-y: auto;
+}
+
+.guide-menu ul,
+.guide-contents ul {
+	margin: 0 0 var(--openware-space-4);
+	padding: 0;
+	list-style: none;
+}
+
+.guide-menu__group {
+	margin: 0 0 var(--openware-space-1);
+	padding-inline: var(--openware-space-3);
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+	font-weight: var(--openware-font-weight-bold);
+}
+
+.guide-menu a,
+.guide-contents a {
+	display: block;
+	padding: var(--openware-space-1) var(--openware-space-3);
+	border-radius: var(--openware-radius);
+	color: var(--openware-text-muted);
+	text-decoration: none;
+}
+
+.guide-menu a:hover,
+.guide-contents a:hover {
+	background: var(--openware-surface-hover);
+	color: var(--openware-text);
+}
+
+.guide-menu a[aria-current="page"] {
+	background: var(--openware-surface-active);
+	color: var(--openware-text);
+	font-weight: var(--openware-font-weight-medium);
+}
+
+.guide-contents a {
+	font-size: var(--openware-font-size-sm);
+}
+
+.guide-contents li[data-depth="3"] a {
+	padding-inline-start: var(--openware-space-6);
+}
+
+.guide-text {
+	font-size: 15px;
+	line-height: 1.65;
+}
+
+.guide-text h2 {
+	margin-block: var(--openware-space-10) var(--openware-space-3);
+	padding-block-start: var(--openware-space-5);
+	border-block-start: 1px solid var(--openware-border);
+	font-size: var(--openware-font-size-xl);
+}
+
+.guide-text h3 {
+	margin-block: var(--openware-space-6) var(--openware-space-2);
+	font-size: var(--openware-font-size-lg);
+}
+
+.guide-text :is(h2, h3, h4) {
+	scroll-margin-block-start: var(--openware-space-4);
+}
+
+.guide-text :is(h2, h3, h4):focus {
+	outline: none;
+}
+
+.guide-text :is(p, ul, ol) {
+	margin-block: 0 var(--openware-space-4);
+}
+
+.guide-text :is(ul, ol) {
+	padding-inline-start: var(--openware-space-6);
+}
+
+.guide-text li {
+	margin-block-end: var(--openware-space-2);
+}
+
+.guide-code code {
+	font-size: 13px;
+	overflow-wrap: normal;
+}
+
+.guide-table code {
+	overflow-wrap: break-word;
+}
+
+.guide-text :not(pre) > code {
+	padding: 0.1em 0.35em;
+	border-radius: var(--openware-radius-small);
+	background: var(--openware-surface-hover);
+}
+
+.guide-text blockquote {
+	margin: 0 0 var(--openware-space-4);
+	padding: var(--openware-space-3) var(--openware-space-4);
+	border-inline-start: 3px solid var(--openware-accent);
+	background: var(--openware-accent-subtle);
+}
+
+.guide-code {
+	position: relative;
+	margin-block-end: var(--openware-space-4);
+}
+
+.guide-code pre {
+	margin: 0;
+	padding: var(--openware-space-4);
+	padding-inline-end: 5.5rem;
+	overflow-x: auto;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	background: var(--openware-surface-sunken);
+}
+
+.guide-code button {
+	position: absolute;
+	inset-block-start: var(--openware-space-2);
+	inset-inline-end: var(--openware-space-2);
+	min-block-size: 28px;
+	padding-inline: var(--openware-space-3);
+	font-size: var(--openware-font-size-sm);
+}
+
+.guide-table {
+	margin-block-end: var(--openware-space-5);
+	overflow-x: auto;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+}
+
+.guide-table table {
+	inline-size: 100%;
+	border-collapse: collapse;
+	font-size: var(--openware-font-size-md);
+}
+
+.guide-table :is(th, td) {
+	padding: var(--openware-space-2) var(--openware-space-3);
+	text-align: start;
+	vertical-align: top;
+}
+
+.guide-table th {
+	background: var(--openware-surface-sunken);
+}
+
+.guide-table tbody tr {
+	border-block-start: 1px solid var(--openware-border);
+}
+
+.guide-diagram {
+	margin: 0 0 var(--openware-space-5);
+	padding: var(--openware-space-4);
+	overflow-x: auto;
+	border: 1px solid var(--openware-border);
+	border-radius: var(--openware-radius);
+	font-size: 16px;
+	line-height: 1.5;
+}
+
+.guide-diagram p {
+	margin: 0;
+}
+
+.guide-diagram svg {
+	display: block;
+	flex: none;
+	block-size: auto;
+	margin-inline: auto;
+}
+
+.guide-all {
+	display: none;
+}
+
+.guide-source {
+	margin-block-start: var(--openware-space-10);
+	padding-block-start: var(--openware-space-4);
+	border-block-start: 1px solid var(--openware-border);
+}
+
+@media (width < 70rem) {
+	.guide {
+		grid-template-columns: 12rem minmax(0, 1fr);
+	}
+
+	.guide-contents {
+		display: none;
+	}
+}
+
+@media (width < 48rem) {
+	.guide {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.guide-menu {
+		display: none;
+	}
+
+	.guide-text .guide-all {
+		display: block;
+		margin: 0;
+	}
+}

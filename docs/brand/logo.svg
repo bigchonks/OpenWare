@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
 <title>Openware</title>
-<defs><clipPath id="o"><path clip-rule="evenodd" d="M47 5C73 5 89 22 89 48S73 90 47 90 5 73 5 48 21 5 47 5ZM47 28C35 28 29 36 29 48S35 68 47 68 65 60 65 48 59 28 47 28Z"/></clipPath><clipPath id="h"><path clip-rule="evenodd" d="M-20-20h140v140h-140ZM47 28C35 28 29 36 29 48S35 68 47 68 65 60 65 48 59 28 47 28Z"/></clipPath></defs>
+<defs><clipPath id="o"><path clip-rule="evenodd" d="M47 5C73 5 89 22 89 48S73 90 47 90 5 73 5 48 21 5 47 5ZM47 28C35 28 29 36 29 48S35 68 47 68 65 60 65 48 59 28 47 28Z"/></clipPath></defs>
 <g transform="translate(49 49) rotate(-24)" fill="none"><path d="M-45.5 0A45.5 20 0 0 1 45.5 0" stroke="#1a1033" stroke-width="13.5"/><path d="M-45.5 0A45.5 20 0 0 1 45.5 0" stroke="#ffd23f" stroke-width="6.5"/></g>
 <g transform="translate(10.46 9.66) scale(0.82)" stroke-linejoin="round">
-<g clip-path="url(#h)"><path d="M47 5C73 5 89 22 89 48S73 90 47 90 5 73 5 48 21 5 47 5Z" transform="translate(6 6)" fill="#1a1033" stroke="#1a1033" stroke-width="7"/></g>
-<g clip-path="url(#o)"><path d="M0 0h100v100H0Z" fill="#4a2bd6"/><path d="M-4 66C20 70 24 40 48 36S80 14 100 20V-6H-4Z" fill="#7a5cff"/><path d="M-4 40C16 46 22 22 46 16S74 2 90-6H-4Z" fill="#b9a6ff"/><path d="M20 100c10-18 34-18 50-30s16-22 34-24v54Z" fill="#ff6fae"/></g>
+<g clip-path="url(#o)"><path d="M0 0h100v100H0Z" fill="#4a2bd6"/><path d="M-4 66C20 70 24 40 48 36S80 14 100 20V-6H-4Z" fill="#7a5cff"/><path d="M-4 40C16 46 22 22 46 16S74 2 90-6H-4Z" fill="#b9a6ff"/></g>
 <path d="M47 5C73 5 89 22 89 48S73 90 47 90 5 73 5 48 21 5 47 5ZM47 28C35 28 29 36 29 48S35 68 47 68 65 60 65 48 59 28 47 28Z" fill="none" stroke="#1a1033" stroke-width="7"/>
 <path d="M18 46Q18 54 26 54Q18 54 18 62Q18 54 10 54Q18 54 18 46ZM73 22Q73 31 82 31Q73 31 73 40Q73 31 64 31Q73 31 73 22ZM34 11Q34 17 40 17Q34 17 34 23Q34 17 28 17Q34 17 34 11Z" fill="#fff"/>
 </g>

@@ -1,7 +1,7 @@
 import { createEffect, createMemo, For, Match, on, Switch } from "solid-js";
 import logo from "./logo.svg";
 import { AppPage } from "./pages/app-page.tsx";
-import { GuidesPage } from "./pages/guides-page.tsx";
+import { GuidePageView, GuidesPage } from "./pages/guides-page.tsx";
 import { LedgerPage } from "./pages/ledger-page.tsx";
 import { OverviewPage } from "./pages/overview-page.tsx";
 import { OwnerPage } from "./pages/owner-page.tsx";
@@ -17,12 +17,13 @@ const NAV: { path: string; label: string; pages: Route["page"][] }[] = [
 	{ path: "scores", label: "Scores", pages: ["scores"] },
 	{ path: "rounds", label: "Rounds", pages: ["rounds", "round"] },
 	{ path: "ledger", label: "Ledger", pages: ["ledger"] },
-	{ path: "guides", label: "Guides", pages: ["guides"] },
+	{ path: "guides", label: "Guides", pages: ["guides", "guide"] },
 ];
 
-/** Two features of one app are one page, which moves the focus and scrolls by itself. */
+/** Two features of one app are one page, as are two sections of a guide: each moves the focus and scrolls by itself. */
 const samePage = (a: Route, b: Route | undefined) =>
-	a.page === "app" && b?.page === "app" && a.app === b.app;
+	(a.page === "app" && b?.page === "app" && a.app === b.app) ||
+	(a.page === "guide" && b?.page === "guide" && a.guide === b.guide);
 
 function Pages() {
 	const roundNumber = () => {
@@ -32,6 +33,10 @@ function Pages() {
 	const appRoute = () => {
 		const current = route();
 		return current.page === "app" ? current : null;
+	};
+	const guideRoute = () => {
+		const current = route();
+		return current.page === "guide" ? current : null;
 	};
 	const ownerSection = () => {
 		const current = route();
@@ -63,6 +68,9 @@ function Pages() {
 			</Match>
 			<Match when={route().page === "guides"}>
 				<GuidesPage />
+			</Match>
+			<Match when={guideRoute()}>
+				{(shown) => <GuidePageView guide={shown().guide} section={shown().section} />}
 			</Match>
 			<Match when={ownerSection()}>{(section) => <OwnerPage section={section()} />}</Match>
 		</Switch>

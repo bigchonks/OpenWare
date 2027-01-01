@@ -237,6 +237,7 @@ describe("names and routes", () => {
 		expect(subnetSiteBuild(hosting)).toEqual({
 			VITE_COORDINATOR_URL: "https://coordinator.openware.app",
 			VITE_RELEASE_URL: "https://releases.openware.app",
+			VITE_REPOSITORY_URL: "https://github.com/bigchonks/OpenWare",
 		});
 	});
 });
