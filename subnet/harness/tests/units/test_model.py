@@ -61,7 +61,7 @@ def test_the_client_sends_its_model_and_settings_and_reads_the_reply() -> None:
 def test_a_reply_the_client_cannot_use_is_a_model_error(
     monkeypatch: pytest.MonkeyPatch, status: int, body: dict[str, Any], code: ErrorCode
 ) -> None:
-    monkeypatch.setattr(client_module, "RETRY_SECONDS", 0)
+    monkeypatch.setattr(client_module, "RETRY_WAITS", (0, 0))
     seen: list[dict[str, Any]] = []
     client = ChatClient(serve(status, body, seen))
     with pytest.raises(HarnessError) as error:

@@ -172,8 +172,8 @@ def merge_project(
     A submission that fails the check passes the turn to the next one, and one that fails the
     winner check also loses the penalty of its worst issue. A check that could not run says
     nothing about the submission, so it runs once more; if it cannot run then either, nothing of
-    this project merges this round and the submission keeps its place in the next, unless the AI
-    model failed on this submission alone (`_only_this_change`).
+    this project merges this round and nobody is penalised, unless the AI model failed on this
+    submission alone (`_only_this_change`): then the next one has its turn.
     """
     refused: list[dict[str, Any]] = []
     name = f"merge-{project}"

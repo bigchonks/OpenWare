@@ -89,7 +89,7 @@ def test_a_winner_with_a_high_finding_is_penalised_and_a_medium_one_merges_after
 def test_a_model_that_fails_on_one_change_only_does_not_stop_the_project(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answers_others: bool
 ) -> None:
-    monkeypatch.setattr(client, "RETRY_SECONDS", 0)
+    monkeypatch.setattr(client, "RETRY_WAITS", (0, 0))
     loop = Loop(tmp_path, ["Alice", "Bob"])
     loop.worker.tick()
     alice, bob = (loop.miner_keys[n].hotkey_ss58 for n in ("Alice", "Bob"))

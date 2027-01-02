@@ -12,6 +12,7 @@ from openware_harness import speed
 from openware_harness.speed import (
     Speeds,
     judged,
+    own_check,
     parse_speeds,
     quicker,
     speed_rows,
@@ -23,7 +24,7 @@ from openware_harness.speed import (
     totals,
 )
 from openware_shared.repo import find_root
-from openware_shared.scoring import load_scoring
+from openware_shared.scoring import CommandSpeed, load_scoring
 from openware_shared.spec import Command, Feature, Spec
 
 SCORING = load_scoring(find_root(Path(__file__)))
@@ -128,6 +129,31 @@ def test_work_that_only_moved_elsewhere_is_no_speedup(moved: dict[str, float]) -
 
 def feature(name: str, priority: int, *commands: str) -> Feature:
     return Feature(name, priority, name, "", (), commands=tuple(Command(c, "") for c in commands))
+
+
+def test_a_command_measured_for_looking_slower_is_no_speedup() -> None:
+    """A miner's own check measures a short command again when one slow moment made it look slower.
+    Validators never would, so a speedup found that way must not reach its claim."""
+    base, candidate = ran(one={"save": 36.0}), ran(one={"save": 120.0})
+    asked = suspects(base, candidate, SETTINGS)
+    gains = suspects(base, candidate, SETTINGS, slowdowns=False)
+    assert (asked, gains) == (["save"], [])
+    [change] = judged(runs(36, start=5), runs(23, start=5), asked, SETTINGS, P, gains)
+    assert not change.faster
+
+
+@pytest.mark.parametrize(("longest", "after"), [(120.0, 60.0), (400.0, 310.0)])
+def test_a_miners_own_check_leaves_out_speedups_another_machine_may_not_see(
+    longest: float, after: float
+) -> None:
+    def faster(settings: CommandSpeed) -> bool:
+        base = ran(one={"save": longest})
+        gains = suspects(base, ran(one={"save": after}), settings, slowdowns=False)
+        before, now = runs(longest, start=5), runs(after, start=5)
+        return judged(before, now, ["save"], settings, P, gains)[0].faster
+
+    assert faster(SETTINGS), "a validator counts it"
+    assert not faster(own_check(SETTINGS)), "its miner does not rely on it"
 
 
 def test_a_feature_that_got_faster_counts_once_by_its_priority() -> None:

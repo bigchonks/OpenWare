@@ -8,7 +8,7 @@ both, taking turns, and `judged` says what is really faster or slower.
 import json
 from collections import defaultdict
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +31,20 @@ SUSPICION = 0.4
 SETTLED = 4
 """After this many runs on each side the middle one is steady, so it has to show SETTLED_SHARE."""
 SETTLED_SHARE = 0.8
+
+OWN_TIME, OWN_SPEEDUP = 1.5, 1.1
+"""How much longer a command has to take, and how much faster it has to get, for a miner's own check
+to count it than for a validator to."""
+
+
+def own_check(settings: CommandSpeed) -> CommandSpeed:
+    """The settings of a miner's own check. Another machine measures another time, and a speedup
+    that just counts here may just not count there, which would make an honest claim false."""
+    return replace(
+        settings,
+        min_ms=settings.min_ms * OWN_TIME,
+        min_speedup=settings.min_speedup * OWN_SPEEDUP,
+    )
 
 
 def parse_speeds(report: str, key: Any) -> Speeds:
@@ -193,8 +207,11 @@ def judged(
     commands: Iterable[str],
     settings: CommandSpeed,
     max_p_value: float,
+    gains: Collection[str] | None = None,
 ) -> list[CommandChange]:
     """What the repeated runs say of each command. `base` and `candidate` hold each run's totals.
+    Only those in `gains` may count as faster, or all without it: a command that was measured again
+    because it looked slower is one that validators do not look at.
 
     A command counts as faster only when the runs as a whole got faster by at least half of what it
     gained: work that only moved to another command, or to the tool's start, is no gain.
@@ -214,7 +231,10 @@ def judged(
             CommandChange(
                 command,
                 c,
-                faster=sure and c.ratio >= settings.min_speedup and not moved,
+                faster=sure
+                and c.ratio >= settings.min_speedup
+                and not moved
+                and (gains is None or command in gains),
                 slower=sure
                 and c.ratio <= 1 / settings.report_slowdown
                 and -gained >= settings.min_ms,

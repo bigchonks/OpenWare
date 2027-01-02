@@ -1,6 +1,7 @@
 import pytest
 
 from harness.tests.model_stub import Step, serving
+from openware_harness.model import client as client_module
 from openware_harness.model.config import ModelConfig
 from openware_harness.model.connect import direct_client
 from openware_shared.errors import ErrorCode, HarnessError
@@ -60,6 +61,19 @@ def test_failures_read_like_the_chat_clients_so_the_audit_retries_the_same_ones(
     with pytest.raises(HarnessError) as unreachable:
         direct_client(anthropic(closed), quick=True).complete(AUDIT)
     assert unreachable.value.message.startswith("Model request failed")
+
+
+@pytest.mark.parametrize("api", ["anthropic", "openai"])
+def test_an_endpoint_that_is_away_for_minutes_is_asked_again(
+    monkeypatch: pytest.MonkeyPatch, api: str
+) -> None:
+    waited: list[float] = []
+    monkeypatch.setattr(client_module.time, "sleep", waited.append)
+    with serving() as stub:
+        stub.script = [Step(status=503, error="Unavailable") for _ in client_module.RETRY_WAITS]
+        config = anthropic(f"{stub.url}/v1" if api == "openai" else stub.url, api=api)
+        assert direct_client(config).complete(AUDIT).text == "done"
+    assert waited == list(client_module.RETRY_WAITS) and sum(waited) > 300
 
 
 def test_an_anthropic_style_endpoint_without_a_key_is_a_configuration_problem() -> None:

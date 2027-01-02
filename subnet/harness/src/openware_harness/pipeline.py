@@ -98,6 +98,7 @@ from openware_harness.speed import (
     CommandChange,
     judged,
     left_to_confirm,
+    own_check,
     quicker,
     speed_test_file,
     speedup_values,
@@ -570,6 +571,9 @@ def _speed(run: Evaluation) -> None:
     settings, p_value = scoring.perf.commands, scoring.perf.max_p_value
     before, after = run.base_code.speeds, run.code.speeds
     slowdowns = run.config.unit_tests
+    if run.config.unit_tests:
+        settings = own_check(settings)
+    gains = suspects(before, after, settings, slowdowns=False)
     commands = suspects(before, after, settings, slowdowns=slowdowns)
     if not commands:
         return
@@ -591,7 +595,8 @@ def _speed(run: Evaluation) -> None:
         return telling_tests(before, after, commands)
 
     runs = measure_again(trees, run.image, scoring, project, spec, tests, worth, run.owner, narrow)
-    run.speed = judged(*runs, commands, settings, p_value) if len(runs[0]) >= ENOUGH_RUNS else []
+    enough = len(runs[0]) >= ENOUGH_RUNS
+    run.speed = judged(*runs, commands, settings, p_value, gains) if enough else []
 
 
 def _did_not_run(found: CodeResult, limit: int) -> NoReturn:

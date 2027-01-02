@@ -3,7 +3,13 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
-from openware_harness.model.client import Reply
+from openware_harness.model.client import (
+    RETRY_WAITS,
+    Reply,
+    UnavailableError,
+    patiently,
+    refusal,
+)
 from openware_shared.errors import ErrorCode, HarnessError
 
 if TYPE_CHECKING:
@@ -22,8 +28,8 @@ class MessagesClient:
     base_url: str | None = None
     timeout: float = 600
     extra: dict[str, Any] = field(default_factory=dict)
-    retries: int = 2
-    """The SDK's own retries of a refused or overloaded request."""
+    retries: int = len(RETRY_WAITS)
+    """How often a request is sent again that the endpoint did not take or answer in time."""
 
     def complete(
         self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None
@@ -48,26 +54,25 @@ class MessagesClient:
             api_key=self.api_key,
             base_url=self.base_url or None,
             timeout=self.timeout,
-            max_retries=self.retries,
+            max_retries=0,
         )
-        try:
-            with client.messages.stream(
-                model=self.model, max_tokens=max_tokens, messages=turns, extra_body=body
-            ) as stream:
-                message = stream.get_final_message()
-        except anthropic.APIStatusError as error:
-            raise HarnessError(
-                ErrorCode.VALIDATOR_MODEL,
-                f"Model returned {error.status_code}: {str(error)[:500]}",
-            ) from error
-        except anthropic.APIError as error:
-            raise HarnessError(
-                ErrorCode.VALIDATOR_MODEL, f"Model request failed: {error}"
-            ) from error
-        text = "".join(block.text for block in message.content if block.type == "text")
-        return Reply(
-            text=text,
-            tool_calls=(),
-            message={"role": "assistant", "content": text},
-            usage=message.usage.to_dict(),
-        )
+
+        def ask() -> Reply:
+            try:
+                with client.messages.stream(
+                    model=self.model, max_tokens=max_tokens, messages=turns, extra_body=body
+                ) as stream:
+                    message = stream.get_final_message()
+            except anthropic.APIStatusError as error:
+                raise refusal(error.status_code, str(error)) from error
+            except anthropic.APIError as error:
+                raise UnavailableError(f"Model request failed: {error}") from error
+            text = "".join(block.text for block in message.content if block.type == "text")
+            return Reply(
+                text=text,
+                tool_calls=(),
+                message={"role": "assistant", "content": text},
+                usage=message.usage.to_dict(),
+            )
+
+        return patiently(ask, self.retries)
