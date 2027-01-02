@@ -10,6 +10,11 @@
 	white-space: pre;
 }
 
+/* What is drawn of a line is placed from the left, also where its paragraph runs from right to left. */
+.line-view > * {
+	direction: ltr;
+}
+
 .line-view__row {
 	position: absolute;
 	inset-block-start: 0;

@@ -6,6 +6,7 @@ import {
 	currentDocument,
 	documentFormat,
 	documentName,
+	fileSize,
 	hasUnsavedChanges,
 	isChanging,
 	markUnsaved,
@@ -113,7 +114,7 @@ async function keptParts(
 async function keptDocument(host: HeadlessPlatform, pack: OfficePackage) {
 	const [name, format, isUnsaved] = [documentName(), documentFormat(), hasUnsavedChanges()];
 	const parts = await keptParts(host, pack);
-	return { name, format, hasUnsavedChanges: isUnsaved, parts };
+	return { name, format, hasUnsavedChanges: isUnsaved, size: fileSize(), parts };
 }
 
 /** Does something with the document once what is being saved is, and has the next saving wait for it. */
@@ -191,7 +192,7 @@ async function readKept(
 /** Opens the document that a session kept, and names the files of it that this device does not hold. */
 async function reopenDocument(host: HeadlessPlatform, kept: KeptDocument): Promise<void> {
 	const { pack, missing } = await readKept(host, kept);
-	openPackage(kept.name, kept.format, pack);
+	openPackage(kept.name, kept.format, pack, kept.size);
 	if (kept.hasUnsavedChanges) markUnsaved();
 	tellMissing(missing);
 }
@@ -278,9 +279,9 @@ async function takeMerged(
 	const { pack, missing } = await readKept(host, merged, partsLeft(read, merged));
 	if (isChanging() || !isAsAt(read.now)) return false;
 	const joined = withDropCapsJoined(pack, openDocument(pack).main);
-	const { name, format, hasUnsavedChanges: isUnsaved } = merged;
+	const { name, format, hasUnsavedChanges: isUnsaved, size } = merged;
 	const whole = withReusedElements(withSingleHeaders(openDocument(joined)));
-	take({ name, format, hasUnsavedChanges: isUnsaved, pack: whole });
+	take({ name, format, hasUnsavedChanges: isUnsaved, size, pack: whole });
 	holdView();
 	tellMissing(missing);
 	saved = documentNow();

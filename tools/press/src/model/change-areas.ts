@@ -3,7 +3,7 @@ import { type AuthorColour, authorColour } from "./author-colour.ts";
 import { changesInParagraph, type ParagraphChange } from "./changes.ts";
 import { readInline } from "./inline.ts";
 import type { Layout, PlacedLine } from "./layout.ts";
-import { areaInLine } from "./lines.ts";
+import { areasInLine, inTextOrder, markAfter } from "./lines.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { objectAround } from "./places.ts";
 
@@ -52,13 +52,14 @@ function textArea(
 	{ box: { line } }: PlacedLine,
 	change: ParagraphChange,
 ): ChangeArea[] {
-	const area = areaInLine(line, change);
-	if (area === undefined) return [];
 	const start = Math.max(change.start, line.start);
-	const segment = line.segments.findLast((each) => each.start <= start);
+	const segment = inTextOrder(line).findLast((each) => each.start <= start);
 	const size = segment?.look.size ?? line.height;
-	const place = { ...area, size, top: line.baseline - size };
-	return [{ ...lookOf(document, change), ...place, kindName: kindName(change) }];
+	const place = { size, top: line.baseline - size };
+	return areasInLine(line, change).map((area) => ({
+		...lookOf(document, change),
+		...{ ...area, ...place, kindName: kindName(change) },
+	}));
 }
 
 /** The paragraph's mark that a change holds, after the last line of the paragraph. */
@@ -70,7 +71,8 @@ function markArea(
 	const { length } = readInline(block.element).text;
 	if (change.end <= length || line.ended !== "paragraph") return [];
 	const { size } = document.looks.paragraph(block).mark;
-	const place = { left: line.left + line.width, width: size * MARK_WIDTH };
+	const width = size * MARK_WIDTH;
+	const place = { left: markAfter(line, width), width };
 	return [
 		{
 			...lookOf(document, change),

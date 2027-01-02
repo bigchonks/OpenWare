@@ -13,6 +13,8 @@ import {
 } from "../../model/indents.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { paragraphDialogAction } from "../../model/paragraph-dialog.ts";
+import type { Direction } from "../../model/paragraph-direction.ts";
+import { writtenIndent } from "../../model/paragraph-look.ts";
 import { previousStop } from "../../model/tab-stops.ts";
 import { t } from "../../text.ts";
 import { draggedIndent, type Marker } from "./logic/dragged-indent.ts";
@@ -49,14 +51,21 @@ function indentCommand(name: () => string, change: IndentChange, step?: 1 | -1):
 	return {
 		run() {
 			const { defaultTab } = currentDocument();
-			formatParagraphs(name(), (own, { look: { indent }, list }) =>
-				list !== undefined && step !== undefined
-					? withLevelMoved(own, list, step)
-					: withIndentMoved(own, indent, change(indent, defaultTab)),
-			);
+			formatParagraphs(name(), (own, { look, list }) => {
+				if (list !== undefined && step !== undefined) return withLevelMoved(own, list, step);
+				const indent = writtenIndent(look);
+				return withIndentMoved(own, indent, change(indent, defaultTab));
+			});
 		},
 		disabled: hasNoParagraph,
 	};
+}
+
+/** The marker by its side of the page, from the one by where a paragraph starts, or the other way round: in a right-to-left paragraph left and right trade places. */
+export function turnedMarker(marker: Marker, direction: Direction): Marker {
+	if (direction === "left-to-right") return marker;
+	if (marker === "left") return "right";
+	return marker === "right" ? "left" : marker;
 }
 
 /** What a marker of the ruler is called. */
@@ -79,9 +88,11 @@ const dragIndent: Command = {
 	run(args) {
 		const marker = markerArgument(args);
 		const position = positionArgument(args);
-		formatParagraphs(markerName(marker), (own, { look: { indent } }) =>
-			withIndentMoved(own, indent, draggedIndent(indent, marker, position)),
-		);
+		formatParagraphs(markerName(marker), (own, { look }) => {
+			const indent = writtenIndent(look);
+			const dragged = draggedIndent(indent, turnedMarker(marker, look.direction), position);
+			return withIndentMoved(own, indent, dragged);
+		});
 	},
 	disabled: hasNoParagraph,
 };

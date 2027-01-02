@@ -937,7 +937,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: bold unless all the text is already bold"
+					"about": "true or false; left out, it flips: bold unless all the text is already bold",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -951,7 +952,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: italic unless all the text is already italic"
+					"about": "true or false; left out, it flips: italic unless all the text is already italic",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -965,7 +967,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: underlined unless all the text already is"
+					"about": "true or false; left out, it flips: underlined unless all the text already is",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -979,7 +982,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -1025,19 +1029,23 @@
 				},
 				{
 					"name": "strikethrough",
-					"about": "true or false; Strikethrough and Double Strikethrough exclude each other"
+					"about": "true or false; Strikethrough and Double Strikethrough exclude each other",
+					"type": "boolean"
 				},
 				{
 					"name": "doubleStrikethrough",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "superscript",
-					"about": "true or false; Superscript and Subscript exclude each other, and checking one sets Offset to 30 or -25"
+					"about": "true or false; Superscript and Subscript exclude each other, and checking one sets Offset to 30 or -25",
+					"type": "boolean"
 				},
 				{
 					"name": "subscript",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "offset",
@@ -1045,11 +1053,13 @@
 				},
 				{
 					"name": "smallCaps",
-					"about": "true or false; Small Caps and All Caps exclude each other and change how the letters look, not the letters"
+					"about": "true or false; Small Caps and All Caps exclude each other and change how the letters look, not the letters",
+					"type": "boolean"
 				},
 				{
 					"name": "allCaps",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "equaliseHeight",
@@ -1080,7 +1090,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1094,7 +1105,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1157,7 +1169,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -1432,7 +1445,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -2832,7 +2846,8 @@
 				},
 				{
 					"name": "lockAspectRatio",
-					"about": "true or false, as the Lock aspect ratio checkbox; saved as noChangeAspect"
+					"about": "true or false, as the Lock aspect ratio checkbox; saved as noChangeAspect",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3732,7 +3747,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3743,7 +3759,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3754,7 +3771,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3765,7 +3783,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3866,7 +3885,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3953,7 +3973,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3964,7 +3985,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4031,7 +4053,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4231,7 +4254,8 @@
 				},
 				{
 					"name": "lockAspectRatio",
-					"about": "true or false, as the Lock Aspect Ratio checkbox, which is off for a new table; left out, it stays"
+					"about": "true or false, as the Lock Aspect Ratio checkbox, which is off for a new table; left out, it stays",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4312,7 +4336,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4323,7 +4348,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4334,7 +4360,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4345,7 +4372,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4356,7 +4384,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4367,7 +4396,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4495,7 +4525,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4506,7 +4537,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4540,7 +4572,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4781,7 +4814,8 @@
 				},
 				{
 					"name": "noOverlap",
-					"about": "true or false, as Show the legend without overlapping the chart, which is checked for a new chart; false lets the plot area fill the chart under the legend, saved as c:overlay"
+					"about": "true or false, as Show the legend without overlapping the chart, which is checked for a new chart; false lets the plot area fill the chart under the legend, saved as c:overlay",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4892,7 +4926,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4972,7 +5007,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6592,7 +6628,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6636,7 +6673,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7167,5 +7205,56 @@
 			"about": "The file's name without its extension, as the dialog's File name gives it; left out, the presentation's.",
 			"type": "string"
 		}
+	],
+	"tips": [
+		"A new presentation has one Title Slide with the placeholders \"Title 1\" and \"Subtitle 2\". slide.new adds a slide and makes it current. Title and Content has \"Title 1\" and \"Content Placeholder 2\", Two Content also \"Content Placeholder 3\", Title Only just \"Title 1\".",
+		"Fill a placeholder with text.edit, which names it, then text.type. \"\\n\" starts the next bullet, and \"\\t\" at the start of one puts it a level lower. To replace what an object says: text.edit, select.all, text.type.",
+		"table.insert leaves the cursor in the first cell, and table.next-cell goes on to the next, so a whole table can be filled in the run that makes it.",
+		"Commands on objects act on the current slide, so slide.select first.",
+		"Give a whole presentation its look with design.theme, not slide by slide.",
+		"Sizes and places are in points from the top left corner of the slide. Keep objects inside it and off each other."
+	],
+	"common": [
+		"slide.new",
+		"slide.select",
+		"slide.layout",
+		"slide.duplicate",
+		"slide.delete",
+		"slide.move",
+		"slide.notes",
+		"text.edit",
+		"text.type",
+		"text.select",
+		"edit.find",
+		"edit.replace-all",
+		"edit.undo",
+		"object.select",
+		"object.position",
+		"object.size",
+		"edit.delete",
+		"text.font",
+		"text.font-size",
+		"text.bold",
+		"text.italic",
+		"text.font-colour",
+		"paragraph.align-left",
+		"paragraph.align-centre",
+		"paragraph.align-right",
+		"paragraph.bullets",
+		"paragraph.numbering",
+		"shape.draw",
+		"shape.fill",
+		"shape.outline",
+		"select.all",
+		"table.insert",
+		"table.next-cell",
+		"table.style",
+		"insert.slide-number",
+		"design.theme",
+		"design.variant",
+		"design.background-fill",
+		"transition.apply",
+		"animation.apply",
+		"file.new"
 	]
 }

@@ -34,7 +34,7 @@ const WRITTEN_POSITIONS = {
 /** What a drop cap sets of its letters, which they lose with it. */
 const SIZING = ["w:rFonts", "w:position", "w:sz", "w:szCs"];
 /** What the paragraph that a file keeps the letters in has of the paragraph's own properties. */
-const SHARED = ["w:pStyle", "w:spacing", "w:ind"];
+const SHARED = ["w:pStyle", "w:bidi", "w:spacing", "w:ind"];
 
 const MOST_SIZE = 1638;
 

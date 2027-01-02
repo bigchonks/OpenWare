@@ -30,7 +30,8 @@ export function startSession(): void {
 export function openFile(file: HeadlessFile): void {
 	const pack = readDocumentFile(file);
 	const type = contentTypeOf(pack, openDocument(pack).main);
-	openPackage(file.name, type.includes(".template.") ? "dotx" : "docx", pack);
+	const format = type.includes(".template.") ? "dotx" : "docx";
+	openPackage(file.name, format, pack, file.bytes.length);
 }
 
 const newDocument: Command = {

@@ -5,7 +5,8 @@ export const MOST_LISTED = 8_000;
 
 /** What is at a place in the state, for a path that leads past it. */
 function holds(at: unknown): string {
-	if (Array.isArray(at)) return `. There is a list of ${at.length}, counted from 0`;
+	if (Array.isArray(at))
+		return `. There is a list of ${at.length}, counted from 0 here though commands count from 1`;
 	if (typeof at !== "object" || at === null) return "";
 	return `. There are: ${Object.keys(at).slice(0, 60).join(", ")}`;
 }

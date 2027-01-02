@@ -8,6 +8,7 @@ const PICTURE = `presentation-files/${"0a".repeat(32)}.png`;
 const KEPT = {
 	name: "deck.pptx",
 	hasFile: true,
+	fileSize: 31_000,
 	hasUnsavedChanges: false,
 	parts: {
 		"ppt/presentation.xml": "<p:presentation/>",

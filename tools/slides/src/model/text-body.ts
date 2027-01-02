@@ -60,6 +60,22 @@ const BODY_ORDER = [
 /** The elements of a:bodyPr that tell how text is fitted to its shape, of which it has one at most. */
 const FITS = ["a:noAutofit", "a:normAutofit", "a:spAutoFit"];
 
+/** An a:bodyPr that says all that several do, the closest first. Text that one of them shrinks to fit is to be shrunk anew. */
+export function wholeBodyProperties(bodies: readonly XmlElement[]): XmlElement {
+	const farthestFirst = bodies.toReversed();
+	const attributes = farthestFirst.map((each) => each.attributes);
+	const parts = new Map(
+		farthestFirst
+			.flatMap(childElements)
+			.map((each) => [FITS.includes(each.name) ? "fit" : each.name, each] as const),
+	);
+	const added = [...parts.values()].map((each) =>
+		each.name === "a:normAutofit" ? element(each.name) : each,
+	);
+	const empty = element("a:bodyPr", Object.assign({}, ...attributes));
+	return withElements(empty, { order: BODY_ORDER, replaced: [], added });
+}
+
 /** How text lies in a shape or a table's cell, as attributes of a:bodyPr, some of which a:tcPr has too. */
 type TextAttributes = Readonly<Record<string, string | number | undefined>>;
 

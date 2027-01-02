@@ -5,7 +5,7 @@ import type { Arguments, Commands } from "../../model/command.ts";
 import { withObjectAttribute } from "../../model/object-properties.ts";
 import { onlySelected } from "../../model/object-selection.ts";
 import { switchTaskPane } from "../../model/task-pane.ts";
-import { describingText } from "./logic/describing-text.ts";
+import { describingText } from "../../shared/describing-text.ts";
 
 /** What the Alt Text pane shows of the selected object. */
 export interface Description {

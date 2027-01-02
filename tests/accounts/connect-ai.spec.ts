@@ -91,6 +91,7 @@ test("a person's AI app works in the document they have open, until they stop it
 	await expect(sign).toBeVisible();
 	await page.getByRole("button", { name: "Stop Claude Code" }).click();
 	await expect(sign).toBeHidden();
+	await expect(page.getByText("Your AI apps are paused")).toBeVisible();
 	expect((await use("list_documents")).text).toContain("paused AI apps");
 	await page.getByRole("button", { name: "Let them go on" }).click();
 	await expect.poll(async () => (await use("list_documents")).isError).toBe(false);
@@ -111,7 +112,9 @@ test("it adds text to an open Press document and makes it bold", async ({ page }
 	await expect(press.getByRole("button", { name: "Bold" })).toBeVisible({ timeout: 30_000 });
 	const use = await connect(page);
 	await expect.poll(async () => (await use("list_documents")).text).toContain("Press, open now");
-	expect((await use("describe", { commands: ["text.bold"] })).text).toContain("on: true or false");
+	expect((await use("describe", { commands: ["text.bold"] })).text).toContain(
+		"on (boolean): true or false",
+	);
 	expect(await use("run", { steps: BOLD_TITLE })).toMatchObject({ isError: false });
 	const { text } = await use("state", { path: ["body", 0, "runs"] });
 	expect(JSON.parse(text)).toMatchObject([{ text: "Our trip", bold: true }]);

@@ -7,7 +7,7 @@ import {
 	type LineSettings,
 	lineSettings,
 } from "./line-settings.ts";
-import { sketchExtensions } from "./line-sketch.ts";
+import { sketchExtensions, sketchOf } from "./line-sketch.ts";
 import type { DrawnObject } from "./objects.ts";
 import { withPassedColour } from "./pass-colour.ts";
 import { emuOf } from "./units.ts";
@@ -154,4 +154,20 @@ export function withLineSettings(object: DrawnObject, given: GivenLineSettings):
 		(line, change) => withElements(line, { order: ORDER, ...change }),
 		withGiven(sourceOf(object.line), changedAttributes(given)),
 	);
+}
+
+/** An a:ln taken over by a new object: with the arrows that the object has of its own, if any, and a sketched style that goes along its `geometry`. */
+export function withLineTakenOver(
+	line: XmlElement,
+	own: XmlElement | undefined,
+	geometry: XmlElement,
+): XmlElement {
+	const isArrow = ({ name }: XmlElement) => name === "a:headEnd" || name === "a:tailEnd";
+	const arrows = childElements(own).filter(isArrow);
+	const sketch = sketchExtensions(line, sketchOf(line), geometry);
+	return withElements(line, {
+		order: ORDER,
+		replaced: arrows.length === 0 ? ["a:extLst"] : ["a:headEnd", "a:tailEnd", "a:extLst"],
+		added: [...arrows, ...sketch],
+	});
 }

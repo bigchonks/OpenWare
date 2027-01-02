@@ -1,5 +1,6 @@
 """The chain calls the subnet makes, on top of the bittensor SDK."""
 
+import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -10,6 +11,8 @@ from bittensor import timelock
 from openware_chain.keys import Keys
 
 RAO_PER_ALPHA = 1_000_000_000
+OPENING_TRIES = 10
+"""How often new weights are sealed again, a drand round apart, until they open after older ones."""
 
 
 class ChainCallError(RuntimeError):
@@ -47,6 +50,25 @@ def as_bytes(value: Any) -> bytes:
         except ValueError:
             pass
     return text.encode()
+
+
+class WeightsInOrder(bt.SetWeights):  # type: ignore[misc]
+    """Weights that open no earlier than this hotkey's older ones that still wait hidden. Each
+    estimates its own time of opening, so two sent in one epoch can come out seconds the wrong way
+    round, and the chain would then end up with the older ones."""
+
+    after: int | None = None
+    """The drand round at which the last of the older ones opens."""
+
+    async def build(self, substrate: Any, wallet: Any) -> Any:
+        for _ in range(OPENING_TRIES):
+            built = await super().build(substrate, wallet)
+            opens = getattr(built, "extras", {}).get("reveal_round")
+            if opens is None or self.after is None or int(opens) >= self.after:
+                return built
+            # The estimate moves on with the clock until the next block.
+            await asyncio.sleep(timelock.QUICKNET_PERIOD)
+        raise ChainCallError("set_weights: the weights would open before older ones that wait")
 
 
 TRANSIENT = ("signature does not match", "priority is too low", "Transaction is outdated", "stale")
@@ -163,13 +185,27 @@ class Chain:
         return str(self.client.query(bt.storage.SubtensorModule.Owner, [hotkey], block=block))
 
     def set_weights(self, keys: Keys, weights: dict[int, float], version_key: int) -> str:
-        intent = bt.SetWeights(
+        intent = WeightsInOrder(
             netuid=self.netuid,
             uids=list(weights),
             weights=list(weights.values()),
             version_key=version_key,
         )
+        intent.after = self._last_opening(keys.hotkey_ss58)
         return _checked(self.client.execute(intent, keys), "set_weights")
+
+    def _last_opening(self, hotkey: str) -> int | None:
+        """The drand round at which the last of a hotkey's hidden weights opens, if any wait."""
+        commits = bt.storage.SubtensorModule.TimelockedWeightCommits
+        return max(
+            (
+                int(opens)
+                for _, waiting in self.client.query_map(commits, [self.netuid])
+                for who, _, _, opens in waiting
+                if str(who) == hotkey
+            ),
+            default=None,
+        )
 
     def weights_of(self, uid: int) -> dict[int, int]:
         """The weights a validator UID last set in plain text, as raw u16 values by target UID."""

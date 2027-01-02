@@ -44,6 +44,8 @@ export interface Segment {
 	readonly object: InlineObject | undefined;
 	/** Whether it is a drop cap, which goes down beside the lines below. */
 	readonly isDropped?: boolean;
+	/** Whether its first character is at its right edge. */
+	readonly isRightToLeft?: boolean;
 }
 
 /** What ends a line: no more room, a line break, a page or column break, or the paragraph's end. */
@@ -63,7 +65,10 @@ export interface Line {
 	readonly ended: LineEnd;
 	/** How many lines from it on stand beside the drop cap of its paragraph, itself among them, or would if there were as many. */
 	readonly beside: number;
+	/** What it holds from left to right, which is the order of the text but in a right-to-left paragraph. */
 	readonly segments: readonly Segment[];
+	/** Whether its paragraph runs from right to left. */
+	readonly isRightToLeft?: boolean;
 }
 
 /** A paragraph's bullet or number, drawn before its first line. */
@@ -75,6 +80,8 @@ export interface Label {
 	readonly face: FontFace;
 	/** The path of the picture drawn in place of the text, as high as the text. */
 	readonly image: string | undefined;
+	/** Whether its paragraph runs from right to left. */
+	readonly isRightToLeft?: boolean;
 }
 
 export interface BrokenParagraph {
@@ -101,7 +108,7 @@ export interface LineRoom {
 }
 
 /** A line that room is asked for. */
-interface AskedLine {
+export interface AskedLine {
 	/** Where it goes, from the top of the first line broken. */
 	readonly top: number;
 	readonly height: number;
@@ -922,28 +929,95 @@ export function longestWord(source: LineSource): number {
 	return longest;
 }
 
-/** How far a place in a line is from the column's left edge. */
-export function offsetToX(line: Line, offset: number): number {
-	const segment = line.segments.findLast((each) => each.start <= offset);
-	if (segment === undefined) return line.left;
-	return segment.left + sum(segment.advances.slice(0, offset - segment.start));
+/** The segments of a line in the order of the text. */
+export function inTextOrder({ segments, isRightToLeft }: Line): readonly Segment[] {
+	return isRightToLeft ? [...segments].sort((one, other) => one.start - other.start) : segments;
 }
 
-/** How far a stretch of a paragraph is from the left edge of a line's column, and how wide in that line, or undefined where the line holds none of it. */
-export function areaInLine(line: Line, { start, end }: { start: number; end: number }) {
-	if (start >= line.end || end <= line.start) return undefined;
-	const left = offsetToX(line, Math.max(line.start, start));
-	return { left, width: offsetToX(line, Math.min(line.end, end)) - left };
+/** How far a place in a segment is from the column's left edge. */
+function offsetInSegment(segment: Segment, offset: number): number {
+	const { start, left, width, advances, isRightToLeft } = segment;
+	const passed = sum(advances.slice(0, offset - start));
+	return isRightToLeft ? left + width - passed : left + passed;
+}
+
+/** How far a place in a line is from the column's left edge. In a right-to-left paragraph, where text may turn round there, it is beside the character before it. */
+export function offsetToX(line: Line, offset: number): number {
+	const segments = inTextOrder(line);
+	const segment = line.isRightToLeft
+		? (segments.findLast((each) => each.start < offset) ?? segments[0])
+		: segments.findLast((each) => each.start <= offset);
+	return segment === undefined ? line.left : offsetInSegment(segment, offset);
+}
+
+/** A part of a line from left to right, from the column's left edge. */
+interface LineArea {
+	readonly left: number;
+	readonly width: number;
+}
+
+/** The parts of a right-to-left line that a stretch of its text covers, those that meet as one. */
+function areasFromRight({ segments }: Line, start: number, end: number): LineArea[] {
+	const areas: LineArea[] = [];
+	let isOpen = false;
+	for (const segment of segments) {
+		const from = Math.max(start, segment.start);
+		const to = Math.min(end, segment.start + segment.text.length);
+		if (from >= to) {
+			isOpen = false;
+			continue;
+		}
+		const edges = [offsetInSegment(segment, from), offsetInSegment(segment, to)];
+		const [left, right] = [Math.min(...edges), Math.max(...edges)];
+		const last = isOpen && segment.gap === 0 ? areas.at(-1) : undefined;
+		if (last !== undefined && Math.abs(last.left + last.width - left) < 0.01)
+			areas[areas.length - 1] = { left: last.left, width: right - last.left };
+		else areas.push({ left, width: right - left });
+		isOpen = true;
+	}
+	return areas;
+}
+
+/** The parts of a line that a stretch of its paragraph covers: none where the line holds none of it, and one unless the text there runs both ways. */
+export function areasInLine(
+	line: Line,
+	{ start, end }: { start: number; end: number },
+): LineArea[] {
+	if (start >= line.end || end <= line.start) return [];
+	const [from, to] = [Math.max(line.start, start), Math.min(line.end, end)];
+	if (line.isRightToLeft) return areasFromRight(line, from, to);
+	const left = offsetToX(line, from);
+	return [{ left, width: offsetToX(line, to) - left }];
+}
+
+/** How far a mark `width` wide that comes after a line's text is from the column's left edge. */
+export function markAfter({ left, width: taken, isRightToLeft }: Line, width: number): number {
+	return isRightToLeft ? left - width : left + taken;
+}
+
+/** The character of a line at a distance from the column's left edge, by its offset, or undefined where none is. */
+export function characterAt({ segments }: Line, x: number): number | undefined {
+	const segment = segments.find(({ left, width }) => left <= x && x < left + width);
+	if (segment === undefined) return undefined;
+	const { left, width, start, advances, isRightToLeft } = segment;
+	let rest = isRightToLeft ? left + width - x : x - left;
+	const at = advances.findIndex((advance) => {
+		rest -= advance;
+		return rest < 0;
+	});
+	return start + (at < 0 ? advances.length - 1 : at);
 }
 
 /** The place in a line nearest to a distance from the column's left edge. */
 export function xToOffset(line: Line, x: number): number {
 	const segment = line.segments.findLast((each) => each.left <= x) ?? line.segments[0];
 	if (segment === undefined) return line.start;
-	let left = segment.left;
-	for (const [index, advance] of segment.advances.entries()) {
-		if (x < left + advance / 2) return segment.start + index;
-		left += advance;
+	const { start, text, left, width, advances, isRightToLeft } = segment;
+	const away = isRightToLeft ? left + width - x : x - left;
+	let passed = 0;
+	for (const [index, advance] of advances.entries()) {
+		if (away < passed + advance / 2) return start + index;
+		passed += advance;
 	}
-	return segment.start + segment.text.length;
+	return start + text.length;
 }

@@ -1,12 +1,14 @@
 import type { PressParagraph } from "@openware/tool-sdk/headless";
+import { directionOf, turnedAlignment, turnedIndent } from "./paragraph-direction.ts";
 import { readTabStops, type TabStop } from "./paragraph-tabs.ts";
 import { isOn, type Properties } from "./properties.ts";
 import { BODY_LEVEL } from "./style-catalog.ts";
 import { pointsFromTwips } from "./units.ts";
 import { numberAttribute, type XmlElement } from "./xml.ts";
 
-/** How a paragraph looks: what the state tells of it, and what else placing it takes. */
-export interface ParagraphLook extends Pick<PressParagraph, "align" | "indent" | "spacing"> {
+/** How a paragraph looks: what the state tells of it, and what else placing it takes. Its alignment and indents are those that are drawn. */
+export interface ParagraphLook
+	extends Pick<PressParagraph, "align" | "direction" | "indent" | "spacing"> {
 	readonly tabs: readonly TabStop[];
 	readonly pageBreakBefore: boolean;
 	readonly keepNext: boolean;
@@ -59,17 +61,29 @@ function outlineOf(level: XmlElement | undefined): number | null {
 	return written >= 0 && written < BODY_LEVEL ? Math.floor(written) + 1 : null;
 }
 
+/** The indents of a paragraph as a file has them: left is the side that it starts at, which the first line counts from too. */
+export function writtenIndent({
+	indent,
+	direction,
+}: Pick<ParagraphLook, "indent" | "direction">): ParagraphLook["indent"] {
+	return turnedIndent(indent, direction);
+}
+
 /** How a paragraph with the paragraph properties in force looks. */
 export function readParagraphLook(properties: Properties): ParagraphLook {
 	const indent = properties.get("w:ind");
 	const spacing = properties.get("w:spacing");
+	const direction = directionOf(properties);
+	const align = ALIGNMENTS[properties.get("w:jc")?.attributes["w:val"] ?? ""] ?? "left";
+	const sides = {
+		left: twips(indent, "w:left", "w:start"),
+		right: twips(indent, "w:right", "w:end"),
+		firstLine: twips(indent, "w:firstLine") - twips(indent, "w:hanging"),
+	};
 	return {
-		align: ALIGNMENTS[properties.get("w:jc")?.attributes["w:val"] ?? ""] ?? "left",
-		indent: {
-			left: twips(indent, "w:left", "w:start"),
-			right: twips(indent, "w:right", "w:end"),
-			firstLine: twips(indent, "w:firstLine") - twips(indent, "w:hanging"),
-		},
+		direction,
+		align: turnedAlignment(align, direction),
+		indent: turnedIndent(sides, direction),
 		spacing: {
 			before: spaceBeside(spacing, "before"),
 			after: spaceBeside(spacing, "after"),

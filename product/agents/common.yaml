@@ -1,0 +1,110 @@
+# What an assistant is told of each app at once, before it looks anything up: tips, and the commands
+# most work is done with. `uv run openware-devsim agents` puts them into <project>.json.
+press:
+  tips:
+    - 'Write whole passages with one edit.paste-markdown: "#" headings, "-" and "1." lists, "**bold**", links and "|" tables become real styles, lists and tables. It goes in at the cursor, or over what is selected.'
+    - 'To rewrite the whole document: select.all, then edit.paste-markdown. To add after a paragraph: text.place at its end, text.type "\n", then edit.paste-markdown. What you read of the document says where its end is.'
+    - To format or change words, select them with edit.find, which takes their text, rather than by counting characters. To format a paragraph, text.select with its number alone.
+    - 'Replace wording throughout with edit.replace-all. It finds a word whatever its capitals and writes the new one as you give it, so for a word that also starts sentences set edit.find-options with matchCase true, replace each spelling, and set it back.'
+    - 'To change how all text of a kind looks, such as all body text or all headings, change its style: style.modify with style "Normal" and settings {"font": {"size": 14, "colour": "Blue", "style": "Bold"}, "paragraph": {"before": 12}}, or any of these.'
+    - 'To work in a table, text.place first, with in {"table": 1, "row": 3, "column": 1}: commands on rows and columns act where the cursor is. In a table "\t" in text.type goes on to the next cell, so one text.type fills a row.'
+    - 'To start a paragraph on a new page, format.paragraph with pageBreakBefore true.'
+    - "Use styles for structure (style.apply with Title, Heading 1, Heading 2, Normal or Quote) and direct formatting only where it is asked for."
+  commands:
+    - edit.paste-markdown
+    - text.place
+    - text.select
+    - select.all
+    - edit.find
+    - edit.replace-all
+    - edit.find-options
+    - text.type
+    - text.delete
+    - edit.undo
+    - style.apply
+    - style.modify
+    - text.font
+    - text.font-size
+    - text.bold
+    - text.italic
+    - text.underline
+    - text.font-colour
+    - text.highlight
+    - text.clear-formatting
+    - paragraph.align-left
+    - paragraph.align-centre
+    - paragraph.align-right
+    - paragraph.justify
+    - paragraph.line-spacing
+    - format.paragraph
+    - paragraph.bullets
+    - paragraph.numbering
+    - table.insert
+    - table.insert-row-below
+    - table.insert-column-right
+    - table.delete-rows
+    - table.delete-columns
+    - table.style
+    - insert.page-break
+    - insert.page-number
+    - insert.link
+    - insert.cover-page
+    - header.edit
+    - header.edit-footer
+    - header.close
+    - reference.contents
+    - layout.margins
+    - layout.orientation
+    - design.theme
+    - object.select
+    - file.new
+slides:
+  tips:
+    - 'A new presentation has one Title Slide with the placeholders "Title 1" and "Subtitle 2". slide.new adds a slide and makes it current. Title and Content has "Title 1" and "Content Placeholder 2", Two Content also "Content Placeholder 3", Title Only just "Title 1".'
+    - 'Fill a placeholder with text.edit, which names it, then text.type. "\n" starts the next bullet, and "\t" at the start of one puts it a level lower. To replace what an object says: text.edit, select.all, text.type.'
+    - 'table.insert leaves the cursor in the first cell, and table.next-cell goes on to the next, so a whole table can be filled in the run that makes it.'
+    - Commands on objects act on the current slide, so slide.select first.
+    - Give a whole presentation its look with design.theme, not slide by slide.
+    - Sizes and places are in points from the top left corner of the slide. Keep objects inside it and off each other.
+  commands:
+    - slide.new
+    - slide.select
+    - slide.layout
+    - slide.duplicate
+    - slide.delete
+    - slide.move
+    - slide.notes
+    - text.edit
+    - text.type
+    - text.select
+    - edit.find
+    - edit.replace-all
+    - edit.undo
+    - object.select
+    - object.position
+    - object.size
+    - edit.delete
+    - text.font
+    - text.font-size
+    - text.bold
+    - text.italic
+    - text.font-colour
+    - paragraph.align-left
+    - paragraph.align-centre
+    - paragraph.align-right
+    - paragraph.bullets
+    - paragraph.numbering
+    - shape.draw
+    - shape.fill
+    - shape.outline
+    - select.all
+    - table.insert
+    - table.next-cell
+    - table.style
+    - insert.slide-number
+    - design.theme
+    - design.variant
+    - design.background-fill
+    - transition.apply
+    - animation.apply
+    - file.new

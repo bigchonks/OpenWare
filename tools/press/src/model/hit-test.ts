@@ -3,7 +3,17 @@ import { drawnObjects } from "./drawn-objects.ts";
 import { cellWithText } from "./grid-cells.ts";
 import type { HeaderSide } from "./header-place.ts";
 import type { LaidPage, Layout, PlacedCell, PlacedLine, PlacedObject } from "./layout.ts";
-import { type Line, offsetToX, type Segment, type Slot, xToOffset } from "./lines.ts";
+import {
+	areasInLine,
+	characterAt,
+	inTextOrder,
+	type Line,
+	markAfter,
+	offsetToX,
+	type Segment,
+	type Slot,
+	xToOffset,
+} from "./lines.ts";
 import { lineAt, lineEnd, linesOf } from "./movement.ts";
 import { lengthOf, storyAt, tableAround } from "./places.ts";
 import { type CellSelection, isEmpty, rangesOf, type TextSelection } from "./selection.ts";
@@ -88,6 +98,10 @@ export function characterUnder(
 	if (placed === undefined) return undefined;
 	const { line } = placed.box;
 	const at = pointWithin(point, placed.turn).x - placed.left;
+	if (line.isRightToLeft) {
+		const under = characterAt(line, at);
+		return under === undefined ? undefined : { ...place, offset: under };
+	}
 	const offset = offsetToX(line, place.offset) > at ? place.offset - 1 : place.offset;
 	const isOver = offset >= line.start && offset < line.end && at < offsetToX(line, offset + 1);
 	return isOver ? { ...place, offset } : undefined;
@@ -180,6 +194,15 @@ function withoutGaps({ segments }: Line, [from, to]: Slot): Slot[] {
 		.filter(([start, end]) => end > start);
 }
 
+/** The parts of a line that text between two places covers, and as much after it as `mark` is wide. */
+function coveredSlots(line: Line, [from, to]: Slot, mark: number): Slot[] {
+	if (!line.isRightToLeft)
+		return withoutGaps(line, [offsetToX(line, from), offsetToX(line, to) + mark]);
+	const areas = areasInLine(line, { start: from, end: to });
+	const marks = mark === 0 ? [] : [{ left: markAfter(line, mark), width: mark }];
+	return [...areas, ...marks].map(({ left, width }) => [left, left + width]);
+}
+
 /** The parts of a line that text from `start` to `end` covers, past the paragraph's mark without an end. */
 function coveredAreas(placed: PlacedLine, start: number, end: number | undefined): PageArea[] {
 	const { line, height } = placed.box;
@@ -188,8 +211,7 @@ function coveredAreas(placed: PlacedLine, start: number, end: number | undefined
 	const to = Math.min(line.end, end ?? line.end);
 	const mark = end === undefined && line.ended === "paragraph" ? MARK_WIDTH : 0;
 	if (from > to || (from === to && mark === 0)) return [];
-	const stretch = [offsetToX(line, from), offsetToX(line, to) + mark] as const;
-	return withoutGaps(line, stretch).map(([left, right]) => {
+	return coveredSlots(line, [from, to], mark).map(([left, right]) => {
 		return { page, left: placed.left + left, top, width: right - left, height, turn };
 	});
 }
@@ -299,10 +321,11 @@ export function cursorArea(layout: Layout, selected: TextSelection): PageArea | 
 	const { line, height } = placed.box;
 	const isBefore = ({ start, text, isDropped }: Segment) =>
 		isDropped ? place.offset < start + text.length : start < place.offset;
+	const segments = inTextOrder(line);
 	const before =
-		line.segments.findLast(isBefore) ??
-		line.segments.find(({ start }) => start >= place.offset) ??
-		line.segments.at(-1);
+		segments.findLast(isBefore) ??
+		segments.find(({ start }) => start >= place.offset) ??
+		segments.at(-1);
 	const left = placed.left + offsetToX(line, place.offset);
 	if (before === undefined || before.object?.drawing !== undefined) {
 		return { page, left, top: placed.top, width: 0, height, turn };

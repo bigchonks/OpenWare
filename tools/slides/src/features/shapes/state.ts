@@ -5,6 +5,7 @@ import type { Arguments, Commands } from "../../model/command.ts";
 import { lineElement, shapeElement, textBoxElement } from "../../model/drawn-shape.ts";
 import { type GluedLine, gluedLine } from "../../model/glued-line.ts";
 import { nearestSite } from "../../model/nearest-site.ts";
+import { type NewKind, newObjectFormat } from "../../model/new-object-format.ts";
 import type { DrawnFrame } from "../../model/object-frame.ts";
 import {
 	type GalleryShape,
@@ -83,19 +84,28 @@ export function draggedLine(id: ShapeId, frame: DrawnFrame): GluedLine | undefin
 	return isLine(shape) ? gluedLine(shape.preset, frame) : undefined;
 }
 
-/** Puts a shape in a frame on the current slide. A line is glued to what its ends are near. A text box drawn by a drag wraps its text, and one drawn by a click grows with it. */
+/** What a shape is to the defaults for new objects. */
+function kindOf({ isTextBox, isOpen, arrows }: GalleryShape): NewKind {
+	if (isTextBox) return "text-box";
+	if (arrows !== undefined) return "line";
+	return isOpen ? "open-shape" : "shape";
+}
+
+/** Puts a shape in a frame on the current slide. A line is glued to what its ends are near. A text box drawn by a drag wraps its text, and one drawn by a click grows with it. Each is formatted as the default for its kind. */
 function insertShape(id: ShapeId, frame: DrawnFrame, isDragged: boolean): string | undefined {
 	const shape = galleryShape(id);
 	const { isTextBox = false } = shape;
 	const line = draggedLine(id, frame);
+	const { pack, format } = newObjectFormat(kindOf(shape));
 	return addObject(
 		shapeObjectName(id),
 		(identity) => {
 			const drawn = { identity, shape, frame };
-			if (isTextBox) return textBoxElement(drawn, isDragged);
-			return line === undefined ? shapeElement(drawn) : lineElement({ ...drawn, line });
+			if (isTextBox) return format(textBoxElement(drawn, isDragged));
+			return format(line === undefined ? shapeElement(drawn) : lineElement({ ...drawn, line }));
 		},
 		isTextBox,
+		pack,
 	);
 }
 

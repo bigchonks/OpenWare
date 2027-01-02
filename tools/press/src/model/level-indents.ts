@@ -1,6 +1,6 @@
 import { withIndent } from "./indents.ts";
 import type { ListLevel } from "./numbering.ts";
-import { readParagraphLook } from "./paragraph-look.ts";
+import { readParagraphLook, writtenIndent } from "./paragraph-look.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
 import { twipsOf } from "./units.ts";
 import { element, findChild, type XmlElement } from "./xml.ts";
@@ -26,12 +26,13 @@ export interface LevelIndents {
 
 /** Where the labels and the text of a level sit. */
 export function levelIndents({ paragraph, suffix }: ListLevel): LevelIndents {
-	const { indent, tabs } = readParagraphLook(paragraph);
+	const look = readParagraphLook(paragraph);
+	const indent = writtenIndent(look);
 	return {
 		numberPosition: indent.left + indent.firstLine,
 		textIndent: indent.left,
 		followNumberWith: SUFFIXES.find((each) => WRITTEN_SUFFIXES[each] === suffix) ?? "Tab character",
-		tabStop: tabs[0]?.position ?? NO_STOP,
+		tabStop: look.tabs[0]?.position ?? NO_STOP,
 	};
 }
 

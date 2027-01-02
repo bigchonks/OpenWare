@@ -28,7 +28,7 @@ function scaledStyle(width: number, scale: number): Record<string, string> {
 	if (scale === 1) return { width: points(width) };
 	return {
 		width: points(width / scale),
-		"margin-inline-end": points(width - width / scale),
+		"margin-right": points(width - width / scale),
 		transform: `scaleX(${scale})`,
 		"transform-origin": "left",
 	};
@@ -43,7 +43,7 @@ function SegmentView(props: { segment: Segment }) {
 			...segmentStyle(look, face, FALLBACKS),
 			...leaderStyle(leader),
 			...scaledStyle(width, scale),
-			"margin-inline-start": points(gap),
+			"margin-left": points(gap),
 			top: points(-shift),
 			"font-size": points(size),
 			"font-feature-settings": featureSettings(look.features),
@@ -56,6 +56,7 @@ function SegmentView(props: { segment: Segment }) {
 		<span
 			class="line-view__text"
 			classList={{ "line-view__text--led": props.segment.leader !== "none" }}
+			dir={props.segment.isRightToLeft ? "rtl" : undefined}
 			style={style()}
 		>
 			{shownText(props.segment)}
@@ -94,7 +95,11 @@ function LabelView(props: { label: Label }) {
 		};
 	};
 	return (
-		<span class="line-view__text line-view__label" style={style()}>
+		<span
+			class="line-view__text line-view__label"
+			dir={props.label.isRightToLeft ? "rtl" : undefined}
+			style={style()}
+		>
 			{props.label.text}
 		</span>
 	);
@@ -149,6 +154,7 @@ export function LineView(props: { placed: PlacedLine; layer: LineLayer }) {
 	return (
 		<div
 			class="line-view"
+			dir={line().isRightToLeft ? "rtl" : "ltr"}
 			style={{
 				left: points(props.placed.left),
 				top: points(props.placed.top),

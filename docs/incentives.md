@@ -53,7 +53,7 @@ w_i = W_i / sum_j W_j
 - If a hotkey is deregistered, its worth moves to another registered hotkey of the same coldkey, which keeps the higher of the two. Otherwise it is dropped.
 - When no miner has any worth, no weights are set, and those on the chain stay.
 
-Validators set weights after every finalized round, with `version_key` set to `WEIGHTS_VERSION`, which changes with every change to the scoring code. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`miner_weights`, `follow_coldkeys`), [`validator/weights.py`](../subnet/validator/src/openware_validator/weights.py).
+Validators set weights after every finalized round, with `version_key` set to `WEIGHTS_VERSION`, which changes with every change to the scoring code. The chain keeps new weights hidden until the next epoch. When two rounds finish within one epoch, the validator seals the newer weights to open no earlier than the older ones, so the newest always count last. Code: [`incentives.py`](../subnet/shared/src/openware_shared/incentives.py) (`miner_weights`, `follow_coldkeys`), [`validator/weights.py`](../subnet/validator/src/openware_validator/weights.py).
 
 ## The ledger
 

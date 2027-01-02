@@ -1222,7 +1222,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -1425,7 +1426,8 @@
 				},
 				{
 					"name": "rest",
-					"about": "true or false, the answer to Do you want to search the rest of the document?, asked while a selection limits the search; without it then, the command rejects with the question and nothing changes"
+					"about": "true or false, the answer to Do you want to search the rest of the document?, asked while a selection limits the search; without it then, the command rejects with the question and nothing changes",
+					"type": "boolean"
 				}
 			],
 			"result": "the number of replacements"
@@ -1544,7 +1546,8 @@
 				},
 				{
 					"name": "on",
-					"about": "true or false; left out, true"
+					"about": "true or false; left out, true",
+					"type": "boolean"
 				}
 			],
 			"result": "the number of matches marked"
@@ -1642,7 +1645,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: bold unless all the text is already bold"
+					"about": "true or false; left out, it flips: bold unless all the text is already bold",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1657,7 +1661,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: italic unless all the text is already italic"
+					"about": "true or false; left out, it flips: italic unless all the text is already italic",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1672,7 +1677,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips: underlined unless all the text already is"
+					"about": "true or false; left out, it flips: underlined unless all the text already is",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1687,7 +1693,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -1698,7 +1705,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1712,7 +1720,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1775,31 +1784,38 @@
 				},
 				{
 					"name": "strikethrough",
-					"about": "true or false; Strikethrough and Double strikethrough exclude each other"
+					"about": "true or false; Strikethrough and Double strikethrough exclude each other",
+					"type": "boolean"
 				},
 				{
 					"name": "doubleStrikethrough",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "superscript",
-					"about": "true or false; Superscript and Subscript exclude each other"
+					"about": "true or false; Superscript and Subscript exclude each other",
+					"type": "boolean"
 				},
 				{
 					"name": "subscript",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "smallCaps",
-					"about": "true or false; Small caps and All caps exclude each other and change how the letters look, not the letters"
+					"about": "true or false; Small caps and All caps exclude each other and change how the letters look, not the letters",
+					"type": "boolean"
 				},
 				{
 					"name": "allCaps",
-					"about": "true or false"
+					"about": "true or false",
+					"type": "boolean"
 				},
 				{
 					"name": "hidden",
-					"about": "true or false; hidden text takes no room on the page unless formatting marks or File > Options show it, then with a dotted underline"
+					"about": "true or false; hidden text takes no room on the page unless formatting marks or File > Options show it, then with a dotted underline",
+					"type": "boolean"
 				},
 				{
 					"name": "scale",
@@ -1888,7 +1904,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1902,7 +1919,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1916,7 +1934,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -1927,7 +1946,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1941,7 +1961,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -1955,7 +1976,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -2555,7 +2577,8 @@
 				},
 				{
 					"name": "mirrorIndents",
-					"about": "true or false: left and right become inside and outside, swapping on even pages"
+					"about": "true or false: left and right become inside and outside, swapping on even pages",
+					"type": "boolean"
 				},
 				{
 					"name": "before",
@@ -2993,7 +3016,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -3501,7 +3525,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			],
 			"shortcut": [
@@ -3735,7 +3760,8 @@
 				},
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -3965,7 +3991,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				},
 				{
 					"name": "compare",
@@ -3989,7 +4016,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -4930,7 +4958,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips, true when the paragraphs differ"
+					"about": "true or false; left out, it flips, true when the paragraphs differ",
+					"type": "boolean"
 				}
 			]
 		},
@@ -5126,7 +5155,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -5137,7 +5167,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -5148,7 +5179,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				},
 				{
 					"name": "confirm",
@@ -5163,7 +5195,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips; true when editing starts"
+					"about": "true or false; left out, it flips; true when editing starts",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6021,7 +6054,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6032,7 +6066,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6043,7 +6078,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6054,7 +6090,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6065,7 +6102,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6076,7 +6114,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6280,7 +6319,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6318,7 +6358,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6329,7 +6370,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6367,7 +6409,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6468,7 +6511,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6568,7 +6612,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips, or shows the pane while tab names another tab"
+					"about": "true or false; left out, it flips, or shows the pane while tab names another tab",
+					"type": "boolean"
 				},
 				{
 					"name": "tab",
@@ -6784,7 +6829,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6795,7 +6841,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6913,7 +6960,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6946,7 +6994,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -6990,7 +7039,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7001,7 +7051,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7012,7 +7063,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				},
 				{
 					"name": "at",
@@ -7169,7 +7221,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7180,7 +7233,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7824,7 +7878,8 @@
 				},
 				{
 					"name": "noOverlap",
-					"about": "true or false, as Show the legend without overlapping the chart, which is checked for a new chart; false lets the plot area fill the chart under the legend, saved as c:overlay"
+					"about": "true or false, as Show the legend without overlapping the chart, which is checked for a new chart; false lets the plot area fill the chart under the legend, saved as c:overlay",
+					"type": "boolean"
 				}
 			]
 		},
@@ -7995,7 +8050,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -8086,7 +8142,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -8118,7 +8175,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -8233,7 +8291,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -8515,7 +8574,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips. Off for a new canvas"
+					"about": "true or false; left out, it flips. Off for a new canvas",
+					"type": "boolean"
 				}
 			]
 		},
@@ -10241,7 +10301,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips. On at first; it is the Display alignment guides setting of Grid and Guides"
+					"about": "true or false; left out, it flips. On at first; it is the Display alignment guides setting of Grid and Guides",
+					"type": "boolean"
 				}
 			]
 		},
@@ -10535,7 +10596,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -10551,7 +10613,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips. Off at first"
+					"about": "true or false; left out, it flips. Off at first",
+					"type": "boolean"
 				}
 			]
 		},
@@ -12737,7 +12800,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				},
 				{
 					"name": "author",
@@ -12851,7 +12915,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -13665,7 +13730,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -13676,7 +13742,8 @@
 			"args": [
 				{
 					"name": "on",
-					"about": "true or false; left out, it flips"
+					"about": "true or false; left out, it flips",
+					"type": "boolean"
 				}
 			]
 		},
@@ -14159,5 +14226,64 @@
 			"about": "The file's name without its extension, as the dialog's File name gives it; left out, the document's.",
 			"type": "string"
 		}
+	],
+	"tips": [
+		"Write whole passages with one edit.paste-markdown: \"#\" headings, \"-\" and \"1.\" lists, \"**bold**\", links and \"|\" tables become real styles, lists and tables. It goes in at the cursor, or over what is selected.",
+		"To rewrite the whole document: select.all, then edit.paste-markdown. To add after a paragraph: text.place at its end, text.type \"\\n\", then edit.paste-markdown. What you read of the document says where its end is.",
+		"To format or change words, select them with edit.find, which takes their text, rather than by counting characters. To format a paragraph, text.select with its number alone.",
+		"Replace wording throughout with edit.replace-all. It finds a word whatever its capitals and writes the new one as you give it, so for a word that also starts sentences set edit.find-options with matchCase true, replace each spelling, and set it back.",
+		"To change how all text of a kind looks, such as all body text or all headings, change its style: style.modify with style \"Normal\" and settings {\"font\": {\"size\": 14, \"colour\": \"Blue\", \"style\": \"Bold\"}, \"paragraph\": {\"before\": 12}}, or any of these.",
+		"To work in a table, text.place first, with in {\"table\": 1, \"row\": 3, \"column\": 1}: commands on rows and columns act where the cursor is. In a table \"\\t\" in text.type goes on to the next cell, so one text.type fills a row.",
+		"To start a paragraph on a new page, format.paragraph with pageBreakBefore true.",
+		"Use styles for structure (style.apply with Title, Heading 1, Heading 2, Normal or Quote) and direct formatting only where it is asked for."
+	],
+	"common": [
+		"edit.paste-markdown",
+		"text.place",
+		"text.select",
+		"select.all",
+		"edit.find",
+		"edit.replace-all",
+		"edit.find-options",
+		"text.type",
+		"text.delete",
+		"edit.undo",
+		"style.apply",
+		"style.modify",
+		"text.font",
+		"text.font-size",
+		"text.bold",
+		"text.italic",
+		"text.underline",
+		"text.font-colour",
+		"text.highlight",
+		"text.clear-formatting",
+		"paragraph.align-left",
+		"paragraph.align-centre",
+		"paragraph.align-right",
+		"paragraph.justify",
+		"paragraph.line-spacing",
+		"format.paragraph",
+		"paragraph.bullets",
+		"paragraph.numbering",
+		"table.insert",
+		"table.insert-row-below",
+		"table.insert-column-right",
+		"table.delete-rows",
+		"table.delete-columns",
+		"table.style",
+		"insert.page-break",
+		"insert.page-number",
+		"insert.link",
+		"insert.cover-page",
+		"header.edit",
+		"header.edit-footer",
+		"header.close",
+		"reference.contents",
+		"layout.margins",
+		"layout.orientation",
+		"design.theme",
+		"object.select",
+		"file.new"
 	]
 }

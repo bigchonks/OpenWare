@@ -40,6 +40,8 @@ const [documentPackage, setDocumentPackage] = createSignal<OfficePackage | null>
 const [savedPackage, setSavedPackage] = createSignal<OfficePackage | null>(null);
 /** Whether the presentation is a file: one it was opened from or saved as. */
 const [hasFile, setHasFile] = createSignal(false);
+/** The size of that file in bytes as it was opened or last saved, or null while there is none or it is not known. */
+const [fileSize, setFileSize] = createSignal<number | null>(null);
 const [slideSelection, setSlideSelection] = createSignal(NO_SLIDES);
 const [objectSelection, setObjectSelection] = createSignal(NO_OBJECTS);
 /** Where the last selection was made: slides in the thumbnail pane, or editor in the slide editor. */
@@ -55,6 +57,7 @@ const [presentationNumber, setPresentationNumber] = createSignal(0);
 export {
 	documentName,
 	documentPackage,
+	fileSize,
 	hasFile,
 	notesSelection,
 	objectSelection,
@@ -249,9 +252,12 @@ export function markUnsaved(): void {
 	setSavedPackage(null);
 }
 
-/** Makes the presentation in `file` the open one, from a file or a new one, without unsaved changes and with its first slide current. Its date fields show the date now. Throws, leaving the open one as it was, when `file` holds no presentation. */
-export function openPresentation(name: string, file: OfficePackage, origin: "file" | "new"): void {
-	const pack = withDatesNow(file);
+/** Where a presentation that is opened comes from: a file of a size in bytes, where that is known, or nowhere for a new one. */
+type Origin = { readonly fileSize: number | null } | undefined;
+
+/** Makes the presentation in `pack` the open one, from a file or a new one, without unsaved changes and with its first slide current. Its date fields show the date now. Throws, leaving the open one as it was, when `pack` holds no presentation. */
+export function openPresentation(name: string, given: OfficePackage, origin?: Origin): void {
+	const pack = withDatesNow(given);
 	const [first] = readPresentation(pack).slides;
 	const opensIn = savedView(pack);
 	batch(() => {
@@ -266,7 +272,8 @@ export function openPresentation(name: string, file: OfficePackage, origin: "fil
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
-		setHasFile(origin === "file");
+		setHasFile(origin !== undefined);
+		setFileSize(origin?.fileSize ?? null);
 		setView(opensIn);
 		resetZooms();
 		setSelectionPane("slides");
@@ -287,6 +294,7 @@ export function closePresentation(): void {
 		setDocumentPackage(null);
 		setSavedPackage(null);
 		setHasFile(false);
+		setFileSize(null);
 		setView("normal");
 		resetZooms();
 		setSelectionPane("slides");
@@ -341,6 +349,7 @@ export interface SharedPresentation {
 	readonly name: string;
 	readonly pack: OfficePackage;
 	readonly hasFile: boolean;
+	readonly fileSize: number | null;
 	readonly hasUnsavedChanges: boolean;
 }
 
@@ -353,6 +362,7 @@ export function showShared(shared: SharedPresentation, place: Place): void {
 		setDocumentPackage(shared.pack);
 		setSavedPackage(shared.hasUnsavedChanges ? null : shared.pack);
 		setHasFile(shared.hasFile);
+		setFileSize(shared.fileSize);
 		setSlideSelection(place.slides);
 		setObjectSelection(place.objects);
 		setNotesSelection(place.notes);
@@ -395,20 +405,24 @@ export function changeSlide(pack: OfficePackage, selection: ObjectSelection): vo
 	});
 }
 
-/** Notes that `pack` was saved as `name`: the presentation goes on as that file, without unsaved changes. */
-export function markSaved(name: string, pack: OfficePackage): void {
+/** Notes that `pack` was saved as `name`, in a file of `size` bytes: the presentation goes on as that file, without unsaved changes. */
+export function markSaved(name: string, pack: OfficePackage, size: number): void {
 	batch(() => {
 		setDocumentName(name);
 		setDocumentPackage(pack);
 		setSavedPackage(pack);
 		setHasFile(true);
+		setFileSize(size);
 	});
 }
 
 /** The file the presentation goes on as, and what it held when it was last saved. */
 interface SaveRecord {
-	readonly name: string;
-	readonly hasFile: boolean;
+	readonly file: {
+		readonly name: string;
+		readonly isKept: boolean;
+		readonly size: number | null;
+	};
 	readonly current: OfficePackage | null;
 	readonly saved: OfficePackage | null;
 }
@@ -416,8 +430,7 @@ interface SaveRecord {
 /** What a save is about to replace, for `takeBackSave`. */
 export function saveRecord(): SaveRecord {
 	return {
-		name: documentName(),
-		hasFile: hasFile(),
+		file: { name: documentName(), isKept: hasFile(), size: fileSize() },
 		current: documentPackage(),
 		saved: savedPackage(),
 	};
@@ -427,8 +440,9 @@ export function saveRecord(): SaveRecord {
 export function takeBackSave(before: SaveRecord): void {
 	batch(() => {
 		if (!hasUnsavedChanges()) setDocumentPackage(before.current);
-		setDocumentName(before.name);
+		setDocumentName(before.file.name);
 		setSavedPackage(before.saved);
-		setHasFile(before.hasFile);
+		setHasFile(before.file.isKept);
+		setFileSize(before.file.size);
 	});
 }

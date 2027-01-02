@@ -29,6 +29,8 @@ export interface PlainText {
 	readonly features?: string;
 	/** The width of its characters in per cent of the font's, 100 where it is left out. */
 	readonly scale?: number;
+	/** Whether its first character is at its right edge. */
+	readonly isRightToLeft?: boolean;
 }
 
 /** The characters that only tell how others are drawn or where lines end. */
@@ -66,14 +68,38 @@ function sizeAcross({ size, scale = 100 }: PlainText): number {
 	return (size * scale) / 100;
 }
 
+/** The characters that turn round in text that runs from right to left, as what each opens or closes does. */
+const TURNED = new Map(
+	["()", "[]", "{}", "<>", "«»", "‹›"].flatMap(([open = "", close = ""]) => [
+		[open, close],
+		[close, open],
+	]),
+);
+
+/** Text from right to left as if it ran from left to right, its characters in the order that they stand in. */
+function turnedText(drawn: PlainText): PlainText {
+	const characters = [...drawn.text];
+	const turned = characters.map((each) => TURNED.get(each) ?? each).reverse();
+	const { advances } = drawn;
+	if (advances === undefined) return { ...drawn, text: turned.join("") };
+	let at = 0;
+	const widths = characters.map((each) => {
+		const own = advances.slice(at, at + each.length);
+		at += each.length;
+		return own;
+	});
+	return { ...drawn, text: turned.join(""), advances: widths.reverse().flat() };
+}
+
 /** The characters of a text that are drawn, each at the place that its layout gives it. */
-export function placedCharacters(drawn: PlainText): PlacedCharacter[] {
-	const { text, face, advances } = drawn;
+export function placedCharacters(text: PlainText): PlacedCharacter[] {
+	const drawn = text.isRightToLeft ? turnedText(text) : text;
+	const { face, advances } = drawn;
 	const placed: PlacedCharacter[] = [];
 	let { left } = drawn;
 	let at = 0;
 	for (const { text: character, advance: width, shaped } of clustersOf(
-		text,
+		drawn.text,
 		face,
 		drawn.features,
 	)) {

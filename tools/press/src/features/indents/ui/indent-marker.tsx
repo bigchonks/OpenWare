@@ -2,7 +2,6 @@ import type { Indent } from "../../../model/indents.ts";
 import type { TextColumn } from "../../../model/text-column.ts";
 import { RulerMarker } from "../../../shared/ui/ruler-marker.tsx";
 import type { Marker } from "../logic/dragged-indent.ts";
-import { markerName } from "../state.ts";
 import "./indent-marker.css";
 
 /** The outline of each marker, in a box 12 wide and 12 high. */
@@ -19,9 +18,12 @@ function positionOf(marker: Marker, { left, right, firstLine }: Indent): number 
 	return marker === "first-line" ? left + firstLine : left;
 }
 
-/** A marker of one of the paragraph's indents on the ruler. */
+/** A marker of one of the paragraph's indents on the ruler, which `marker` names by where the paragraph starts. */
 export function IndentMarker(props: {
 	marker: Marker;
+	name: string;
+	/** Whether its position counts from the right margin. */
+	isFromRight: boolean;
 	indent: Indent;
 	column: TextColumn;
 	disabled: boolean;
@@ -31,10 +33,10 @@ export function IndentMarker(props: {
 }) {
 	return (
 		<RulerMarker
-			name={markerName(props.marker)}
+			name={props.name}
 			class={`indent-marker--${props.marker}`}
 			position={positionOf(props.marker, props.indent)}
-			isFromRight={props.marker === "right"}
+			isFromRight={props.isFromRight}
 			column={props.column}
 			disabled={props.disabled}
 			onDrag={(place) => props.onDrag(place?.position ?? null)}

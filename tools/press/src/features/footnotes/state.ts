@@ -13,7 +13,7 @@ import {
 } from "../../model/document.ts";
 import { insertNote } from "../../model/edit-notes.ts";
 import type { PlacedLine } from "../../model/layout.ts";
-import { areaInLine } from "../../model/lines.ts";
+import { areasInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { type NoteKind, notePlace } from "../../model/note-place.ts";
 import { markPlace, type Note, noteAround, noteStart, noteText } from "../../model/notes.ts";
@@ -212,7 +212,7 @@ export function noteAreas({ box: { block, line } }: PlacedLine) {
 	return [...footnote, ...endnote]
 		.filter(({ paragraph }) => paragraph.element === block.element)
 		.flatMap((note) => {
-			const area = areaInLine(line, { start: note.offset, end: note.offset + 1 });
-			return area === undefined ? [] : [{ ...area, tip: noteText(note) }];
+			const areas = areasInLine(line, { start: note.offset, end: note.offset + 1 });
+			return areas.map((area) => ({ ...area, tip: noteText(note) }));
 		});
 }

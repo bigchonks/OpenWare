@@ -5,7 +5,7 @@ import { barPlaceIn, type ChangeArea, changeAreasIn } from "./change-areas.ts";
 import { commentsOn } from "./commented-text.ts";
 import type { LineBox } from "./flow.ts";
 import type { PlacedLine } from "./layout.ts";
-import { areaInLine, type Label, type Segment } from "./lines.ts";
+import { areasInLine, inTextOrder, type Label, type Segment } from "./lines.ts";
 import { linksIn, type TextLink } from "./links.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import { frameArea, type LineFrame } from "./paragraph-frame.ts";
@@ -13,7 +13,9 @@ import { drawBorders } from "./pdf-borders.ts";
 import { movedBy } from "./pdf-canvas.ts";
 import { isDrawn } from "./pdf-object.ts";
 import type { Pen, Surface } from "./pdf-pen.ts";
+import { textWidth } from "./pdf-text.ts";
 import { remembered } from "./remembered.ts";
+import { partsFromRight } from "./right-to-left-parts.ts";
 import type { ParagraphBlock } from "./stories.ts";
 import { textLines } from "./text-lines.ts";
 import { backgroundOf } from "./text-look.ts";
@@ -76,7 +78,7 @@ interface Stretch {
 function stretchesOf({ layout }: Pen, { box: { block, line } }: PlacedLine): Stretch[] {
 	const links = linksByParagraph(layout.document).get(block) ?? [];
 	const stretches: Stretch[] = [];
-	for (const segment of line.segments) {
+	for (const segment of inTextOrder(line)) {
 		const link = links.find(({ start, end }) => start <= segment.start && segment.start < end);
 		const object = objectOf(layout, block, segment);
 		const last = stretches.at(-1);
@@ -115,14 +117,15 @@ function drawLeader({ canvas }: TextPen, segment: Segment, baseline: number): vo
 
 /** Draws the text of a segment, or what fills its tab, on a baseline. */
 export function drawSegment(pen: TextPen, segment: Segment, baseline: number): void {
-	const { look, face, size, shift, left, leader } = segment;
+	const { look, face, size, shift, left, leader, isRightToLeft } = segment;
 	const { features, scale } = look;
 	const text = shownText(segment);
 	if (text !== "") {
 		const { hex: colour } = look.colour;
 		const advances = segment.kind === "text" ? { advances: segment.advances } : {};
 		const place = { left, baseline: baseline - shift };
-		pen.write({ text, face, size, colour, features, scale, ...place, ...advances });
+		const given = { ...place, ...advances, ...(isRightToLeft && { isRightToLeft }) };
+		pen.write({ text, face, size, colour, features, scale, ...given });
 		drawDecoration(pen, segment, baseline - shift);
 	}
 	if (segment.kind === "tab" && leader !== "none") drawLeader(pen, segment, baseline);
@@ -138,10 +141,10 @@ function drawStretch(pen: Pen, stretch: Stretch, { block, line }: LineBox): void
 	pen.mark(tag, () => {
 		for (const segment of segments) drawSegment(pen, segment, line.baseline);
 	});
-	const [first, last] = [segments[0], segments.at(-1)];
-	if (link === undefined || first === undefined || last === undefined) return;
-	const width = last.left + last.width - first.left;
-	pen.link({ left: first.left, top: 0, width, height: line.height }, link, tag);
+	if (link === undefined || segments.length === 0) return;
+	const left = Math.min(...segments.map((segment) => segment.left));
+	const right = Math.max(...segments.map((segment) => segment.left + segment.width));
+	pen.link({ left, top: 0, width: right - left, height: line.height }, link, tag);
 }
 
 /** Draws the shading and borders of a line's paragraph. */
@@ -156,11 +159,11 @@ function drawFrame(canvas: Surface, frame: LineFrame, height: number): void {
 function drawTints({ canvas, layout: { document } }: Pen, { block, line }: LineBox): void {
 	const { height } = line;
 	for (const part of commentsOn(document, block)) {
-		const area = areaInLine(line, part);
-		if (area === undefined) continue;
 		const hex = markColour(document, part.thread.first.author);
-		canvas.fillArea({ ...area, top: 0, height }, { hex, transparency: TINT_TRANSPARENCY });
-		canvas.fillArea({ ...area, top: height - TINT_LINE, height: TINT_LINE }, { hex });
+		for (const area of areasInLine(line, part)) {
+			canvas.fillArea({ ...area, top: 0, height }, { hex, transparency: TINT_TRANSPARENCY });
+			canvas.fillArea({ ...area, top: height - TINT_LINE, height: TINT_LINE }, { hex });
+		}
 	}
 }
 
@@ -197,7 +200,19 @@ function drawLabel(pen: Pen, label: Label, baseline: number): void {
 		return;
 	}
 	const { hex: colour } = look.colour;
-	pen.write({ text, face, size, colour, features, scale, left, baseline });
+	const write = (part: string, at: number, isRightToLeft = false) => {
+		const place = { left: at, baseline, ...(isRightToLeft && { isRightToLeft }) };
+		pen.write({ text: part, face, size, colour, features, scale, ...place });
+	};
+	if (!label.isRightToLeft) {
+		write(text, left);
+		return;
+	}
+	let right = left + width;
+	for (const part of partsFromRight(text)) {
+		right -= (textWidth(part.text, face, size) * scale) / 100;
+		write(part.text, right, part.isRightToLeft);
+	}
 }
 
 /** Draws the line that marks a change, under what is inserted or through what is deleted. */

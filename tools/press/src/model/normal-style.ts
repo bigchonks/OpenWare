@@ -65,9 +65,10 @@ export function withNormalSettings(
 	const normal = openNormal(document);
 	const none = propertiesOf(undefined);
 	const inForce = normal.styles.paragraph(none, { table: undefined, level: none });
-	const before = settingsOf(readParagraphLook(inForce));
+	const look = readParagraphLook(inForce);
+	const before = settingsOf(look);
 	const after = withTyped(before, wanted);
-	return normal.changed("w:pPr", (own) => withSettings(own, before, after));
+	return normal.changed("w:pPr", (own) => withSettings(own, before, after, look.direction));
 }
 
 /** The document's package with some of the Font dialog's settings in its Normal style. The font and the size are always written, the others where text is not so already. */

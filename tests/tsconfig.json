@@ -17,6 +17,7 @@
 		"subnet-site/*.ts",
 		"accounts/*.ts",
 		"shell/*.ts",
-		"lighthouse/*.ts"
+		"lighthouse/*.ts",
+		"assistant/*.ts"
 	]
 }

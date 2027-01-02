@@ -10,7 +10,7 @@ import { cleanText } from "../../model/edit-inline.ts";
 import { isSpellingHidden } from "../../model/hidden-spelling.ts";
 import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
-import { areaInLine } from "../../model/lines.ts";
+import { areasInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { option } from "../../model/options.ts";
 import { placeArgument } from "../../model/places.ts";
@@ -235,12 +235,10 @@ export function sentenceOf({ paragraph, start, end }: SpellingError) {
 /** The parts of a line that errors are on, in points from the left edge of the line's column. */
 export function errorAreas({ box: { block, line } }: PlacedLine) {
 	return flaggedIn(block).flatMap((error) => {
-		const area = areaInLine(line, error);
-		if (area === undefined) return [];
 		const { kind, word } = error;
 		const name =
 			kind === "misspelt" ? t("spelling.misspelt", { word }) : t("spelling.repeated", { word });
-		return [{ ...area, name }];
+		return areasInLine(line, error).map((area) => ({ ...area, name }));
 	});
 }
 

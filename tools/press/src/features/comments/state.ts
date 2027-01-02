@@ -27,7 +27,7 @@ import {
 import { cleanText } from "../../model/edit-inline.ts";
 import { readInline } from "../../model/inline.ts";
 import type { PlacedLine } from "../../model/layout.ts";
-import { areaInLine } from "../../model/lines.ts";
+import { areasInLine } from "../../model/lines.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { lineAt } from "../../model/movement.ts";
 import { notePlace } from "../../model/note-place.ts";
@@ -621,11 +621,10 @@ interface CommentArea {
 export function commentAreas({ box: { block, line } }: PlacedLine): CommentArea[] {
 	const current = currentThread();
 	return commentsOn(currentDocument(), block).flatMap((part) => {
-		const area = areaInLine(line, part);
-		if (area === undefined) return [];
 		const { first } = part.thread;
 		const isCurrent = current?.first.id === first.id;
-		return [{ ...area, colour: colourOf(first.author), isCurrent }];
+		const colour = colourOf(first.author);
+		return areasInLine(line, part).map((area) => ({ ...area, colour, isCurrent }));
 	});
 }
 

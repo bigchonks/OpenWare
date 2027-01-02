@@ -1,0 +1,15 @@
+.typing-aim {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+/* Below and right of the pointer, which it would else stand under. */
+.typing-aim__icon {
+	position: absolute;
+	display: flex;
+	margin-block-start: var(--openware-space-2);
+	margin-inline-start: var(--openware-space-2);
+	opacity: 0.6;
+}

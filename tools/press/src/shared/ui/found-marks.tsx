@@ -1,6 +1,6 @@
 import { createMemo, Index } from "solid-js";
 import type { PlacedLine } from "../../model/layout.ts";
-import { areaInLine } from "../../model/lines.ts";
+import { areasInLine } from "../../model/lines.ts";
 import type { MarkedStretches } from "../../model/marked-stretches.ts";
 import { points } from "../points.ts";
 import "./found-marks.css";
@@ -15,7 +15,7 @@ export function FoundMarks(props: {
 	const areas = createMemo(() => {
 		const { block, line } = props.placed.box;
 		const stretches = props.marked.get(block.element) ?? [];
-		return stretches.flatMap((stretch) => areaInLine(line, stretch) ?? []);
+		return stretches.flatMap((stretch) => areasInLine(line, stretch));
 	});
 	return (
 		<Index each={areas()}>

@@ -44,7 +44,8 @@ const OTHER_RELATIONSHIPS: Readonly<Record<string, string>> = {
  * moment add the same, which is there once when what they did comes together.
  */
 const ONLY_ONE: ReadonlySet<string> = new Set([
-	...["officeDocument", "core-properties", "theme", "settings", "styles", "numbering"],
+	...["officeDocument", "core-properties", "extended-properties"],
+	...["theme", "settings", "styles", "numbering"],
 	...["footnotes", "endnotes", "comments", "commentsExtended"],
 ]);
 

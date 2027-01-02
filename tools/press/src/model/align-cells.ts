@@ -41,7 +41,9 @@ function withAlignment(
 	return (own) => {
 		const plain = withoutProperties(own, "w:jc");
 		const usual = readParagraphLook(looks.propertiesIn(paragraph, propertiesOf(plain)));
-		return usual.align === align ? plain : withProperty(plain, alignmentProperty(align));
+		return usual.align === align
+			? plain
+			: withProperty(plain, alignmentProperty(align, usual.direction));
 	};
 }
 

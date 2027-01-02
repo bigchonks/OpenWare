@@ -73,6 +73,7 @@ interface ParagraphState
 		| "kind"
 		| "style"
 		| "align"
+		| "direction"
 		| "indent"
 		| "spacing"
 		| "outlineLevel"
@@ -171,6 +172,7 @@ function paragraphState(layout: Layout, block: ParagraphBlock): ParagraphState {
 		kind: "paragraph",
 		style,
 		align: look.align,
+		direction: look.direction,
 		indent: look.indent,
 		spacing: look.spacing,
 		outlineLevel: look.outline,

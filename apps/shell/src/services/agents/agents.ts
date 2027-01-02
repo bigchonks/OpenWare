@@ -31,6 +31,7 @@ interface Kept {
 	document: OpenDocument | undefined;
 	made: Set<string>;
 	files: Map<string, AppFile>;
+	told: Set<string>;
 }
 
 const page = crypto.randomUUID();
@@ -85,7 +86,12 @@ async function answerCall({ app, connection, tool, args }: Call, signal: AbortSi
 		return documentsHere()
 			.map(({ id, title, app: name }) => `${id}  ${JSON.stringify(title)}  ${name}, open now`)
 			.join("\n");
-	const held = kept.get(connection) ?? { document: undefined, made: new Set(), files: new Map() };
+	const held = kept.get(connection) ?? {
+		document: undefined,
+		made: new Set(),
+		files: new Map(),
+		told: new Set(),
+	};
 	kept.set(connection, held);
 	const before = held.document && openDocument(held.document.id, signal);
 	await receive(filesIn(args), held.files);
@@ -95,6 +101,7 @@ async function answerCall({ app, connection, tool, args }: Call, signal: AbortSi
 		document: shownDocument(signal) ?? before,
 		made: held.made,
 		files: held.files,
+		told: held.told,
 		keep: (file) => agentApi.keep(file),
 		agreed: (question) => askPerson(app, question, signal),
 		allowed: (consent: Consent, document) => {

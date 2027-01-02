@@ -3,8 +3,8 @@ import {
 	type Catalog,
 	describeAll,
 	helped,
-	ignored,
 	listed,
+	refusal,
 	saveText,
 } from "../../../tool-sdk/src/agent/catalog.ts";
 import type { Io } from "./cli.ts";
@@ -102,12 +102,12 @@ async function run(
 	command: string,
 	args: unknown,
 ): Promise<string> {
+	const wrong = refusal(catalog, command, (args ?? {}) as Given);
+	if (wrong !== "") throw new Error(wrong);
 	const result = await session.run(command, args).catch((error: Error) => {
 		throw new Error(helped(catalog, session.commands(), command, error.message));
 	});
-	return [shown(result), ignored(catalog, command, (args ?? {}) as Given)]
-		.filter(Boolean)
-		.join("\n");
+	return shown(result);
 }
 
 async function call(

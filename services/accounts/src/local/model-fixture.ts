@@ -46,7 +46,8 @@ const SCRIPTS: [word: string, steps: Step[]][] = [
 
 function reply(messages: Sent[]): Reply {
 	const from = messages.findLastIndex((message) => message.role === "user");
-	const said = (messages[from]?.content ?? "").toLowerCase();
+	// The document on screen and what its app can do come after the person's own words.
+	const said = (messages[from]?.content ?? "").toLowerCase().split("\n\n")[0] ?? "";
 	const script = SCRIPTS.find(([word]) => said.includes(word));
 	const taken = messages.slice(from + 1).filter((message) => message.role === "assistant").length;
 	const step = script?.[1][taken];

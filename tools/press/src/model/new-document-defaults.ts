@@ -1,14 +1,13 @@
 import type { HeadlessPlatform } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
+import { begunPackage } from "./begun-package.ts";
 import type { Arguments } from "./command.ts";
-import { withAuthor } from "./core-properties.ts";
 import { type GridSettings, givenGrid, withGrid } from "./drawing-grid.ts";
 import { readKeptFile, type Scratch, writeKeptFile } from "./kept-file.ts";
 import { stylesToKeep, withKeptStyles } from "./kept-styles.ts";
 import { newDocumentPackage } from "./new-document.ts";
 import { withNormalFont, withNormalSettings } from "./normal-style.ts";
 import { type OpenDocument, openDocument } from "./open-document.ts";
-import { userName } from "./options.ts";
 import type { OfficePackage } from "./package.ts";
 import { givenLook, withPageLook } from "./page-settings.ts";
 import { givenSettings } from "./paragraph-arguments.ts";
@@ -129,11 +128,8 @@ export async function keepStyleDefault(document: OpenDocument, id: string): Prom
 
 /** The package of a new document by its author, with the look that this device keeps for them. */
 export function startedPackage(): OfficePackage {
-	return LOOKS.reduce(
-		(pack, look) => {
-			const chosen = settings.get(look) ?? {};
-			return Object.keys(chosen).length === 0 ? pack : look.give(openDocument(pack), chosen);
-		},
-		withAuthor(newDocumentPackage(), userName()),
-	);
+	return LOOKS.reduce((pack, look) => {
+		const chosen = settings.get(look) ?? {};
+		return Object.keys(chosen).length === 0 ? pack : look.give(openDocument(pack), chosen);
+	}, begunPackage(newDocumentPackage()));
 }

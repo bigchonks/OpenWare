@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from openware_shared.projects import Project, load_projects
 from openware_shared.spec import Arg, Command, Spec, load_spec
 
@@ -16,13 +18,15 @@ MEMBER = re.compile(r"/\*\*(?P<doc>.*?)\*/\s*readonly\s+(?P<name>\w+)\??:\s*(?P<
 TYPES = {"string": "string", "number": "number", "boolean": "boolean"}
 FILES = "files"
 """The argument that holds files, by the specs' convention: a list of paths for an agent."""
+COMMON = "common.yaml"
+"""The tips and the everyday commands of each app, which its file has for the assistant."""
 
 
 def _kind(arg: Arg) -> str | None:
     """What kind of value the argument takes, where the spec says enough to tell."""
     if arg.name == FILES:
         return "files"
-    if isinstance(arg.default, bool):
+    if isinstance(arg.default, bool) or arg.about.startswith("true or false"):
         return "boolean"
     if isinstance(arg.default, int | float) or arg.min is not None:
         return "number"
@@ -79,17 +83,31 @@ def save_options(source: str) -> list[dict[str, Any]]:
     return list(found.values())
 
 
+def _common(root: Path, project: str, commands: list[dict[str, Any]]) -> dict[str, Any]:
+    """The project's tips and everyday commands, none for a project without any. Raises ValueError
+    for a command its spec does not have."""
+    path = root / FOLDER / COMMON
+    written = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    found = written.get(project)
+    if found is None:
+        return {}
+    unknown = sorted(set(found["commands"]) - {command["id"] for command in commands})
+    if unknown:
+        raise ValueError(f"{FOLDER}/{COMMON}: {project} has no command {', '.join(unknown)}")
+    return {"tips": found["tips"], "common": found["commands"]}
+
+
 def catalog(root: Path, project: Project, spec: Spec) -> dict[str, Any]:
     state = _state_file(root, project)
+    commands = [
+        _command(feature.id, command) for feature in spec.features for command in feature.commands
+    ]
     return {
         "project": project.id,
         "about": spec.interface[0] if spec.interface else "",
-        "commands": [
-            _command(feature.id, command)
-            for feature in spec.features
-            for command in feature.commands
-        ],
+        "commands": commands,
         "save": save_options(state.read_text(encoding="utf-8")) if state else [],
+        **_common(root, project.id, commands),
     }
 
 

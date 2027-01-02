@@ -26,6 +26,7 @@ import {
 import { textBoxElement } from "../../model/drawn-shape.ts";
 import { insertPicture } from "../../model/insert-picture.ts";
 import { moveObjects, movingObjects } from "../../model/move-objects.ts";
+import { newObjectFormat } from "../../model/new-object-format.ts";
 import type { DrawnFrame } from "../../model/object-frame.ts";
 import { editedText, outermostSelected, selectedObjects } from "../../model/object-selection.ts";
 import type { OfficePackage } from "../../model/package.ts";
@@ -88,14 +89,15 @@ function addTextBox(
 	const wraps = text.split(/[\n\v]/).some((line) => line.length > LONGEST_LINE);
 	const width = wraps ? (presentation()?.size.width ?? 0) * WRAPPED_SHARE : 0;
 	const [shape, frame] = [galleryShape("text-box"), centredFrame(width, 0)];
+	const { pack: related, format } = newObjectFormat("text-box", pack);
 	addObject(
 		shapeObjectName("text-box"),
 		(identity) => {
-			const box = textBoxElement({ identity, shape, frame }, wraps);
+			const box = format(textBoxElement({ identity, shape, frame }, wraps));
 			return withTextBody(box, fill(textBody(box)));
 		},
 		false,
-		pack,
+		related,
 	);
 }
 

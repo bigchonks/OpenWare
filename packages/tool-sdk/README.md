@@ -223,6 +223,8 @@ Browser tests run against the real shell. See `tests/example/tests/e2e` and `@op
 
 ## Calls from Openware's assistant
 
-The shell's assistant works in the open app ([platform.md](../../docs/platform.md#the-assistant)). `connect()` tells the shell that the page takes calls, and the SDK answers each one with the session given to `trackSession`: it lists, describes and runs the app's commands, reads its state, and opens and saves files. The app does nothing for it. Its interface already follows the session, so what the assistant does shows at once and is undone with the app's own Undo.
+The shell's assistant works in the open app ([platform.md](../../docs/platform.md#the-assistant)). `connect()` tells the shell that the page takes calls, and the SDK answers each one with the session given to `trackSession`: it lists, describes and runs the app's commands, reads the document and its state, and opens and saves files. The app need do nothing for it. Its interface already follows the session, so what the assistant does shows at once and is undone with the app's own Undo.
 
-The descriptions come from `agent.json`, which `@openware/tool-build` puts beside the page from `product/agents/<project>.json`. A command the build does not have yet is not listed.
+The descriptions come from `agent.json`, which `@openware/tool-build` puts beside the page from `product/agents/<project>.json`. A command the build does not have yet is not listed. Tips and the everyday commands, which the assistant gets in full at once, are in `product/agents/common.yaml`.
+
+A session can have two more members for it. `read()` gives the document in words, a part for each paragraph, table, slide or the like, named and counted as the commands do. Without it the assistant reads the state, which is many times as long. `dismissProblem()` takes back the problem the interface shows, since a try of the assistant's that failed is not the person's problem.

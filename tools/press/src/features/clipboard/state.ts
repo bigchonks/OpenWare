@@ -18,13 +18,17 @@ import {
 	typingFormat,
 } from "../../model/document.ts";
 import { commandDrag, heldKeys } from "../../model/drag-preview.ts";
+import { cleanText } from "../../model/edit-inline.ts";
 import type { Change } from "../../model/edit-text.ts";
 import { filesArgument } from "../../model/file-arguments.ts";
 import { cursorArea, type PagePoint } from "../../model/hit-test.ts";
 import { htmlLines } from "../../model/html-lines.ts";
 import { markdownOf } from "../../model/markdown.ts";
+import { markdownBlocks } from "../../model/markdown-document.ts";
 import type { MenuAction } from "../../model/menu-action.ts";
 import { isInside, textMoved } from "../../model/move-text.ts";
+import { newDocumentPackage, withBody } from "../../model/new-document.ts";
+import { openDocument } from "../../model/open-document.ts";
 import { option } from "../../model/options.ts";
 import { pasteOver } from "../../model/paste.ts";
 import { pasteMode } from "../../model/paste-mode.ts";
@@ -43,6 +47,7 @@ const CUT = "edit.cut";
 const COPY = "edit.copy";
 const COPY_MARKDOWN = "edit.copy-markdown";
 const PASTE = "edit.paste";
+const PASTE_MARKDOWN = "edit.paste-markdown";
 const DRAG = "text.drag";
 
 /** Whether the user left the window since something was copied here, so that another app may have copied since. */
@@ -125,6 +130,24 @@ async function paste(args: Arguments): Promise<void> {
 	pastePictures(pictures);
 }
 
+/** Pastes what a Markdown text describes, as the document that opening it as a file would give. */
+function pasteMarkdown(args: Arguments): void {
+	const text = optionalText(args, "text") ?? copied()?.text ?? "";
+	if (text.trim() === "" || isReadOnly()) return;
+	const { pack, blocks } = markdownBlocks(openDocument(newDocumentPackage()), cleanText(text));
+	const document = openDocument(withBody(pack, blocks));
+	const part = {
+		kind: "text",
+		document,
+		endsInMark: false,
+		isWords: false,
+		unit: undefined,
+	} as const;
+	const look = { mode: "Use Destination Styles", format: typingFormat() } as const;
+	const change = pasteOver(currentDocument(), selection(), { text, part }, look);
+	if (change !== undefined) apply(change, t("edit.paste"), () => pasteMarkdown({ text }));
+}
+
 // Dragging
 
 function drag(args: Arguments): void {
@@ -151,6 +174,7 @@ export const commands: Commands = {
 	[COPY]: { run: copy, disabled: () => !hasSelection() },
 	[COPY_MARKDOWN]: { run: copyMarkdown, disabled: hasNoText },
 	[PASTE]: { run: paste, disabled: isReadOnly },
+	[PASTE_MARKDOWN]: { run: pasteMarkdown, disabled: isReadOnly },
 	[DRAG]: { run: drag, disabled: cannotDrag },
 };
 

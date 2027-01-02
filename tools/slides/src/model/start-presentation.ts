@@ -1,6 +1,8 @@
 import type { HeadlessFile } from "@openware/tool-sdk/headless";
 import { t } from "../text.ts";
+import { accountName } from "./account-name.ts";
 import { openPresentation } from "./document.ts";
+import { withDocumentProperties } from "./document-properties.ts";
 import { type OfficePackage, readPackage } from "./package.ts";
 import { readPresentation } from "./presentation.ts";
 import { savedView } from "./view.ts";
@@ -13,9 +15,10 @@ export function resetNumbering(): void {
 	started = 0;
 }
 
-/** Makes `pack` the open presentation, as a new one that no file holds yet, named Presentation and its number. */
+/** Makes `pack` the open presentation, as a new one that no file holds yet, named Presentation and its number. Its author is the signed-in person. */
 export function startPresentation(pack: OfficePackage): void {
-	openPresentation(t("file.new-name", { number: started + 1 }), pack, "new");
+	const own = withDocumentProperties(pack, { author: accountName() });
+	openPresentation(t("file.new-name", { number: started + 1 }), own);
 	started += 1;
 }
 

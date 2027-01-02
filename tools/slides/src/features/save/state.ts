@@ -21,6 +21,7 @@ import {
 	writePackage,
 } from "../../model/package.ts";
 import { mainPart } from "../../model/presentation.ts";
+import { withStatistics } from "../../model/statistics.ts";
 import { suggestedName } from "../../model/suggested-name.ts";
 import { view, withSavedView } from "../../model/view.ts";
 import { t } from "../../text.ts";
@@ -61,7 +62,7 @@ export function writePresentation(options: Arguments): WrittenPresentation {
 	const usual = currentFormat(pack);
 	const format = choice(options, "format", { choices: FORMATS, usual });
 	const name = fileNameOf(optionalText(options, "name") ?? baseName(), format);
-	const viewed = withSavedView(pack, view());
+	const viewed = withStatistics(withSavedView(pack, view()));
 	const main = mainPart(viewed);
 	const typed = format === usual ? viewed : withContentType(viewed, main, MAIN_TYPES[format]);
 	return { file: { name, bytes: writePackage(typed) }, pack: typed };
@@ -70,7 +71,7 @@ export function writePresentation(options: Arguments): WrittenPresentation {
 /** Saves the presentation under its name and type, or the ones `options` give, which it keeps from then on. */
 export function savePresentation(options: Arguments): HeadlessFile {
 	const { file, pack } = writePresentation(options);
-	markSaved(file.name, pack);
+	markSaved(file.name, pack, file.bytes.length);
 	return file;
 }
 

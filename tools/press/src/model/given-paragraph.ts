@@ -54,7 +54,7 @@ export function givenChange(document: OpenDocument, given: GivenSettings): OwnCh
 			collapsed: outlineLevel === BODY_TEXT ? before.collapsed : typed.collapsed,
 			tightWrap: canWrapTight(document, block) ? typed.tightWrap : before.tightWrap,
 		};
-		return withSettings(own, before, after);
+		return withSettings(own, before, after, look.direction);
 	};
 }
 

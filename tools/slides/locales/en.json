@@ -443,6 +443,7 @@
 	"file.new-name": "Presentation{number}",
 	"file.open": "Open",
 	"file.print": "Print",
+	"file.properties": "Properties",
 	"file.save": "Save",
 	"file.save-as": "Save As",
 	"file.send-pdf": "PDF",
@@ -1202,6 +1203,37 @@
 	"prompt.subtitle": "Click to add subtitle",
 	"prompt.text": "Click to add text",
 	"prompt.title": "Click to add title",
+	"properties.author": "Author",
+	"properties.categories": "Categories",
+	"properties.comments": "Comments",
+	"properties.counts": "{slides}, {hidden}, {notes}, {words}, {paragraphs}",
+	"properties.hidden-slides": {
+		"one": "{count} hidden slide",
+		"other": "{count} hidden slides"
+	},
+	"properties.not-saved": "Not saved yet",
+	"properties.paragraphs": {
+		"one": "{count} paragraph",
+		"other": "{count} paragraphs"
+	},
+	"properties.size-kb": "File size: {size} KB",
+	"properties.size-mb": "File size: {size} MB",
+	"properties.slides": {
+		"one": "{count} slide",
+		"other": "{count} slides"
+	},
+	"properties.slides-with-notes": {
+		"one": "{count} slide with notes",
+		"other": "{count} slides with notes"
+	},
+	"properties.statistics": "Statistics",
+	"properties.subject": "Subject",
+	"properties.tags": "Tags",
+	"properties.title": "Title",
+	"properties.words": {
+		"one": "{count} word",
+		"other": "{count} words"
+	},
 	"reading-order.down": "Move Down",
 	"reading-order.hint": "Screen readers read the objects of this slide from the top of the list to the bottom.",
 	"reading-order.objects": "Objects in reading order",
@@ -1468,6 +1500,8 @@
 	"shape.scroll-horizontal": "Scroll: Horizontal",
 	"shape.scroll-vertical": "Scroll: Vertical",
 	"shape.set-default": "Set as Default Shape",
+	"shape.set-default-line": "Set as Default Line",
+	"shape.set-default-text-box": "Set as Default Text Box",
 	"shape.single-corner-rounded": "Rectangle: Single Corner Rounded",
 	"shape.single-corner-snipped": "Rectangle: Single Corner Snipped",
 	"shape.smiley-face": "Smiley Face",

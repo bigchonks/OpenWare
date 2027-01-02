@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createFakePlatform } from "@openware/tool-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { createSession } from "./headless.ts";
 
@@ -31,6 +32,22 @@ describe("createSession", () => {
 		expect(tool.state().slides).toHaveLength(2);
 		await tool.run("file.new", { unsaved: "discard" });
 		expect(tool.state().presentation.name).toBe("Presentation2");
+	});
+
+	it("gives a session its own presentation back after another one was started", async () => {
+		const device = () =>
+			createFakePlatform({ capabilities: ["session.state", "storage.scratch"] }).openware;
+		const first = await createSession(device());
+		await first.run("file.new");
+		await first.run("slide.new");
+		const second = await createSession(device());
+		await second.run("file.new");
+		await second.run("shape.draw", { shape: "Oval", x: 10, y: 10 });
+		await Promise.all([first.run("slide.new"), first.run("slide.new")]);
+		expect(first.state().slides).toHaveLength(4);
+		await second.run("slide.new");
+		expect(second.state().slides).toHaveLength(2);
+		expect(second.state().slides[0]?.objects.at(-1)?.name).toBe("Oval 3");
 	});
 
 	it("answers bad arguments with a problem and changes nothing", async () => {

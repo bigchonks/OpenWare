@@ -1,31 +1,31 @@
+import type { OfficePackage } from "./package.ts";
 import {
-	findPart,
-	type OfficePackage,
-	relatedPart,
-	relateParts,
-	withContentType,
-	withPart,
-} from "./package.ts";
-import { element, findChild, textInside } from "./xml.ts";
+	type Properties,
+	type PropertyPart,
+	propertyIn,
+	withPropertiesIn,
+} from "./property-part.ts";
+import { element } from "./xml.ts";
 
-/** Where a document that Press makes has its properties, the content type of that part and its namespaces. */
-const PART = "docProps/core.xml";
-const TYPE = "application/vnd.openxmlformats-package.core-properties+xml";
-const NAMESPACES = {
-	"xmlns:cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
-	"xmlns:dc": "http://purl.org/dc/elements/1.1/",
+/** The part with the title, the author and the dates of a document. */
+const CORE: PropertyPart = {
+	kind: "core-properties",
+	path: "docProps/core.xml",
+	type: "application/vnd.openxmlformats-package.core-properties+xml",
+	root: element("cp:coreProperties", {
+		"xmlns:cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
+		"xmlns:dc": "http://purl.org/dc/elements/1.1/",
+		"xmlns:dcterms": "http://purl.org/dc/terms/",
+		"xmlns:xsi": "http://www.w3.org/2001/XMLSchema-instance",
+	}),
 };
 
 /** A property of the document as a whole, such as dc:title, or "" where it has none. */
 export function coreProperty(pack: OfficePackage, name: string): string {
-	const path = relatedPart(pack, "", "core-properties");
-	const root = path === undefined ? undefined : findPart(pack, path);
-	return textInside(findChild(root, name)).trim();
+	return propertyIn(pack, CORE, name);
 }
 
-/** A package that has no properties yet with its author. */
-export function withAuthor(pack: OfficePackage, author: string): OfficePackage {
-	const root = element("cp:coreProperties", NAMESPACES, [element("dc:creator", {}, [author])]);
-	const held = withContentType(withPart(pack, PART, root), PART, TYPE);
-	return relateParts(held, "", "core-properties", PART).pack;
+/** The package with properties such as dc:title set. Those that are "" are taken out. */
+export function withCoreProperties(pack: OfficePackage, properties: Properties): OfficePackage {
+	return withPropertiesIn(pack, CORE, properties);
 }

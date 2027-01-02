@@ -4,7 +4,7 @@
 import type { PressSent } from "@openware/tool-sdk/headless";
 import { createFakePlatform } from "@openware/tool-sdk/testing";
 import { PDFDocument } from "pdf-lib";
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { createSession } from "../../headless.ts";
 import { problem } from "../../model/document.ts";
 import { sendToMenu } from "./state.ts";
@@ -25,6 +25,9 @@ async function menuOf(sendsTo: string | null, capabilities: readonly "files.send
 }
 
 test("Sending resolves with the file as Save writes it, and leaves the document unsaved", async () => {
+	// Every file says when it was written.
+	vi.useFakeTimers({ toFake: ["Date"] });
+	onTestFinished(() => void vi.useRealTimers());
 	const session = await sessionWith("Plan");
 	const sent = (await session.run("file.send-to")) as PressSent;
 	expect(sent).toMatchObject({ app: null, name: "Document1.docx", pages: 1 });

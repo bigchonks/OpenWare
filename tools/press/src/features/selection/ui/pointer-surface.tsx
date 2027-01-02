@@ -269,6 +269,8 @@ interface PointerHandlers {
 	/** Goes from the mark of a note at the cursor to the note, or from a note's own mark back to the text. */
 	readonly onShowNote: (kind: NoteKind) => void;
 	readonly onEditHeader: (header: PageHeader) => void;
+	/** Starts typing at an empty place of a page that is double-clicked. Tells whether the point is on one. */
+	readonly onClickEmpty: (point: PagePoint) => boolean;
 	/** Tells which header or footer the menu of the right button is for, or null for the text that is edited. */
 	readonly onPointHeader: (header: PageHeader | null) => void;
 	/** Starts what dragging a handle of a selected object does, or undefined where none is pressed. */
@@ -505,9 +507,16 @@ class PointerSelection {
 		const isForObject = dragsObject(event, object) || (object !== undefined && selectsSeveral());
 		const place = isForObject ? undefined : placeUnder(event, point, object);
 		if (keepsSelection(event, place, object)) return;
+		if (object === undefined && this.pressEmpty(event, point)) return;
 		if (this.pressTable(event, point, object)) return;
 		if (place !== undefined) this.pressText(event, point, { place, object });
 		else if (object !== undefined) this.pressObject(event, point, object);
+	}
+
+	/** Starts typing at the empty place under a double-click. Tells whether one is there. */
+	private pressEmpty(event: MouseEvent, point: PagePoint): boolean {
+		const isDouble = event.button === 0 && this.clicks === 2 && !event.shiftKey;
+		return isDouble && this.handlers.onClickEmpty(point);
 	}
 
 	/** Leaves the text that is edited where the pointer asks for another. Tells whether the pointer is on another one, so that the cursor stays. */

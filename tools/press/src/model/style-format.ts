@@ -167,11 +167,13 @@ function withFont(ground: StyleGround, format: StyleFormat, typed: Arguments): S
 function withParagraph(ground: StyleGround, format: StyleFormat, typed: Arguments): StyleFormat {
 	const { looks } = ground.document;
 	return changeParagraphOf(ground, format, (own, block) => {
-		const before = settingsOf(looks.paragraph(block).look);
+		const { look } = looks.paragraph(block);
+		const before = settingsOf(look);
 		const given = Object.entries(givenSettings(typed, before));
 		const locked = isInHeadingStyle(ground.name) ? ["outlineLevel"] : [];
 		const kept = given.filter(([name]) => ![...ONLY_IN_TEXT, ...locked].includes(name));
-		return withSettings(own, before, withTyped(before, Object.fromEntries(kept)));
+		const after = withTyped(before, Object.fromEntries(kept));
+		return withSettings(own, before, after, look.direction);
 	});
 }
 

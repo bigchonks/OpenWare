@@ -35,3 +35,18 @@ test("Marks only the kinds of character that are shown", () => {
 	const marks = characterMarks(segments, (kind) => kind === "tabs");
 	expect(marks.map(({ symbol }) => symbol)).toEqual(["→"]);
 });
+
+test("Marks text that runs from right to left from its right edge", () => {
+	const turned = { ...PLACE, left: 10, isRightToLeft: true };
+	const marks = characterMarks(
+		[
+			{ ...turned, text: "א ", advances: [6, 3] },
+			{ ...turned, text: "\t", left: 30, advances: [20] },
+		],
+		every,
+	);
+	expect(marks).toEqual([
+		{ ...PLACE, symbol: "·", left: 10, width: 3 },
+		{ ...PLACE, symbol: "←", left: 30, width: 20 },
+	]);
+});

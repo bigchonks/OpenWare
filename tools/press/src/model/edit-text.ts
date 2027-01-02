@@ -21,6 +21,7 @@ import {
 import { contentOf, readElements, readInline } from "./inline.ts";
 import type { AnchoredDrawing, OpenDocument } from "./open-document.ts";
 import { type OfficePackage, withPart } from "./package.ts";
+import { writtenIndent } from "./paragraph-look.ts";
 import { joinedProperties, paragraphWith, propertiesIn } from "./paragraph-parts.ts";
 import { blocksBetween, lengthOf, paragraphIn, storyAt } from "./places.ts";
 import { withoutProperties, withProperty } from "./properties.ts";
@@ -208,12 +209,12 @@ function isListedByStyle(document: OpenDocument, block: ParagraphBlock): boolean
 /** A list item's properties once it is in no list, its text staying where it was. */
 function withoutList(document: OpenDocument, block: ParagraphBlock): XmlElement {
 	const own = propertiesIn(block.element);
-	const { left } = document.looks.paragraph(block).look.indent;
+	const { left } = writtenIndent(document.looks.paragraph(block).look);
 	const outside = isListedByStyle(document, block)
 		? withProperty(own, listProperty("0", 0))
 		: withoutProperties(own, "w:numPr");
 	const plain = { ...block, element: paragraphWith({}, outside, []) };
-	const { indent } = document.looks.paragraph(plain).look;
+	const indent = writtenIndent(document.looks.paragraph(plain).look);
 	const stays = indent.left === left && indent.firstLine === 0;
 	return stays ? outside : withIndent(outside, { left, firstLine: 0 });
 }
@@ -233,7 +234,7 @@ export function loosenParagraph(document: OpenDocument, block: ParagraphBlock): 
 	const { list, look, style } = document.looks.paragraph(block);
 	const own = propertiesIn(block.element);
 	if (list !== undefined) return changeProperties(document, block, withoutList(document, block));
-	const { left, firstLine } = look.indent;
+	const { left, firstLine } = writtenIndent(look);
 	if (firstLine !== 0) {
 		return changeProperties(document, block, withIndent(own, { firstLine: 0 }));
 	}
@@ -270,7 +271,7 @@ export function indentParagraph(document: OpenDocument, block: ParagraphBlock): 
 	if (list !== undefined) {
 		return changeProperties(document, block, withLevelMoved(own, list, 1));
 	}
-	const { left, firstLine } = look.indent;
+	const { left, firstLine } = writtenIndent(look);
 	const stop = movedIn(left, document.defaultTab);
 	const indent = firstLine === 0 ? { firstLine: stop - left } : { left: stop };
 	return changeProperties(document, block, withIndent(own, indent));

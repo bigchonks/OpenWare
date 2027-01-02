@@ -18,6 +18,7 @@ import { commands as markingPlaces } from "./features/bookmarks/state.ts";
 import { commands as boxingIn, startBoxChoices } from "./features/borders-shading/state.ts";
 import { commands as breaking } from "./features/breaks/state.ts";
 import { commands as bulleting, startBulletChoices } from "./features/bullets/state.ts";
+import { commands as clickingToType } from "./features/click-and-type/state.ts";
 import { commands as clipping, startClipboard } from "./features/clipboard/state.ts";
 import { commands as settingColumns } from "./features/columns/state.ts";
 import { commands as commenting, startComments } from "./features/comments/state.ts";
@@ -67,6 +68,7 @@ import { commands as settingParagraphs } from "./features/paragraph-dialog/state
 import { commands as adjusting, startPictureAdjust } from "./features/picture-adjust/state.ts";
 import { isPictureSelected, commands as picturing } from "./features/pictures/state.ts";
 import { commands as printing } from "./features/print/state.ts";
+import { commands as describing } from "./features/properties/state.ts";
 import {
 	commands as removingBackgrounds,
 	startRemoveBackground,
@@ -114,6 +116,7 @@ import { commands as startingFrom } from "./features/templates/state.ts";
 import { commands as text } from "./features/text/state.ts";
 import { commands as boxing } from "./features/text-boxes/state.ts";
 import { commands as changingCase } from "./features/text-case/state.ts";
+import { commands as directing } from "./features/text-direction/state.ts";
 import { isTextFile, openTextFile } from "./features/text-files/state.ts";
 import { commands as choosingSchemes } from "./features/theme-schemes/state.ts";
 import { commands as theming } from "./features/themes/state.ts";
@@ -149,6 +152,7 @@ import { highlighter } from "./model/highlighter.ts";
 import { loadOptions } from "./model/kept-options.ts";
 import { loadNewDocumentDefaults } from "./model/new-document-defaults.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
+import { documentText } from "./model/reading.ts";
 import { forgetColours } from "./model/recent-colours.ts";
 import { endRemovingElsewhere } from "./model/removing-background.ts";
 import { revealSelection } from "./model/reveal-selection.ts";
@@ -215,10 +219,12 @@ const COMMANDS = new Map<string, Command>(
 		...startingFrom,
 		...printing,
 		...sending,
+		...describing,
 		...selecting,
 		...text,
 		...symbols,
 		...specialTyping,
+		...clickingToType,
 		...clipping,
 		...formatting,
 		...formattingFont,
@@ -226,6 +232,7 @@ const COMMANDS = new Map<string, Command>(
 		...changingCase,
 		...painting,
 		...aligning,
+		...directing,
 		...spacing,
 		...indenting,
 		...settingParagraphs,
@@ -507,5 +514,7 @@ export async function createSession(
 		save: (options = {}) =>
 			answer(() => (asksForPdf(options) ? exportPdf(options) : saveDocument(options))),
 		commands: () => ["open", "save", ...COMMANDS.keys()],
+		read: () => documentText(documentState()),
+		dismissProblem: () => setProblem(null),
 	};
 }

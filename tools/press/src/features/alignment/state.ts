@@ -21,8 +21,9 @@ function alignCommand(align: Alignment, name: () => string): Command {
 	return {
 		run() {
 			const next = isAligned(align) ? "left" : align;
-			const property = alignmentProperty(next);
-			formatParagraphs(name(), (own) => withProperty(own, property));
+			formatParagraphs(name(), (own, { look }) =>
+				withProperty(own, alignmentProperty(next, look.direction)),
+			);
 		},
 		disabled: hasNoParagraph,
 	};

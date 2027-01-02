@@ -14,6 +14,8 @@ export type KeptPresentation = {
 	readonly name: string;
 	/** Whether it is a file: one it was opened from or saved as. */
 	readonly hasFile: boolean;
+	/** The size of that file in bytes, or null where it is not known. */
+	readonly fileSize: number | null;
 	readonly hasUnsavedChanges: boolean;
 	/** The parts of its package, by path. */
 	readonly parts: Readonly<Record<string, KeptPart>>;
@@ -50,8 +52,15 @@ function isParts(value: unknown): value is KeptPresentation["parts"] {
 /** Reads the state a session was saved with. Gives undefined when it holds no presentation. */
 export function readKept(state: unknown): Kept | undefined {
 	if (!isFields(state)) return undefined;
-	const { name, hasFile, hasUnsavedChanges, parts, schemes } = state;
+	const { name, hasFile, fileSize, hasUnsavedChanges, parts, schemes } = state;
 	if (typeof name !== "string" || !isParts(parts)) return undefined;
 	if (typeof hasFile !== "boolean" || typeof hasUnsavedChanges !== "boolean") return undefined;
-	return { name, hasFile, hasUnsavedChanges, parts, schemes };
+	return {
+		name,
+		hasFile,
+		fileSize: typeof fileSize === "number" ? fileSize : null,
+		hasUnsavedChanges,
+		parts,
+		schemes,
+	};
 }

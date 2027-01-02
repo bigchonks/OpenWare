@@ -21,6 +21,7 @@ import { type LineFrame, type ParagraphFrame, reachOf, sharesFrame } from "./par
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { objectAround } from "./places.ts";
 import { isOn, propertiesOf } from "./properties.ts";
+import { drawnFromRight, turnedSource } from "./right-to-left.ts";
 import { type MarkRoom, NO_MARKS } from "./shown-marks.ts";
 import {
 	type Block,
@@ -170,9 +171,13 @@ function capBelow({ beside, height }: Line): number {
 	return Math.max(0, beside - 1) * height;
 }
 
-/** Where the text of a paragraph with indents starts and ends in a column, whichever of its lines goes out furthest. */
-function frameEnds({ left, right, firstLine }: ParagraphLook["indent"], width: number) {
-	return { start: left + Math.min(0, firstLine), end: width - right };
+/** Where the text of a paragraph stands between its left and right edge in a column, whichever of its lines goes out furthest. */
+function frameEnds({ indent, direction }: ParagraphLook, width: number) {
+	const { left, right, firstLine } = indent;
+	const hung = Math.min(0, firstLine);
+	return direction === "right-to-left"
+		? { start: left, end: width - right - hung }
+		: { start: left + hung, end: width - right };
 }
 
 /** A cell with turned text. */
@@ -215,6 +220,12 @@ function fitLines(source: LineSource): BrokenParagraph {
 	const { lines, label } = breakLines({ ...source, data: free, width: UNWRAPPED });
 	const end = width - look.indent.right;
 	return { label, lines: lines.map((line) => fittedLine(line, end)) };
+}
+
+/** A paragraph in lines as they are drawn, `breaks` being what breaks one that runs from left to right. */
+function drawnLines(source: LineSource, breaks: typeof breakLines): BrokenParagraph {
+	if (source.data.look.direction === "left-to-right") return breaks(source);
+	return drawnFromRight(breaks(turnedSource(source)), source);
 }
 
 /** Breaks the texts of a document into lines and rows. */
@@ -392,7 +403,7 @@ export class Flow {
 		const kept = broken.get(data) ?? [];
 		const known = kept.find((each) => each.key === key);
 		if (known !== undefined) return known;
-		const lines = { ...(fitsText ? fitLines(source) : breakLines(source)), key };
+		const lines = { ...drawnLines(source, fitsText ? fitLines : breakLines), key };
 		broken.set(data, [lines, ...kept].slice(0, MOST_BROKEN));
 		return lines;
 	}
@@ -422,11 +433,14 @@ export class Flow {
 		const isWhole = from === 0 && room === undefined;
 		const broken = isWhole
 			? this.breakParagraph(block, width)
-			: breakLines({
-					...{ ...source, from },
-					...(from > 0 && { beside: first.line.beside }),
-					...(room && { room }),
-				});
+			: drawnLines(
+					{
+						...{ ...source, from },
+						...(from > 0 && { beside: first.line.beside }),
+						...(room && { room }),
+					},
+					breakLines,
+				);
 		const frame = top &&
 			last.frame && {
 				...{ ...last.frame, top: top.top, above: top.above },
@@ -455,7 +469,10 @@ export class Flow {
 		{ block, width, before, after, frame }: ParagraphEnds,
 	): LineBox[] {
 		const { look } = this.looks.paragraph(block);
-		const bars = look.tabs.filter(({ kind }) => kind === "bar").map(({ position }) => position);
+		const isFromRight = look.direction === "right-to-left";
+		const bars = look.tabs
+			.filter(({ kind }) => kind === "bar")
+			.map(({ position }) => (isFromRight ? width - position : position));
 		const last = lines.length - 1;
 		const placed = lines[0]?.start === 0 ? 0 : 1;
 		return lines.map((line, at) => ({
@@ -484,11 +501,11 @@ export class Flow {
 	): LineFrame | undefined {
 		const { frame, look } = this.looks.paragraph(block);
 		if (frame === undefined) return undefined;
-		const { start, end } = frameEnds(look.indent, width);
+		const { start, end } = frameEnds(look, width);
 		const shares = (other: Block | undefined) => {
 			if (other?.kind !== "paragraph") return false;
 			const beyond = this.looks.paragraph(other);
-			const ends = frameEnds(beyond.look.indent, width);
+			const ends = frameEnds(beyond.look, width);
 			return sharesFrame(frame, beyond.frame) && ends.start === start && ends.end === end;
 		};
 		const endOf = (border: ParagraphFrame["top"]) => ({ border, reach: border?.space ?? 0 });

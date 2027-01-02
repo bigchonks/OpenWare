@@ -50,6 +50,7 @@ import { paragraphActions } from "../features/paragraph-dialog/index.ts";
 import { adjustActions } from "../features/picture-adjust/index.ts";
 import { isPictureSelected, pictureActions } from "../features/pictures/index.ts";
 import { printAction, printing } from "../features/print/index.ts";
+import { isShowingProperties, propertiesAction } from "../features/properties/index.ts";
 import { removeBackgroundAction } from "../features/remove-background/index.ts";
 import { rotateMenu } from "../features/rotate/index.ts";
 import { isSettingGrid, rulerActions } from "../features/ruler-gridlines/index.ts";
@@ -94,6 +95,7 @@ import { insertingTable, isInTable, tableActions } from "../features/tables/inde
 import { isChoosingTemplate, templatesAction } from "../features/templates/index.ts";
 import { isShapePaneOpen, textBoxActions } from "../features/text-boxes/index.ts";
 import { textCaseActions } from "../features/text-case/index.ts";
+import { textDirectionAction } from "../features/text-direction/index.ts";
 import { createdScheme, themeSchemeActions } from "../features/theme-schemes/index.ts";
 import { themesAction } from "../features/themes/index.ts";
 import { ModeSelect, TrackingButton, trackingActions } from "../features/track-changes/index.ts";
@@ -136,7 +138,7 @@ import { Workspace } from "./workspace.tsx";
 import "./frame.css";
 
 /** The File menu's actions. */
-function fileActions(host: Host) {
+function fileActions(host: Host, state: PressSessionState) {
 	const start: MenuAction = {
 		label: t("file.new"),
 		shortcuts: ["Ctrl+N"],
@@ -165,6 +167,7 @@ function fileActions(host: Host) {
 		...saving,
 		print: printAction(),
 		exportUnder: exportAction(),
+		properties: propertiesAction(state),
 		options: optionsAction(),
 	};
 }
@@ -224,6 +227,7 @@ function formatActions(session: HeadlessSession, state: PressSessionState) {
 		numberingMenu(session, state, lists.menu),
 		box,
 		styles.menu,
+		textDirectionAction(session, state),
 		sortAction(state),
 		...painter.menu,
 		clear,
@@ -377,10 +381,11 @@ function isAsking(): boolean {
 		isSettingPages(),
 	];
 	const styling = [styleDialog() !== null, createdScheme() !== null, isSavingSet()];
-	const beside = [findTab() !== null, symbolTab() !== null, isApplying(), isSettingOptions()];
+	const beside = [findTab() !== null, symbolTab() !== null, isApplying()];
+	const ofFile = [isSettingOptions(), isShowingProperties()];
 	const open = [
 		...[writing, linkingTo, defining, changingTables, sizing, formatting],
-		...[listing, drawing, settingPages, styling, beside],
+		...[listing, drawing, settingPages, styling, beside, ofFile],
 	];
 	return open.flat().includes(true);
 }
@@ -409,7 +414,7 @@ function objectPaneActions(session: HeadlessSession, state: PressSessionState) {
 
 /** The actions of every feature, as the session's state has them now. */
 function frameActions(host: Host, session: HeadlessSession, state: () => PressSessionState) {
-	const file = createMemo(() => fileActions(host));
+	const file = createMemo(() => fileActions(host, state()));
 	const undoing = createMemo(() => undoActions(session, state()));
 	const clipboard = createMemo(() => clipboardActions(session, state()));
 	const finding = createMemo(() => findActions(session, state()));

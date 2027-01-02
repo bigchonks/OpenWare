@@ -4,7 +4,9 @@ import { ApiError } from "../api.ts";
 import { Conversation, type Services } from "./conversation.ts";
 import type { OpenDocument } from "./documents.ts";
 
-vi.mock("../../releases.ts", () => ({ releases: { find: () => ({ name: "Press" }) } }));
+vi.mock("../../releases.ts", () => ({
+	releases: { find: () => ({ name: "Press" }), tools: () => [{ id: "press", name: "Press" }] },
+}));
 
 const LETTER: OpenDocument = {
 	id: "mine",
@@ -37,6 +39,7 @@ const services = (change: Partial<Services> = {}): Services => ({
 		return { message, cut: false };
 	},
 	carryOut: async (call) => `did ${call.name}`,
+	look: async () => "",
 	shown: () => undefined,
 	storage,
 	...change,
@@ -50,6 +53,24 @@ beforeEach(() => {
 	replies = [];
 	seen.length = 0;
 	kept.clear();
+});
+
+it("sends the document on screen with the request, and its app's commands once", async () => {
+	const told: string[][] = [];
+	const look: Services["look"] = async (document, work) => {
+		told.push([...work.told]);
+		return work.told.has("press") ? "1: Hi" : `What ${document.app.name} can do: all\n1: Hi`;
+	};
+	const conversation = new Conversation(services({ shown: () => LETTER, look }));
+	conversation.send("Fix it", []);
+	await idle(conversation);
+	expect(seen[0]?.[0]?.text).toMatch(
+		/^Fix it\n\n\(On screen: [\s\S]*\)\n\nWhat Press can do: all\n1: Hi$/,
+	);
+	conversation.send("And now?", []);
+	await idle(conversation);
+	expect(seen[1]?.at(-1)?.text).toMatch(/\)\n\n1: Hi$/);
+	expect(told).toEqual([[], ["press"]]);
 });
 
 it("does what the model calls for until it answers, and keeps what it wrote", async () => {

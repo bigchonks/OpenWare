@@ -49,6 +49,8 @@ export function Workspace(props: {
 	guide: (index: number) => readonly MenuEntry[];
 	/** What a right-click on text offers for its link. */
 	links: readonly MenuEntry[];
+	/** The action that makes the selected object the default for new ones. */
+	setDefault: MenuAction;
 	/** What a right-click on an empty part of the slide offers after Paste. */
 	slide: readonly MenuEntry[];
 	/** Cut, Copy and Paste, which each menu starts with. */
@@ -133,6 +135,7 @@ export function Workspace(props: {
 							point={props.point}
 							guide={props.guide}
 							links={props.links}
+							setDefault={props.setDefault}
 							slide={props.slide}
 						/>
 						<Show when={hasNotesPane()}>

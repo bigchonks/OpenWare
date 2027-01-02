@@ -6,6 +6,7 @@ import { typingAt } from "./format-text.ts";
 import { withIndent } from "./indents.ts";
 import type { OpenDocument } from "./open-document.ts";
 import type { StyleFormat } from "./own-format.ts";
+import { writtenIndent } from "./paragraph-look.ts";
 import { propertiesOf, withoutProperties } from "./properties.ts";
 import { isEmpty } from "./selection.ts";
 import type { ParagraphBlock } from "./stories.ts";
@@ -45,7 +46,7 @@ function paragraphOf({ looks }: OpenDocument, block: ParagraphBlock): XmlElement
 	const formatting = withoutProperties(own, "w:pStyle", ...KEPT_OF_PARAGRAPH);
 	const { list, look } = looks.paragraph(block);
 	const isListed = list !== undefined && findChild(own, "w:numPr") !== undefined;
-	return isListed ? withIndent(formatting, look.indent) : formatting;
+	return isListed ? withIndent(formatting, writtenIndent(look)) : formatting;
 }
 
 /** The formatting that a style is made from or updated with. */

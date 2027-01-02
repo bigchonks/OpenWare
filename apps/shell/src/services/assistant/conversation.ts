@@ -6,7 +6,7 @@ import { ApiError } from "../api.ts";
 import { type OpenDocument, shownDocument } from "./documents.ts";
 import { type KeptIn, keep, restored, whole } from "./history.ts";
 import { askAssistant } from "./stream.ts";
-import { carryOut, doing, type Work } from "./tools.ts";
+import { carryOut, doing, lookedAt, type Work } from "./tools.ts";
 import { settle, THINKING, Transcript, type Turn } from "./transcript.ts";
 
 /** The answers one request may take. A model that goes round in circles ends here. */
@@ -21,6 +21,7 @@ const FAILED = "The assistant could not answer. Try again";
 export interface Services {
 	ask: typeof askAssistant;
 	carryOut: typeof carryOut;
+	look: typeof lookedAt;
 	shown: (signal: AbortSignal) => OpenDocument | undefined;
 	storage: KeptIn;
 }
@@ -77,7 +78,7 @@ export class Conversation {
 			this.transcript.start(request, names);
 			if (document !== undefined) this.setMoved(true);
 		});
-		void this.work();
+		void this.work(true);
 	}
 
 	/** Goes on with the last request after it failed. */
@@ -132,13 +133,35 @@ export class Conversation {
 		});
 	}
 
-	private async work(): Promise<void> {
+	/** The apps whose commands are told of in what is kept of the conversation, by id. */
+	private told(): Set<string> {
+		const texts = this.history.map(({ text }) => text);
+		const isTold = (name: string) => texts.some((text) => text.includes(`What ${name} can do:`));
+		return new Set(releases.tools().flatMap(({ id, name }) => (isTold(name) ? [id] : [])));
+	}
+
+	/** Gives the model the document on screen with the request, which saves it an answer to ask for it. */
+	private async look(work: Work): Promise<void> {
+		const request = this.history.at(-1);
+		if (work.document === undefined || request?.role !== "user") return;
+		const seen = await this.services.look(work.document, work);
+		work.signal.throwIfAborted();
+		if (seen === "") return;
+		this.history = [
+			...this.history.slice(0, -1),
+			{ ...request, text: `${request.text}\n\n${seen}` },
+		];
+	}
+
+	private async work(isNew = false): Promise<void> {
 		this.ending = new AbortController();
 		const { signal } = this.ending;
 		this.setWorking(true);
 		this.keep();
 		try {
-			await this.answers(this.workFor(signal));
+			const work = this.workFor(signal);
+			if (isNew) await this.look(work);
+			await this.answers(work);
 			this.transcript.change((turn) => {
 				turn.state = "done";
 			});
@@ -158,6 +181,7 @@ export class Conversation {
 			document: this.services.shown(signal),
 			made: this.made,
 			files: this.files,
+			told: this.told(),
 			agreed: (question) => this.transcript.ask(question, signal),
 			allowed: (consent, document) => {
 				const key = `${consent.kind} ${document.id}`;
@@ -224,5 +248,11 @@ function tabStorage(): KeptIn {
 /** The conversation of this tab. It goes with the person from page to page and through a reload. */
 export const conversation = createRoot(
 	() =>
-		new Conversation({ ask: askAssistant, carryOut, shown: shownDocument, storage: tabStorage() }),
+		new Conversation({
+			ask: askAssistant,
+			carryOut,
+			look: lookedAt,
+			shown: shownDocument,
+			storage: tabStorage(),
+		}),
 );

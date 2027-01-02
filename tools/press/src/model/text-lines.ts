@@ -2,7 +2,7 @@ import type { BorderStroke } from "./border-strokes.ts";
 import { placing, type Segment } from "./lines.ts";
 
 /** What the lines under and through a piece of text are placed by. */
-type LinedText = Pick<Segment, "look" | "left" | "width" | "text" | "advances">;
+type LinedText = Pick<Segment, "look" | "left" | "width" | "text" | "advances" | "isRightToLeft">;
 
 /** Where lines stand from the baseline and how thick they are, in sizes of the text. */
 const UNDER = 0.12;
@@ -37,13 +37,15 @@ const DOUBLES = new Set(["double", "wavyDouble"]);
 type Stretch = readonly [from: number, to: number];
 
 /** The words of a text without the spaces between them, each from its start to its end. */
-function wordStretches({ text, advances, left }: LinedText): Stretch[] {
-	const placeOf = (offset: number) =>
-		advances.slice(0, offset).reduce((total, advance) => total + advance, left);
-	return [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => [
-		placeOf(index),
-		placeOf(index + word.length),
-	]);
+function wordStretches({ text, advances, left, width, isRightToLeft }: LinedText): Stretch[] {
+	const placeOf = (offset: number) => {
+		const passed = advances.slice(0, offset).reduce((total, advance) => total + advance, 0);
+		return isRightToLeft ? left + width - passed : left + passed;
+	};
+	return [...text.matchAll(/\S+/g)].map(({ 0: word, index }) => {
+		const [from, to] = [placeOf(index), placeOf(index + word.length)];
+		return [Math.min(from, to), Math.max(from, to)];
+	});
 }
 
 /** A wave whose turns are counted from the edge of the column, so that it goes on from one piece of text to the next. */

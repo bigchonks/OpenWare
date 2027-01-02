@@ -64,6 +64,16 @@ export function withBackgroundFill(shape: XmlElement): XmlElement {
 	return { ...others, attributes: { ...attributes, useBgFill: "1" } };
 }
 
+/** Those among what a p:spPr holds that say how an object looks: its fill, outline and effects. */
+export function lookElements(properties: XmlElement | undefined): XmlElement[] {
+	return childElements(properties).filter(({ name }) => LOOK_ELEMENTS.includes(name));
+}
+
+/** An object's element that looks as the elements given of a p:spPr say, in place of its own. Its place, size and shape stay. */
+export function withLookElements(object: XmlElement, look: readonly XmlElement[]): XmlElement {
+	return withProperties(object, { replaced: LOOK_ELEMENTS, added: look });
+}
+
 /** An object's element with an a:ln as its outline. */
 export function withOutline(object: XmlElement, line: XmlElement): XmlElement {
 	return withProperties(object, { replaced: ["a:ln"], added: [line] });

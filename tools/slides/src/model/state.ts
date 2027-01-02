@@ -58,6 +58,7 @@ import type { Section } from "./sections.ts";
 import { drawingGuides, hasGridlines, hasRulers, shownGuides } from "./slide-aids.ts";
 import { type SlideEffect, slideEffects } from "./slide-effects.ts";
 import { START_NAMES } from "./start-names.ts";
+import { slideCounts } from "./statistics.ts";
 import { imageState } from "./stored-image.ts";
 import type { CellPosition, DrawnCell, DrawnTable } from "./table.ts";
 import { taskPaneName, taskPaneTab } from "./task-pane-name.ts";
@@ -139,7 +140,10 @@ type MasterNow = Omit<
 	readonly layouts: readonly LayoutNow[];
 };
 
-type PresentationNow = Pick<SlidesPresentation, "name" | "size" | "drawingGuides"> & {
+type PresentationNow = Pick<
+	SlidesPresentation,
+	"name" | "size" | "drawingGuides" | "statistics"
+> & {
 	readonly masters: readonly MasterNow[];
 };
 
@@ -408,6 +412,7 @@ export function documentState(status: string): DocumentState {
 			size: open?.size ?? { width: 0, height: 0 },
 			masters: masters.map(masterState),
 			drawingGuides: drawingGuides(),
+			statistics: slideCounts(slides()),
 		},
 		slides: slides().map((slide, index) => slideState(slide, index, masters)),
 		sections: sections().map(sectionState),

@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createMemo, onCleanup, onMount } from "solid-js";
 import { ReadingMarks } from "../features/advanced-find/index.ts";
+import { TypingAim, typeWhereClicked } from "../features/click-and-type/index.ts";
 import { clipboardHandlers, grabText, noteLeaving } from "../features/clipboard/index.ts";
 import { CommentMargin, CommentMarks, showsCards } from "../features/comments/index.ts";
 import { ContentsFrame, type contentsActions } from "../features/contents/index.ts";
@@ -88,6 +89,7 @@ export function Workspace(props: {
 					onShowNote={(kind) => showNotes(props.session, kind)}
 					onEditHeader={(place) => editHeader(props.session, place)}
 					onPointHeader={setPointedHeader}
+					onClickEmpty={(point) => typeWhereClicked(props.session, point)}
 					onPressHandle={(event, point) =>
 						pressPicture(props.session, event, point) ??
 						pressColour(props.session, event, point) ??
@@ -124,6 +126,7 @@ export function Workspace(props: {
 								/>
 								<HeadingTriangles session={props.session} page={page} />
 								<ShapeDrawing session={props.session} page={page} />
+								<TypingAim page={page} />
 							</>
 						)}
 						lineLayer={(placed) => (

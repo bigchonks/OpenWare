@@ -36,6 +36,7 @@ import {
 import { pointTarget } from "../features/change-shape/index.ts";
 import { copyFromMenu, pasteFromMenu } from "../features/clipboard/index.ts";
 import { CROP_SHAPES, RATIOS } from "../features/crop/index.ts";
+import { defaultKind } from "../features/default-shape/index.ts";
 import { ExportPdfDialog, openExportPdf } from "../features/export-pdf/index.ts";
 import { fillShown } from "../features/fill/index.ts";
 import {
@@ -103,6 +104,7 @@ import {
 } from "../features/picture-styles/index.ts";
 import { requestChange, requestPictures, takeOfferedPictures } from "../features/pictures/index.ts";
 import { openPrint, PrintDialog } from "../features/print/index.ts";
+import { PropertiesDialog, propertiesDialog } from "../features/properties/index.ts";
 import { GridDialog, gridDialog } from "../features/ruler-grid/index.ts";
 import { requestSaveAs, SaveAsDialog, saveFile } from "../features/save/index.ts";
 import { addAndRename, openRename, RenameSectionDialog } from "../features/sections/index.ts";
@@ -338,13 +340,28 @@ function printAction(isDisabled: (command: string) => boolean): MenuAction {
 	};
 }
 
+/** The action that opens the Properties dialog. */
+function propertiesAction(isDisabled: (command: string) => boolean): MenuAction {
+	return {
+		label: t("file.properties"),
+		disabled: isDisabled("file.properties"),
+		run: propertiesDialog.open,
+	};
+}
+
 /** What the File menu offers. */
 function fileMenu(
 	host: Host,
 	{ files, print }: { files: ReturnType<typeof fileActions>; print: MenuAction },
 	isDisabled: (command: string) => boolean,
 ): MenuEntry[] {
-	return [...Object.values(files), sendMenu(host, isDisabled), exportMenu(isDisabled), print];
+	return [
+		...Object.values(files),
+		sendMenu(host, isDisabled),
+		exportMenu(isDisabled),
+		print,
+		propertiesAction(isDisabled),
+	];
 }
 
 /** Makes the part of an action that runs a command without arguments, disabled while the command is. */
@@ -2475,6 +2492,20 @@ function altTextAction({ session }: Host, isDisabled: (command: string) => boole
 	};
 }
 
+/** The names of the actions that make an object the default for new ones, by what it is. */
+const DEFAULT_NAMES = {
+	shape: "shape.set-default",
+	line: "shape.set-default-line",
+	"text-box": "shape.set-default-text-box",
+} as const;
+
+/** The action that makes the selected shape, line or text box the default for new ones. */
+function setDefaultAction(host: Host, isDisabled: (command: string) => boolean): MenuAction {
+	const kind = defaultKind() ?? "shape";
+	const command = kind === "text-box" ? "shape.set-default-text-box" : "shape.set-default";
+	return { label: t(DEFAULT_NAMES[kind]), ...commandRunner(host, isDisabled)(command) };
+}
+
 /** What a right-click on an object that is no picture offers. */
 function objectContextMenu(
 	host: Host,
@@ -2486,7 +2517,7 @@ function objectContextMenu(
 		editPointsAction(host, isDisabled),
 		...placingMenus(actions.arranging()),
 		...actions.links().context,
-		unavailable(t("shape.set-default")),
+		setDefaultAction(host, isDisabled),
 		...Object.values(paneActions(host, isDisabled)),
 		altTextAction(host, isDisabled),
 		unavailable(t("review.new-comment")),
@@ -2512,6 +2543,20 @@ function pictureContextMenu(
 		formatPictureAction(host, isDisabled),
 		unavailable(t("review.new-comment")),
 	];
+}
+
+/** What a right-click offers for the objects of a slide, and what it offers to make one the default while its text is edited. */
+function objectMenus(
+	host: Host,
+	actions: ReturnType<typeof frameActions>,
+	isDisabled: (command: string) => boolean,
+) {
+	return {
+		setDefault: setDefaultAction(host, isDisabled),
+		picture: pictureContextMenu(host, actions, isDisabled),
+		object: objectContextMenu(host, actions, isDisabled),
+		cell: cellContextMenu(host, isDisabled),
+	};
 }
 
 /** A theme or variant as the Design menu offers it. `args` is what its command takes for it. */
@@ -3106,6 +3151,7 @@ function zoomKeys(zoom: ReturnType<typeof zoomActions>): Shortcut[] {
 
 /** The dialogs that ask for a command's settings, and need nothing of the frame but the session. */
 const SETTINGS_DIALOGS = [
+	PropertiesDialog,
 	InsertLinkDialog,
 	SlideSizeDialog,
 	RenameSectionDialog,
@@ -3538,9 +3584,7 @@ export function Frame(props: { openware: Openware; session: HeadlessSession<Slid
 						lists={galleryMenus(host, isDisabled("paragraph.bullets"))}
 						order={arranging().order}
 						links={links().context}
-						picture={pictureContextMenu(host, actions, isDisabled)}
-						object={objectContextMenu(host, actions, isDisabled)}
-						cell={cellContextMenu(host, isDisabled)}
+						{...objectMenus(host, actions, isDisabled)}
 						point={pointMenu(host)}
 						guide={(index) => guideMenu(host, index)}
 						slide={slideContextMenu(host, actions.placing(), isDisabled)}

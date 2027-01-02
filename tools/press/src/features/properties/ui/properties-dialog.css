@@ -1,0 +1,9 @@
+.properties-dialog__fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	gap: var(--openware-space-2) var(--openware-space-3);
+}
+
+.properties-dialog__comments {
+	grid-column: 1 / -1;
+}

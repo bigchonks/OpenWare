@@ -4,7 +4,7 @@ import { currentDocument, selection } from "./document.ts";
 import { type DocumentField, fieldsIn } from "./fields.ts";
 import { readInline } from "./inline.ts";
 import type { PlacedLine } from "./layout.ts";
-import { areaInLine, offsetToX } from "./lines.ts";
+import { areasInLine, offsetToX } from "./lines.ts";
 import { markedStretches } from "./marked-stretches.ts";
 import type { OpenDocument } from "./open-document.ts";
 import { option } from "./options.ts";
@@ -64,7 +64,7 @@ export function shadedAreas({ box: { block, line } }: PlacedLine) {
 		shading === "Always"
 			? everyField(document)
 			: markedStretches(document, shadedRanges(document).filter(isTouched));
-	return (shaded.get(block.element) ?? []).flatMap((stretch) => areaInLine(line, stretch) ?? []);
+	return (shaded.get(block.element) ?? []).flatMap((stretch) => areasInLine(line, stretch));
 }
 
 /** Where a bookmark starts or ends in a paragraph. */

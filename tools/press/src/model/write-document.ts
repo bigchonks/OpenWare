@@ -7,6 +7,7 @@ import { type OpenDocument, openDocument } from "./open-document.ts";
 import { contentTypeOf, type OfficePackage, withContentType, writePackage } from "./package.ts";
 import { plainTextOf } from "./plain-text.ts";
 import { settledPackage } from "./settled-package.ts";
+import { withStatistics } from "./statistics.ts";
 
 /** The types of package a document is saved as, each with its main part's content type. */
 const MAIN_TYPES = {
@@ -50,6 +51,7 @@ export function writeDocument(format: DocumentFormat, file: string): WrittenDocu
 	}
 	const type = MAIN_TYPES[format];
 	const isTyped = contentTypeOf(settled, main) === type;
-	const pack = isTyped ? settled : withContentType(settled, main, type);
+	const typed = isTyped ? settled : withContentType(settled, main, type);
+	const pack = withStatistics(typed);
 	return { pack, bytes: writePackage(pack) };
 }

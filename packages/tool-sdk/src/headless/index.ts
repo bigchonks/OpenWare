@@ -41,6 +41,27 @@ export interface HeadlessSession<State = unknown> {
 	save(options?: Readonly<Record<string, unknown>>): Promise<HeadlessFile>;
 	/** The ids of the commands this build implements. */
 	commands(): string[];
+	/**
+	 * The open document in words, for an agent that works in it. Left out, an agent reads the
+	 * state, which is many times as long.
+	 */
+	read?(): DocumentText;
+	/** Takes back the problem that the interface shows, as when an agent met it and not the person. */
+	dismissProblem?(): void;
+}
+
+/** A document in words, its parts named and counted as the commands name and count them. */
+export interface DocumentText {
+	/** What holds for all of it: its name, its size and what is selected. */
+	readonly about: string;
+	readonly parts: readonly DocumentPart[];
+}
+
+/** A paragraph, a table, a slide or the like. */
+export interface DocumentPart {
+	/** What commands call it, such as 3 for the third paragraph. */
+	readonly name: string;
+	readonly text: string;
 }
 
 /**
@@ -89,6 +110,8 @@ export function trackSession<State>(session: HeadlessSession<State>): HeadlessSe
 			return session.save(options);
 		},
 		commands: () => session.commands(),
+		...(session.read && { read: () => session.read?.() as DocumentText }),
+		dismissProblem: () => session.dismissProblem?.(),
 	};
 	scope[SESSION_GLOBAL] = tracked;
 	scope[COMMAND_LOG_GLOBAL] = log;

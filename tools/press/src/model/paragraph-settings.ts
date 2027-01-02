@@ -1,5 +1,6 @@
 import { type Alignment, alignmentProperty } from "./alignment-property.ts";
 import { type Indent, withIndentMoved } from "./indents.ts";
+import { type Direction, turnedIndent } from "./paragraph-direction.ts";
 import type { ParagraphLook } from "./paragraph-look.ts";
 import { withProperty } from "./properties.ts";
 import { spaceBeside, withSpacing, writtenLines } from "./spacing.ts";
@@ -180,8 +181,13 @@ export function withTyped<Settings extends ShownSettings>(
 
 // Writing
 
-/** One step of writing settings: the properties with what differs between two settings. */
-type Writer = (own: XmlElement, before: ParagraphSettings, after: ParagraphSettings) => XmlElement;
+/** One step of writing settings: the properties of a paragraph that runs in a direction, with what differs between two settings. */
+type Writer = (
+	own: XmlElement,
+	before: ParagraphSettings,
+	after: ParagraphSettings,
+	direction: Direction,
+) => XmlElement;
 
 function indentOf({ left, right, special, by }: ParagraphSettings): Indent {
 	const distance = by ?? 0;
@@ -214,10 +220,10 @@ const writeSwitches: Writer = (own, before, after) => {
 	}, own);
 };
 
-const writeAlignment: Writer = (own, before, after) =>
+const writeAlignment: Writer = (own, before, after, direction) =>
 	before.alignment === after.alignment
 		? own
-		: withProperty(own, alignmentProperty(ALIGNED[after.alignment]));
+		: withProperty(own, alignmentProperty(ALIGNED[after.alignment], direction));
 
 const writeOutline: Writer = (own, before, after) => {
 	if (before.outlineLevel === after.outlineLevel) return own;
@@ -232,8 +238,12 @@ const writeWrap: Writer = (own, before, after) => {
 	return withProperty(own, property);
 };
 
-const writeIndent: Writer = (own, before, after) =>
-	withIndentMoved(own, indentOf(before), indentOf(after));
+const writeIndent: Writer = (own, before, after, direction) =>
+	withIndentMoved(
+		own,
+		turnedIndent(indentOf(before), direction),
+		turnedIndent(indentOf(after), direction),
+	);
 
 const WRITERS: readonly Writer[] = [
 	writeAlignment,
@@ -244,11 +254,12 @@ const WRITERS: readonly Writer[] = [
 	writeWrap,
 ];
 
-/** The properties that a paragraph or a style sets itself, a w:pPr, with what differs between two settings. */
+/** The properties that a paragraph or a style sets itself, a w:pPr, with what differs between two settings of one that runs in a direction. */
 export function withSettings(
 	own: XmlElement,
 	before: ParagraphSettings,
 	after: ParagraphSettings,
+	direction: Direction,
 ): XmlElement {
-	return WRITERS.reduce((written, write) => write(written, before, after), own);
+	return WRITERS.reduce((written, write) => write(written, before, after, direction), own);
 }

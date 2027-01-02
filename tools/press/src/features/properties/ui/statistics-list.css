@@ -1,0 +1,39 @@
+.statistics-list {
+	display: grid;
+	gap: var(--openware-space-1);
+}
+
+.statistics-list :is(h3, dl, dd) {
+	margin: 0;
+}
+
+.statistics-list h3 {
+	color: var(--openware-text-muted);
+	font-size: var(--openware-font-size-sm);
+}
+
+.statistics-list dl {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+	column-gap: var(--openware-space-5);
+}
+
+.statistics-list__row {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--openware-space-3);
+	padding-block: var(--openware-space-1);
+	border-block-end: 1px solid var(--openware-border);
+}
+
+.statistics-list__row dt {
+	color: var(--openware-text-muted);
+}
+
+.statistics-list__row dd {
+	flex-shrink: 0;
+	max-inline-size: 60%;
+	overflow-wrap: anywhere;
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}

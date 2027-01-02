@@ -24,6 +24,7 @@ import { PageNumberFormatDialog } from "../features/page-number-formats/index.ts
 import { PageSetupDialog } from "../features/page-setup/index.ts";
 import { ParagraphDialog } from "../features/paragraph-dialog/index.ts";
 import { PrintDialog, PrintNotice } from "../features/print/index.ts";
+import { PropertiesDialog } from "../features/properties/index.ts";
 import { GridDialog } from "../features/ruler-gridlines/index.ts";
 import { requestSave, SaveAsDialog } from "../features/save/index.ts";
 import { SendDialog } from "../features/send-to/index.ts";
@@ -87,6 +88,7 @@ const SESSION_DIALOGS = [
 	CustomDictionaryDialog,
 	ZoomDialog,
 	GridDialog,
+	PropertiesDialog,
 	OptionsDialog,
 ];
 

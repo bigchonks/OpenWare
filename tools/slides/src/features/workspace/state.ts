@@ -23,7 +23,7 @@ import { t } from "../../text.ts";
 
 /** Opens a file in place of the open presentation. Throws, leaving that one as it was, when it is no presentation. */
 export function openFile(file: HeadlessFile): void {
-	openPresentation(file.name, readPresentationFile(file), "file");
+	openPresentation(file.name, readPresentationFile(file), { fileSize: file.bytes.length });
 }
 
 /** What the status bar's Status reads. */

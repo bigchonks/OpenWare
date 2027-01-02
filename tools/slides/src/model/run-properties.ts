@@ -107,6 +107,13 @@ export function withoutFormatting(properties: XmlElement): XmlElement {
 	return element(properties.name, attributesOf(properties, "others"), children);
 }
 
+/** Only the formatting that run properties give, as an element named `name`, such as an a:defRPr. */
+export function formattingAs(name: string, properties: XmlElement | undefined): XmlElement {
+	if (properties === undefined) return element(name);
+	const children = childElements(properties).filter((each) => !NO_FORMATTING.has(each.name));
+	return element(name, attributesOf(properties, "formatting"), children);
+}
+
 /** Run properties that give all of a text's formatting, wherever the text is: what the first of `given` that says it does, the closest first. */
 export function completeFormatting(given: readonly XmlElement[]): XmlElement {
 	const sources = [...given, PLAIN];

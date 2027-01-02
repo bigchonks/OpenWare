@@ -1,0 +1,30 @@
+.properties-dialog {
+	inline-size: min(32rem, calc(100vw - 2 * var(--openware-space-4)));
+}
+
+.properties-dialog__settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--openware-space-3);
+}
+
+/* Side by side where there is room, so that a low window shows all of the dialog. */
+.properties-dialog__lines {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+	gap: var(--openware-space-3);
+}
+
+.properties-dialog__lines input {
+	inline-size: 100%;
+	min-inline-size: 0;
+}
+
+.properties-dialog textarea {
+	resize: vertical;
+}
+
+.properties-dialog__statistics p {
+	margin: 0;
+	overflow-wrap: anywhere;
+}

@@ -4,6 +4,7 @@ import { customSchemes, restoreCustomSchemes } from "../../model/custom-schemes.
 import {
 	documentName,
 	documentPackage,
+	fileSize,
 	hasFile,
 	hasUnsavedChanges,
 	markUnsaved,
@@ -35,6 +36,7 @@ interface Snapshot {
 	readonly name: string;
 	readonly view: View;
 	readonly hasFile: boolean;
+	readonly fileSize: number | null;
 	readonly hasUnsavedChanges: boolean;
 	readonly schemes: ReturnType<typeof customSchemes>;
 }
@@ -102,6 +104,7 @@ function snapshotNow(): Snapshot | undefined {
 		name: documentName(),
 		view: rememberedView(),
 		hasFile: hasFile(),
+		fileSize: fileSize(),
 		hasUnsavedChanges: hasUnsavedChanges(),
 		schemes: customSchemes(),
 	};
@@ -113,6 +116,7 @@ function isSameSnapshot(first: Snapshot, second: Snapshot): boolean {
 		first.name === second.name &&
 		first.view === second.view &&
 		first.hasFile === second.hasFile &&
+		first.fileSize === second.fileSize &&
 		first.hasUnsavedChanges === second.hasUnsavedChanges &&
 		first.schemes === second.schemes
 	);
@@ -177,10 +181,10 @@ async function keepParts(
 
 /** The state that a session is saved with for what it holds. */
 async function stateOf(host: HeadlessPlatform, snapshot: Snapshot) {
-	const { name, hasFile, hasUnsavedChanges } = snapshot;
+	const { name, hasFile, fileSize, hasUnsavedChanges } = snapshot;
 	const pack = withSavedView(snapshot.pack, snapshot.view);
 	const parts = await keepParts(host, pack);
-	const kept: KeptPresentation = { name, hasFile, hasUnsavedChanges, parts };
+	const kept: KeptPresentation = { name, hasFile, fileSize, hasUnsavedChanges, parts };
 	const { colours, fonts } = snapshot.schemes;
 	const state = { ...kept, schemes: { colours: [...colours], fonts: [...fonts] } };
 	made.set(state, { snapshot, pack, parts });
@@ -269,7 +273,7 @@ function tellMissing(missing: ReadonlySet<string>): void {
 async function reopen(host: HeadlessPlatform, state: unknown): Promise<void> {
 	const kept = heldBy(state);
 	const { pack, missing } = await readParts(host, kept.parts);
-	openPresentation(kept.name, pack, kept.hasFile ? "file" : "new");
+	openPresentation(kept.name, pack, kept.hasFile ? { fileSize: kept.fileSize } : undefined);
 	restoreCustomSchemes(kept.schemes);
 	if (kept.hasUnsavedChanges) markUnsaved();
 	views = { own: view(), remembered: view() };
@@ -321,12 +325,12 @@ export async function readShared(state: JsonValue, current: JsonValue): Promise<
 	if (platform === undefined) throw new Error("The session is not kept");
 	const kept = heldBy(state);
 	const { pack, missing } = await readParts(platform, kept.parts, made.get(Object(current)));
-	const { name, hasFile, hasUnsavedChanges, schemes } = kept;
+	const { name, hasFile, fileSize, hasUnsavedChanges, schemes } = kept;
 	const taken = () => {
 		restoreCustomSchemes(schemes);
 		views = { own: view(), remembered: savedView(pack) };
 		saved = snapshotNow();
 		tellMissing(missing);
 	};
-	return { name, pack, hasFile, hasUnsavedChanges, taken };
+	return { name, pack, hasFile, fileSize, hasUnsavedChanges, taken };
 }

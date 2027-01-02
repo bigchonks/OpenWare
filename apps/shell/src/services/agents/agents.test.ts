@@ -57,6 +57,7 @@ let working: Promise<string>;
 const app = async (call: AppCall) => {
 	calls.push(call);
 	if (call.op === "save") return { name: "a.docx", bytes: new Uint8Array([1]) };
+	if (call.op === "read") return "";
 	return call.op === "state" ? working : "Done.";
 };
 const document = (id: string) => ({
@@ -106,7 +107,7 @@ it("says what is open here, and works in the document on screen", async () => {
 	expect(await use("run", step("text.bold", { args: { on: true } }))).toMatchObject({
 		...{ ok: true, text: "text.bold: Done." },
 	});
-	expect(calls.at(-1)).toMatchObject({ op: "run", command: "text.bold", args: { on: true } });
+	expect(calls[0]).toMatchObject({ op: "run", command: "text.bold", args: { on: true } });
 	expect(agents.working()).toBe("Claude Code");
 });
 
@@ -117,7 +118,9 @@ it("leaves what Undo takes back to the app, and asks the person about the rest",
 	expect(modalState.current()).toMatchObject({ request: { title: "Claude Code asks" } });
 	modalState.close(false);
 	expect(await printing).toMatchObject({ ok: false, text: expect.stringContaining("declined") });
-	expect(calls.map((call) => "command" in call && call.command)).toEqual(["text.delete"]);
+	expect(calls.flatMap((call) => ("command" in call ? [call.command] : []))).toEqual([
+		"text.delete",
+	]);
 });
 
 it("takes files the app sent, and keeps one for it", async () => {
@@ -127,7 +130,7 @@ it("takes files the app sent, and keeps one for it", async () => {
 	});
 	services.sent.set("photo.png", new Uint8Array([9]));
 	expect(await use("run", insert)).toMatchObject({ ok: true });
-	expect(calls.at(-1)).toMatchObject({ files: [{ name: "photo.png" }] });
+	expect(calls.find(({ op }) => op === "run")).toMatchObject({ files: [{ name: "photo.png" }] });
 	expect((await use("save", { to: "link" })).text).toContain("https://openware.app/mcp/files/x");
 });
 

@@ -1,4 +1,5 @@
 import type { HeadlessFile } from "@openware/tool-sdk/headless";
+import { begunPackage } from "../../model/begun-package.ts";
 import { openPackage } from "../../model/document.ts";
 import { cleanText } from "../../model/edit-inline.ts";
 import { markdownBlocks } from "../../model/markdown-document.ts";
@@ -34,5 +35,6 @@ export function isTextFile(file: HeadlessFile): boolean {
 export function openTextFile(file: HeadlessFile): void {
 	const format = textFormat(file) ?? "txt";
 	const text = cleanText(decodeText(file.bytes));
-	openPackage(file.name, format, READERS[format](text));
+	const pack = begunPackage(READERS[format](text));
+	openPackage(file.name, format, pack, file.bytes.length);
 }

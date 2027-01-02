@@ -163,6 +163,8 @@ const SINGLE: ReadonlySet<string> = new Set([
 	"handoutMaster",
 	"tableStyles",
 	"viewProps",
+	"core-properties",
+	"extended-properties",
 ]);
 
 /** `prefix` and a number, drawn at random, that together are not among `taken`. */

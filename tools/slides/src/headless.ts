@@ -24,6 +24,7 @@ import { commands as bullets, pressedLists } from "./features/bullets/state.ts";
 import { commands as changeShape } from "./features/change-shape/state.ts";
 import { commands as clipboard, resetClipboard } from "./features/clipboard/state.ts";
 import { commands as crop } from "./features/crop/state.ts";
+import { commands as defaultShape } from "./features/default-shape/state.ts";
 import { exportPdf } from "./features/export-pdf/state.ts";
 import { commands as fill } from "./features/fill/state.ts";
 import { commands as fillEffects } from "./features/fill-effects/state.ts";
@@ -51,6 +52,7 @@ import { commands as pictureAdjust } from "./features/picture-adjust/state.ts";
 import { commands as pictureStyles } from "./features/picture-styles/state.ts";
 import { commands as pictures } from "./features/pictures/state.ts";
 import { commands as print } from "./features/print/state.ts";
+import { commands as properties } from "./features/properties/state.ts";
 import { commands as rotate } from "./features/rotate/state.ts";
 import { commands as rulerGrid } from "./features/ruler-grid/state.ts";
 import { commands as save, savePresentation, writePresentation } from "./features/save/state.ts";
@@ -104,6 +106,7 @@ import { isMasterView } from "./model/master-view.ts";
 import { selectedPictures, selectedTables } from "./model/object-selection.ts";
 import { type PainterMode, painter } from "./model/painter.ts";
 import { endPreview } from "./model/preview.ts";
+import { documentText } from "./model/reading.ts";
 import { recentColours } from "./model/recent-colours.ts";
 import { resetSlideAids } from "./model/slide-aids.ts";
 import { resetNumbering } from "./model/start-presentation.ts";
@@ -176,6 +179,7 @@ const COMMANDS = new Map<string, Command>(
 		save: { ...save.save, run: saveFile },
 		...workspace,
 		...newFrom,
+		...properties,
 		...print,
 		...sendCommands({
 			pptx: () => writePresentation({ format: "pptx" }).file,
@@ -216,6 +220,7 @@ const COMMANDS = new Map<string, Command>(
 		...group,
 		...align,
 		...shapes,
+		...defaultShape,
 		...lines,
 		...changeShape,
 		...pictures,
@@ -395,17 +400,11 @@ async function joinSession(platform: HeadlessPlatform): Promise<void> {
 	meetOthers(platform);
 }
 
-/**
- * Slides without its interface. The open presentation is the tool's one model, so a new session
- * starts with none, or with the one that `platform` last kept, which takes a moment to read.
- */
-export function createSession(
-	platform: HeadlessPlatform,
-): Promise<HeadlessSession<SlidesSessionState>>;
-export function createSession(): HeadlessSession<SlidesSessionState>;
-export function createSession(
-	platform?: HeadlessPlatform,
-): HeadlessSession<SlidesSessionState> | Promise<HeadlessSession<SlidesSessionState>> {
+/** The session that the open presentation belongs to: the one started or called last. */
+let current: HeadlessSession<SlidesSessionState> | undefined;
+
+/** Closes the presentation and forgets all that was chosen, as a session starts with neither. */
+function startAfresh(): void {
 	leaveOthers();
 	leavePeople();
 	leaveSession();
@@ -425,16 +424,50 @@ export function createSession(
 	setNotesShown(true);
 	resetPanes();
 	resetSlideAids();
+}
+
+/**
+ * Slides without its interface. The open presentation is the tool's one model, so a new session
+ * starts with none, or with the one that `platform` last kept, which takes a moment to read. A
+ * session that is called after another one was started goes on from what its own platform kept.
+ */
+export function createSession(
+	platform: HeadlessPlatform,
+): Promise<HeadlessSession<SlidesSessionState>>;
+export function createSession(): HeadlessSession<SlidesSessionState>;
+export function createSession(
+	platform?: HeadlessPlatform,
+): HeadlessSession<SlidesSessionState> | Promise<HeadlessSession<SlidesSessionState>> {
+	/** Settles once the session has its presentation back, or undefined while it has it. */
+	let resuming: Promise<void> | undefined;
+	const start = async (): Promise<void> => {
+		current = session;
+		startAfresh();
+		if (platform !== undefined) await joinSession(platform);
+	};
+	const call = <Result>(action: () => Result | Promise<Result>): Promise<Result> => {
+		if (current !== session && platform !== undefined) {
+			resuming = start().finally(() => {
+				resuming = undefined;
+			});
+		}
+		// Answers at once where it can, as the interface shows what a command did right after it.
+		if (resuming === undefined) return answerAndKeep(action);
+		return resuming.then(() => answerAndKeep(action));
+	};
 	const session: HeadlessSession<SlidesSessionState> = {
 		open: ([file]) =>
-			answerAndKeep(() => {
+			call(() => {
 				if (file !== undefined) openFile(file);
 				showNotesPage();
 			}),
-		run: (id, args = {}) => answerAndKeep(() => runAndFit(id, args)),
+		run: (id, args = {}) => call(() => runAndFit(id, args)),
 		state,
-		save: (options = {}) => answerAndKeep(() => saveFile(options)),
+		save: (options = {}) => call(() => saveFile(options)),
 		commands: () => ["open", ...COMMANDS.keys()],
+		read: () => documentText(documentState("")),
+		dismissProblem: () => setProblem(null),
 	};
-	return platform === undefined ? session : joinSession(platform).then(() => session);
+	const started = start();
+	return platform === undefined ? session : started.then(() => session);
 }

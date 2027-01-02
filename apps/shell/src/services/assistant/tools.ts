@@ -22,6 +22,8 @@ export interface Work {
 	/** The documents the assistant made in this conversation. */
 	made: Set<string>;
 	files: ReadonlyMap<string, AppFile>;
+	/** The apps whose commands the model has been told of, by id. */
+	told: Set<string>;
 	/** Asks the person, once for each kind and document in a request. */
 	allowed(consent: Consent, document: OpenDocument): Promise<boolean>;
 	/** Keeps a file for whoever asked to fetch it, and gives its address. Left out, nobody can. */
@@ -85,9 +87,57 @@ function attached(given: string[], work: Work): AppFile[] {
 
 const permit = (work: Work): Permit => ({ signal: work.signal, ask: work.agreed });
 
+/** An app that cannot tell what its document holds does not answer at all. */
+const READ_MS = 3_000;
+
+/** The documents of such apps, by id, which are not asked again. */
+const wordless = new Set<string>();
+
+/** What the document holds, or what changed in it, in words. Empty for an app that has none for it: a desktop app or an older one, whose state the model looks at. */
+async function wordsOf(
+	document: OpenDocument,
+	how: { from?: number; changed?: boolean } = {},
+): Promise<string> {
+	if (wordless.has(document.id)) return "";
+	const app = await document.ask();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<null>((resolve) => {
+		timer = setTimeout(resolve, READ_MS, null);
+	});
+	const answer = await Promise.race([app({ op: "read", ...how }).catch(() => null), late]);
+	clearTimeout(timer);
+	if (typeof answer === "string") return answer;
+	wordless.add(document.id);
+	return "";
+}
+
+/** What the model needs to begin work in a document: what its app can do, unless it knows, and what the document holds. */
+async function introduced(document: OpenDocument, work: Work): Promise<string> {
+	const { id, name } = document.app;
+	const isNew = !work.told.has(id);
+	const [about, text] = await Promise.all([
+		isNew ? ask(document, { op: "about" }) : "",
+		wordsOf(document),
+	]);
+	work.told.add(id);
+	return [
+		...(isNew ? [`What ${name} can do:\n${about}`] : []),
+		...(text === "" ? [] : [`The document now:\n${text}`]),
+	].join("\n\n");
+}
+
+/** An app that does not answer by then is looked at by the model itself. */
+const LOOK_MS = 5_000;
+
+/** What a request about the document on screen comes with, so that the model need not ask for it. Empty when the app does not answer. */
+export async function lookedAt(document: OpenDocument, work: Work): Promise<string> {
+	const late = new Promise<string>((resolve) => setTimeout(resolve, LOOK_MS, ""));
+	return Promise.race([introduced(document, work).catch(() => ""), late]);
+}
+
 async function opened(document: OpenDocument, work: Work): Promise<string> {
 	work.document = document;
-	const about = await ask(document, { op: "about" });
+	const about = await introduced(document, work);
 	const held =
 		document.fresh === false
 			? " It may still hold the person's last document. For new work, start a new file in it first, which asks them."
@@ -123,20 +173,24 @@ async function run(args: Args, work: Work): Promise<string> {
 	const document = documentFor(args, work);
 	const steps = stepsOf(args.steps);
 	const results: string[] = [];
+	const left = async () => {
+		const text = await wordsOf(document, { changed: true });
+		return text === "" ? "" : `\n\nThe document now:\n${text}`;
+	};
 	for (const [index, step] of steps.entries()) {
 		work.signal.throwIfAborted();
 		try {
 			results.push(`${step.command}: ${await runStep(step, document, work)}`);
 		} catch (error) {
-			const left = steps.length - index - 1;
-			const rest = left === 0 ? "" : `\nThe ${left} after it did not run.`;
-			throw new Error(
-				[...results, `${step.command} failed: ${(error as Error).message}${rest}`].join("\n"),
-			);
+			if (work.signal.aborted) throw error;
+			const undone = steps.length - index - 1;
+			const rest = undone === 0 ? "" : `\nThe ${undone} after it did not run.`;
+			const told = `${step.command} failed: ${(error as Error).message}${rest}`;
+			throw new Error([...results, told].join("\n") + (index === 0 ? "" : await left()));
 		}
 	}
 	const quiet = results.length > 1 && results.every((result) => result.endsWith(": Done."));
-	return quiet ? `All ${results.length} steps are done.` : results.join("\n");
+	return (quiet ? `All ${results.length} steps are done.` : results.join("\n")) + (await left());
 }
 
 async function save(args: Args, work: Work): Promise<string> {
@@ -174,6 +228,12 @@ const TOOLS: Record<string, Tool> = {
 	describe: (args, work) =>
 		ask(documentFor(args, work), { op: "describe", commands: names(args.commands, "commands") }),
 	run,
+	read: async (args, work) => {
+		const document = documentFor(args, work);
+		const text = await wordsOf(document, typeof args.from === "number" ? { from: args.from } : {});
+		if (text !== "") return text;
+		throw new Error(`${document.app.name} cannot be read in words. Look at its state`);
+	},
 	state: (args, work) =>
 		ask(documentFor(args, work), {
 			op: "state",

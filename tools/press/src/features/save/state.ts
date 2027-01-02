@@ -50,7 +50,7 @@ export function saveDocument(options: Arguments): HeadlessFile {
 	checkFileName(name);
 	const file = `${name}.${format}`;
 	const { pack, bytes } = writeDocument(format, file);
-	markSaved(file, format, pack);
+	markSaved(file, format, pack, bytes.length);
 	return { name: file, bytes };
 }
 

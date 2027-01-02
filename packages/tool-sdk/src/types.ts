@@ -202,6 +202,8 @@ export type AppCall =
 	| { op: "describe"; commands: string[] }
 	/** `files` takes the place of the argument of that name. */
 	| { op: "run"; command: string; args?: Record<string, unknown>; files?: AppFile[] }
+	/** The document in words, from the part `from` on, or only what changed since it was last read. */
+	| { op: "read"; from?: number; changed?: boolean }
 	/** The state, or the part a path of keys and indices leads to. */
 	| { op: "state"; path?: (string | number)[] }
 	| { op: "open"; files: AppFile[] }

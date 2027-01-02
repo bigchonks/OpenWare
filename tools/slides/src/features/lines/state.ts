@@ -11,6 +11,7 @@ import { freeformGeometry, pathFrame } from "../../model/freeform.ts";
 import { ENDS, type End, gluesOf, withGlues } from "../../model/glue.ts";
 import { moveEnds } from "../../model/move-ends.ts";
 import { nearestSite, type Site } from "../../model/nearest-site.ts";
+import { newObjectFormat } from "../../model/new-object-format.ts";
 import { findObject, onlySelected } from "../../model/object-selection.ts";
 import type { DrawnObject } from "../../model/objects.ts";
 import type { PathPoint } from "../../model/outline-path.ts";
@@ -80,8 +81,13 @@ function drawPath(args: Arguments): string | undefined {
 	const frame = pathFrame(path);
 	const geometry = freeformGeometry(path, frame, sitesOf(id, points));
 	forgetChosenShape();
-	return addObject(shapeObjectName(id), (identity) =>
-		freeformElement({ identity, frame: { ...frame, ...UNTURNED }, geometry, isClosed }),
+	const { pack, format } = newObjectFormat(isClosed ? "shape" : "open-shape");
+	return addObject(
+		shapeObjectName(id),
+		(identity) =>
+			format(freeformElement({ identity, frame: { ...frame, ...UNTURNED }, geometry, isClosed })),
+		false,
+		pack,
 	);
 }
 

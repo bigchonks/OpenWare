@@ -30,7 +30,7 @@ const VARIANT_IDS: Readonly<Record<Variant, string>> = {
 };
 
 /** The order of a theme's children, as far as the last of them. */
-const THEME_ORDER = [
+export const THEME_ORDER = [
 	"a:themeElements",
 	"a:objectDefaults",
 	"a:extraClrSchemeLst",

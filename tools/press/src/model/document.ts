@@ -3,6 +3,7 @@ import { withHeaderAt } from "./blank-headers.ts";
 import { withoutEmptied } from "./bookmarks.ts";
 import { carrySelection } from "./carry-selection.ts";
 import { withDropCapsJoined } from "./drop-cap.ts";
+import { startEditingTime } from "./editing-time.ts";
 import { carryFolds, openFolds } from "./folding.ts";
 import { savedHiddenSpelling, setIsSpellingHidden } from "./hidden-spelling.ts";
 import { mergePackages } from "./merge-packages.ts";
@@ -57,6 +58,8 @@ const [name, setName] = createSignal("");
 const [format, setFormat] = createSignal<DocumentFormat | null>(null);
 const [pack, setPack] = createSignal<OfficePackage | null>(null);
 const [savedPack, setSavedPack] = createSignal<OfficePackage | null>(null);
+/** The bytes of the file last opened or saved, or null where there is none or it is not known. */
+const [fileSize, setFileSize] = createSignal<number | null>(null);
 const [selection, setSelection] = createSignal<Selection>(START);
 /** The place, from 0, of the page that a header or footer is edited on, or null for the first page that shows it. */
 const [headerPage, setHeaderPage] = createSignal<number | null>(null);
@@ -77,12 +80,14 @@ const [problem, setProblem] = createSignal<string | null>(null);
 
 export {
 	bodySelection,
+	fileSize,
 	format as documentFormat,
 	headerPage,
 	hidesBody,
 	name as documentName,
 	openings,
 	problem,
+	savedPack as savedPackage,
 	selection,
 	setHeaderPage,
 	setHidesBody,
@@ -147,14 +152,16 @@ function showPackage(next: OfficePackage | null): void {
 	setPack(next);
 }
 
-/** Opens a package in place of the document, as the file `file` or as one never saved. */
+/** Opens a package in place of the document, as the file `file` of `size` bytes or as one never saved. */
 export function openPackage(
 	file: string,
 	type: DocumentFormat | null,
 	written: OfficePackage,
+	size: number | null = null,
 ): void {
 	const { main } = openDocument(written);
 	const opened = withDropCapsJoined(written, main);
+	startEditingTime(opened);
 	batch(() => {
 		showView(savedView(opened, main));
 		openZoom(opened, main);
@@ -165,6 +172,7 @@ export function openPackage(
 		setPack(opened);
 		openFolds(openDocument(opened));
 		setSavedPack(opened);
+		setFileSize(size);
 		select(START);
 		setUndoSteps([]);
 		setRedoSteps([]);
@@ -173,14 +181,20 @@ export function openPackage(
 	});
 }
 
-/** Notes that the document as it is now was saved as the file `file`. */
-export function markSaved(file: string, type: DocumentFormat, written: OfficePackage): void {
+/** Notes that the document as it is now was saved as the file `file` of `size` bytes. */
+export function markSaved(
+	file: string,
+	type: DocumentFormat,
+	written: OfficePackage,
+	size: number,
+): void {
 	const saved = withDropCapsJoined(written, openDocument(written).main);
 	batch(() => {
 		setName(file);
 		setFormat(type);
 		showPackage(saved);
 		setSavedPack(saved);
+		setFileSize(size);
 	});
 }
 
@@ -321,6 +335,7 @@ export interface SharedDocument {
 	readonly name: string;
 	readonly format: DocumentFormat | null;
 	readonly hasUnsavedChanges: boolean;
+	readonly size: number | null;
 	readonly pack: OfficePackage;
 }
 
@@ -337,6 +352,7 @@ export function takeInChanges(shared: SharedDocument): void {
 		setRedoSteps(goingFrom(redoSteps(), open));
 		setName(shared.name);
 		setFormat(shared.format);
+		setFileSize(shared.size);
 		showPackage(shared.pack);
 		setSavedPack(shared.hasUnsavedChanges ? null : shared.pack);
 		setSelection(selected);

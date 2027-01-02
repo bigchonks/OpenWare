@@ -18,6 +18,8 @@ export interface KeptDocument {
 	/** The type it was opened or saved as, or null for one never saved. */
 	readonly format: (typeof FORMATS)[number] | null;
 	readonly hasUnsavedChanges: boolean;
+	/** The bytes of the file last opened or saved, or null where that is not known. */
+	readonly size: number | null;
 	readonly parts: Readonly<Record<string, KeptPart>>;
 }
 
@@ -50,8 +52,8 @@ function isParts(value: unknown): value is KeptDocument["parts"] {
 /** Reads the state that a session was saved with, or undefined when it holds no document. */
 export function readSession(state: unknown): KeptDocument | undefined {
 	if (!isRecord(state)) return undefined;
-	const { name, format, hasUnsavedChanges, parts } = state;
+	const { name, format, hasUnsavedChanges, size, parts } = state;
 	if (typeof name !== "string" || typeof hasUnsavedChanges !== "boolean") return undefined;
 	if (!isFormat(format) || !isParts(parts)) return undefined;
-	return { name, format, hasUnsavedChanges, parts };
+	return { name, format, hasUnsavedChanges, size: typeof size === "number" ? size : null, parts };
 }

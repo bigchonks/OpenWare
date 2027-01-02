@@ -123,6 +123,8 @@ export interface DrawnText extends SlidesText {
 	readonly columnSpacing: number;
 	/** What happens when it does not fit its object: nothing, it shrinks, or the object follows its height. */
 	readonly fit: TextFit;
+	/** The a:bodyPr elements that lay it out, its own first. */
+	readonly bodies: readonly XmlElement[];
 	/** What shrinking the text to fit its object leaves of its size, 1 for text that is not shrunk. */
 	readonly scale: number;
 }
@@ -413,6 +415,7 @@ export function readText(body: XmlElement | undefined, sources: TextSources): Dr
 	);
 	const margin = (name: string, usual: number) => pointsOf(firstNumber(bodies, name, usual));
 	return {
+		bodies,
 		paragraphs: paragraphs.map((each, index) => readParagraph(each, labels[index] ?? "", sources)),
 		margins: {
 			left: margin("lIns", 91_440),

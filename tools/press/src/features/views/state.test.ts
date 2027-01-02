@@ -11,7 +11,7 @@ const GOING =
 
 /** The others that stay in Read Mode: they change nothing of the document, or close it. */
 const HARMLESS =
-	/^(open|save|file\.(new|print|send-to)|dialog\.settings|format\.copy-formatting|tracking\.mode|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
+	/^(open|save|file\.(new|print|send-to|statistics)|dialog\.settings|format\.copy-formatting|tracking\.mode|review\.(word-count|next-misspelling|spelling-suggestions)|view\.)/;
 
 let session: Session;
 

@@ -106,6 +106,15 @@ After rebuilding a tool, run `pnpm --filter @openware/releases publish:local --p
 | `cd subnet && uv run openware-subnet status --network test --wallet-name <wallet>` | Shows the owner's balance, the subnet registration price and any hyperparameter that differs from `product/chain.yaml`. `setup` registers and configures the subnet. See [docs/guides/operations.md](guides/operations.md#1-subnet). |
 | `cd subnet && uv run miner submit --project <project>` | Seals, uploads and commits a submission. `miner spec` and `miner status` show the spec and your results. |
 
+## Trying the assistant
+
+`tests/assistant` has 36 everyday requests to Press and Slides, such as "Centre the title". Each runs as on the site, with the assistant's own instructions and the app's own session, and the document it leaves tells whether it was done. It needs a model's key and costs a few cents.
+
+1. Copy `tests/assistant/.env.example` to `tests/assistant/.env.local` and fill in the address, the key and one or more models.
+2. Run `pnpm exec vitest run -c tests/assistant/vitest.config.ts --disable-console-intercept`. Add `-t "Centre"` for some of the requests. They run one after another in each app, and `ASSISTANT_PART=1/3` to `3/3` in three terminals shares them out.
+
+It prints each request with the answers and the seconds it took and the calls that failed, and then the averages for each model. Run it after a change to the assistant, to what an app tells it, or before choosing another model.
+
 ## Dependencies
 
 Every npm package version lives in the catalog in `pnpm-workspace.yaml`, and every `package.json` references it with `catalog:`. Every Rust crate version lives in `[workspace.dependencies]` in `Cargo.toml`, and crates are vendored in `vendor/`. Dependency install scripts are blocked. Renovate proposes updates monthly, and security fixes as soon as they are published.

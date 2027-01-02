@@ -1,6 +1,7 @@
 import type { HeadlessSession } from "@openware/tool-sdk/headless";
 import { createSignal } from "solid-js";
 import { choice } from "../../model/arguments.ts";
+import { begunPackage } from "../../model/begun-package.ts";
 import { layOutWhole } from "../../model/chosen-pages.ts";
 import type { Command, Commands } from "../../model/command.ts";
 import {
@@ -45,7 +46,7 @@ const newFromTemplate: Command = {
 		const [file] = filesArgument(args);
 		if (file === undefined) throw new Error(t("problem.files", { name: "files" }));
 		const pack = readDocumentFile(file);
-		if (mayReplaceDocument(args)) startDocument(pack);
+		if (mayReplaceDocument(args)) startDocument(begunPackage(pack));
 	},
 };
 

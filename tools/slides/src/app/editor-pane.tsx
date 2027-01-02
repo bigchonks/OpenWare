@@ -50,14 +50,19 @@ function unavailable(label: string): MenuAction {
 	return { label, disabled: true, run: () => undefined };
 }
 
-/** What a right-click on text being edited offers after Cut, Copy and Paste. */
-function textActions(lists: readonly MenuEntry[], links: readonly MenuEntry[]): MenuEntry[] {
+/** What a right-click on text being edited offers after Cut, Copy and Paste. `more` is what it offers for the object that holds the text. */
+function textActions(
+	lists: readonly MenuEntry[],
+	links: readonly MenuEntry[],
+	more: readonly MenuEntry[] = [],
+): MenuEntry[] {
 	return [
 		unavailable(t("format.font")),
 		{ label: t("format.paragraph"), run: paragraphDialog.open },
 		...lists,
 		// Text without a link is linked from the Insert menu or with Ctrl+K.
 		...(hasLink() ? links : [unavailable(t("insert.link"))]),
+		...more,
 		unavailable(t("review.new-comment")),
 	];
 }
@@ -106,7 +111,7 @@ function placeUnder(session: Session, target: Element): Place {
 /**
  * The slide editor, where clicks, drags and keys select objects and edit their text, with the menus
  * of the text being edited, of a table's cells, of objects and of an empty part of the slide. `clipboard` is what they start with, `lists` what the text's menu offers for bullets
- * and numbering and `links` for links, `picture` what a picture's menu holds, `cell` what a cell's
+ * and numbering and `links` for links, `setDefault` what makes the object with the text the default, `picture` what a picture's menu holds, `cell` what a cell's
  * does before what is for its text, `object` what any other object's does, `point` what that of an
  * outline whose points are edited does, `guide` what that of the drawing guide at a place among those
  * shown does and `slide` what that of an empty part of the slide does after Paste.
@@ -117,6 +122,7 @@ export function EditorPane(props: {
 	clipboard: ClipboardActions;
 	lists: readonly MenuEntry[];
 	links: readonly MenuEntry[];
+	setDefault: MenuAction;
 	picture: readonly MenuEntry[];
 	object: readonly MenuEntry[];
 	cell: readonly MenuEntry[];
@@ -141,7 +147,7 @@ export function EditorPane(props: {
 		const clipboard = Object.values(props.clipboard);
 		switch (place()) {
 			case "text":
-				return [...clipboard, ...textActions(props.lists, props.links)];
+				return [...clipboard, ...textActions(props.lists, props.links, [props.setDefault])];
 			case "cell":
 				return [...clipboard, ...props.cell, ...textActions(props.lists, props.links)];
 			case "point":
